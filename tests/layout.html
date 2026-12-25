@@ -6,14 +6,16 @@
 <iframe id="test" allow="autoplay"></iframe>
 <script>
 const frame=document.getElementById('test'),log=document.getElementById('readout'),buttons=document.getElementById('sizes');
-const targets=[[320,680],[390,844],[540,860],[768,1024],[844,390],[852,700],[965,710],[1005,800],[1172,730],[1280,720],[1440,900],[1600,960],[1910,1100]];
+const params=new URLSearchParams(location.search);
+const edges=[375,379,445,446,540,541,700,701,825,900,901,950,951,1020,1021,1090,1091,1150,1151,1160,1161,1320,1321,1410,1411];
+const targets=params.has('edges')?edges.map(w=>[w,760]):[[320,680],[390,844],[540,860],[768,1024],[844,390],[852,700],[965,710],[1005,800],[1172,730],[1280,720],[1440,900],[1600,960],[1910,1100]];
 function size(w,h){
   frame.width=w;frame.height=h;
 }
 function measure(){
   const doc=frame.contentDocument,r=(el)=>el.getBoundingClientRect(),issues=[];
   if(!doc?.getElementById('studio'))return;
-  for(const name of ['#studio','header','.fileActions','.conductor','.toolbar','.controls','.workspace','#effects','#monitor','#scope','.track','#keyboard']){
+  for(const name of ['#studio','header','.identity','.trackHead','.fileActions','.conductor','.toolbar','.controls','.workspace','#effects','#monitor','#scope','.track','#keyboard']){
     const el=doc.querySelector(name);
     if(!el){issues.push(name+' missing');continue;}
     if(el.scrollWidth>el.clientWidth+1)issues.push(name+' overflow '+(el.scrollWidth-el.clientWidth));
@@ -23,6 +25,8 @@ function measure(){
   }
   const head=r(doc.querySelector('.trackHead')),bank=r(doc.querySelector('#bank')),list=r(doc.querySelector('#tracks'));
   const cover=r(doc.querySelector('#bankArt')),dark=doc.documentElement.dataset.theme==='dark';
+  const label=doc.querySelector('.trackHead>span');
+  if(r(label).height>parseFloat(frame.contentWindow.getComputedStyle(label).lineHeight)+1)issues.push('track heading wraps');
   if(dark && (cover.height || bank.top<list.bottom-1 || head.bottom>list.top+1))issues.push('dark rail');
   if(!dark && (bank.bottom>head.top+1 || head.bottom>list.top+1))issues.push('light rail');
   if(list.height<50)issues.push('tracks not usable');
@@ -51,6 +55,5 @@ frame.onload=()=>{
   }
   requestAnimationFrame(initial);
 };
-const params=new URLSearchParams(location.search);
 frame.src=(params.has('offline')?'../local/KeyMidi-SF2.html':'../index.html')+'?theme='+(params.has('light')?'light':'dark');
 </script></html>

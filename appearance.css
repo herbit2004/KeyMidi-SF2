@@ -46,6 +46,10 @@
     background-size:8px 8px;background-repeat:no-repeat;background-origin:border-box;
   }
   @media(max-width:1150px){& #tools{gap:4px}}
+  @media(min-width:701px) and (max-width:1020px){
+    & .trackHead{gap:5px;padding-inline:14px 9px}
+    & .trackHead>span:first-child{white-space:nowrap}
+  }
   @media(max-width:900px){
     --seam:8px;--radius:15px;
     & #tools{gap:3px}
