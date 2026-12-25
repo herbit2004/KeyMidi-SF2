@@ -13,13 +13,19 @@ function size(w,h){
 function measure(){
   const doc=frame.contentDocument,r=(el)=>el.getBoundingClientRect(),issues=[];
   if(!doc?.getElementById('studio'))return;
-  for(const name of ['#studio','header','.toolbar','.controls','.workspace','#effects','#monitor','#scope','.track','#keyboard']){
+  for(const name of ['#studio','header','.fileActions','.conductor','.toolbar','.controls','.workspace','#effects','#monitor','#scope','.track','#keyboard']){
     const el=doc.querySelector(name);
+    if(!el){issues.push(name+' missing');continue;}
     if(el.scrollWidth>el.clientWidth+1)issues.push(name+' overflow '+(el.scrollWidth-el.clientWidth));
     for(const child of el.children){
       if(r(child).width>0 && (r(child).right>r(el).right+2 || r(child).left<r(el).left-2))issues.push(name+' ← '+(child.id||child.className));
     }
   }
+  const head=r(doc.querySelector('.trackHead')),bank=r(doc.querySelector('#bank')),list=r(doc.querySelector('#tracks'));
+  const cover=r(doc.querySelector('#bankArt')),dark=doc.documentElement.dataset.theme==='dark';
+  if(dark && (cover.height || bank.top<list.bottom-1 || head.bottom>list.top+1))issues.push('dark rail');
+  if(!dark && (bank.bottom>head.top+1 || head.bottom>list.top+1))issues.push('light rail');
+  if(list.height<50)issues.push('tracks not usable');
   const rect=r(doc.querySelector('#roll'));
   return frame.width+'×'+frame.height+' · 卷帘 '+Math.round(rect.width)+'×'+Math.round(rect.height)+' · 高度 '+doc.body.scrollHeight+' · '+(issues.join(', ')||'OK');
 }
@@ -35,6 +41,16 @@ btn('全部检查',async()=>{
   log.textContent+='检查结束';
 });
 size(1440,900);
-frame.onload=()=>setTimeout(()=>{if(!requested)log.textContent=measure();},160);
-frame.src=location.search==='?offline'?'../local/KeyMidi-SF2.html':'../index.html';
+frame.onload=()=>{
+  // The instrument list is created on the app's first scheduled paint.
+  const deadline=performance.now()+5000;
+  function initial(){
+    if(requested)return;
+    if(!frame.contentDocument.querySelector('.track') && performance.now()<deadline)requestAnimationFrame(initial);
+    else log.textContent=measure();
+  }
+  requestAnimationFrame(initial);
+};
+const params=new URLSearchParams(location.search);
+frame.src=(params.has('offline')?'../local/KeyMidi-SF2.html':'../index.html')+'?theme='+(params.has('light')?'light':'dark');
 </script></html>

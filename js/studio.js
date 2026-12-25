@@ -16,6 +16,7 @@ const Stage=(()=>{
   function enter(el){
     if(!motion.matches)el.animate([{opacity:.3,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:190,easing:'ease-out'});
   }
+  const stops=['#40d6bb','#51c6f6','#8397ff','#b586f4','#f494c5','#ffb983'];
   for(let i=0;i<=36;i++){
     const bar=document.createElement('i');
     const x=i/36;
@@ -25,6 +26,8 @@ const Stage=(()=>{
     bar.style.setProperty('--extent',gain.toFixed(3));
     bar.style.setProperty('--offset',(100*y).toFixed(2)+'%');
     bar.style.setProperty('--tint',Math.round(20+66*x)+'%');
+    const pos=x*(stops.length-1),k=Math.min(stops.length-2,Math.floor(pos));
+    bar.style.setProperty('--ribbon-color','color-mix(in srgb,'+stops[k]+' '+((1-pos+k)*100).toFixed(1)+'%,'+stops[k+1]+')');
     bar.className=[1,3,6,8,10].includes(i%12)?'accidental':'natural';
     ribbon.append(bar);keys.push(bar);
   }
@@ -34,7 +37,7 @@ const Stage=(()=>{
     const lo=base();
     $('stageInstrument').firstElementChild.textContent=toneName(s.current.patch);
     $('stageBank').textContent=trackName(s.current)===toneName(s.current.patch)?$('patchName').textContent:trackName(s.current);
-    stage.style.setProperty('--tone',s.current.color);
+    stage.style.setProperty('--tone',Appearance.color(s.current.color));
     for(const [i,el] of keys.entries()){
       el.classList.toggle('live',down.has(lo+i));
       el.classList.toggle('sounding',play.has(lo+i));

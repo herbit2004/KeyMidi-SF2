@@ -92,7 +92,7 @@ const Drums=(()=>{
       const content=document.createElement('div');
       content.className='steps';
       content.style.gridTemplateColumns='var(--name) repeat('+steps+',minmax(26px,1fr))';
-      content.style.setProperty('--kit',track.color);
+      content.style.setProperty('--kit',Appearance.color(track.color));
       const title=document.createElement('b');title.textContent='音高 · 采样';content.append(title);
       for(let i=0;i<steps;i++){
         const header=document.createElement('small');header.textContent=i%division?i+1:'● '+(i+1);

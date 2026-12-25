@@ -30,6 +30,7 @@ const dialog=$('dialog'), menu=$('menu');
 const roll=new PianoRoll($('roll'),s,linkHover,editMenu);
 const flyouts=installMenus();
 const scope=new WaveScope(audio,$('wave'),[$('liveTrace'),$('playTrace')]);
+Appearance.init();
 function resizeScope(large){
   scope.clearInspection();
   Motion.move('scope',()=>$('scope').classList.toggle('large',large));
@@ -305,6 +306,20 @@ function render(){
   const full=dirty.has('project') || dirty.has('track') || dirty.has('init');
   const transport=dirty.has('transport');
   const velocity=dirty.has('velocity');
+  const appearance=dirty.has('appearance');
+  if(appearance){
+    // Keep the same nodes, focus, scroll position and pointer handlers.
+    // Changing colors must not rebuild a whole multitrack session.
+    if(!full){
+      const tone=Appearance.color(s.current.color);
+      for(const el of $$('#tone,#stage,#keyboard .key,#keyHint'))el.style.setProperty('--tone',tone);
+      for(const row of $('tracks').children){
+        const t=s.p.tracks[row.dataset.index];
+        if(t)row.style.setProperty('--track',Appearance.color(t.color));
+      }
+    }
+    scope.paint();
+  }
   if(full){
     $('title').textContent=s.p.title;
     document.title=s.p.title+' · KeyMidi SF2';
@@ -317,7 +332,7 @@ function render(){
     $('fontInfo').textContent=currentBank?currentBank.presets.length+' 个预设 · SF'+currentBank.major+' '+currentBank.version:'选择 .sf2 / .sf3 文件';
     $('instrument').textContent=toneName(s.current.patch);
     $('tone').firstElementChild.innerHTML=icon(patchIcon(s.current.patch));
-    $('tone').style.setProperty('--tone',s.current.color);
+    $('tone').style.setProperty('--tone',Appearance.color(s.current.color));
     $('patchName').textContent=patchFor(s.current.patch)?.name || '—';
     const fallback=(audio.font!==currentBank || missing) && currentBank===audio.builtin && !!patchFor(s.current.patch);
     $('patchNo').textContent=(missing?'待重连 · ':'')+(fallback?'内置 · ':'')+'BANK '+pad(+s.current.patch.split(':')[0],3)+'   PATCH '+pad(+s.current.patch.split(':')[1],3);
@@ -330,7 +345,7 @@ function render(){
     $('undo').disabled=!s.undoList.length;
     $('redo').disabled=!s.redoList.length;
   }
-  if(full || transport || velocity)Mixer.sync();
+  if(full || appearance || transport || velocity)Mixer.sync();
   if(full || transport){
     buttonIcon($('play'),s.running?'pause':'play',s.running?'暂停  Enter':'播放  Enter');
     active($('play'),s.running&&!s.recording);
@@ -343,7 +358,7 @@ function render(){
     $('redo').disabled=s.recording || !s.redoList.length;
   }
   if(full || velocity || dirty.has('selection') || dirty.has('live') || dirty.has('hover') || transport)showSelection();
-  if(full || velocity || dirty.has('selection') || dirty.has('tools') || transport)roll.draw();
+  if(full || appearance || velocity || dirty.has('selection') || dirty.has('tools') || transport)roll.draw();
   if(transport && !s.running)roll.follow();
   flyouts.sync();
   refreshLights(true);
@@ -411,7 +426,7 @@ function offerTrackHint(el,t){
   trackHintTimer=setTimeout(()=>{
     if(trackDrag || dialog.open || !el.isConnected || flyouts.visible())return;
     const hint=$('trackHint'), rect=el.getBoundingClientRect();
-    hint.style.setProperty('--track',t.color);
+    hint.style.setProperty('--track',Appearance.color(t.color));
     hint.firstElementChild.textContent=trackName(t)+' · '+t.notes.length+' 个音符';
     const alone=t.visible && s.p.tracks.every(other=>other===t || !other.visible);
     hint.lastElementChild.textContent=s.recording?'录制中':('单击'+(t.visible?'隐藏':'显示')+' · 右键'+(alone?'显示全部':'独显')+' · 拖出选用');
@@ -433,7 +448,7 @@ function renderTracks(){
     const el=document.createElement('div');
     el.dataset.index=i;
     el.className='track'+(t===s.current?' current':'')+(t.visible?'':' invisible');
-    el.style.setProperty('--track',t.color);
+    el.style.setProperty('--track',Appearance.color(t.color));
     el.classList.toggle('unlinked',!!needsBank(t));
     el.innerHTML='<button class="trackIcon" data-track="visible" aria-label="点击显隐 · 右键仅显示此轨 · 拖至键盘选用">'+icon(patchIcon(t.patch))+'</button><div class="trackDetails">'+
       '<button class="trackName" title="'+esc(toneName(t.patch,t))+' · 选择本轨，再点更换整轨音色">'+esc(trackName(t))+'</button>'+
@@ -650,6 +665,7 @@ $('project').onclick=()=>{
     },'',!draft],
     ['打开和弦练习',()=>loadProject(Project.create(true))],
     ['段落与片段…',()=>Sections.open()],
+    [Appearance.label(),Appearance.toggle],
     ['使用说明与快捷键',()=>$('help').click()],
     null,['保存工程 JSON',()=>download(),'⌘ S'],['导出 MIDI',()=>download(true)],['导出音频…',()=>Bounce.open(),'WAV · ZIP']
   ]);
@@ -843,7 +859,7 @@ function refreshKeyRanges(){
     const usable=preset && bank.match(preset,Project.pitch(s.current,pitch),s.velocity).length;
     el.classList.toggle('outside',!!preset && !usable);
     el.classList.remove('related');
-    el.style.setProperty('--tone',s.current.color);
+    el.style.setProperty('--tone',Appearance.color(s.current.color));
   }
   describeKey();
 }
@@ -873,7 +889,7 @@ function describeKey(note,element=null){
   hint.hidden=false;
   const r=element.getBoundingClientRect();
   const left=bound(r.left+r.width/2-hint.offsetWidth/2,5,innerWidth-hint.offsetWidth-5);
-  hint.style.setProperty('--tone',s.current.color);
+  hint.style.setProperty('--tone',Appearance.color(s.current.color));
   hint.style.transform='translate('+Math.round(left)+'px,'+Math.round(r.top-35)+'px)';
 }
 function clearKeyHint(){
@@ -1076,7 +1092,7 @@ function startTrackDrag(e,track,el){
       ghost=document.createElement('div');
       ghost.className='ghost';
       ghost.innerHTML=icon(patchIcon(track.patch))+'<span></span>';
-      ghost.style.setProperty('--track',track.color);
+      ghost.style.setProperty('--track',Appearance.color(track.color));
       document.body.append(ghost);
       el.dataset.dragged='yes';
       box.classList.add('sorting');

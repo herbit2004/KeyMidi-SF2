@@ -175,7 +175,9 @@ window.workflow=async function(report,bundled=false){
   const item=point(3.25,62);item.clientX=Math.round(item.clientX);item.clientY=Math.round(item.clientY);
   const sample=()=>{
     const canvas=roll.canvas,r=canvas.getBoundingClientRect(),ratio=canvas.width/r.width;
-    return roll.ctx.getImageData((item.clientX-r.left)*ratio,(item.clientY-r.top)*ratio,1,1).data[2];
+    const rgb=roll.ctx.getImageData((item.clientX-r.left)*ratio,(item.clientY-r.top)*ratio,1,1).data;
+    // Against white, violet loses green. Against charcoal, blue adds blue.
+    return Appearance.light?255-rgb[1]:rgb[2];
   };
   const before=sample(),history=s.undoList.length;
   for(let i=0;i<12;i++)wheel(canvas,item);
@@ -184,7 +186,7 @@ window.workflow=async function(report,bundled=false){
   const after=sample();
   assert(after<before-60,'透明度 '+before+' '+after);
   assert(s.undoList.length===history+1,'滚轮撤销合并');
-  report('画笔 · 框选 · 基准拖动 · 左右拉伸 · 力度 100 → 40，选中色块蓝通道 '+before+' → '+after);
+  report('画笔 · 框选 · 基准拖动 · 左右拉伸 · 力度 100 → 40，选中色块对比度 '+before+' → '+after);
   tap(item);assert(s.selected.size===1,'再次单击取消选中');
   tap(item,{ctrlKey:true});assert(s.selected.size===2,'Ctrl 加选');
   const zoomBase=roll.ppb,oldRow=roll.row;
@@ -317,7 +319,36 @@ window.workflow=async function(report,bundled=false){
   $('harmony').click();
   assert($('chordDetails').textContent.includes('Cm') && $('chordDetails').textContent.includes('C/E'),'演奏与回放分开');
   s.sustain('test',true);s.noteOff('g');
-  await wait(120);
+  const initialTheme=Appearance.light,initialTime=s.beat,projectBefore=s.snapshot().data;
+  const engine=audio.ctx,bank=audio.font,editCount=s.undoList.length;
+  const surfaces=['.toolbar','#rollPane','.keyBed','.trackHead','#tracks','#bank'];
+  const layout=()=>surfaces.map(sel=>{
+    const {x,y,width,height}=document.querySelector(sel).getBoundingClientRect();
+    return [x,y,width,height].map(Math.round).join();
+  });
+  // Measure stable surfaces here. motion.js separately interrupts this same
+  // 270 ms docking transition with the theme switch, while audio is running.
+  await Motion.settled();
+  const bounds=layout(),trackRow=$('tracks').children[s.active];
+  s.selected.add(s.current.notes[0]);
+  for(const next of [!initialTheme,initialTheme]){
+    $('theme').click();await wait(80);
+    const name=next?'light':'dark';
+    assert(Appearance.light===next && document.documentElement.dataset.theme===name &&
+      drafts.get('keymidi.sf2.theme')===name && getComputedStyle(document.documentElement).colorScheme===name,'外观切换及保存');
+    assert(audio.ctx===engine && audio.font===bank && s.running && s.beat>initialTime && s.live.size===3 && energy().every(v=>v>0),'切换外观时保持引擎及延音');
+    assert(s.snapshot().data===projectBefore && s.selected.has(s.current.notes[0]) && s.undoList.length===editCount,'外观不更改工程及选区');
+    assert(colors().every(n=>n>10),'深浅色波形均可分辨');
+    assert(trackRow===$('tracks').children[s.active] && trackRow.style.getPropertyValue('--track')===Appearance.color(s.current.color),'保留原音轨节点及主题颜色');
+    const after=layout();
+    assert(bounds.slice(0,3).join()===after.slice(0,3).join(),'工具栏、卷帘或琴键位置变化 '+bounds.slice(0,3).join(' / ')+' → '+after.slice(0,3).join(' / '));
+    const bankRect=$('bank').getBoundingClientRect(),listRect=$('tracks').getBoundingClientRect();
+    assert(next?bankRect.bottom<=listRect.top+1:bankRect.top>=listRect.bottom-1,'深色音色入口保持在轨道列表底部');
+    assert(!!$('bankArt').getBoundingClientRect().height===next,'音色封面仅在浅色显示');
+    if(next===initialTheme)assert(bounds.join()===after.join(),'切换后没有恢复原布局');
+  }
+  s.selected.clear();
+  report('外观 · '+(initialTheme?'浅→深→浅':'深→浅→深')+' · 播放、延音、选区、历史与声道保持');
   assert($('chordSource').textContent.includes('含延音') && $('chordName').textContent==='C/E','延音逻辑');
   s.sustain('test',false);await wait(120);
   assert(harmonyState[0].kind==='partial' && $('chordName').textContent==='音不全','缺音提示');

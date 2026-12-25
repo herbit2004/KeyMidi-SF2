@@ -3,11 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#15161e">
-<meta name="version" content="1.5.0">
+<meta name="theme-color" content="#101114">
+<meta name="version" content="1.6.0">
 <title>KeyMidi SF2 · 多轨钢琴</title>
 <link rel="icon" type="image/svg+xml" sizes="any" href="assets/keymidi.svg">
-<link rel="stylesheet" href="style.css?v=1.5.0">
+<script src="js/appearance.js?v=1.6.0"></script>
+<link rel="stylesheet" href="style.css?v=1.6.0">
+<link rel="stylesheet" href="appearance.css?v=1.6.0">
 </head>
 <body>
 <main id="studio">
@@ -15,7 +17,7 @@
     <div class="row identity">
       <div class="brand">
       <svg class="mark" aria-hidden="true" viewBox="0 0 36 36"><path fill="#b3a0ff" d="M1 5h9v26H1z"/><path fill="#b3a0ff" d="M13 5h9v13h-9z"/><path fill="#64edd1" d="M25 5h10L25 18z"/><path fill="#81afff" d="M13 21h13l9 10H13z"/></svg>
-      <h1>KeyMidi</h1><span title="KeyMidi SF2 1.5.0">SF2</span>
+      <h1>KeyMidi</h1><span title="KeyMidi SF2 1.6.0">SF2</span>
     </div>
       <div class="rule"></div>
       <button id="project" title="工程名称和选项"><span id="title"></span><i data-icon="down"></i></button>
@@ -44,6 +46,7 @@
       <button id="new" title="新建空白工程"><i data-icon="plus"></i><span>新建</span></button>
       <button id="open" class="outlined" title="导入 JSON、MIDI、SF2 或 SF3"><i data-icon="open"></i><span>导入</span></button>
       <button id="save" class="primary" title="保存工程或导出 MIDI、WAV"><i data-icon="save"></i><span>保存</span><i data-icon="down"></i></button>
+      <button id="theme" title="切换深浅色" aria-label="切换深浅色"></button>
       <button id="help" title="使用说明和快捷键" data-icon="help"></button>
     </div>
   </header>
@@ -57,9 +60,35 @@
           <button id="add" data-icon="plus" title="添加音轨"></button></div>
         <div id="tracks"></div>
         <button id="bank" aria-busy="true" title="选择音色或加载本地 SF2 / SF3">
-          <i data-icon="bank"></i><span><b id="fontTitle">读取音色中…</b><small id="fontInfo">SoundFont 2</small>
+          <i data-icon="bank"></i><span class="bankCaption"><b id="fontTitle">读取音色中…</b><small id="fontInfo">SoundFont 2</small>
             <span class="bankLoad" id="bankLoad" role="status"><span>读取音色中…</span><progress aria-label="音色读取进度" max="100"></progress></span>
           </span><i data-icon="down"></i>
+          <span id="bankArt" aria-hidden="true">
+            <svg viewBox="0 0 320 155" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="sky" x2=".95" y2=".4">
+                  <stop stop-color="#ccf1ff"/><stop offset=".45" stop-color="#dedffa"/><stop offset="1" stop-color="#f2dfeb"/>
+                </linearGradient>
+                <linearGradient id="crest" x1=".2" x2=".94" y1="1" y2=".2">
+                  <stop stop-color="#7cc2ff"/><stop offset=".32" stop-color="#a2b4ff"/><stop offset=".61" stop-color="#c391ff"/>
+                  <stop offset=".84" stop-color="#f7b5e5"/><stop offset="1" stop-color="#ffd9bc"/>
+                </linearGradient>
+                <linearGradient id="fold" x1=".09" x2=".72" y1=".86" y2=".1">
+                  <stop stop-color="#b2afff"/><stop offset=".16" stop-color="#9cc9fa"/><stop offset=".38" stop-color="#a2f0e2"/>
+                  <stop offset=".54" stop-color="#9dd1fb"/><stop offset=".69" stop-color="#cdc3fb"/>
+                  <stop offset=".83" stop-color="#ffe2cb"/><stop offset="1" stop-color="#f8bce3"/>
+                </linearGradient>
+                <linearGradient id="glint" x1=".44" x2="1" y1="1" y2=".12">
+                  <stop stop-color="#c5f8e8"/><stop offset=".35" stop-color="#ffeecc"/><stop offset=".61" stop-color="#ffbee8"/>
+                  <stop offset=".78" stop-color="#e897ff"/><stop offset="1" stop-color="#edbaff"/>
+                </linearGradient>
+              </defs>
+              <rect width="320" height="155" fill="url(#sky)"/>
+              <path class="backCrest" fill="url(#crest)" d="M-20 85C48 12 86 89 146 56S243 -28 340 66V180H-20Z"/>
+              <path class="frontCrest" fill="url(#fold)" d="M-20 51C63 -6 139 67 185 104S242 164 345 92V180H-20Z"/>
+              <path fill="url(#glint)" opacity=".78" d="M144 169C197 160 230 135 251 115S303 74 335 100V170Z"/>
+            </svg>
+          </span>
         </button>
       </aside>
       <div id="arrange">
@@ -178,34 +207,34 @@
 <div id="toast" role="status" hidden></div>
 <input type="file" hidden accept=".mid,.midi,.json,.sf2,.sf3" id="file" multiple>
 <input type="file" hidden accept=".sf2,.sf3" id="fontFile" multiple>
-<script src="js/sf2.js?v=1.5.0"></script>
-<script src="js/bank-loader.js?v=1.5.0"></script>
-<script src="js/sf-mod.js?v=1.5.0"></script>
-<script src="js/audio.js?v=1.5.0"></script>
-<script src="js/events.js?v=1.5.0"></script>
-<script src="js/project.js?v=1.5.0"></script>
-<script src="js/midi.js?v=1.5.0"></script>
-<script src="js/icons.js?v=1.5.0"></script>
-<script src="js/session.js?v=1.5.0"></script>
-<script src="js/edits.js?v=1.5.0"></script>
-<script src="js/creative.js?v=1.5.0"></script>
-<script src="js/lanes.js?v=1.5.0"></script>
-<script src="js/sections.js?v=1.5.0"></script>
-<script src="js/roll.js?v=1.5.0"></script>
+<script src="js/sf2.js?v=1.6.0"></script>
+<script src="js/bank-loader.js?v=1.6.0"></script>
+<script src="js/sf-mod.js?v=1.6.0"></script>
+<script src="js/audio.js?v=1.6.0"></script>
+<script src="js/events.js?v=1.6.0"></script>
+<script src="js/project.js?v=1.6.0"></script>
+<script src="js/midi.js?v=1.6.0"></script>
+<script src="js/icons.js?v=1.6.0"></script>
+<script src="js/session.js?v=1.6.0"></script>
+<script src="js/edits.js?v=1.6.0"></script>
+<script src="js/creative.js?v=1.6.0"></script>
+<script src="js/lanes.js?v=1.6.0"></script>
+<script src="js/sections.js?v=1.6.0"></script>
+<script src="js/roll.js?v=1.6.0"></script>
 <script src="assets/tonal.min.js"></script>
-<script src="js/harmony.js?v=1.5.0"></script>
-<script src="js/scope.js?v=1.5.0"></script>
-<script src="js/menus.js?v=1.5.0"></script>
-<script src="js/motion.js?v=1.5.0"></script>
-<script src="js/app.js?v=1.5.0"></script>
-<script src="js/audio-file.js?v=1.5.0"></script>
-<script src="js/bounce.js?v=1.5.0"></script>
-<script src="js/drums.js?v=1.5.0"></script>
-<script src="js/compose.js?v=1.5.0"></script>
-<script src="js/library.js?v=1.5.0"></script>
-<script src="js/mixer.js?v=1.5.0"></script>
-<script src="js/studio.js?v=1.5.0"></script>
-<script src="js/devices.js?v=1.5.0"></script>
-<script src="js/guide.js?v=1.5.0"></script>
+<script src="js/harmony.js?v=1.6.0"></script>
+<script src="js/scope.js?v=1.6.0"></script>
+<script src="js/menus.js?v=1.6.0"></script>
+<script src="js/motion.js?v=1.6.0"></script>
+<script src="js/app.js?v=1.6.0"></script>
+<script src="js/audio-file.js?v=1.6.0"></script>
+<script src="js/bounce.js?v=1.6.0"></script>
+<script src="js/drums.js?v=1.6.0"></script>
+<script src="js/compose.js?v=1.6.0"></script>
+<script src="js/library.js?v=1.6.0"></script>
+<script src="js/mixer.js?v=1.6.0"></script>
+<script src="js/studio.js?v=1.6.0"></script>
+<script src="js/devices.js?v=1.6.0"></script>
+<script src="js/guide.js?v=1.6.0"></script>
 </body>
 </html>

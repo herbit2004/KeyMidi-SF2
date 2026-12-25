@@ -65,7 +65,7 @@ const Sections=(()=>{
       for(const a of list(s.p,t)){
         const x=r.x(a.start),x2=r.x(a.end);
         if(x>r.w || x2<=r.gutter)continue;
-        c.fillStyle=t?t.color:'#b8adff';
+        c.fillStyle=t?Appearance.color(t.color):Appearance.palette.section;
         c.fillRect(x,t?0:r.band-2,x2-x,2);
         if(!(s.p.range || r.down?.range) && x2-x>44)c.fillText(a.name,x+5,r.band/2,x2-x-10);
       }

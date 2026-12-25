@@ -10,5 +10,5 @@ path = Path(__file__).resolve().parents[1] / "index.html"
 src = path.read_text(encoding="utf8")
 src = re.sub(r'(<meta name="version" content=")[^"]+', lambda m: m[1]+version, src)
 src = re.sub(r'title="KeyMidi SF2 [\d.]+"', 'title="KeyMidi SF2 '+version+'"', src)
-src = re.sub(r'((?:href="style\.css|src="js/[^"]+?\.js))(?:\?[^"]*)?"', lambda m: m[1]+'?v='+version+'"', src)
+src = re.sub(r'((?:href="(?:style|appearance)\.css|src="js/[^"]+?\.js))(?:\?[^"]*)?"', lambda m: m[1]+'?v='+version+'"', src)
 path.write_text(src, encoding="utf8")

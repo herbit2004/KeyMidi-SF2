@@ -5,7 +5,6 @@ class WaveScope {
     this.audio=audio;
     this.canvas=canvas;
     this.ctx=canvas.getContext('2d');
-    this.colors=['#c099ff','#54ead2'];
     this.enabled=[true,true];
     this.samples=[new Float32Array(2048),new Float32Array(2048)];
     this.peaks=[0,0];
@@ -74,9 +73,10 @@ class WaveScope {
   paint(){
     const c=this.ctx,w=this.w,h=this.h;
     if(!w || !h)return;
+    const palette=Appearance.palette;
     const mid=h/2, gain=h*.45/this.level;
     c.clearRect(0,0,w,h);
-    c.fillStyle='#ffffff22';c.fillRect(0,Math.floor(mid),w,1);
+    c.fillStyle=palette.baseline;c.fillRect(0,Math.floor(mid),w,1);
     c.lineCap='round';c.lineJoin='round';c.lineWidth=h>70?1.65:1.35;
     // Both traces use the same time window and gain. A translucent overlay
     // keeps both colors visible where the signals intersect.
@@ -92,12 +92,12 @@ class WaveScope {
         if(j===0)c.moveTo(x,y);
         else c.lineTo(x,y);
       }
-      c.strokeStyle=this.colors[i];
+      c.strokeStyle=i?palette.playWave:palette.liveWave;
       c.globalAlpha=.92;
       c.stroke();
       c.lineTo(w,mid);c.lineTo(0,mid);c.closePath();
       c.globalAlpha=.085;
-      c.fillStyle=this.colors[i];c.fill();
+      c.fillStyle=i?palette.playWave:palette.liveWave;c.fill();
     }
     c.globalAlpha=1;
     if(this.inspect==null || !this.audio.ctx || !this.peaks.some(Boolean)){
@@ -105,11 +105,11 @@ class WaveScope {
       return;
     }
     const x=this.inspect*w,index=Math.round(this.inspect*(samples-1));
-    c.fillStyle='#ffffff77';c.fillRect(Math.floor(x),0,1,h);
+    c.fillStyle=palette.inspect;c.fillRect(Math.floor(x),0,1,h);
     const values=[];
     for(let i=0;i<2;i++)if(this.peaks[i]){
       const value=this.samples[i][index];
-      c.fillStyle=this.colors[i];
+      c.fillStyle=i?palette.playWave:palette.liveWave;
       c.beginPath();c.arc(x,mid-value*gain,3,0,Math.PI*2);c.fill();
       values.push((i?'回放 ':'演奏 ')+value.toFixed(3));
     }

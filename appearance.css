@@ -1,0 +1,357 @@
+/* The same studio, keybed and gestures in either appearance. */
+#theme{width:33px;min-height:33px;padding:0;color:var(--dim)}
+#theme:hover{color:var(--ink)}
+#theme svg{transition:transform .3s cubic-bezier(.2,.8,.24,1.2)}
+#theme:hover svg{transform:rotate(-22deg)}
+#bank #bankArt{display:none}
+@media(min-width:901px) and (max-width:1410px){
+  .fileActions{gap:4px}
+  #help{display:none}
+  #views{margin-right:2px}
+}
+@media(min-width:901px) and (max-width:1090px),(max-width:540px){
+  #theme{display:none}
+}
+@media(max-width:900px){#bank i:last-of-type{display:none}}
+/* Editor geometry is shared. The dark track rail deliberately keeps its
+   original order, full-height list, row sizes, icon tints and bottom bank. */
+:root[data-theme]{
+  --seam:clamp(10px,1vw,18px);--radius:clamp(16px,1.45vw,25px);
+  & .workspace{background:transparent;border-color:transparent}
+  & #score,& #arrange{gap:var(--seam)}
+  & #studio #score.departing{background:var(--base)}
+  & #arrange .toolbar,& #rollPane,& #stage{border-radius:var(--radius);border:0}
+  & .expanded :is(#score>aside:first-child,#rollPane,.toolbar){border-radius:0}
+  & header svg,& .toolbar svg,& .controls svg{stroke-width:1.7}
+  & .conductor #position{font-weight:600}
+  & #scope.large{border-radius:var(--radius)}
+  & dialog{border-radius:22px}
+  & #mixer,& #harmonyPanel{border:0;border-radius:var(--radius);margin-left:var(--seam)}
+  @media(max-width:1249px){& #mixer{margin:0;border:1px solid var(--rim)}}
+  @media(max-width:850px){& #harmonyPanel{margin:0;border:1px solid var(--rim)}}
+  /* The moving outline follows the active tool's actual hit rectangle. */
+  & #tools{gap:7px}
+  & #tools:before,& #tools:after{
+    position:absolute;content:"";pointer-events:none;inset:3px auto 3px 0;
+    width:var(--tool-width,34px);transform:translateX(var(--tool-x,3px));
+    transition:transform .21s cubic-bezier(.21,.78,.22,1.06),width .16s;
+  }
+  & #tools:before{
+    border-radius:6px;box-shadow:0 0 0 1.4px var(--handle);
+  }
+  & #tools:after{
+    --dot:radial-gradient(circle,var(--dot-center) 0 1.8px,var(--handle) 2.15px 3.2px,transparent 3.75px);
+    border:4px solid transparent;box-sizing:content-box;top:-1px;bottom:-1px;left:-4px;
+    background:var(--dot) 0 0,var(--dot) 100% 0,var(--dot) 100% 100%,var(--dot) 0 100%;
+    background-size:8px 8px;background-repeat:no-repeat;background-origin:border-box;
+  }
+  @media(max-width:1150px){& #tools{gap:4px}}
+  @media(max-width:900px){
+    --seam:8px;--radius:15px;
+    & #tools{gap:3px}
+  }
+  @media(max-width:700px){
+    --seam:5px;--radius:12px;
+    & #tools{gap:1px}
+  }
+  @media(max-width:540px){
+    & #tools{gap:0}
+    & #tools button:not(.on){background:none}
+    & #tools:after{background-size:7px 7px}
+  }
+}
+
+:root[data-theme=dark]{
+  --handle:#ae9afb;--dot-center:#2e2b40;
+  & #arrange .toolbar{background:#18191e}
+  & #tools button:not(.on){background:#24252c}
+  & #tools button:not(.on):hover{background:#30303c}
+  & #tools button.on,& #tools button.on:hover{background:transparent;color:#d0c7ff}
+  & #tools:before{background:#393844}
+  @media(max-width:540px){& #tools button:not(.on){background:none}}
+}
+
+/* Light appearance only. In particular, the bank cover and track order
+   belong to the light rail and must never replace the dark rail. */
+:root[data-theme=light]{
+  color-scheme:light;
+  --ink:#171927;--dim:#676d82;--cyan:#664bdc;--aqua:#007c73;--red:#dd385d;
+  --base:#f5f6fb;--rim:#e5e7f0;--grid:#fff;--inset:#f5f6fa;
+  --soft:#eff0f7;--edge:#3c3c6c12;--muted:#555d73;
+  --violet:#7858ec;--wash:#eeebff;--handle:#10bacc;--dot-center:white;
+  --lift:0 8px 26px -10px #45457721,0 2px 6px #3f416909;
+  --shadow:0 18px 64px -10px #41446f36,0 2px 9px #3735580d;
+  background:var(--base);
+  & body{background:var(--base)}
+  & #studio{
+    background:
+      radial-gradient(ellipse 65% 72% at 100% 100%,#f8e4ef 0%,#efebfa7d 54%,transparent 86%),
+      radial-gradient(ellipse 54% 64% at 0 20%,#eef2fc,transparent 74%),var(--base);
+  }
+  & ::selection{background:#dcd5ff;color:#201a45}
+  & ::-webkit-scrollbar-thumb{background:#4e52702b}
+  & button:hover{background:var(--soft);color:var(--ink)}
+  & button.on{background:var(--wash);color:var(--cyan)}
+  & button.primary{background:var(--violet);color:white}
+  & button.primary:hover{background:#684bdb;color:#fff}
+  & button.outlined{border:1px solid var(--rim);background:white;color:var(--ink)}
+  & button.outlined:hover{background:var(--inset)}
+  & input,& select{background:var(--inset);color:var(--ink);border-color:var(--rim)}
+  & input:focus,& select:focus{border-color:#a795ff}
+  & input::placeholder{color:#85899a}
+  & kbd{background:var(--inset);border-color:var(--rim);color:var(--muted)}
+  & .rule,& .identity .rule,& .toolbar .rule{background:#dfe1ec}
+  & header{background:transparent}
+  & .brand h1{color:#101221}
+  & .brand span,& #project,& #theme,& #help{color:var(--muted)}
+  & #project:hover,& #theme:hover,& #open:hover,& #help:hover{background:#e9eaf4;color:var(--ink)}
+  & #save,& #open{background:#fff;color:var(--ink);border:0;box-shadow:0 1px 4px #3e3e640b}
+  & #save:hover{background:#ece9ff;color:var(--cyan)}
+  & #views{background:#e9ebf4}
+  & #views:before{background:white;box-shadow:0 1px 6px #31345713}
+  & #views button{color:var(--dim);background:transparent}
+  & #views [aria-pressed=true],& #views button:hover{color:var(--ink)}
+  & #play{
+    color:white;background:linear-gradient(130deg,#9f87ff,#7a5cf5 53%,#9968ef);
+    box-shadow:0 5px 14px -5px #896bea77,inset 0 1px #ffffff30;
+  }
+  & #play:hover{color:white;box-shadow:0 6px 18px -3px #896beaa0}
+  & #play.on{background:#1fc2ae;color:#083c42;box-shadow:0 4px 14px -5px #18c2bb7a}
+  & #record{color:#fe607d}
+  & #record.on{color:white;background:var(--red)}
+  & #stop,& #loop:not(.on),& #home,& #click:not(.on),& #take{color:#454959}
+  & .transport button:not(#play):not(.on):hover,& #click:not(.on):hover{background:#e8eaf4}
+  & .lcd,& .conductor #position{color:var(--ink)}
+  & .conductor #position span,& .conductor .lcd small{color:#767b90}
+  & .conductor #position:hover{color:var(--cyan)}
+  & .recording .conductor #position{color:var(--red)}
+  & .conductor .lcd label,& .conductor #meter{color:#494f63;border-color:#dfe0e9}
+  & #bpm,& #strength{background:none}
+
+  & #score>aside:first-child{
+    border:2px solid #ffffffdc;border-radius:var(--radius);background:#ffffff91;
+    box-shadow:inset 0 0 0 1px #464f9611,inset 0 -12px 42px -22px #bfc6e841;
+    container:rail / size;overflow:hidden;
+  }
+  & #arrange .toolbar,& #rollPane,& #stage{
+    background:#fff;box-shadow:0 1px 4px #31305908;
+  }
+  & .trackHead,& .trackHead #count,& #add,& #mix{color:var(--dim);border-color:transparent}
+  & #add:hover,& #mix:hover{background:#e9ebf5;color:var(--ink)}
+  & #bank{
+    order:-1;flex-wrap:wrap;gap:9px;border:0;border-bottom:1px solid var(--edge);
+    border-radius:15px 15px 0 0;color:var(--ink);transition:background .24s,color .18s;
+  }
+  & #bank:hover{background:#ffffffa8}
+  & #bank:active{scale:1}
+  & #bank>i,& #bank>i:first-child{color:var(--muted)}
+  & #fontTitle{font:600 12px/1.35 var(--mono);color:var(--ink);letter-spacing:-.025em}
+  & #fontTitle.unlinked{color:#be5e23}
+  & #fontInfo{color:var(--dim)}
+  & .bankLoad{color:var(--muted)}
+  & .bankLoad progress{background-color:#dfe3f1}
+  & .bankLoad progress::-webkit-progress-value{background:linear-gradient(90deg,#53dacf,#846cf6)}
+  & .bankLoad progress::-moz-progress-bar{background:#7864ed}
+  @container rail (min-width:145px) and (min-height:360px){
+    & #bank{padding:10px 10px 13px;column-gap:8px;row-gap:12px}
+    & #bank #bankArt{
+      order:-1;display:block;position:relative;flex:0 0 100%;height:clamp(48px,calc(100cqh - 343px),59cqw);
+      border-radius:calc(var(--radius) - 8px);overflow:hidden;pointer-events:none;
+    }
+    & #bankArt svg{display:block;width:100%;height:100%;transform:scale(1.04);transition:transform .6s cubic-bezier(.2,.74,.18,1)}
+    & #bankArt path{transition:transform .65s cubic-bezier(.22,.8,.25,1)}
+    & #bank:is(:hover,:focus-visible) #bankArt svg{transform:scale(1.11)}
+    & #bank:is(:hover,:focus-visible) .backCrest{transform:translate(-10px,-4px)}
+    & #bank:is(:hover,:focus-visible) .frontCrest{transform:translate(8px,5px)}
+    & #bank:active #bankArt svg{transform:scale(1.04);transition-duration:.13s}
+    & #bank>i:first-child{display:none}
+    & #bank .bankCaption{padding-inline:6px 0}
+    & #bank>i:last-of-type{margin-right:5px}
+    & #fontTitle{font-family:inherit;font-size:14px;letter-spacing:-.015em}
+    & #fontInfo{display:block;font-size:11px;overflow:hidden;text-overflow:ellipsis}
+    & #bank[aria-busy=true] #fontInfo{display:none}
+    & .trackHead{height:42px;padding-inline:17px 11px}
+    & #tracks .track{min-height:clamp(50px,11.8cqh,67px)}
+  }
+  & #tracks .track{color:var(--ink)}
+  & #tracks .track.current{background:#fff;box-shadow:var(--lift)}
+  & #tracks .track:not(.current):is(:hover,.linked){background:#ffffffbf}
+  & #tracks .track:not(.current) .trackName{color:var(--muted)}
+  & #tracks .track.current .trackName{color:var(--ink)}
+  & #tracks .track .trackName:hover{background:transparent}
+  & #tracks .track:is(:hover,.playing,.linked) .trackName{color:color-mix(in srgb,var(--track) 65%,#191d39)}
+  & #tracks .track.invisible .trackName{color:#878b98}
+  & #tracks .track .trackIcon{
+    color:color-mix(in srgb,var(--track) 78%,#24233e);background:color-mix(in srgb,var(--track) 14%,#fff);
+  }
+  & #tracks .track:is(.current,.playing) .trackIcon,& #tracks .track .trackIcon:hover{background:var(--track);color:#171832}
+  & #tracks .track.current .trackIcon{color:white}
+  & .trackDetails .row button{color:var(--muted);background:var(--soft)}
+  & .trackDetails .row button:hover{background:#e2e4f0;color:var(--ink)}
+  & .trackDetails .row button.on{background:#ffda8d;color:#5c3900}
+  & .trackDetails .row button[data-track=mute].on{background:#ffdbe5;color:#ac254c}
+
+  & .toolbar{color:#323747}
+  & .toolbar .history,& .toolbar .zoom,& #expand,& #actions{color:#686f83}
+  & .toolbar button:not(:disabled):hover{background:var(--soft);color:var(--ink)}
+  & #tools button{background:#f2f3f8;color:#282e40}
+  & #tools button:not(.on):hover{background:#e9e8fa;color:#513bcf}
+  & #tools button.on,& #tools button.on:hover{background:transparent;color:#6842dc}
+  & #tools:before{background:linear-gradient(145deg,#d8ddff,#ead6ff 62%,#fedff3)}
+  & #selection,& .toolbar #laneMenu{color:var(--dim)}
+  & #magnet.on,& #quickHarmony{color:var(--cyan)}
+  & #velocity.on,& #velocity.on:hover{background:var(--wash);color:var(--cyan)}
+  & #head{background:var(--violet)}
+  & .recording #head,& .recording #head:before{background:var(--red)}
+  & #preview{background:#12c8c8a6}
+  & #horizontal div,& #vertical div{background:#70789855}
+  & #horizontal:hover div,& #vertical:hover div{background:#7b72c4}
+  & #hint,& #keyHint,& #trackHint{background:#fff;color:var(--ink);box-shadow:var(--lift);border-color:var(--rim)}
+  & #trackHint strong,& #keyHint{color:var(--cyan)}
+  & #trackHint small{color:var(--dim)}
+  & .ghost{box-shadow:var(--shadow)}
+
+  /* Live playing and playback keep distinct colors at every scale. */
+  & .controls,& .controls .step button,& .controls #pedal,& .controls #rack,& #harmony i,& #keyWidth{color:#41465c}
+  & .controls .step,& .controls>button:hover:not(#reset){background:#ffffffd9}
+  & .controls .step span,& #chordSource,& #tone i:last-child{color:var(--dim)}
+  & .controls .step b,& #tone #instrument{color:var(--ink)}
+  & .controls #tone,& .controls #tone:hover{background:transparent}
+  & #tone:hover #instrument{color:color-mix(in srgb,var(--tone) 76%,#272446)}
+  & #tone.drop{background:white;box-shadow:0 0 0 2px var(--handle)}
+  & #harmony:before{background:#d9dbe8}
+  & #chordName,& .controls #harmony[aria-expanded=true]{color:var(--cyan)}
+  & #harmony.past #chordName{color:#8172b9}
+  & .controls #pedal.on,& #midi.on,& .controls #rack[aria-expanded=true],& .controls #keyWidth.on{
+    background:#e5defe;color:#5738c2;
+  }
+  & #liveTrace{--trace:#854ded}
+  & #playTrace{--trace:#00ab99}
+  & #scope .sources button,& #scope:not(.large) .sources button,& #waveSize{color:var(--muted)}
+  & #scope .sources button:hover,& #waveSize:hover{color:var(--ink);background:#e6e9f5}
+  & #scope.large{background:white;border-color:var(--rim);box-shadow:var(--shadow)}
+  & #scope.large #wave{
+    background-image:linear-gradient(90deg,#32385e0b 1px,transparent 1px),linear-gradient(#32385e0b 1px,transparent 1px)
+  }
+  & #waveReadout{background:#f3f4fcf5;color:var(--ink)}
+  & .keyBed{background:transparent}
+  & .key.white{background:white;color:#53596c;box-shadow:inset 0 0 0 1px #56577c10}
+  & .key.black{background:#292b3a;color:#f1f2fc;border-color:#f9f9fc}
+  & .key small{color:#7b8195}
+  & .key.white:is(:hover,.linked){background:color-mix(in srgb,var(--tone) 23%,white)}
+  & .key.black:is(:hover,.linked){background:color-mix(in srgb,var(--tone) 40%,#212334)}
+  & #keyboard .key.live{background:#b69bff;color:#211744}
+  & #keyboard .key.held{background:#dccffc}
+  & #keyboard .key.sounding:not(.live){background:#71e6d4;color:#103c42}
+  & #keyboard .key.live.sounding:after{background:#00b3a0}
+  & #effects,& .performanceOptions>*{background:white;color:var(--ink);border-color:var(--edge)}
+  & .performanceOptions>*,& #effects .vel{background:var(--inset);color:var(--muted)}
+  & .performanceOptions #panic{color:#bd3456}
+  & .dial label,& #monitor{color:var(--muted)}
+  & .dialGroup{--accent:#4d7bd6}
+  & #roomControls,& #volumeControls{--accent:var(--violet)}
+  & .dial.picked .knob{--accent:#9d58ee}
+  & .knob:before{background:#d8d9e8}
+  & #volumeControls .knob:after{box-shadow:0 0 0 2px #fff}
+  & #stage{
+    background:radial-gradient(ellipse 80% 76% at 84% 115%,#fceaf680,transparent),linear-gradient(144deg,#fff 48%,#f7f7ff);
+  }
+  & #stageBank,& .ribbonFooter{color:var(--dim)}
+  & #stageInstrument:hover{background:none;color:var(--cyan)}
+  & #stageNote.live{color:var(--violet)}
+  & #ribbon i{background:var(--ribbon-color)}
+  & #ribbon i.accidental{opacity:.46}
+  & #ribbon i:is(.aim,.live,.sounding){opacity:1}
+  & #ribbon i.aim{background:#36374f}
+  & #ribbon i.live{background:#8250ef}
+  & #ribbon i.sounding{background:#00ac99}
+  & #ribbon i.live.sounding{background:linear-gradient(#8554ef 50%,#08bda9 50%)}
+  @media(max-width:700px){
+    & #score>aside:first-child{border-width:1px}
+    & #tracks .track.current{background:#f0edff;box-shadow:none}
+    & #tracks .track.current .trackName{color:var(--cyan)}
+    & #fontTitle{font-size:10px}
+    & #bank{min-height:38px;padding-block:6px}
+    & .key.white{box-shadow:none}
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  #theme svg,#bankArt svg,#bankArt path,#tools:after{transition:none!important}
+}
+
+/* Floating surfaces and inspectors */
+:root[data-theme=light]{
+  & #volumeControls .dial label:before{color:var(--muted)}
+  & #countdown{color:#fff}
+  & hr{background:var(--rim)}
+  & #menu,& #quick,& #toneMenu,& #toast,& dialog,& dialog.library{
+    border-color:var(--edge);background:white;color:var(--ink);box-shadow:var(--shadow);
+  }
+  & dialog[open]::backdrop{background:#29274740}
+  & #close,& #bankActions button{color:var(--muted);background:var(--inset)}
+  & #close:hover,& #bankActions button:hover{color:var(--ink);background:var(--soft)}
+  & #toast{background:#252638;color:#fff}
+  & #toast a{color:#b9f4ef}
+  & #toneMenu .moreTones{background:white}
+  & #toneMenu .moreTones:hover{background:var(--inset)}
+  & #quick input{background-image:linear-gradient(to right,var(--violet) var(--fill),#dfe1ee var(--fill))}
+  & p,& summary,& .footnote,& .guide summary{color:var(--muted)}
+  & .guide summary:hover,& .guide details[open]>summary{color:var(--cyan)}
+  & body.dropping:after{background:#f9faffef}
+  & body.dropTone:after{background:#45406b20}
+  & .library .find,& #banks,& #zoneMap{background:var(--inset)}
+  & .library .find:focus-within{box-shadow:inset 0 0 0 1.5px var(--violet)}
+  & .library .find input,& .library #fontChoice{color:var(--ink);background:none}
+  & .library #groups button.on,& #mix.on,& #sectionShelf button.on{background:var(--wash);color:var(--cyan)}
+  & #presets{color:var(--ink)}
+  & .preset:hover{background:var(--inset)}
+  & .preset.chosen{background:#f2f0ff}
+  & .preset .pick:hover{background:none}
+  & .favorite,& .audition{color:var(--dim)}
+  & .audition:hover,& .audition:active{background:var(--wash);color:var(--cyan)}
+  & .favorite.on,& .favorite:hover{background:none;color:#c97503}
+  & #zoneCaption #regionInfo,& #chordDetails small,& .keyRow,& #chordDetails{color:var(--muted)}
+  & #zoneCursor{box-shadow:0 0 0 3px var(--ink)}
+  & #zoneCursor:before,& #zoneCursor:after{background:#37365a91}
+  & .unlinked .trackName:before,& #lostFonts{color:#a05421}
+
+  & #mixer,& #harmonyPanel{background:#fff}
+  & #chordDetails>div{color:var(--cyan)}
+  & #suggestions div{background:var(--inset)}
+  & #chordMap{background:#dfe2ed;--lit:#b9a1ff}
+  & #chordMap.playback{--lit:#60e2d0}
+  & #chordMap.suggested{--lit:#bcb2ff}
+  & #chordMap .natural{background:var(--inset);color:var(--muted)}
+  & #chordMap .accidental{background:#303040;color:white;border:0;box-shadow:none}
+  & #chordMap span.inChord{background:var(--lit);color:#211d38}
+  & #keyboard .key.suggested:not(.live):not(.sounding){box-shadow:inset 0 0 0 2px var(--cyan),inset 0 -6px var(--cyan)}
+  & #mixer .mixName,& #mixDetail b,& .rowSound small{color:color-mix(in srgb,var(--track,var(--kit)) 57%,#171934)}
+  & #mixDetail button,& .mixField span{color:var(--muted)}
+  & .strip:hover:not(.selected){background:var(--inset)}
+  & .meterTrack{background:var(--rim)}
+  & #mixer .mixMute:not(.on),& #mixer .mixSolo:not(.on){background:var(--soft)}
+  & .mixField input{background:none}
+  & .mixField input::-webkit-slider-runnable-track{background:linear-gradient(to right,var(--track) var(--value),#e5e6f1 var(--value))}
+  & .mixField input::-moz-range-track{background:var(--rim)}
+  @media(max-width:1249px){& #mixer{box-shadow:var(--shadow)}}
+  @media(max-width:850px){& #harmonyPanel{box-shadow:var(--shadow)}}
+
+  & #grid.tonal,& #operation,& #opFields output,& #opPlay,& #stepPlay{color:var(--cyan)}
+  & #operation{background:none}
+  & #opPlot,& #sectionLine,& #sectionShelf button:not(.on){background:var(--inset)}
+  & #opPlot i{background:var(--violet)}
+  & #opSource,& #opNote,& #opLegend,& .sectionForm label,& #bounceHint{color:var(--muted)}
+  & #opFields input,& .copyCC input,& #bounceForm input[type=checkbox]{accent-color:var(--violet)}
+  & #clipInfo,& #bounceInfo{color:var(--aqua)}
+  & #opNote.warn,& #clipInfo.warn,& #bounceInfo.warn{color:var(--red)}
+  & #sectionLine>*{background:#e0dcff;color:#5338bc}
+  & #sectionLine b{background:#bdf1e3;color:#135f55}
+  & .steps>b,& .steps>small{background:white;color:var(--dim)}
+  & .steps>small.strong{color:var(--ink)}
+  & .steps .rowSound{background:#fff}
+  & .steps .rowSound:hover,& .stepCell{background:var(--soft)}
+  & .stepCell.strong{background:#e3e5f1}
+  & .stepCell:hover{background:#d7d9ed}
+  & .stepCell.now{box-shadow:inset 0 0 0 1.5px var(--violet);background:#f3edff}
+  & .steps small.now{background:var(--wash);color:var(--cyan)}
+}

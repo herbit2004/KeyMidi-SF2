@@ -43,13 +43,13 @@ const Lanes=(()=>{
         const pt=a[i],x=r.x(pt.beat);
         if(x>r.w)break;
         if(x<right)continue;
-        c.fillStyle=pt.bpm?'#c1afff':pt.text!=null?'#f2ca86':'#6be6cd';
+        c.fillStyle=pt.bpm?Appearance.palette.tempo:pt.text!=null?Appearance.palette.text:Appearance.palette.event;
         const text=pt.bpm?formatted(pt.bpm)+' bpm':pt.text!=null?pt.text:pt.beatsPerMeasure+'/'+pt.denominator;
         const width=Math.min(120,c.measureText(text).width+8);
         c.fillRect(x,r.ruler-3,3,3);
         if(r.ppb>=26){
-          c.fillStyle='#1d1f29';c.fillRect(x+21,r.band+2,width,20);
-          c.fillStyle='#cdccd8';c.fillText(text,x+25,r.band+12,113);right=x+24+width;
+          c.fillStyle=Appearance.palette.label;c.fillRect(x+21,r.band+2,width,20);
+          c.fillStyle=Appearance.palette.labelInk;c.fillText(text,x+25,r.band+12,113);right=x+24+width;
         }
       }
     }
@@ -77,14 +77,14 @@ const Lanes=(()=>{
   function draw(r){
     const c=r.ctx,y=r.h-r.laneHeight,g=r.gutter;
     const [min,max]=range(chosen.type),base=chosen.type==='cc'?defaults[chosen.number]||0:0;
-    const colr=isTime()?'#e9c186':s.current.color;
+    const colr=isTime()?Appearance.palette.time:Appearance.color(s.current.color);
     c.save();
-    c.fillStyle='#14151bdc';c.fillRect(0,y,r.w,r.laneHeight);
-    c.font='10px ui-monospace,monospace';c.textAlign='center';c.fillStyle='#9da4b1';
+    c.fillStyle=Appearance.palette.laneShade;c.fillRect(0,y,r.w,r.laneHeight);
+    c.font='10px ui-monospace,monospace';c.textAlign='center';c.fillStyle=Appearance.palette.value;
     c.fillText(max,g/2,y+10);c.fillText(min,g/2,r.h-11);
     c.fillStyle=colr;c.fillText(short(chosen),g/2,y+r.laneHeight/2,g-5);
     c.beginPath();c.rect(g,y,r.w-g,r.laneHeight);c.clip();
-    for(const ratio of [0,.5,1]){c.fillStyle='#ffffff12';c.fillRect(g,Math.round(col(r,min+ratio*(max-min))),r.w-g,1);}
+    for(const ratio of [0,.5,1]){c.fillStyle=Appearance.palette.hairline;c.fillRect(g,Math.round(col(r,min+ratio*(max-min))),r.w-g,1);}
     const src=source(),sel=r.down?.type==='curve'?r.down:null;
     const a=E.upper(src,r.left-9/r.ppb),b=E.upper(src,r.left+r.visible+9/r.ppb);
     let value=isTime()?count(activeTime(chosen.type,Math.max(0,r.left-9/r.ppb))):base;
@@ -112,7 +112,7 @@ const Lanes=(()=>{
     let prev=-Infinity;
     for(const q of r.handles){
       if(q.x-prev<2 && !sel)continue;
-      c.fillStyle=q.e===r.hotEvent || sel?.proposed.includes(q.e)?'#fff':colr;
+      c.fillStyle=q.e===r.hotEvent || sel?.proposed.includes(q.e)?Appearance.palette.highlight:colr;
       c.beginPath();c.arc(q.x,q.y,q.e===r.hotEvent?4.8:3.1,0,Math.PI*2);c.fill();
       prev=q.x;
     }
