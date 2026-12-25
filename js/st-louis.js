@@ -187,7 +187,7 @@ function bassAndKick(b,bass,kit){
     const lag=[5,8,2,4,7][(b+i)%5]/480;
     const slide=(b===7 || b===38 || b===54 || b===63 || b===76) && i===2;
     soloNote(bass,begin+lag,Number(keys[i]),(end-begin)*gate,Math.abs(v)+lift(b),slide?'catch':null);
-    if(v>0)note(kit,begin,36,.17,v+lift(b)+(s===0?2:-2));
+    if(v>0)note(kit,begin,36,.17,v+lift(b)+(s===0?2:-2)-(b>=17 && b<29?4:0));
   });
 }
 
@@ -426,6 +426,8 @@ function create(Project){
   };
   const {sax,mute,guitar,keys,bass,kit,rhythm}=band;
   verse(sax,5,false);verse(mute,17,true);habanera(band);
+  // Keep the lower mute sample audible before the brighter F5 entry.
+  for(const n of mute.notes)if(n.midiNote>=70 && n.midiNote<=76)n.velocity=Math.min(127,n.velocity+4);
   chorus(sax,45,false);chorus(mute,69,true);
   guitarChorus(guitar);responses(band);organ(band.organ);
   for(let b=1;b<=bars;b++){
@@ -434,7 +436,7 @@ function create(Project){
   for(const [t,moves] of [
     [guitar,[[4,99,91],[28,91,87],[44,87,96],[56,96,108],[64,108,112],[68,112,95],[79,95,99]]],
     [keys,[[4,92,87],[28,87,96],[44,96,88],[56,88,83],[68,83,91],[79,91,98]]],
-    [mute,[[4,109,98],[16,98,111],[28,111,108],[44,108,98],[68,98,113]]],
+    [mute,[[4,109,98],[16,98,115],[28,115,108],[44,108,98],[68,98,113]]],
     [sax,[[16,110,100],[28,100,111],[44,111,114],[56,114,98],[68,98,104]]]
   ])for(const [b,from,to] of moves)curve(t,7,[[at(b),from],[at(b,3.75),to]]);
   // The final bass pedal sets the exact song length. Keep the MIDI

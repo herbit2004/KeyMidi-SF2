@@ -292,7 +292,7 @@ const Ferry=(()=>{
     const crash=[5,13,21,25,33,41,45,49,53,57,61,64].includes(bar);
     if(crash)hit(0,bar===45 || bar===53?57:49,bar===64?54:chorus || ride?86:67,bar===64?9:6,2);
     for(const step of kicks[bar]||pocket[groove[bar-1]][0]){
-      const v=(step===0?105:step===8?99:step===3?86:95)-(soft?11:0)+(chorus?4:0);
+      const v=(step===0?105:step===8?99:step===3?86:95)-(soft?11:0)+(chorus?-2:0);
       hit(step,36,v,1.39);
     }
     if(bar===64 || bar===29)return;
@@ -512,7 +512,7 @@ const Ferry=(()=>{
     const kit=add('鼓组','128:0',9,.88,0,104,{roomSend:.08});
     const guitar=add('主奏吉他',leadPatch,2,.8,.13,98,{roomSend:.33,echoSend:.16,chorusSend:.16});
     const sax=add('萨克斯','0:66',3,.99,-.08,108,{roomSend:.42,echoSend:.11,tone:{attack:13,release:206,brightness:-6,resonance:0}});
-    const rhythm=add('节奏吉他','0:27',4,.66,.49,99,{roomSend:.16,chorusSend:.14,tone:{attack:3,release:88,brightness:-13,resonance:0}});
+    const rhythm=add('闷音吉他','0:28',4,.70,.40,96,{roomSend:.17,chorusSend:.10,tone:{attack:3,release:96,brightness:-6,resonance:0}});
     const stringsTrack=add('弦乐','0:48',5,.78,.21,92,{roomSend:.31,tone:{attack:45,release:480,brightness:-6,resonance:0}});
     const bells=add('颤音琴','0:11',6,.58,-.41,89,{roomSend:.31,echoSend:.17,color:'#f2d166'});
     keyboards(keys,rhythm);

@@ -437,7 +437,7 @@ const Rhythm=(()=>{
       if(crash)hit(0,b%4===1?49:57,quiet?57:80+b%6);
       const kicks=stop?[0,2,3]:b===34||b===62?[0,2]:b===61?[0,1.5,2,3]:
         walk?(b%2?[0,2.5]:[0,2]):quiet?[0,1.5,2.5]:kick[figure];
-      for(const x of kicks)hit(x,36,(x===0?109:x%1?86:97)-(walk?18:quiet?9:0)+(b*5+x*2)%6);
+      for(const x of kicks)hit(x,36,(x===0?109:x%1?86:97)-(walk?18:quiet?9:0)-(b>=87 && b<95?4:0)+(b*5+x*2)%6);
       if(!stop){
         for(const x of ride?[0,1,1.5,2,3,3.5]:[0,.5,1,1.5,2,2.5,3,3.5]){
           if(x>=end || x===0 && crash)continue;
@@ -459,7 +459,9 @@ const Rhythm=(()=>{
   function solo(t){
     // First eight. A short blues answer to the vocal, descending in thirds
     // the second time. Let the rhythm section finish the sentences.
-    const play=(b,notes)=>line(t,b,notes,8);
+    // A brighter sample starts in the last, high register of the solo.
+    const play=(b,notes)=>line(t,b,notes.map(([x,k,d,v,...rest])=>
+      [x,k,d,b>=87 && k>=74?Math.round(v*(k>=79?.85:.91)):v,...rest]),8);
     play(63,[[0,62,.86,107,'scoop'],[1,65,.43,98],[1.5,67,1.26,103,'blue'],[3,65,.45,86],[3.5,62,.35,89],
              [4,60,1.18,97,'sing'],[5.5,58,.34,81],[6,57,.53,92],[6.5,60,.34,94],[7,62,.55,103]]);
     play(65,[[.5,65,.36,99],[1,69,.52,95],[1.5,70,.32,102],[2,70,1.64,111,'full'],
@@ -504,7 +506,7 @@ const Rhythm=(()=>{
     play(93,[[0,62,.53,110],[.5,65,.34,98],[1,70,.28,111],[1.5,74,.3,90],[2,77,.84,113,'lip'],
              [3,74,.51,94],[3.5,71,.32,96],[4,72,1.55,118,'scoop'],[6,69,.44,106],[6.5,65,.33,94],[7,63,.47,97],[7.5,60,.31,92]]);
     contour(t,7,[[at(63),112],[at(71),114],[at(78),107],[at(83),113],
-      [at(87),116],[at(93),118],[at(94,3.9),108]],2);
+      [at(87),110],[at(93),112],[at(94,3.9),108]],2);
     cc(t,7,at(103),98);
     for(const [b,d] of [[64,4],[68,3.5],[77,3.9],[80,4],[84,3.8],[91,4.2]]){
       const a=at(b);

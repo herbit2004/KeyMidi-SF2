@@ -4,7 +4,7 @@
 // pp. 2–3. Sam Carner collection, Johns Hopkins, MS-MUS-0060, box 44,
 // folder 2190. https://archive.org/details/carner_44_2190/page/n1/mode/2up
 // The two vocal lines and piano bookends come from this US public-domain
-// print. New rhythm section, horn answers and electric guitar chorus.
+// print. New rhythm section, horn answers and steel-string guitar chorus.
 const title='Basin Street Blues';
 const form=[
   [1,'钢琴引子'],[5,'主歌 · 萨克斯'],[13,'主歌 · 小号应答'],
@@ -243,7 +243,7 @@ const soloChords=[
 ];
 function pianoPart(t){
   pianoEnds(t);
-  for(const [bar,chart,boost] of [[5,pianoVerse,0],[21,chorusChords,0],[37,soloChords,0],[53,chorusChords,3]]){
+  for(const [bar,chart,boost] of [[5,pianoVerse,0],[21,chorusChords,0],[37,soloChords,-3],[53,chorusChords,3]]){
     chart.forEach((row,i)=>{
       for(const [x,c,d,v] of row){
         // Re-voice the return higher on offbeats, then thin to just the
@@ -264,7 +264,7 @@ function pianoPart(t){
 // New chorus over the 1929 changes. Play the second answer an octave
 // higher. The same string bends into the downbeat, releases, then leaves
 // the horn break exposed before the final two descending double stops.
-const leadPatch='0:27';
+const leadPatch='0:25';
 const solo=[
   [[.5,60,.29,90],[1,63,.24,84,'quarter'],[1.31,64,.22,89],[1.5,67,.82,105,'slide'],[2.5,69,.44,98],[3,70,.66,104,'quarter'],[3.75,67,.2,79]],
   [[0,68,.88,112,'slide'],[1,71,.34,99],[1.5,74,.39,106],[2,76,1.04,107,'sigh'],[3.5,74,.27,94]],
@@ -565,9 +565,9 @@ function create(Project){
   const band={
     sax:part('次中音萨克斯','0:66',0,.93,108,-.10,.34,tone(9,136,-5)),
     mute:part('弱音小号','0:59',1,.99,109,.17,.36,{color:'#93baf6',...tone(7,127,-2)}),
-    guitar:part('清音电吉他',leadPatch,2,.94,101,.24,.28,{echoSend:.093,chorusSend:.11,...tone(1,172,-5)}),
+    guitar:part('钢弦吉他',leadPatch,2,.90,101,.15,.28,{echoSend:.073,chorusSend:.09,...tone(6,208,-5)}),
     piano:part('三角钢琴','0:0',3,.87,102,-.33,.23,{color:'#bf9dff'}),
-    bass:part('原声贝斯','0:32',4,.88,103,0,.05,{color:'#54d4b1',...tone(0,103,-3)}),
+    bass:part('原声贝斯','0:32',4,.79,100,0,.05,{color:'#54d4b1',...tone(0,103,-3)}),
     kit:part('爵士鼓组','128:32',9,.87,103,0,.12,{color:'#fa777a'}),
     organ:part('拉杆风琴','0:16',5,.64,89,.35,.29,{color:'#b2db72',chorusSend:.19,...tone(18,147,-6)}),
     bone:part('长号','0:57',6,.79,96,-.28,.32,{color:'#fccc84',...tone(10,110,-5)})
@@ -577,10 +577,10 @@ function create(Project){
   // Balance the solo chairs before each hand-off. CC7 survives SMF
   // export even when the user chooses to leave mixer settings local.
   for(const [t,moves] of [
-    [band.piano,[[4,102,95],[20,95,93],[34,93,102],[36,102,92],[52,92,96],[66,96,103]]],
+    [band.piano,[[4,102,95],[20,95,93],[34,93,102],[36,102,90],[52,90,96],[66,96,103]]],
     [band.sax,[[20,108,97],[36,97,93],[52,93,106],[60,106,97]]],
     [band.mute,[[20,109,115],[36,115,104],[60,104,114]]],
-    [band.guitar,[[36,101,113],[52,113,101],[66,101,105]]]
+    [band.guitar,[[36,101,110],[52,110,101],[66,101,105]]]
   ]){
     for(const [bar,v,w] of moves)curve(t,7,at(bar,1),2.94,[[0,v],[1,w]]);
   }

@@ -19,7 +19,7 @@ test('Georgia · Southern Music 1930 序唱、AABA、回应句、还原 B 和两
   assert.equal(p.key,'F');assert.equal(p.beatsPerMeasure,2);assert.equal(p.denominator,2);
   assert.equal(P.clock(p).clickAt(.1),2);
   const verse=[69,69,69,60,69,69,69,61,69,69,70,66,69,67,72,69,72,69,67,65,69,74,62,69,69];
-  assert.deepEqual(pitches(27,5,12),[...verse,65,72]);
+  assert.deepEqual(pitches(26,5,12),[...verse,65,72]);
   assert.deepEqual(pitches(65,13,20),[...verse,65]);
   const opening=[69,72,69,67,69,74,69,67,65,67,69,72,76,74,70];
   assert.deepEqual(pitches(65,21,27),[...opening,74,69,67,72]);
@@ -46,9 +46,9 @@ test('Georgia · 八轨音色、十六小节吉他独奏、尾奏踏板、曲线
   assert.equal(p.sections.length,11);
   assert.ok(clock.seconds(end)>223 && clock.seconds(end)<225);
   assert.equal(p.tracks.find(t=>t.channel===9).patch,'128:0');
-  const solo=notes(27,53,68);
+  const solo=notes(26,53,68);
   assert.ok(solo.length>100 && solo.some((n,i)=>solo[i-1]?.startTime===n.startTime));
-  const lane=p.tracks.find(t=>t.patch==='0:27').events.filter(e=>e.beat>=bar(53) && e.beat<bar(69));
+  const lane=p.tracks.find(t=>t.patch==='0:26').events.filter(e=>e.beat>=bar(53) && e.beat<bar(69));
   assert.ok(lane.some(e=>e.type==='bend' && e.value===8191));
   assert.ok(lane.some(e=>e.type==='bend' && e.value<=-4000));
   assert.ok(notes(4,84,84).some(n=>n.endTime===end && n.tail>1));

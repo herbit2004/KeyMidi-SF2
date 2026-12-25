@@ -430,8 +430,8 @@ function create(Project){
   const {part,envelope}=sheet;
   const tone=(attack,release,brightness)=>({tone:{attack,release,brightness,resonance:0}});
   const band={
-    horn:part('弱音小号','0:59',0,1.02,116,71,.31,{color:'#f4bd74',echoSend:.065,...tone(5,130,-7)}),
-    sax:part('次中音','0:66',1,.96,96,55,.32,{color:'#ea8c7e',...tone(6,146,-5)}),
+    horn:part('弱音小号','0:59',0,1.09,116,71,.31,{color:'#f4bd74',echoSend:.065,...tone(5,130,-7)}),
+    sax:part('次中音','0:66',1,.91,96,55,.32,{color:'#ea8c7e',...tone(6,146,-5)}),
     guitar:part('爵士吉他','0:26',2,.84,87,78,.21,{chorusSend:.13,echoSend:.09,...tone(1,123,-2)}),
     keys:part('电钢琴','0:4',3,.69,92,46,.18,{chorusSend:.18}),
     bass:part('原声贝斯','0:32',4,.80,94,64,.05,{color:'#55daba',...tone(0,94,-3)}),
@@ -443,6 +443,9 @@ function create(Project){
   accompaniment(sheet,band);
   bassPart(sheet,band);
   drums(sheet,band);
+  // The brush kit jumps in level at these four tom samples. Keep
+  // the quiet swishes and the low floor tom at their written touch.
+  for(const n of band.kit.notes)if([43,45,47,48].includes(n.midiNote))n.velocity=Math.round(n.velocity*.80);
   breaks(sheet,band);
   responses(sheet,band);
   for(const t of Object.values(band)){

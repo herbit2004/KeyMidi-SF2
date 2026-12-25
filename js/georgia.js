@@ -9,7 +9,7 @@ const score=require('../tools/phrasing.cjs');
 const title='Georgia on My Mind',bars=84;
 const form=[
   [1,'吉他引子'],[5,'序唱'],[13,'中音接句'],[21,'主题'],[29,'木管应答'],
-  [37,'小调桥段'],[45,'第一结尾'],[53,'电吉他独奏'],[61,'推弦变奏'],
+  [37,'小调桥段'],[45,'第一结尾'],[53,'爵士吉他独奏'],[61,'推弦变奏'],
   [69,'弦乐桥段'],[77,'终曲']
 ];
 const tempos=[
@@ -187,7 +187,9 @@ function comp({note,cc,envelope},{keys,nylon}){
   ].join('');
   for(const [i,row] of chart.entries()){
     const bar=i+1,lift=power(bar),quiet=bar<5 || bar===20 || bar>=83;
-    const damp=bar>=53 && bar<69;
+    const damp=bar>=53 && bar<69,bridge=bar>=69 && bar<77;
+    // Leave the upper register to the returning strings. The nylon
+    // answers off the beat instead of doubling downbeats with the alto.
     // Short measures with two or three changes keep their exact printed
     // offsets, even where the left hand anticipates the next bass note.
     for(const [j,{x,notes:[,chord]}] of row.entries()){
@@ -202,9 +204,9 @@ function comp({note,cc,envelope},{keys,nylon}){
       for(const [u,[s,d,v]] of hands.entries()){
         const hold=Math.min(d,len-s-.33);
         for(const [k,pitch] of chord.entries()){
-          if((u>0 && k===1) || (damp && k===3 && bar%2))continue;
+          if((u>0 && k===1) || (damp && k===3 && bar%2) || (bridge && k===3))continue;
           const lag=(quiet?8:4)*k+(s%2?13:5);
-          const vel=v+lift+[-1,-6,-4,3][k]+(bar+3*k)%5-2;
+          const vel=v+lift-(bar<=12?4:bridge?5:0)+[-1,-6,-4,3][k]+(bar+3*k)%5-2;
           note(keys,bar,x+s,pitch,hold-lag/120,vel,undefined,lag);
         }
       }
@@ -218,21 +220,22 @@ function comp({note,cc,envelope},{keys,nylon}){
     if([1,2,20,28,36,43,51,52,68,76,83].includes(bar))continue;
     const rhythm=bar===84?[[8,3.47]]:strikes[strum[i]];
     for(const [j,[x,d]] of rhythm.entries()){
+      if(bridge && (x%4===0 || j>1) || bar<=12 && x%4===0 && j===0)continue;
       const [, ,grip]=row.findLast(c=>c.x<=x).notes;
       const pitches=j%2?grip.slice().reverse():grip;
       for(const [k,pitch] of pitches.entries()){
-        if(k===1 && (j===1 || damp))continue;
+        if(k===1 && (j===1 || damp || bridge))continue;
         const lag=4+5*k+(x%2?10:0);
-        const vel=58+lift+(j%2?-4:4)+[2,-4,0][k]+(bar*3+k)%5;
+        const vel=58+lift-(bridge || bar<=12?5:0)+(j%2?-4:4)+[2,-4,0][k]+(bar*3+k)%5;
         note(nylon,bar,x,pitch,d-lag/120,vel,undefined,lag);
       }
     }
   }
   envelope(keys,7,4,[[0,93],[15,87]]);
   envelope(keys,7,52,[[0,87],[15,82]]);
-  envelope(keys,7,68,[[0,82],[15,92]]);
-  envelope(keys,7,76,[[0,92],[15,85]]);
-  envelope(keys,7,82,[[0,85],[15,94]]);
+  envelope(keys,7,68,[[0,82],[15,85]]);
+  envelope(keys,7,76,[[0,85],[15,89]]);
+  envelope(keys,7,82,[[0,89],[15,94]]);
 }
 
 // A syncopated electric-bass line. Each bridge has its own set of answers
@@ -302,8 +305,8 @@ function lowEnd({line,note,envelope},{bass}){
       }
     }
   }
-  envelope(bass,7,52,[[0,93],[15,97]]);
-  envelope(bass,7,76,[[0,97],[15,93]]);
+  envelope(bass,7,52,[[0,93],[15,90]]);
+  envelope(bass,7,76,[[0,90],[15,93]]);
 }
 
 function electric({line,envelope},{lead}){
@@ -332,8 +335,8 @@ function electric({line,envelope},{lead}){
     const lag=[7,14,3,8,9,5,4,12][i%8];
     line(lead,53+i,phrase.map(([x,k,d,v,a])=>[x,k,d,v,a,x%2===1?8:0]),lag);
   }
-  envelope(lead,7,52,[[0,99],[14,114]]);
-  envelope(lead,7,68,[[7,114],[15,99]]);
+  envelope(lead,7,52,[[0,94],[14,108]]);
+  envelope(lead,7,68,[[7,108],[15,94]]);
   for(const [i,strong] of [125,121,127,123,125,127,126,124].entries()){
     envelope(lead,11,53+2*i,[[0,116],[5,strong],[12,117],[17,121],[24,strong],[30.8,111]]);
   }
@@ -367,7 +370,7 @@ function electric({line,envelope},{lead}){
     [84,[0,60,4.31,78],[4.5,57,2.61,75],[8,53,5.82,84],[8,60,5.77,74],[8,67,5.69,73]]
   ];
   for(const [b,...phrase] of answers)line(lead,b,phrase,8);
-  envelope(lead,7,12,[[8,112],[15,99]]);
+  envelope(lead,7,12,[[8,107],[15,94]]);
 }
 
 function colors({line,note,envelope},{alto,flute,strings}){
@@ -532,7 +535,7 @@ function create(Project){
   const tone=(attack,release,brightness)=>({tone:{attack,release,brightness,resonance:0}});
   const band={
     alto:part('中音萨克斯','0:65',0,.96,107,61,.36,{color:'#ffae62',echoSend:.075,...tone(10,151,-9)}),
-    lead:part('清音电吉他','0:27',1,1.01,112,74,.29,{color:'#8bdab6',chorusSend:.17,echoSend:.115,...tone(2,158,-3)}),
+    lead:part('爵士吉他','0:26',1,.83,107,69,.29,{color:'#8bdab6',chorusSend:.105,echoSend:.077,...tone(5,211,-3)}),
     keys:part('电钢琴','0:4',2,.71,93,46,.16,{chorusSend:.19}),
     bass:part('指弹贝斯','0:33',3,.82,93,64,.03,tone(0,94,-6)),
     kit:part('鼓组','128:0',9,.85,102,64,.12),
@@ -546,6 +549,8 @@ function create(Project){
   electric(sheet,band);
   colors(sheet,band);
   drums(sheet,band);
+  envelope(band.kit,7,52,[[0,102],[15,97]]);
+  envelope(band.kit,7,76,[[0,97],[15,102]]);
   for(const t of [band.keys,band.lead,band.bass,band.flute,band.nylon]){
     envelope(t,11,84,[[0,116],[8,118],[11.5,101],[14,70],[15.85,24]]);
   }

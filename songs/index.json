@@ -5,7 +5,7 @@
     "title": "末班渡轮",
     "credit": "KeyMidi 原创",
     "style": "夜航 · 灵魂爵士",
-    "tags": "Last Ferry 电钢琴 Rhodes 指弹贝斯 萨克斯 鼓 主奏吉他 弦乐 颤音琴",
+    "tags": "Last Ferry 电钢琴 Rhodes 指弹贝斯 萨克斯 鼓 主奏吉他 闷音吉他 弦乐 颤音琴",
     "accent": "#69d7c3",
     "cue": 16,
     "spots": [
@@ -61,13 +61,13 @@
     "file": "basin.json",
     "title": "Basin Street Blues",
     "credit": "Spencer Williams · 1929 年印本",
-    "style": "新奥尔良 · 铜管与清音吉他",
+    "style": "新奥尔良 · 铜管与钢弦吉他",
     "tags": "钢琴 次中音萨克斯 弱音小号 原声贝斯 爵士鼓组 拉杆风琴 长号 爵士 布鲁斯",
     "accent": "#efac87",
     "cue": 16,
     "spots": [
       {"title":"弱音小号","beat":80,"patch":"0:59","lane":"expression"},
-      {"title":"吉他独奏","beat":144,"patch":"0:27","lane":"bend"},
+      {"title":"吉他独奏","beat":144,"patch":"0:25","lane":"bend"},
       {"title":"合奏尾声","beat":240,"patch":"0:57","lane":"velocity"}
     ]
   },
@@ -77,13 +77,13 @@
     "title": "Georgia on My Mind",
     "credit": "Hoagy Carmichael · 1930",
     "style": "慢拍灵魂爵士 · 中音萨克斯",
-    "tags": "Georgia 清音电吉他 电钢琴 指弹贝斯 标准鼓组 尼龙吉他 长笛 弦乐 F",
+    "tags": "Georgia 爵士吉他 电钢琴 指弹贝斯 标准鼓组 尼龙吉他 长笛 弦乐 F",
     "accent": "#a6d59a",
     "cue": 80,
     "spots": [
-      {"title":"序唱","beat":16,"patch":"0:27","lane":"expression"},
+      {"title":"序唱","beat":16,"patch":"0:26","lane":"expression"},
       {"title":"长笛桥段","beat":144,"patch":"0:73","lane":"expression"},
-      {"title":"推弦独奏","beat":208,"patch":"0:27","lane":"bend"}
+      {"title":"推弦独奏","beat":208,"patch":"0:26","lane":"bend"}
     ]
   },
   {

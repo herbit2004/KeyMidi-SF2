@@ -31,8 +31,8 @@
 
 - **St. James Infirmary Blues** 使用 Carl Sandburg 编《[The American Songbag](https://commons.wikimedia.org/wiki/File:Carl_Sandburg_-_The_American_Songbag.pdf)》，Harcourt, Brace，1927 年，第 228–231 页的 *Those Gambler’s Blues*。按 A 组第 1、3、4、5、7 节的音高及时值编排，保留 6/8 和两拍律动。这是[早期旋律版本](https://balladindex.org/Ballads/San228.html)，与后来的爵士录音有别。[编曲](js/james.js)
 - **St. Louis Blues** 采用 W. C. Handy 的 [1914 年孟菲斯 Pace & Handy 初版](https://commons.wikimedia.org/wiki/File:W._C._Handy_-_St._Louis_Blues_%281914,_Pace_and_Handy%29.pdf)，版号 The St. L. B. 4，第 2–5 页。原谱 2/4 的时值等比扩大为 4/4。中段转入 G 小调哈巴涅拉，回到布鲁斯副歌后加入吉他独奏。[编曲](js/st-louis.js)
-- **Basin Street Blues** 采用 Spencer Williams 的 [Mayfair Music Corp. 1929 年纽约印本](https://archive.org/details/carner_44_2190/page/n1/mode/2up)，约翰霍普金斯大学 Sheridan 图书馆 Sam Carner 藏品 MS-MUS-0060，盒 44，文件夹 2190。第 2 页为钢琴引子及主歌，第 3 页为副歌与两种尾房。保留两种结尾，在两轮副歌之间插入十六小节清音电吉他独奏。[编曲](js/basin.js)
-- **Georgia on My Mind** 采用 Hoagy Carmichael 的 [Southern Music 1930 年纽约初版](https://imslp.org/wiki/Georgia_on_My_Mind_(Carmichael,_Hoagy)#IMSLP1009862)，IMSLP #1009862，第 3–5 页。原谱词作者 Stuart Gorrell。保留 F 大调、2/2 拍、序唱、AABA 和两个终止句。第二轮前十六小节用电吉他即兴段取代。[编曲](js/georgia.js)
+- **Basin Street Blues** 采用 Spencer Williams 的 [Mayfair Music Corp. 1929 年纽约印本](https://archive.org/details/carner_44_2190/page/n1/mode/2up)，约翰霍普金斯大学 Sheridan 图书馆 Sam Carner 藏品 MS-MUS-0060，盒 44，文件夹 2190。第 2 页为钢琴引子及主歌，第 3 页为副歌与两种尾房。保留两种结尾，在两轮副歌之间插入十六小节钢弦吉他独奏。[编曲](js/basin.js)
+- **Georgia on My Mind** 采用 Hoagy Carmichael 的 [Southern Music 1930 年纽约初版](https://imslp.org/wiki/Georgia_on_My_Mind_(Carmichael,_Hoagy)#IMSLP1009862)，IMSLP #1009862，第 3–5 页。原谱词作者 Stuart Gorrell。保留 F 大调、2/2 拍、序唱、AABA 和两个终止句。第二轮前十六小节用爵士吉他即兴段取代。[编曲](js/georgia.js)
 - **Ain’t Misbehavin’** 采用 Thomas Waller 和 Harry Brooks 作曲的 [Mills Music 纽约 1929 年版](https://levysheetmusic.mse.jhu.edu/collection/155/004a)，约翰霍普金斯大学 Lester S. Levy 馆藏 155/004a，第 3–5 页。原谱词作者 Andy Razaf。保留主歌、副歌和两种尾房。次中音萨克斯与单簧管轮流呈示主题，吉他与颤音琴接续。[编曲](js/aint.js)
 
 ## 实现参考
