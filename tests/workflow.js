@@ -426,6 +426,7 @@ window.workflow=async function(report,bundled=false){
   const stageP=Project.create();loadProject(stageP);await wait(50);
   $('record').click();await wait(85);$('performView').click();await Motion.settled();await wait(40);
   assert(s.recording && !$('stage').hidden && !$('roll').clientWidth,'演奏切换保持录制');
+  $('showRibbon').click();await Motion.settled();
   const strip=$('ribbon'), stripBounds=strip.getBoundingClientRect();
   const gliss=(event,i,v)=>strip.dispatchEvent(new PointerEvent('pointer'+event,{bubbles:true,pointerId:14,
     clientX:stripBounds.left+(i+.5)*stripBounds.width/37,clientY:stripBounds.top+v*stripBounds.height}));

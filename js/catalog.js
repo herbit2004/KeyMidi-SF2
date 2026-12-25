@@ -69,6 +69,7 @@ const Catalog=(()=>{
     const names=['pointerdown','keydown','drop'];
     for(const name of names)window.addEventListener(name,touch,{capture:true,once:true});
     const idle=()=>ticket===pending && !busy && !s.running && !s.live.size && !s.recording && !dialog.open;
+    // Old library bookmarks also start with an editable score, no modal.
     const direct=demoLink && demoLink!=='library';
     const online=location.protocol!=='file:'||offline;
     // Start the SF2 and the chosen score in parallel. Never let a slow
@@ -87,9 +88,11 @@ const Catalog=(()=>{
         if(result instanceof Error){
           if(direct || restore || !await LocalProjects.recover(false,idle))toast(result.message);
         }
-        else if(result)install(...result,true);
+        else if(result){
+          install(...result,true);
+          if(!direct && !result[0].warnings?.length)introNotice();
+        }
       }
-      if(idle() && demoLink==='library')open();
     }finally{
       for(const name of names)window.removeEventListener(name,touch,true);
       ready=true;invalidate('init');
@@ -102,7 +105,7 @@ const Catalog=(()=>{
       <div class="catalogNavigator">
         <div class="catalogFilter">
           <input type="search" id="songFilter" placeholder="曲名、乐器、风格" aria-label="搜索曲目">
-          <button id="shuffleSong" title="随机选一首" aria-label="随机选一首">${icon('shuffle')}</button>
+          <button id="shuffleSong" title="随机预览一首" aria-label="随机预览一首">${icon('shuffle')}</button>
           <button id="reloadSongs" title="刷新曲库" aria-label="刷新曲库" ${offline?'hidden':''}>${icon('refresh')}</button>
         </div>
         <div id="songList" aria-label="曲目"></div>

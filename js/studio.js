@@ -28,19 +28,24 @@ const Stage=(()=>{
     bar.className=[1,3,6,8,10].includes(i%12)?'accidental':'natural';
     ribbon.append(bar);keys.push(bar);
   }
-  function update(live,heard){
+  let flow=true;
+  function update(live,heard,colors){
     if(stage.hidden)return;
     const play=new Set(heard.map(x=>x.n.midiNote)),down=new Set(live.map(x=>x.pitch));
     const lo=base();
     $('stageInstrument').firstElementChild.textContent=toneName(s.current.patch);
     $('stageBank').textContent=trackName(s.current)===toneName(s.current.patch)?$('patchName').textContent:trackName(s.current);
     stage.style.setProperty('--tone',s.current.color);
-    for(const [i,el] of keys.entries()){
+    if(flow)Waterfall.request();
+    else for(const [i,el] of keys.entries()){
+      keyColor(el,colors.get(lo+i));
       el.classList.toggle('live',down.has(lo+i));
       el.classList.toggle('sounding',play.has(lo+i));
     }
     const notes=[...(down.size?down:play)].sort((a,b)=>a-b);
-    $('stageNote').textContent=notes.slice(0,6).map(Project.noteName).join('  ')+(notes.length>6?' …':'');
+    const label=notes.slice(0,6).map(Project.noteName).join('  ')+(notes.length>6?' …':'');
+    if($('stageNote').textContent!==label)$('stageNote').textContent=label;
+    $('stageNote').style.color=(live.at(-1)?.track || heard[0]?.t || s.current).color;
     $('stageNote').classList.toggle('live',!!down.size);
     if(hover<0)caption();
   }
@@ -91,6 +96,21 @@ const Stage=(()=>{
   ribbon.onpointercancel=ribbon.onpointerup=ribbon.onlostpointercapture=end;
   window.addEventListener('blur',stop);
   $('stageInstrument').onclick=()=>$('tone').click();
+  function layout(){
+    const enabled=!stage.hidden && flow;
+    body.classList.toggle('noteFlow',enabled);
+    stage.classList.toggle('sheet',flow);
+    active($('showFlow'),flow);active($('showRibbon'),!flow);
+    Waterfall.show(enabled);
+  }
+  function surface(next){
+    if(flow===next)return;
+    stop();flow=next;
+    Motion.move('mode',layout);
+    refreshLights(true);
+  }
+  $('showFlow').onclick=()=>surface(true);
+  $('showRibbon').onclick=()=>surface(false);
   function mode(on){
     if(on===!stage.hidden)return;
     if(roll.down)roll.cancel();
@@ -100,6 +120,7 @@ const Stage=(()=>{
     Motion.move('mode',()=>{
       body.classList.toggle('performing',on);
       stage.hidden=!on;
+      layout();
     });
     $('arrangeView').setAttribute('aria-pressed',!on);
     $('performView').setAttribute('aria-pressed',on);

@@ -338,6 +338,7 @@ class Session {
     this.output?.liveOn(id,track,pitch,velocity,this.program(track,state),layered?this.layerTargets():undefined);
     const k={track,pitch,soundingPitch:Project.pitch(track,pitch),velocity,off,held:false};
     this.live.set(id,k);
+    this.traceVoice?.('on',k,this.audio.ctx.currentTime);
     if(this.recording && !this.counting){
       k.pass=this.passAt(this.audio.ctx.currentTime);
       const at=bound(RecordingData.position(this,start),this.beginBeat,this.endBeat-1/480);
@@ -374,6 +375,7 @@ class Session {
     }
     const k=this.live.get(id);
     if(!k)return;
+    this.traceVoice?.('off',k,this.audio.ctx.currentTime);
     k.off();this.output?.liveOff(k.outputId??id);
     if(k.record){
       this.extendTake(k);
@@ -404,6 +406,7 @@ class Session {
     }
     if(this.damped(k.track)||k.captured){
       k.held=true;
+      this.traceVoice?.('up',k,this.audio.ctx.currentTime);
       // Vacate the physical id for repeated notes while a pedal holds a voice.
       k.outputId=id;
       this.live.delete(id);

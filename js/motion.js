@@ -58,7 +58,7 @@ const Motion=(()=>{
     if(kind==='rack')return rack(change);
     if((kind==='expand'||kind==='mode') && active.has($('effects')))cancel($('effects'));
     const selectors={
-      mode:['#score','#stage','.controls','.keyBed','#mixer','#harmonyPanel'],
+      mode:['#score','#stage','.controls','.keyBed','#effects','#mixer','#harmonyPanel'],
       harmony:['#score','#stage','#mixer','#harmonyPanel'],
       expand:['#editor','.performance','#effects'],
       scope:['#scope']

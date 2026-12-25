@@ -24,6 +24,13 @@ function measure(){
       if(r(child).width>0 && (r(child).right>r(el).right+2 || r(child).left<r(el).left-2))issues.push(name+' ← '+(child.id||child.className));
     }
   }
+  if(params.has('flow')){
+    const canvas=r(doc.getElementById('fallCanvas')),bed=r(doc.querySelector('.keyBed'));
+    if(Math.abs(canvas.bottom-bed.top)>1 || Math.abs(canvas.left-bed.left)>1 || Math.abs(canvas.width-bed.width)>1)issues.push('flow alignment');
+    const selector=doc.querySelector('.stageModes'),buttons=selector.querySelectorAll('button');
+    if(canvas.height<68 || selector.scrollWidth>selector.clientWidth+1 || r(buttons[1]).right>canvas.right)issues.push('flow controls');
+    return frame.width+'×'+frame.height+' · 卷帘 / 音流 '+Math.round(canvas.width)+'×'+Math.round(canvas.height)+' · '+(issues.join(', ')||'OK');
+  }
   const head=r(doc.querySelector('.trackHead')),bank=r(doc.querySelector('#bank')),list=r(doc.querySelector('#tracks'));
   const rail=doc.querySelector('#score>aside:first-child'),box=r(rail);
   const style=frame.contentWindow.getComputedStyle(rail);
@@ -70,6 +77,8 @@ frame.onload=()=>{
     if(requested)return;
     if(frame.contentDocument.querySelectorAll('#tracks>.track').length!==9 && performance.now()<deadline)requestAnimationFrame(initial);
     else{
+      if(params.has('flow'))frame.contentDocument.getElementById('performView').click();
+      if(params.has('rack'))frame.contentDocument.getElementById('rack').click();
       if(params.has('parts'))frame.contentDocument.getElementById('partView').click();
       if(params.has('clips'))frame.contentDocument.getElementById('clipView').click();
       if(params.has('harmony'))frame.contentDocument.getElementById('harmony').click();

@@ -1728,3 +1728,79 @@ dialog.library{width:min(692px,96vw);background:#202127}
   .songTransport{gap:7px}
   #songSpots button{padding-inline:6px}
 }
+
+/* Performance: the upper edge of the piano is the zero-time line. */
+.key:is(.live,.sounding),.key.sounding:not(.live),.key.held,
+#ribbon i:is(.live,.sounding),#ribbon i.live.sounding{background:var(--pressed,var(--tone));color:var(--ink)}
+.key:is(.live,.sounding) small{color:inherit}
+.key:is(.live,.sounding):before{background:currentColor}
+.key.held:before{background:none;outline-color:currentColor}
+.key.live.sounding:after{background:currentColor;opacity:.52}
+.stageModes{align-self:start;flex-shrink:0;gap:0;background:#292a31;border-radius:12px;padding:3px;position:relative}
+.stageModes:before{content:'';position:absolute;inset:3px auto 3px 3px;border-radius:9px;width:calc(50% - 3px);background:#41424b;transition:transform .24s cubic-bezier(.2,.78,.23,1)}
+#stage:not(.sheet) .stageModes:before{transform:translateX(100%)}
+.stageModes button{position:relative;border-radius:9px;font-size:12px;color:#adb0bd;background:none;gap:5px;padding:0 12px;min-height:32px;flex:1}
+.stageModes button:is([aria-pressed=true],:hover){color:#fff}
+.stageModes button svg{width:14px;height:14px;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;fill:none}
+#stageNote{flex:1;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#stage:not(.sheet) :is(#fallCanvas,.flowKey),#stage.sheet :is(#ribbon,.ribbonFooter){display:none}
+#stage.sheet{position:relative;padding:0;overflow:hidden;border-radius:var(--panel-radius) var(--panel-radius) 0 0;background:#16171c}
+.noteFlow .workspace{border:none}
+.noteFlow .performance{display:flex;flex-direction:column}
+.noteFlow #effects{order:1;margin-top:0}
+.noteFlow .keyBed{order:-2}
+.noteFlow #keyView{order:-1}
+.noteFlow :is(#mixer,#harmonyPanel){
+  position:absolute;z-index:8;inset:0 0 0 auto;width:min(365px,100%);max-height:none;box-shadow:-10px 0 28px #0003
+}
+.noteFlow #keyboard{height:clamp(106px,20.5vh,250px)}
+.noteFlow .controls{min-height:clamp(65px,8.4vh,92px)}
+.noteFlow #studio{padding-bottom:4px}
+.noteFlow #effects:not([hidden]){margin-bottom:9px}
+#fallCanvas{display:block;position:absolute;inset:0;width:100%;height:100%}
+#stage.sheet .stageTitle{
+  position:absolute;inset:0 0 auto;z-index:1;align-items:center;pointer-events:none;padding:clamp(12px,2.6vh,32px) clamp(14px,2.2vw,46px) 0;
+}
+#stage.sheet .stageTitle :is(button,.stageModes){pointer-events:auto}
+#stage.sheet #stageInstrument{font-size:clamp(24px,min(3.1vw,5vh),54px);line-height:1.1;gap:9px;letter-spacing:-.04em}
+#stage.sheet #stageInstrument svg{width:17px}
+#stage.sheet #stageNote{font-size:clamp(15px,min(2.2vw,3.3vh),38px);align-self:start;margin-top:4px;letter-spacing:-.05em}
+#stage.sheet #stageBank{margin-bottom:5px;font:500 11px var(--mono)}
+#stage.sheet #stageBank:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--tone);margin-right:7px}
+.flowKey{position:absolute;right:clamp(14px,2.2vw,46px);top:calc(clamp(12px,2.6vh,32px) + 47px);font-size:11px;color:#a8aab7;display:flex;gap:15px;pointer-events:none}
+@media(max-width:800px){
+  .noteFlow .controls{min-height:77px}
+  #stage .stageModes button{padding-inline:8px;font-size:11px;gap:4px}
+  #stage .stageModes svg{width:12px}
+  #stage .stageTitle{gap:8px}
+  #stage .stageTitle>div:first-child{max-width:56%}
+}
+@media(max-width:550px){
+  #stage .stageModes svg,#stage #stageNote,.flowKey{display:none}
+  #stage .stageModes button{padding-inline:9px}
+  .noteFlow #keyboard{height:clamp(98px,18vh,164px)}
+  .noteFlow .controls{min-height:93px}
+  #stage.sheet #stageInstrument{font-size:21px}
+}
+@media(max-height:590px){
+  .noteFlow #keyboard{height:105px}
+  #stage.sheet #stageBank,.flowKey{display:none}
+  #stage.sheet #stageInstrument{font-size:20px}
+}
+@media(prefers-reduced-motion:reduce){.stageModes:before{transition:none}}
+
+/* A brief non-modal welcome for a randomly loaded score only. */
+#toast.introNotice{
+  bottom:clamp(130px,26vh,312px);width:max-content;max-width:calc(100% - 28px);text-align:center;
+  background:#26272efa;color:#d7d8e1;border-color:#ffffff1a;border-radius:14px;box-shadow:0 5px 24px #0003;
+  padding:12px 20px;font-size:13px;line-height:1.55;overflow-wrap:anywhere;
+  animation:introNotice 4.4s both
+}
+#toast.introNotice strong{color:#eeeaff;margin-left:8px;font-weight:600}
+#toast.introNotice small{display:block;color:#b7b8c6;margin-top:4px;font-size:12px}
+@keyframes introNotice{
+  0%,100%{opacity:0;translate:0 3px}
+  5%,92%{opacity:1;translate:0 0}
+}
+@media(prefers-reduced-motion:reduce){#toast.introNotice{animation:none}}
+@media(max-width:500px){#toast.introNotice{padding:10px 11px}#toast.introNotice strong{display:block;margin-left:0}}

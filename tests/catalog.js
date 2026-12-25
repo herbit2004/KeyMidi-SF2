@@ -15,9 +15,19 @@ window.workflow=async(report,offline)=>{
   }});
   const {rows}=await Songbook.list(),initial=s.documentRef.song;
   assert(rows.length>1 && rows.some(r=>r.id===initial) && !s.undoList.length && !s.running && savedDraft,'随机启动');
+  assert(!dialog.open && !$('roll').hidden && !!s.owners.size && s.beat===0 && s.p.title===rows.find(r=>r.id===initial).title,
+    '应直接看到随机载入的可编辑工程，不能弹出曲库或跳到试听段落');
   const ctx=audio.start(),silent=ctx.createGain();
   silent.gain.value=0;audio.limiter.disconnect();audio.limiter.connect(silent).connect(ctx.destination);
   await ctx.resume();await frame();
+  await frame();
+  assert($('roll').clientWidth>0 && !$('play').disabled && $('title').textContent===s.p.title && !dialog.open,'首屏未进入编辑器');
+  const intro=$('toast');
+  assert(!intro.hidden && intro.classList.contains('introNotice') && intro.textContent.includes(s.p.title) &&
+    intro.textContent.includes('随机载入预设工程') && intro.textContent.includes('新建工程') && intro.textContent.includes('播放试听'),'缺少随机载入提示');
+  $('play').click();await until(()=>s.running && s.beat>0,'启动后可直接播放');
+  await until(()=>intro.hidden,'试听后应自动收起提示');
+  $('stop').click();await frame();
   await Catalog.surprise();await frame();
   assert(s.documentRef.song!==initial && savedDraft,'避开上一首');
   report('随机启动、首次不自动播放、随机换曲避免连续重复');
