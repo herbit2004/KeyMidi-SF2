@@ -72,3 +72,17 @@ test('调内建议覆盖 24 个调，歧义、缺音、调外和弦只给通用�
   assert.equal(H.optionsFor('C',H.identify([60,64,67,70])).contextual,false);
   assert.equal(H.optionsFor('C',H.identify([60,63,67])).contextual,false);
 });
+
+test('混音台移调后的实音与和弦建议一致，插入时反向换回卷帘音高',()=>{
+  const t={...piano,transpose:2};
+  const notes=[60,64,67].map(midiNote=>({midiNote,startTime:2,endTime:3,velocity:80}));
+  const owners=new Map(notes.map(n=>[n,t]));
+  const result=H.sources(notes.map(n=>live(n.midiNote,false,t)),notes.map(n=>({n,t})),notes,owners);
+  assert.deepEqual(H.analyze(result,'D').map(H.headline),['D','D','D']);
+  const chord=H.optionsFor('D').options[0];
+  assert.deepEqual(H.inputNotes(chord,t).map(n=>n+t.transpose),chord.pitches);
+  const moving=live(60,false,t);moving.soundingPitch=61;
+  assert.deepEqual(H.sources([moving],[],[],owners).down,[61]);
+  t.transpose=36;notes[0].midiNote=100;
+  assert.equal(H.sources([],[],notes,owners).sel.length,2);
+});

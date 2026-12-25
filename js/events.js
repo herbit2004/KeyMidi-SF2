@@ -91,7 +91,7 @@ const MidiEvents=(()=>{
     }
   }
   function state(){
-    return {cc:{},poly:{},pressure:0,bend:0,range:2,bank:0,program:null};
+    return {cc:{},poly:{},pressure:0,bend:0,range:2,coarse:0,fine:0,bank:0,program:null};
   }
   function apply(st,e){
     const {type,number:k,value:v}=e;
@@ -103,6 +103,11 @@ const MidiEvents=(()=>{
       }
       st.cc[k]=v;
       if(k===98||k===99)st.cc[100]=st.cc[101]=127;
+      if(st.cc[101]===0 && st.cc[100]===1 && (k===6 || k===38)){
+        const v14=Math.round(st.fine*8192/100+8192);
+        st.fine=((k===6?v*128+(v14&127):(v14&16256)+v)-8192)*100/8192;
+      }
+      if(st.cc[101]===0 && st.cc[100]===2 && k===6)st.coarse=v-64;
       if(st.cc[101]===0 && st.cc[100]===0){
         if(k===6)st.range=v+st.range%1;
         if(k===38)st.range=Math.floor(st.range)+Math.min(99,v)/100;

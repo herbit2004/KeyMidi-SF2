@@ -52,7 +52,9 @@ test('v1.3 选区剪贴在撤销后仍按乐器库路由，移调仅影响试听
 
 test('页签图标与页头使用同一组 K 形路径和颜色',()=>{
   const html=source('index.html');
-  const svg=decodeURIComponent(html.match(/href="data:image\/svg\+xml,([^"]+)"/)[1]);
+  const path=html.match(/<link rel="icon" type="image\/svg\+xml" sizes="any" href="([^"]+)"/)[1];
+  assert.equal(path,'assets/keymidi.svg');
+  const svg=source(path).trim();
   const mark=html.match(/<svg class="mark".*?<\/svg>/)[0];
   assert.equal(svg.slice(svg.indexOf('viewBox')),mark.slice(mark.indexOf('viewBox')));
 });

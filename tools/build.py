@@ -2,6 +2,7 @@
 from base64 import b64encode, b64decode
 from hashlib import sha256
 from html import escape
+from urllib.parse import quote
 from pathlib import Path
 import re
 
@@ -28,6 +29,8 @@ def build():
     for name, file in [("bankLicense", "GPL-2.0.txt"), ("tonalLicense", "Tonal-LICENSE.txt")]:
         embedded += '\n<template id="' + name + '">' + escape(read("assets/" + file)) + "</template>"
     source = read("index.html")
+    icon = quote(read("assets/keymidi.svg").strip())
+    source = source.replace('href="assets/keymidi.svg"', f'href="data:image/svg+xml,{icon}"')
     source = re.sub(r'<link rel="stylesheet" href="style\.css[^"]*">', lambda _: "<style>\n" + read("style.css") + "\n</style>", source)
     source = re.sub(r'<script src="([^"]+)"></script>', inline, source)
     source = source.replace("<body>", "<body>\n" + embedded)

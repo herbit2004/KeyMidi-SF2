@@ -39,14 +39,20 @@ const Harmony=(()=>{
   function sources(live,playing,selected,owners){
     const pitched=t=>t && !t.patch.startsWith('128:') && t.level>0;
     const held=[],down=[],play=[],sel=[];
-    for(const k of live)if(pitched(k.track)) (k.held?held:down).push(k.pitch);
-    for(const e of playing)if(pitched(e.t))play.push(e.n.midiNote);
+    // Keep note editing and keyboard highlights in input coordinates, while
+    // the suggestion panel names the pitch after each strip's semitone shift.
+    const pitch=(t,n)=>n+(t.transpose||0);
+    for(const k of live)if(pitched(k.track)) (k.held?held:down).push(k.soundingPitch??pitch(k.track,k.pitch));
+    for(const e of playing)if(pitched(e.t))play.push(e.soundingPitch??pitch(e.t,e.n.midiNote));
     let first=0,last=Infinity;
     for(const n of selected){
-      if(!pitched(owners.get(n)) || n.muted || n.velocity===0)continue;
+      const t=owners.get(n);
+      if(!pitched(t) || n.muted || n.velocity===0)continue;
+      const value=pitch(t,n.midiNote);
+      if(value<0 || value>127)continue;
       first=Math.max(first,n.startTime);
       last=Math.min(last,n.endTime);
-      sel.push(n.midiNote);
+      sel.push(value);
     }
     const disjoint=sel.length>1 && last<=first;
     return {down,held,play,sel:disjoint?[]:sel,disjoint};
@@ -100,6 +106,10 @@ const Harmony=(()=>{
     });
     return {contextual:degree>=0,options};
   }
-  return {identify,analyze,headline,description,optionsFor,sources,midiName};
+  function inputNotes(voicing,track){
+    const shift=track.patch.startsWith('128:')?0:track.transpose||0;
+    return voicing.pitches.map(n=>n-shift);
+  }
+  return {identify,analyze,headline,description,optionsFor,sources,midiName,inputNotes};
 })();
 if(typeof module!=='undefined')module.exports=Harmony;

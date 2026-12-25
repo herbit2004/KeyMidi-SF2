@@ -97,6 +97,7 @@ function installMenus(){
       action(quick,'保存工程 JSON',()=>{close();download();},'⌘ S');
       action(quick,'导出 MIDI',()=>{close();download(true);},'.mid');
       action(quick,'导出单轨 MIDI',()=>{close();download(true,0);},'格式 0');
+      action(quick,'导出音频…',()=>{close();Bounce.open();},'WAV · ZIP');
     }
     sync();quick.hidden=false;
     const x=id==='save'?rect.right-quick.offsetWidth:rect.left+(rect.width-quick.offsetWidth)/2;
@@ -140,7 +141,7 @@ function installMenus(){
       const rect=menu.getBoundingClientRect();
       if(Math.max(rect.left,innerWidth-rect.right)<213)return;
       tones.replaceChildren();
-      action(tones,'全部音色与试听',()=>{close();library('move');},'SF2').className='moreTones';
+      action(tones,'全部音色与试听',()=>{close();library('move');},'SF2 / SF3').className='moreTones';
       const key=t=>[fontFor(t.patch,t)?.id,t.patch].join('/');
       const used=new Set([...s.selected].map(n=>key(s.owners.get(n))));
       const options=new Map();

@@ -56,6 +56,8 @@ test('自带库不预解码，单音重复触发缓存；坏文件拒绝',()=>{
   assert.throws(()=>new SoundFont(bytes.buffer.slice(0,-100)),/SF2/);
   const bad=Uint8Array.from(bytes);
   bad[bytes.indexOf('ifil')+8]=3;
+  assert.equal(new SoundFont(bad.buffer).major,3);
+  bad[bytes.indexOf('ifil')+8]=4;
   assert.throws(()=>new SoundFont(bad.buffer),/SF2/);
 });
 test('22 个 KEYS-MIDI ID，旧格式按拍而非秒，时间戳与加载后重置 played',()=>{

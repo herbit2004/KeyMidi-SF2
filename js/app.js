@@ -94,7 +94,8 @@ function drawChordMap(info){
 }
 function previewKeys(voicing=null){
   previewChord=voicing;
-  for(const key of $('keyboard').children)key.classList.toggle('suggested',!!voicing?.pitches.includes(+key.dataset.pitch));
+  const preview=voicing?Harmony.inputNotes(voicing,s.current):[];
+  for(const key of $('keyboard').children)key.classList.toggle('suggested',preview.includes(+key.dataset.pitch));
   drawChordMap(harmonyState[0] || lastHarmony[0]);
 }
 function renderHarmony(current){
@@ -136,12 +137,12 @@ function renderHarmony(current){
       preview.title='试听 '+voicing.name+' · '+voicing.pitches.map(Project.noteName).join(' ');
       preview.onclick=()=>{
         const t=s.current.patch.startsWith('128:')?{patch:'0:0'}:s.current;
-        for(const pitch of voicing.pitches)audio.play(t,pitch,s.velocity,undefined,.65);
+        for(const pitch of Harmony.inputNotes(voicing,t))audio.play(t,pitch,s.velocity,undefined,.65);
       };
       insert.onclick=()=>{
         if(s.running || s.current.patch.startsWith('128:'))return toast('请暂停并选择旋律音轨');
         const at=s.quantize(s.beat);
-        const notes=voicing.pitches.map(midiNote=>({midiNote,startTime:at,endTime:at+Number($('chordLength').value)*s.clock.meter(at).unit,velocity:s.velocity}));
+        const notes=Harmony.inputNotes(voicing,s.current).map(midiNote=>({midiNote,startTime:at,endTime:at+Number($('chordLength').value)*s.clock.meter(at).unit,velocity:s.velocity}));
         s.current.visible=true;s.current.notes.push(...notes);s.selected=new Set(notes);
         s.commit();roll.focusTrack(s.current);s.seek(notes[0].endTime);
       };
@@ -171,11 +172,17 @@ keyChoice.onchange=()=>{
 $('chordLength').onchange=e=>e.target.blur();
 window.addEventListener('resize',()=>{if(!chordPanel.hidden)openHarmony(true);});
 
-function toast(message){
+function toast(message,link=null){
   clearTimeout(toastTimer);
   $('toast').textContent=message;
+  if(link){
+    link.textContent='再次保存';
+    link.onkeydown=e=>e.stopPropagation();
+    link.onclick=()=>$('toast').hidden=true;
+    $('toast').append(link);
+  }
   $('toast').hidden=false;
-  toastTimer=setTimeout(()=>$('toast').hidden=true,3500);
+  toastTimer=setTimeout(()=>$('toast').hidden=true,link?12000:3500);
 }
 function popup(anchor,items){
   flyouts.close();
@@ -233,7 +240,10 @@ function invalidate(kind){
   pending.add(kind);
   if(!drawPending){
     drawPending=true;
-    requestAnimationFrame(render);
+    // The built-in bank can arrive before the mixer and performance scripts
+    // on a slow connection. Render the first state after all controls exist.
+    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>requestAnimationFrame(render),{once:true});
+    else requestAnimationFrame(render);
   }
 }
 function updateHead(){
@@ -304,7 +314,7 @@ function render(){
     const currentBank=fontFor(s.current.patch) || audio.font, missing=needsBank(s.current);
     $('fontTitle').textContent=missing?'重连 · '+s.current.fontName:currentBank?.filename || '打开音色库';
     $('fontTitle').classList.toggle('unlinked',!!missing);
-    $('fontInfo').textContent=currentBank?currentBank.presets.length+' 个预设 · SF2 '+currentBank.version:'选择 .sf2 文件';
+    $('fontInfo').textContent=currentBank?currentBank.presets.length+' 个预设 · SF'+currentBank.major+' '+currentBank.version:'选择 .sf2 / .sf3 文件';
     $('instrument').textContent=toneName(s.current.patch);
     $('tone').firstElementChild.innerHTML=icon(patchIcon(s.current.patch));
     $('tone').style.setProperty('--tone',s.current.color);
@@ -532,7 +542,7 @@ async function initBank(){
     audio.font??=audio.builtin;
   }catch(err){
     console.warn('内置音色库加载失败',err);
-    toast('未加载内置库，可打开离线版或手动选择 .sf2 文件');
+    toast('未加载内置库，可打开离线版或手动选择 .sf2 / .sf3 文件');
   }finally{progress.end();}
   ready=true;
   invalidate('init');
@@ -585,7 +595,7 @@ async function importFile(file,opts=null){
   if(!file || s.recording)return;
   const ext=file.name.split('.').pop().toLowerCase(), title=file.name.replace(/\.[^.]*$/,'');
   try{
-    if(ext==='sf2'){
+    if(ext==='sf2'||ext==='sf3'){
       return await importBanks([file],opts);
     }else if(ext==='json'){
       const raw=JSON.parse(await file.text());
@@ -593,7 +603,7 @@ async function importFile(file,opts=null){
     }else if(['mid','midi'].includes(ext)){
       const {project,warnings}=Midi.read(await file.arrayBuffer(),title);
       loadProject(project,null,warnings);
-    }else throw Error('请选择 SF2、JSON 或 MIDI 文件');
+    }else throw Error('请选择 SF2、SF3、JSON 或 MIDI 文件');
   }catch(err){
     const message='导入失败 · '+err.message;
     if(dialog.open && $('regionInfo'))$('regionInfo').textContent=message;
@@ -641,7 +651,7 @@ $('project').onclick=()=>{
     ['打开和弦练习',()=>loadProject(Project.create(true))],
     ['段落与片段…',()=>Sections.open()],
     ['使用说明与快捷键',()=>$('help').click()],
-    null,['保存工程 JSON',()=>download(),'⌘ S'],['导出 MIDI',()=>download(true)]
+    null,['保存工程 JSON',()=>download(),'⌘ S'],['导出 MIDI',()=>download(true)],['导出音频…',()=>Bounce.open(),'WAV · ZIP']
   ]);
 };
 $('add').onclick=()=>library('add');
@@ -842,14 +852,15 @@ function describeKey(note,element=null){
   const t=note?.track || s.owners.get(note) || s.current,patch=t.patch,bank=fontFor(patch,t),preset=patchFor(patch,t);
   const label=$('zoneInfo'),hint=$('keyHint');
   if(!preset || pitch==null){
-    label.textContent=preset?preset.regions.length+' 个分区 · '+(bank.low?'24':'16')+' bit':'';
+    label.textContent=preset?preset.regions.length+' 个分区 · '+(bank.encodedCount?'SF3':(bank.low?'24':'16')+' bit'):'';
     label.title='';
     return;
   }
   const regions=bank.match(preset,Project.pitch(t,pitch),note.velocity || s.velocity);
   const samples=[...new Set(regions.map(r=>r.sample.name).filter(Boolean))];
   const partial=regions.length>1?' · '+regions.length+' 层':'';
-  const name=Project.noteName(pitch)+(t.transpose?' → '+Project.noteName(Project.pitch(t,pitch)):'');
+  const sound=note.soundingPitch??Project.pitch(t,pitch);
+  const name=Project.noteName(pitch)+(sound!==pitch?' → '+(sound<0 || sound>127?'超出音域':Project.noteName(sound)):'');
   const caption=name+' · '+(regions.length?samples[0]||preset.name:'无采样')+partial;
   label.textContent=caption;label.title=samples.join(' / ');
   if(!element)return;

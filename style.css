@@ -238,6 +238,8 @@ body.expanded{padding:0;overflow:hidden}
 hr{border:0;height:1px;background:#ffffff1a;margin:5px 3px}
 #toast{position:fixed;z-index:18;left:50%;transform:translateX(-50%);pointer-events:none;bottom:30px;padding:12px 18px;
   background:#f3f7ff;color:#161b20;font-size:13px;max-width:90%;border-radius:10px}
+#toast:has(a){bottom:auto;top:12px;width:max-content;overflow-wrap:anywhere;line-height:1.5}
+#toast a{pointer-events:auto;color:#453295;display:inline-block;margin-left:14px;font-weight:650;text-underline-offset:3px}
 dialog{padding:20px 24px;width:min(426px,94vw);max-width:96vw;max-height:90dvh;overscroll-behavior:contain}
 dialog::backdrop{background:#02050988;}
 dialog[open],#menu:not([hidden]){animation:appear .14s ease-out}
@@ -273,7 +275,7 @@ summary{cursor:pointer}
 .audition{color:var(--dim);padding-inline:8px}
 .audition:hover{color:var(--cyan)}
 .footnote{margin:12px 0 0;color:#aeb7c5;font-size:12px;min-height:18px}
-body.dropping:after{content:'放开以载入 SF2 / MIDI / JSON';position:fixed;inset:18px;z-index:50;background:#15191edf;
+body.dropping:after{content:'放开以载入 SF2 / SF3 / MIDI / JSON';position:fixed;inset:18px;z-index:50;background:#15191edf;
   color:var(--cyan);border:2px dashed var(--cyan);border-radius:20px;display:grid;place-items:center;font-size:24px;pointer-events:none}
 @media(max-width:660px){
   .buttons{margin-top:12px}
@@ -1275,3 +1277,14 @@ dialog.library{width:min(692px,96vw);background:#202127}
   #stepBrush{display:inline-flex}
   #drumGrid:not(.painting) .stepCell{touch-action:pan-x pan-y}
 }
+
+.bounceEditor.wide,.bounceEditor{width:min(446px,93vw)}
+#bounceForm>label{font-size:13px}
+#bounceForm>label>:is(input,select){width:56%;min-width:0;height:32px;padding-block:3px;font-size:13px}
+#bounceForm>.row{gap:18px;flex-wrap:wrap;margin:16px 0 12px}
+#bounceForm>.row label{font-size:12px;gap:4px;margin:0}
+#bounceForm input[type=checkbox]{width:16px;height:16px;accent-color:#baaaff}
+#bounceHint{font:12px/1.6 system-ui;color:#bdbfc9}
+#bounceInfo{display:block;font:12px/1.6 var(--mono);color:#99e5d3;overflow-wrap:anywhere}
+#bounceInfo.warn{color:#ffa3a0}
+#bounceProgress{width:100%;height:7px;accent-color:#99e5d3}

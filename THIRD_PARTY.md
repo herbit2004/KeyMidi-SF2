@@ -19,6 +19,8 @@
 
 - [旧 KEYS-MIDI 项目](https://github.com/herbit2004/KEYS-MIDI/tree/52fbdb881eb20a3fc0fca92042761addb70bd43b) 只用于核对键位、交互和工程数据。新实现没有引用其站点资源或依赖旧目录。
 - [SoundFont 2.04 规格](https://www.polyphone.io/doc/files/sf_specifications_v2.04.pdf) 用于核对 RIFF 与分区参数。[FluidSynth 音色加载实现](https://github.com/FluidSynth/fluidsynth/blob/master/src/sfloader/fluid_defsfont.c) 用于核对初始衰减的兼容处理。音频解析和播放由本项目的 JavaScript 实现。
+- 调制器参考 [SoundFont 技术规格第 8、9 章](https://musescore.org/sites/musescore.org/files/2023-01/sfspec24.pdf)和 [NAudio 的控制器曲线说明](https://naudio.github.io/NAudio/api/NAudio.Sampler.SoundFontModulatorMath.html)。压缩采样布局参考 [FluidSynth 的 SoundFont 3 格式说明](https://www.fluidsynth.org/wiki/SoundFont3Format/)。未引入这些项目的运行库。
+- [测试用 Ogg 文件](tests/fixture-tone.ogg) 为本机用已有 FFmpeg 的正弦波源生成的单频测试信号，400 Hz、0.4 秒、16 kHz 单声道。仅用于自动检查本机 Vorbis 解码与循环，不包含录音作品，应用页面和独立版均无需加载它。
 - [Google Design](https://design.google/) 作为悬停、内容跟随和转场节奏参考。
 
 以上条款各自对应列出的音色与组件。项目自有代码的发布许可由仓库所有者决定。

@@ -1,10 +1,10 @@
 'use strict';
 
-// A SoundFont owns one immutable PCM store. A region only points into that store.
+// A region references either the shared smpl block or one decoded SF3 sample.
 class SoundFont {
   constructor(buffer, filename = 'SoundFont', onProgress) {
     const v = new DataView(buffer);
-    const check = (ok, what) => { if (!ok) throw Error('SF2 文件不完整或不支持 · ' + what); };
+    const check = (ok, what) => { if (!ok) throw Error('SF2 / SF3 文件不完整或不支持 · ' + what); };
     const u16 = i => v.getUint16(i, true), i16 = i => v.getInt16(i, true), u32 = i => v.getUint32(i, true);
     const str = (i, n = 4) => new TextDecoder().decode(new Uint8Array(buffer, i, n)).split('\0')[0].trim();
     check(v.byteLength >= 12 && str(0) === 'RIFF' && str(8) === 'sfbk', '需要 RIFF sfbk 音色库');
@@ -16,19 +16,20 @@ class SoundFont {
         check(offset + size <= end, tag);
         if (tag === 'LIST' && !group && size >= 4) scan(offset + 4, offset + size, str(offset));
         else chunks.set(group + tag, {offset, size});
-        pos = offset + size + (size & 1);
+        // Some SF3 writers omit the pad byte for smpl and its LIST.
+        pos=offset+size;
+        if(size&1 && pos<end && v.getUint8(pos)===0)pos++;
       }
     }
     scan(12, 8 + u32(4));
     const info = chunks.get('INFOifil'), name = chunks.get('INFOINAM');
-    check(info?.size >= 4 && u16(info.offset) === 2, '仅支持未压缩的 SF2 v2.x');
+    check(info?.size >= 4 && [2,3].includes(u16(info.offset)), '需要 SF2 或 SF3 音色库');
+    this.major=u16(info.offset);
     this.filename = filename;
     this.name = name ? str(name.offset, Math.min(name.size, 150)) : filename;
-    this.version = '2.' + String(u16(info.offset + 2)).padStart(2, '0');
+    this.version = this.major+'.' + String(u16(info.offset + 2)).padStart(2, '0');
     const data = chunks.get('sdtasmpl'), low = chunks.get('sdtasm24');
-    check(data?.size && !(data.size & 1) && str(data.offset) !== 'OggS', '需要 PCM 采样');
-    this.pcm = new Int16Array(buffer, data.offset, data.size / 2);
-    this.low = low && low.size >= this.pcm.length ? new Uint8Array(buffer, low.offset, this.pcm.length) : null;
+    check(data?.size && (this.major===3 || !(data.size&1) && str(data.offset)!=='OggS'),'采样数据错误');
     function table(tag, width, read) {
       const chunk = chunks.get('pdta' + tag);
       check(chunk && !(chunk.size % width), tag);
@@ -39,18 +40,56 @@ class SoundFont {
       rate:u32(i+36), root:v.getUint8(i+40), correction:v.getInt8(i+41), link:u16(i+42), type:u16(i+44)
     }));
     this.samples.pop(); // EOS
+    let prefix=data.size;
+    this.encodedCount=0;
+    for(const [i,s] of this.samples.entries()){
+      s.index=i;
+      if(s.type&16){
+        check(this.major===3 && s.start<s.end && s.end<data.size,'压缩采样长度');
+        check(s.rate>=8000 && s.rate<=96000,'压缩采样率');
+        prefix=Math.min(prefix,s.start);
+        this.encodedCount++;
+      }
+    }
+    check(!(prefix&1),'未对齐的 PCM 数据');
+    if(this.encodedCount)this.encoded=new Uint8Array(buffer,data.offset,data.size);
+    this.pcm=prefix?new Int16Array(buffer,data.offset,prefix/2):new Int16Array(0);
+    this.low=prefix && low && low.size>=this.pcm.length?new Uint8Array(buffer,low.offset,this.pcm.length):null;
+    const merge=(global,local)=>{
+      if(!global.length)return local;
+      if(!local.length)return global;
+      const byKey=new Map();
+      for(const m of [...global,...local])byKey.set([m.src,m.dest,m.aux,m.shape].join('/'),m);
+      return [...byKey.values()];
+    };
     const zones = (preset, headers) => {
       const prefix = preset ? 'p' : 'i', target = preset ? 41 : 53;
-      const bags = table(prefix+'bag', 4, u16);
+      const bags = table(prefix+'bag', 4, i=>({gen:u16(i),mod:u16(i+2)}));
+      const mods = table(prefix+'mod',10,i=>({
+        src:u16(i),dest:u16(i+2),value:i16(i+4),aux:u16(i+6),shape:u16(i+8)
+      }));
+      this[prefix+'modCount']=bags.at(-1)?.mod||0;
       const gens = table(prefix+'gen', 4, i => [u16(i), i16(i+2)]);
-      let prev = 0;
-      for (const bag of bags) { check(bag >= prev && bag <= gens.length, prefix+'bag'); prev = bag; }
+      let prev={gen:0,mod:0};
+      for(const bag of bags){
+        check(bag.gen>=prev.gen && bag.gen<=gens.length && bag.mod>=prev.mod && bag.mod<=mods.length,prefix+'bag');
+        prev=bag;
+      }
       return headers.slice(0,-1).map((header, index) => {
         const end = headers[index+1].bag, list = [];
         check(header.bag <= end && end < bags.length, prefix+'gen');
-        let global = {};
+        let global = {mods:[]};
         for (let b = header.bag; b < end; b++) {
-          const local = Object.fromEntries(gens.slice(bags[b], bags[b+1]));
+          const first=bags[b],next=bags[b+1];
+          const local=Object.fromEntries(gens.slice(first.gen,next.gen));
+          check(next.mod-first.mod<=2048,'单个分区的调制器过多');
+          const block=mods.slice(first.mod,next.mod);
+          for(const m of block){
+            if(!(m.dest&32768))continue;
+            const dest=block[m.dest&32767];
+            if(dest)(dest.inputs??=[]).push(m);
+          }
+          local.mods=merge(global.mods,block.filter(m=>!(m.dest&32768)));
           if (local[target] != null) list.push({...global, ...local});
           else if (b === header.bag) global = local;
         }
@@ -80,16 +119,18 @@ class SoundFont {
           const min = op => Math.max((p[op] ?? 0) & 255, (z[op] ?? 0) & 255);
           const max = op => Math.min((p[op] ?? 0x7f00) >>> 8, (z[op] ?? 0x7f00) >>> 8);
           if (min(43) > max(43) || min(44) > max(44)) continue;
-          const start = sample.start + amount(0) + amount(4)*32768;
-          const end = sample.end + amount(1) + amount(12)*32768;
+          const encoded=!!(sample.type&16);
+          const start = (encoded?0:sample.start) + amount(0) + amount(4)*32768;
+          const end = (encoded?0:sample.end) + amount(1) + amount(12)*32768;
           const ls = sample.loopStart + amount(2) + amount(45)*32768;
           const le = sample.loopEnd + amount(3) + amount(50)*32768;
-          check(start >= 0 && end <= this.pcm.length && sample.rate > 0, '采样越界');
-          if (end <= start) continue;
+          check(start>=0 && (encoded || end<=this.pcm.length) && sample.rate>0,'采样越界');
+          if(!encoded && end<=start)continue;
           regions.push({
             sample, instrument:instrument.name, start, end, ls, le,
             lo:min(43), hi:max(43), soft:min(44), hard:max(44),
-            mode: ls >= start && le <= end && le > ls ? (z[54] & 3) : 0,
+            mode: encoded || ls>=start && le<=end && le>ls ? (z[54]&3) : 0,
+            imod:z.mods,pmod:p.mods,chorus:amount(15),room:amount(16),
             root:z[58] >= 0 ? z[58] : sample.root === 255 ? 60 : sample.root,
             scale:amount(56,100), tune:amount(51)*100 + amount(52) + sample.correction,
             fixedKey:z[46], fixedVel:z[47], pan:amount(17)/500, group:z[57] || 0,
@@ -120,12 +161,47 @@ class SoundFont {
     this.cache = new Map();
     this.bytes = 0;
   }
+  async decodeCompressed(report=()=>{},makeContext=rate=>new OfflineAudioContext(1,1,rate)){
+    if(!this.encoded)return this;
+    const contexts=new Map(),samples=this.samples.filter(s=>s.type&16);
+    let done=0,next=0,decodedBytes=0,failed=false;
+    const decode=async()=>{
+      while(!failed && next<samples.length){
+        const sample=samples[next++],rate=sample.rate;
+        const bytes=this.encoded.slice(sample.start,sample.end+1);
+        if(!contexts.has(rate)){
+          if(contexts.size>=4)contexts.delete(contexts.keys().next().value);
+          contexts.set(rate,makeContext(rate));
+        }
+        let audio;
+        try{audio=await contexts.get(rate).decodeAudioData(bytes.buffer);}
+        catch{throw Error('浏览器无法解码 SF3 采样「'+sample.name+'」，请使用兼容的 SF2 文件');}
+        if(failed)return;
+        if(!audio.length || audio.numberOfChannels!==1)throw Error('SF3 需要独立的单声道采样');
+        decodedBytes+=audio.length*4;
+        if(decodedBytes>512*1024*1024)throw Error('SF3 解码超过 512 MiB，请选择较小的音色库');
+        sample.data=audio.getChannelData(0);
+        report(++done,samples.length);
+      }
+    };
+    try{await Promise.all([decode(),decode()]);}
+    catch(err){failed=true;throw err;}
+    for(const p of this.presets)for(const r of p.regions){
+      if(!(r.sample.type&16))continue;
+      r.end+=r.sample.data.length;
+      if(r.start>=r.end || r.end>r.sample.data.length)throw Error('SF3 解码后采样范围有误');
+      if(r.ls<r.start || r.le>r.end || r.le<=r.ls)r.mode=0;
+    }
+    this.decodedBytes=decodedBytes;
+    delete this.encoded;
+    return this;
+  }
   match(preset, pitch, velocity) {
     return preset.regions.filter(r => pitch >= r.lo && pitch <= r.hi && velocity >= r.soft && velocity <= r.hard);
   }
   buffer(ctx, region) {
     const {start, end, sample} = region;
-    const key = [start,end,sample.rate].join('/');
+    const key = [sample.index,start,end,sample.rate].join('/');
     if (this.cache.has(key)) {
       const buf = this.cache.get(key);
       this.cache.delete(key);
@@ -134,7 +210,8 @@ class SoundFont {
     }
     const buf = ctx.createBuffer(1, end-start, Math.min(96000,Math.max(8000,sample.rate)));
     const channel = buf.getChannelData(0);
-    for (let j=0; j<channel.length; j++) {
+    if(sample.data)channel.set(sample.data.subarray(start,end));
+    else for (let j=0; j<channel.length; j++) {
       channel[j] = this.pcm[start+j]/32768 + (this.low ? this.low[start+j]/8388608 : 0);
     }
     this.cache.set(key,buf);

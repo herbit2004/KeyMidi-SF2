@@ -22,9 +22,9 @@ function switchBank(font){
 }
 async function importFiles(files,opts){
   if(!files.length||s.recording)return;
-  const banks=files.filter(f=>/\.sf2$/i.test(f.name));
+  const banks=files.filter(f=>/\.sf[23]$/i.test(f.name));
   const rest=files.filter(f=>!banks.includes(f));
-  if(rest.length>1)return toast('一次请打开一个工程，可附带多个 SF2 文件');
+  if(rest.length>1)return toast('一次请打开一个工程，可附带多个 SF2 或 SF3 文件');
   if(banks.length)await importBanks(banks,{...opts,quiet:!!rest.length});
   if(rest.length)await importFile(rest[0]);
 }
@@ -36,7 +36,7 @@ async function importBanks(files,opts={}){
     try{
       const buffer=await BankLoader.read(file,job);
       if(!job.current())return;
-      job.set('核对音色库…',1);
+      job.set('核对音色库…');
       const id=await bankIdentity(buffer);
       if(!job.current())return;
       const font=audio.banks.get(id) || await BankLoader.parse(buffer,job);
@@ -125,7 +125,7 @@ function selectPreset(mode,index,font,p){
 function zoneMap(font){
   const graph=$('zoneMap'),caption=$('regionInfo'),bar=$('zoneCursor');
   const canvas=graph.querySelector('canvas');
-  let current,from=0,to=127,focus={pitch:60,velocity:s.velocity},previous,off;
+  let current,from=0,to=127,focus={pitch:60,velocity:s.velocity},previous,off,pointer;
   const auditionTrack={patch:'',fontId:font.id};
   function pick(preset){
     const n=preset.bank===128?36:60;
@@ -166,9 +166,11 @@ function zoneMap(font){
     caption.textContent=name+' · 力度 '+velocity+'  ·  '+(matches.length?matches.length+' 层  '+names:'没有采样');
     caption.title=caption.textContent;
     if(!sound)return;
-    const next=pitch+'/'+velocity;
-    if(previous===next)return;
-    previous=next;
+    // Compare with the last audible point so a slow vertical glide still
+    // retriggers at each five-point step or when crossing a layer boundary.
+    if(previous && previous.pitch===pitch && Math.abs(previous.velocity-velocity)<5 &&
+      previous.layers.length===matches.length && matches.every((r,i)=>previous.layers[i]===r))return;
+    previous={pitch,velocity,layers:matches};
     off?.();off=null;
     if(matches.length)off=audio.play(auditionTrack,pitch,velocity,undefined,1.5,false,matches);
   }
@@ -196,16 +198,17 @@ function zoneMap(font){
   }
   graph.onpointerdown=e=>{
     if(e.button!==0)return;
-    graph.setPointerCapture(e.pointerId);
-    previous=null;
+    if(e.isTrusted)graph.setPointerCapture(e.pointerId);
+    pointer=e.pointerId;previous=null;
     trace(position(e),true);
   };
   graph.onpointermove=e=>{
-    const pos=position(e),down=graph.hasPointerCapture(e.pointerId);
-    trace(pos,down && (pos.pitch!==focus.pitch || Math.abs(pos.velocity-focus.velocity)>=5 ||
-      font.match(current,pos.pitch,pos.velocity)[0]!==font.match(current,focus.pitch,focus.velocity)[0]));
+    trace(position(e),pointer===e.pointerId);
   };
-  graph.onlostpointercapture=()=>{off?.();previous=null;};
+  graph.onpointerup=graph.onpointercancel=graph.onlostpointercapture=e=>{
+    if(e.pointerId!==pointer)return;
+    pointer=null;off?.();previous=null;
+  };
   graph.onkeydown=e=>{
     if(!['Enter','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))return;
     e.preventDefault();
@@ -233,7 +236,7 @@ function library(mode='play',index=s.active,preferred){
   modal(title,
     '<div class="bankLine"><div><select id="fontChoice" aria-label="浏览音色库"></select><p id="fontStats"></p></div>'+
     '<div class="spacer"></div><button id="bankOptions" title="音色库管理及重新匹配">'+icon('more')+'</button>'+
-    '<button id="loadSF" class="outlined">'+icon('open')+' 载入 SF2</button></div>'+
+    '<button id="loadSF" class="outlined">'+icon('open')+' 载入音色</button></div>'+
     '<div id="bankActions" hidden></div><div id="lostFonts" hidden></div>'+
     '<div class="bankLoad" hidden role="status"><span></span><progress aria-label="音色读取进度" max="100"></progress></div>'+
     '<div class="find">'+icon('search')+'<input id="query" placeholder="搜索乐器、旧音色名或 Bank:Program" autocomplete="off" aria-label="搜索音色"></div>'+
@@ -253,8 +256,8 @@ function library(mode='play',index=s.active,preferred){
   files.value=font.id;
   files.onchange=()=>library(mode,index,audio.banks.get(files.value));
   function stats(){
-    $('fontStats').textContent='SF2 '+font.version+' · '+font.presets.length+' 个预设 · '+font.samples.length+' 个采样 · '+
-      (font.low?'24':'16')+' bit · 缓存 '+(font.bytes/1048576).toFixed(1)+' MB';
+    $('fontStats').textContent='SF'+font.major+' · '+font.version+' · '+font.presets.length+' 个预设 · '+font.samples.length+' 个采样 · '+
+      (font.encodedCount?font.encodedCount+' 压缩':(font.low?'24':'16')+' bit')+' · 缓存 '+(font.bytes/1048576).toFixed(1)+' MB';
   }
   stats();
   $('loadSF').onclick=()=>{pendingLibrary={mode,index};$('fontFile').click();};

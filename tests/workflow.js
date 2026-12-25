@@ -54,6 +54,17 @@ window.workflow=async function(report,bundled=false){
   };
   const energy=()=>audio.scopes.map(soundRms);
   assert(audio.builtin.index.size===136,'SF2 内置');
+  const iconRef=document.querySelector('link[rel="icon"]');
+  const iconImage=new Image(36,36);
+  iconImage.src=iconRef.href;await iconImage.decode();
+  assert(iconRef.href.startsWith('data:')===bundled,'离线与网站图标的引用方式');
+  const testIcon=document.createElement('canvas');
+  testIcon.width=testIcon.height=36;
+  const iconCtx=testIcon.getContext('2d');
+  iconCtx.drawImage(iconImage,0,0,36,36);
+  for(const [x,y,color] of [[4,8,'179,160,255'],[17,9,'179,160,255'],[27,7,'100,237,209'],[19,25,'129,175,255']])
+    assert(iconCtx.getImageData(x,y,1,1).data.slice(0,3).join()===color,'页签 K 图标色块 '+x+' / '+y);
+  report('标签页 K 图标解码及四色块取样');
   if(bundled){
     assert($('bankLicense').content.textContent.includes('GNU GENERAL PUBLIC LICENSE') &&
       $('tonalLicense').content.textContent.includes('The MIT License'),'内嵌许可全文');
@@ -249,7 +260,7 @@ window.workflow=async function(report,bundled=false){
   sink.enqueue(new Uint8Array(60));sink.close();
   assert((await job).byteLength===80,'分块合并');
   loader.parsing(2,8);await wait(45);
-  assert($('bankLoad').textContent.includes('2/8'),'解析阶段');
+  assert($('bankLoad').textContent.includes('2/8') && bar.value===25 && bar.getAttribute('aria-valuetext').includes('2/8'),'解析阶段');
   const another=BankLoader.start('next.sf2');loader.end();
   assert(!$('bankLoad').hidden && !bar.hasAttribute('value'),'未知总量和过期请求隔离');
   another.end();assert($('bankLoad').hidden,'进度收尾');
@@ -454,6 +465,20 @@ window.workflow=async function(report,bundled=false){
   const star=$('presets').querySelector('.favorite');if(!star.classList.contains('on'))star.click();
   document.querySelector('[data-group=favorite]').click();
   assert(chosen('0:4') && $('zoneMap').clientWidth>100,'收藏 / 分区图');
+  {
+    const zone=$('zoneMap'),r=zone.querySelector('canvas').getBoundingClientRect(),notes=[];
+    const play=audio.play;
+    const glideAt=(type,v)=>zone.dispatchEvent(new PointerEvent('pointer'+type,{pointerId:11,pointerType:'mouse',
+      clientX:r.left+r.width/2,clientY:r.top+(127-v)*(r.height-16)/127}));
+    try{
+      audio.play=function(...args){notes.push(args[2]);return play.apply(this,args);};
+      glideAt('down',58);
+      for(let v=59;v<=70;v++)glideAt('move',v);
+      glideAt('up',70);
+      glideAt('move',110);
+      assert(notes.join()==='58,63,65,70','慢速滑动与力度层切换 '+notes);
+    }finally{audio.play=play;}
+  }
   $('zoneMap').dispatchEvent(new KeyboardEvent('keydown',{code:'ArrowUp',key:'ArrowUp',bubbles:true}));
   assert($('regionInfo').textContent.includes('hard'),'分区图力度层');
   $('zoneMap').dispatchEvent(new KeyboardEvent('keydown',{code:'ArrowDown',key:'ArrowDown',bubbles:true}));
@@ -498,6 +523,19 @@ window.workflow=async function(report,bundled=false){
   editProject.tracks[0].notes=[edit(60),edit(64),edit(67)];
   editProject.tracks.push(Project.track('128:0',1));
   loadProject(editProject);await wait(50);
+  // Per-track transposition belongs to the local sampler. Suggestions are
+  // concert pitches and must be converted back to editable note coordinates.
+  s.current.transpose=2;s.selected=new Set(s.current.notes);s.commit();await wait(110);
+  assert($('chordName').textContent==='D','移调后选区实音和弦 '+$('chordName').textContent);
+  openHarmony(true);await Motion.settled();
+  const voicing=chordVoicings[0];
+  $('suggestions').querySelector('div').lastElementChild.click();
+  assert([...s.selected].every((n,i)=>Project.pitch(s.current,n.midiNote)===voicing.pitches[i]),'插入和弦按移调换算');
+  openHarmony(false);await Motion.settled();
+  s.history();s.history();
+  assert(s.current.transpose===0 && s.current.notes.length===3,'移调和弦两步撤销');
+  s.selected.clear();s.seek(0);await wait(65);
+  report('V1.5 · 移调后的和弦识别和建议插入 · 原 MIDI 数据不变');
   const rawCreative=s.snapshot().data;
   $('editNotes').click();
   $$('#menu button').find(b=>b.textContent.includes('音符处理')).click();

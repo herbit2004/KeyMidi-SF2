@@ -5,7 +5,7 @@ const seconds = tc => tc <= -32768 ? 0 : 2 ** (bound(tc,-12000,8000)/1200);
 
 // Web Audio detune is in cents. This keeps modulation on the audio clock,
 // including when the UI thread is busy or a note is released mid-attack.
-function modulation(ctx,src,filter,region,key,at) {
+function modulation(ctx,src,filter,region,key,at,canTremolo=false) {
   const r=region, envelopes=[], oscillators=[];
   const t0=at+seconds(r.modDelay);
   const t1=t0+seconds(r.modAttack);
@@ -21,27 +21,37 @@ function modulation(ctx,src,filter,region,key,at) {
   }
   envelope(filter?.detune,r.modCutoff);
   envelope(src.detune,r.modPitch);
-  let tremolo;
-  if(r.lfoVolume)tremolo=ctx.createGain();
-  function lfo(delay,hz,targets) {
-    if(!targets.some(([param,depth])=>param&&depth))return;
-    const osc=ctx.createOscillator();
-    osc.type='triangle';
-    osc.frequency.value=bound(hz,.01,100);
-    for (const [param,depth] of targets){
-      if(!param || !depth)continue;
-      const scale=ctx.createGain();
-      scale.gain.value=depth;
-      osc.connect(scale).connect(param);
+  const tremolo=r.lfoVolume||canTremolo?ctx.createGain():null;
+  const depths=new Map(),sources=new Map();
+  function update(amounts,time,first){
+    function setLfo(group,delay,hz,target,param,depth){
+      if(!param)return;
+      if(!depth && !depths.has(target))return;
+      let osc=sources.get(group);
+      if(!osc){
+        osc=ctx.createOscillator();
+        osc.type='triangle';osc.frequency.value=bound(hz,.01,100);
+        osc.start(Math.max(time,at+seconds(delay)));
+        sources.set(group,osc);oscillators.push(osc);
+      }
+      let item=depths.get(target);
+      if(!item){
+        const scale=ctx.createGain();scale.gain.value=0;
+        osc.connect(scale).connect(param);
+        item={p:scale.gain};depths.set(target,item);
+      }
+      if(item.value===depth)return;
+      item.value=depth;
+      if(first)item.p.setValueAtTime(depth,time);
+      else item.p.setTargetAtTime(depth,time,.004);
     }
-    osc.start(at+seconds(delay));
-    oscillators.push(osc);
+    setLfo(0,r.lfoDelay,r.lfoHz,5,src.detune,bound(r.lfoPitch+amounts[5],-12000,12000));
+    setLfo(0,r.lfoDelay,r.lfoHz,10,filter?.detune,bound(r.lfoCutoff+amounts[10],-12000,12000));
+    setLfo(0,r.lfoDelay,r.lfoHz,13,tremolo?.gain,Math.tanh((r.lfoVolume+amounts[13])*Math.LN10/200));
+    setLfo(1,r.vibDelay,r.vibHz,6,src.detune,bound(r.vibPitch+amounts[6],-12000,12000));
   }
-  lfo(r.lfoDelay,r.lfoHz,[[src.detune,r.lfoPitch],[filter?.detune,r.lfoCutoff],
-    [tremolo?.gain,Math.tanh(r.lfoVolume*Math.LN10/200)]]);
-  lfo(r.vibDelay,r.vibHz,[[src.detune,r.vibPitch]]);
   return {
-    tremolo,
+    tremolo,update,
     release(time) {
       if(!envelopes.length)return;
       const v=time<=t0?0:time<t1?(time-t0)/(t1-t0):time<=t2?1:
@@ -56,58 +66,68 @@ function modulation(ctx,src,filter,region,key,at) {
   };
 }
 
-// A separate gain stage keeps CC7/11 independent of the SF2 volume envelope.
-// Bend multiplies playbackRate so program LFOs and envelopes can own detune.
-function expressiveVoice(ctx,src,pan,node,filter,region,getReturn,key,at,expression,live){
-  if(!expression && !live)return {output:node};
-  const gain=ctx.createGain(),rate=src.playbackRate.value,cutoff=filter?.frequency.value;
-  node.connect(gain);
-  let vibrato,depth,room,chorus;
-  const last=new Map();
+// A voice has a dedicated expression gain. This lets a held note follow
+// pressure, pitch, dynamic sends and CCs without rewriting its volume envelope.
+function expressiveVoice(ctx,src,pan,filter,region,getReturn,mod,settings){
+  const {raw,key,velocity,at,expression,values,base,wet}=settings;
+  const gain=ctx.createGain(),rate=src.playbackRate.value;
+  pan.connect(gain);
+  let bankRoom,room,chorus,lastRate=rate;
+  const last=new Map(),bends=[];
   function update(state,time=ctx.currentTime,first=false){
-    const {cc,poly,pressure,range,bend}=state;
+    const m=first?values:SFMod.evaluate(base,state,key,velocity,raw);
+    const cc=state.cc;
     const set=(param,val)=>{
       if(!param||last.get(param)===val)return;
       last.set(param,val);
       if(first)param.setValueAtTime(val,time);
       else param.setTargetAtTime(val,time,.004);
     };
-    const amount=Math.max(cc[1]||0,pressure,poly[key]||0);
-    if(amount && !vibrato){
-      vibrato=ctx.createOscillator();depth=ctx.createGain();depth.gain.value=0;
-      vibrato.frequency.value=5.5;
-      vibrato.connect(depth).connect(src.detune);vibrato.start(time);
-    }
-    set(depth?.gain,amount*50/127);
-    set(src.playbackRate,rate*2**(bend*range/(8192*12)));
-    set(pan.pan,bound(region.pan+((cc[10]??64)-64)/64,-1,1));
-    set(gain.gain,((cc[7]??127)*(cc[11]??127)/(127**2))**1.6*(cc[67]>=64?.68:1));
+    mod.update(m,time,first);
+    const tuning=m[51]*100+m[52]+m[59]+(state.coarse||0)*100+(state.fine||0);
+    const next=bound(rate*2**(tuning/1200),.001,512);
+    if(first || lastRate!==next)bends.push([time,next]);
+    lastRate=next;set(src.playbackRate,next);
+    set(pan.pan,bound(region.pan+m[17]/500,-1,1));
+    set(gain.gain,m[48]>=960?0:10**(-bound(m[48],-120,1440)/200)*(cc[67]>=64?.68:1));
     if(filter){
-      set(filter.frequency,bound(cutoff*2**(((cc[74]??64)-64)/16),22,ctx.sampleRate*.48));
-      set(filter.Q,bound(((region.resonance||0)/10-3)+((cc[71]??64)-64)/5,-3,20));
+      const cents=region.cutoff+m[8]+((cc[74]??64)-64)*75;
+      set(filter.frequency,bound(8.176*2**(cents/1200),22,ctx.sampleRate*.48));
+      set(filter.Q,bound(((region.resonance+m[9])/10-3)+((cc[71]??64)-64)/5,-3,20));
     }
-    for(const ccNo of [91,93]){
-      let send=ccNo===91?room:chorus;
-      if(!send && cc[ccNo]){
-        send=ctx.createGain();send.gain.value=0;
-        gain.connect(send).connect(getReturn(ccNo));
-        if(ccNo===91)room=send;else chorus=send;
+    if(!wet)return;
+    // Preset ambience follows the room knob, including notes already held.
+    // Additional CC91 and mixer sends have their own level before the same IR.
+    const send=(node,amount,dest)=>{
+      const value=bound(amount/1000,0,1);
+      if(!node && value){
+        node=ctx.createGain();node.gain.value=0;
+        gain.connect(node).connect(getReturn(dest));
       }
-      set(send?.gain,(cc[ccNo]||0)/127);
+      set(node?.gain,value);
+      return node;
+    };
+    bankRoom=send(bankRoom,region.room+Math.min(m[16],0),'bank');
+    room=send(room,m[16],91);
+    chorus=send(chorus,region.chorus+m[15],93);
+  }
+  update(expression?.initial||SFMod.neutral,at,true);
+  if(expression?.changes.length){
+    const state=Project.events.clone(expression.initial);
+    for(const {event,offset} of expression.changes){
+      Project.events.apply(state,event);update(state,at+offset);
     }
   }
-  if(expression){
-    const state=expression.initial;
-    update(state,at,true);
-    if(expression.changes.length){
-      const next=Project.events.clone(state);
-      for(const {event,offset} of expression.changes){
-        Project.events.apply(next,event);
-        update(next,at+offset);
-      }
+  function position(time){
+    let pos=0;
+    for(let i=0;i<bends.length;i++){
+      const [from,r]=bends[i];
+      if(from>=time)break;
+      pos+=(Math.min(time,bends[i+1]?.[0]??time)-from)*r;
     }
+    return {pos,rate:lastRate};
   }
-  return {output:gain,update,dispose:()=>vibrato?.stop()};
+  return {output:gain,update,position};
 }
 
 class Sampler {
@@ -115,6 +135,7 @@ class Sampler {
     this.createContext=createContext;
     this.voices = new Set();
     this.banks=new Map();
+    this.effects=true;
     this.mixers=new Map();
     this.fx = {volume:.72, delay:.22, feedback:.24, echo:0, decay:1.55, pre:.012, room:.12, click:-22};
   }
@@ -162,6 +183,7 @@ class Sampler {
     return strip.dry[index].pan;
   }
   midiSend(t,cc){
+    if(!t.notes && !t.pan && t.level==null)return this.enableSend(cc);
     const strip=this.mixFor(t);
     if(!strip.midi.has(cc))strip.midi.set(cc,this.route(t,this.enableSend(cc)));
     return strip.midi.get(cc).pan;
@@ -181,6 +203,7 @@ class Sampler {
       if(!r)continue;
       set(r.pan.pan,t.pan??0);set(r.level.gain,t.level??1);
     }
+    if(!this.effects)return;
     for(const [name,id] of [['roomSend',91],['chorusSend',93],['echoSend',94]]){
       let send=strip.sends.get(name);
       if(!send && t[name]){
@@ -244,7 +267,7 @@ class Sampler {
       this.room = ctx.createGain();
       this.pre = ctx.createDelay();
       this.reverb = ctx.createConvolver();
-      input.connect(this.pre).connect(this.reverb).connect(this.room).connect(master);
+      input.connect(this.room).connect(this.pre).connect(this.reverb).connect(master);
       // Additional MIDI sends. These nodes are made on demand.
       this.returns={};
       ctx.addEventListener?.('statechange',()=>{
@@ -263,7 +286,6 @@ class Sampler {
       if(initial)param.value=value;
       else param.setTargetAtTime(value,c.currentTime,.012);
     }
-    if(this.returns.roomSend)this.returns.roomSend.delayTime.setTargetAtTime(f.pre,c.currentTime,.012);
     if(this.returns.echoSend){
       this.returns.echoSend.delayTime.setTargetAtTime(f.delay,c.currentTime,.012);
       this.returns.echoFeedback.gain.setTargetAtTime(f.feedback,c.currentTime,.012);
@@ -271,24 +293,22 @@ class Sampler {
     if ((f.room>0 || this.returns.roomSend) && this.decay !== f.decay) {
       this.decay=f.decay;
       const ir=c.createBuffer(2,Math.round(c.sampleRate*f.decay),c.sampleRate);
+      // Reusing the same room response keeps successive offline stems aligned.
+      let seed=48271;
       for (let k=0;k<2;k++) {
         const a=ir.getChannelData(k);
-        for (let i=0;i<a.length;i++) a[i]=(Math.random()*2-1)*(1-i/a.length)**3;
+        for (let i=0;i<a.length;i++) {seed=seed*16807%2147483647;a[i]=(2*seed/2147483647-1)*(1-i/a.length)**3;}
       }
       this.reverb.buffer=ir;
-      if(this.returns.roomConvolver)this.returns.roomConvolver.buffer=ir;
     }
   }
   enableSend(cc){
     if(!this.ctx)return;
     const ctx=this.ctx,r=this.returns;
+    if(cc==='bank')return this.room;
     if(cc===91 && !r.roomSend){
-      r.roomSend=ctx.createDelay();
-      r.roomSend.delayTime.value=this.fx.pre;
-      r.roomConvolver=ctx.createConvolver();
+      r.roomSend=this.pre;
       if(!this.reverb.buffer)this.update();
-      r.roomConvolver.buffer=this.reverb.buffer;
-      r.roomSend.connect(r.roomConvolver).connect(this.master);
     }
     if(cc===94 && !r.echoSend){
       r.echoSend=ctx.createDelay(2);r.echoSend.delayTime.value=this.fx.delay;
@@ -336,16 +356,22 @@ class Sampler {
     if(!regions.length)return ()=>{};
     const input=this.inputFor(track,playback);
     const groups=new Set(regions.map(r=>r.group).filter(Boolean));
-    for (const v of this.voices) if (v.track===track && groups.has(v.group)) v.stop(at,true);
+    for (const v of this.voices){
+      if(c.startRendering && v.until<=at){this.voices.delete(v);continue;}
+      if(v.track===track && groups.has(v.group))v.stop(at,true);
+    }
     const layers=[];
-    for (const r of regions) {
+    for (const base of regions) {
       if (this.voices.size>=144) {
         const oldest=this.voices.values().next().value;
-        oldest.stop(c.currentTime,true);
+        oldest.stop(c.startRendering?at:c.currentTime,true);
         this.voices.delete(oldest);
       }
-      const key=r.fixedKey >= 0 ? r.fixedKey : pitch;
-      const vel=r.fixedVel >= 0 ? r.fixedVel : velocity;
+      const key=base.fixedKey>=0?base.fixedKey:pitch;
+      const vel=base.fixedVel>=0?base.fixedVel:velocity;
+      const raw=pitch-(track.transpose||0);
+      const values=SFMod.evaluate(base,expression?.initial,key,vel,raw);
+      const r=SFMod.prepare(base,values);
       const src=c.createBufferSource(), amp=c.createGain(), pan=c.createStereoPanner();
       src.buffer=font.buffer(c,r);
       src.playbackRate.value=bound(2**(((key-r.root)*r.scale+r.tune+(track.detune||0))/1200)*r.sample.rate/src.buffer.sampleRate, .001, 512);
@@ -355,19 +381,21 @@ class Sampler {
         src.loopEnd=(r.le-r.start)/src.buffer.sampleRate;
       }
       let node=src,filter;
-      if (r.cutoff < 13500 || r.modCutoff || r.lfoCutoff || !playback || expression) {
+      if (r.cutoff+values[8]<13500 || r.modCutoff || r.lfoCutoff || values[10] || values[9] || r.resonance || !playback || expression) {
         filter=c.createBiquadFilter();
         filter.frequency.value=bound(8.176 * 2**(r.cutoff/1200),25,c.sampleRate*.48);
         filter.Q.value=bound((r.resonance ?? 0)/10-3,-3,18);
         node=node.connect(filter);
       }
-      const mod=modulation(c,src,filter,r,key,at);
+      const mod=modulation(c,src,filter,r,key,at,SFMod.rules(base).some(m=>m.dest===13));
+      const afterSource=node;
       if(mod.tremolo)node=node.connect(mod.tremolo);
       pan.pan.value=bound(r.pan,-1,1);
       node.connect(amp).connect(pan);
-      const controls=expressiveVoice(c,src,pan,pan,filter,r,cc=>this.midiSend(track,cc),pitch-(track.transpose||0),at,expression,!playback);
+      const controls=expressiveVoice(c,src,pan,filter,r,cc=>this.midiSend(track,cc),mod,
+        {key,raw,velocity:vel,at,expression,values,base,wet:this.effects});
       controls.output.connect(input);
-      const peak=bound(r.gain*(vel/127)**1.6,.000001,2);
+      const peak=bound(r.gain,.000001,2);
       const t0=at+seconds(r.delay), t1=t0+seconds(r.attack), t2=t1+seconds(r.hold+r.keyHold*(60-key));
       const decay=seconds(r.decay+r.keyDecay*(60-key));
       const sustain=Math.max(.00001,r.sustain);
@@ -379,8 +407,9 @@ class Sampler {
       g.setValueAtTime(peak,t2);
       if (t3>t2) g.exponentialRampToValueAtTime(peak*sustain,t3);
       src.start(at);
-      const voice={track,playback,group:r.group,expression:controls};
-      let off=Infinity, timer;
+      const voice={track,playback,group:r.group,expression:controls,until:Infinity};
+      let off=Infinity,timer,releaseSource;
+      const dispose=()=>{clearTimeout(timer);mod.dispose();this.voices.delete(voice);};
       voice.stop=(time=c.currentTime,cut=false)=>{
         if (off<=time && !cut) return;
         if(!cut)mod.release(time);
@@ -394,14 +423,29 @@ class Sampler {
           g.linearRampToValueAtTime(value,time);
         }
         g.setTargetAtTime(0,time,tail/8);
-        src.stop(time+tail);
+        voice.until=time+tail;
+        if(releaseSource)releaseSource.stop(time+tail);
+        else src.stop(time+tail);
         if (r.mode===3) {
           clearTimeout(timer);
-          if (time<=c.currentTime) src.loop=false;
+          if(c.startRendering && !cut && time>at){
+            // loop is a boolean rather than an AudioParam. During offline
+            // rendering schedule a nonlooping continuation on the audio clock.
+            const {pos,rate}=controls.position(time);
+            const loop=src.loopEnd-src.loopStart;
+            const offset=pos<src.loopEnd?pos:src.loopStart+(pos-src.loopStart)%loop;
+            if(offset<src.buffer.duration){
+              releaseSource=c.createBufferSource();releaseSource.buffer=src.buffer;
+              releaseSource.playbackRate.value=rate;
+              releaseSource.connect(afterSource===src?mod.tremolo||amp:afterSource);
+              src.stop(time);releaseSource.start(time,offset);releaseSource.stop(time+tail);
+              releaseSource.onended=dispose;
+            }
+          }else if(c.startRendering || time<=c.currentTime)src.loop=false;
           else timer=setTimeout(()=>{src.loop=false;},1000*(time-c.currentTime));
         }
       };
-      src.onended=()=>{ clearTimeout(timer); controls.dispose?.();mod.dispose(); this.voices.delete(voice); };
+      src.onended=()=>{if(!releaseSource)dispose();};
       this.voices.add(voice);
       layers.push(voice);
       if (duration!=null) voice.stop(at+duration);

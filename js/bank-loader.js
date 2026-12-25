@@ -21,6 +21,7 @@ const BankLoader=(()=>{
         el.hidden=false;
         const p=el.querySelector('progress');
         el.firstElementChild.textContent=label;
+        p.setAttribute('aria-valuetext',label);
         if(fraction==null)p.removeAttribute('value');
         else p.value=Math.min(100,Math.max(0,fraction*100));
       }
@@ -38,7 +39,7 @@ const BankLoader=(()=>{
       set('读取音色中 '+detail,fraction);
     }
     function parsing(done=0,total=0){
-      set('解析音色'+(total?' '+done+'/'+total:'…'),1);
+      set('解析音色'+(total?' '+done+'/'+total:'…'),total?done/total:null);
     }
     function end(){
       if(id!==visible)return;
@@ -85,6 +86,16 @@ const BankLoader=(()=>{
     return out.buffer;
   }
   async function parse(buffer,ticket){
+    const font=await parseHeaders(buffer,ticket);
+    if(!font.encodedCount)return font;
+    function progress(done,total){
+      if(!ticket.current())throw new DOMException('已选择其他音色库','AbortError');
+      ticket.set('解码采样 '+done+'/'+total,done/total);
+    }
+    progress(0,font.encodedCount);
+    return font.decodeCompressed(progress);
+  }
+  async function parseHeaders(buffer,ticket){
     ticket.parsing();
     const direct=()=>new SoundFont(buffer,ticket.name,ticket.parsing);
     if(typeof Worker==='undefined')return direct();

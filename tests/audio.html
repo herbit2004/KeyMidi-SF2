@@ -2,6 +2,7 @@
 <style>body{font:14px/1.6 system-ui;margin:30px;color:#e7edf4;background:#191d22}pre{white-space:pre-wrap}h2{color:#65e1ff}</style>
 <h2 id="summary">正在离线渲染…</h2><pre id="report"></pre>
 <script src="../js/sf2.js?v=2"></script>
+<script src="../js/sf-mod.js"></script>
 <script src="../js/audio.js?v=2"></script>
 <script src="../js/events.js"></script>
 <script src="../js/project.js"></script>
@@ -129,6 +130,27 @@ async function main(){
     assert(diff>1e-4,'独立效果 '+k);
   }
   log('同号分轨 左 '+lf.toFixed(2)+' / 右 '+rf.toFixed(2)+' Hz · 移调微调 '+tf.toFixed(2)+' Hz · 推子与独立效果通过');
+  // Local instrument overrides global, and preset amounts add to it.
+  bank=new SoundFont(layerFixture({imod:[[148,51,3,0,0]],local:[[148,51,8,0,0]],pmod:[[148,51,4,0,0]]}));
+  const [custom]=await automated([cc(.21,20,127)]);
+  const inHz=frequency(custom,sr,200),outHz=frequency(custom.slice(Math.round(sr*.24)),sr,400);
+  assert(Math.abs(inHz-200)<3 && Math.abs(outHz-400)<5,'imod / pmod 动态调制 '+inHz+' / '+outHz);
+  const [coarse]=await automated([cc(0,101,0),cc(0,100,2),cc(0,6,76),cc(0,100,1),cc(0,6,96)]);
+  const coarseHz=frequency(coarse,sr,412);
+  assert(Math.abs(coarseHz-412)<4,'RPN 1、2 微调粗调 '+coarseHz);
+  log('imod 覆盖与 pmod 叠加 · CC20 '+inHz.toFixed(2)+' → '+outHz.toFixed(2)+' Hz · RPN 1/2 '+coarseHz.toFixed(2)+' Hz');
+  bank=new SoundFont(layerFixture({stereo:true}));
+  const stereo=await render('0:4',60,64);
+  const leftHz=frequency(stereo.left,sr,200),rightHz=frequency(stereo.right,sr,400);
+  assert(stereo.energy>1e-4 && Math.abs(leftHz-200)<3 && Math.abs(rightHz-400)<5,'左右采样不独立');
+  log('同轨分区立体声 · 左 '+leftHz.toFixed(2)+' / 右 '+rightHz.toFixed(2)+' Hz');
+  const ogg=new Uint8Array(await (await fetch('fixture-tone.ogg')).arrayBuffer());
+  bank=await new SoundFont(layerFixture({ogg})).decodeCompressed();
+  const hybridA=await render('0:4',60,64),hybridB=await render('0:4',60,65);
+  assert(bank.major===3 && bank.encodedCount===1 && bank.low.length===846,'混合编码 SF3');
+  assert(hybridB.energy>1e-4 && Math.abs(frequency(hybridB.left,sr,400)-400)<6 && Math.abs(frequency(hybridA.left,sr,200)-200)<4,'SF3 频率');
+  assert(rms(hybridB.left,10000,12400)>.001,'SF3 循环点');
+  log('SF3 · PCM 24-bit + Vorbis 400 Hz，单独解码、混合读取与循环通过');
   summary.textContent='PASS · '+results.length+' 个预设非静音';
 }
 main().catch(e=>{summary.textContent='FAIL · '+e.message;log(e.stack);});

@@ -287,7 +287,7 @@ class Session {
     if(pitch<0 || pitch>127 || this.live.has(id))return;
     const state=this.controls.get(track),program=this.resolve(track,state);
     const font=this.audio.bankFor(program,track), patch=font?.index.get(program);
-    if(!patch){this.notify('请选择可用的 SF2 音色');return;}
+    if(!patch){this.notify('请选择可用的音色');return;}
     const regions=font.match(patch,Project.pitch(track,pitch),velocity);
     if(!regions.length){this.notify('该音色未覆盖此音高或力度');return;}
     for (const [other,k] of this.live) {
@@ -300,7 +300,7 @@ class Session {
     const off=this.audio.play(track,pitch,velocity,undefined,undefined,false,regions,
       state?{initial:state,changes:[]}:undefined,program);
     this.output?.liveOn(id,track,pitch,velocity,program);
-    const k={track,pitch,velocity,off,held:false};
+    const k={track,pitch,soundingPitch:Project.pitch(track,pitch),velocity,off,held:false};
     this.live.set(id,k);
     if(this.recording && !this.counting){
       k.pass=this.passAt(this.audio.ctx.currentTime);
@@ -393,7 +393,7 @@ class Session {
   }
   start(record=false){
     if(this.running)this.stop(false);
-    if(!this.audio.font)return this.notify('请先加载 SF2 音色库');
+    if(!this.audio.font)return this.notify('请先加载音色库');
     if(!record && !this.length && !this.p.range)return this.notify('请先录制或添加音符');
     if(!record && this.position>=this.length)this.position=0;
     this.audio.start();
@@ -454,7 +454,7 @@ class Session {
     const regions=font.match(patch,Project.pitch(t,n.midiNote),n.velocity);
     if(!regions.length)return;
     this.audio.play(t,n.midiNote,n.velocity,at,until-at,true,regions,expression,program);
-    this.playing.push({n,t,at,until});
+    this.playing.push({n,t,at,until,soundingPitch:Project.pitch(t,n.midiNote)});
   }
   // Audio is scheduled in absolute seconds. Frames only move the cursor.
   schedule(){
