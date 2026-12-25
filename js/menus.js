@@ -160,7 +160,7 @@ function installMenus(){
       action(quick,'导出单轨 MIDI',()=>{close();download(true,0);},'格式 0');
       action(quick,'导出音频…',()=>{close();Bounce.open();},'WAV · ZIP');
     }
-    sync();quick.hidden=false;
+    sync();I18n.prepare(quick);quick.hidden=false;
     const x=id==='save'?rect.right-quick.offsetWidth:rect.left+(rect.width-quick.offsetWidth)/2;
     quick.style.left=bound(x,7,innerWidth-quick.offsetWidth-7)+'px';
     quick.style.top=bound(rect.bottom+5,7,innerHeight-quick.offsetHeight-7)+'px';
@@ -256,7 +256,7 @@ function installMenus(){
       for(const [identifier,t] of options){
         const id=t.patch, f=fontFor(id,t);
         if(!f || needsBank(t))continue;
-        const b=action(tones,toneName(id,t),()=>{
+        const b=action(tones,displayTone(id,t),()=>{
           close();
           if(!s.selected.size || s.recording)return;
           let target=t;
@@ -271,7 +271,7 @@ function installMenus(){
         b.classList.toggle('chosen',used.has(identifier));
         b.role='menuitem';b.dataset.patch=id;b.title=f.filename+' · '+patchFor(id,t).name;
       }
-      tones.hidden=false;
+      I18n.prepare(tones);tones.hidden=false;
       tones.style.left=(rect.right+tones.offsetWidth+7<=innerWidth?rect.right+4:rect.left-tones.offsetWidth-4)+'px';
       tones.style.top=bound(rect.top,6,innerHeight-tones.offsetHeight-6)+'px';
     };
@@ -317,10 +317,10 @@ function midiExport(){
         const el=document.createElement('tr');
         const [msb,lsb,pg]=Midi.preset(t.patch,ch);
         const switches=t.events.filter(e=>e.type==='program' && e.beat>0).length;
-        el.innerHTML='<td><i></i><span>'+esc(trackName(t))+'</span></td><td>'+(ch+1)+(ch===9?' 鼓':'')+'</td><td>'+msb[2]+' / '+lsb[2]+'</td><td>'+
+        el.innerHTML='<td><i></i><span translate="no">'+esc(displayTrackName(t))+'</span></td><td>'+(ch+1)+(ch===9?' 鼓':'')+'</td><td>'+msb[2]+' / '+lsb[2]+'</td><td>'+
           (pg[1]+base)+(switches?' <small>另有 '+switches+' 次切换</small>':'')+'</td>';
         el.querySelector('i').style.background=t.color;
-        el.title=trackName(t)+' · '+toneName(t.patch,t)+' · 原始编号 '+pg[1];
+        el.title=displayTrackName(t)+' · '+displayTone(t.patch,t)+' · '+I18n.t('原始编号')+' '+pg[1];
         frag.append(el);
       }
       $('smfParts').append(frag);

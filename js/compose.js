@@ -89,7 +89,8 @@ const Compose=(()=>{
     const play=$('opPlay'),apply=$('opApply'),message=$('opNote'),count=$('opLegend').lastElementChild;
     let rows,seed=Math.random()*1e4,stop,frame,range;
     for(const [key,[title]] of Object.entries(fields))select.add(new Option(title,key));
-    $('opSource').textContent=(chosen?'选区':trackName(s.current))+' · '+source.length+' 音';
+    $('opSource').translate=false;
+    $('opSource').textContent=(chosen?I18n.t('选区'):displayTrackName(s.current))+' · '+I18n.t(source.length+' 音');
     function draw(){
       if(!rows?.length)return;
       const a=Creative.span(source),b=Creative.span(rows);

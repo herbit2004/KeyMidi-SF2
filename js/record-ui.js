@@ -16,7 +16,7 @@ const RecordUI=(()=>{
   function badge(){
     const el=$('takeCounter');
     if(!s.recording || !s.capture || s.counting){el.hidden=true;return;}
-    const text=s.capture.mode==='replace'?'替换录音':'第 '+(s.passAt(audio.ctx.currentTime)+1)+' 遍';
+    const text=I18n.t(s.capture.mode==='replace'?'替换录音':'第 '+(s.passAt(audio.ctx.currentTime)+1)+' 遍');
     if(el.textContent!==text)el.textContent=text;
     el.hidden=false;
   }
@@ -74,22 +74,28 @@ const RecordUI=(()=>{
     const {t,r}=picked;
     modal('选择录音','<div id="takeBrowser"><select id="takeGroup" aria-label="音轨与录音区间"></select>'+
       '<p>点播放按钮试听，选中一遍后点「采用」。原录音和其他版本都会保留。</p>'+
-      '<div id="takeList"></div><div class="buttons"><span id="takeInfo"></span><span class="spacer"></span>'+
+      '<div id="takeList"></div><div class="buttons"><span id="takeInfo" translate="no"></span><span class="spacer"></span>'+
       '<button id="takeClose">关闭</button><button id="takeUse" class="primary">采用</button></div></div>');
     const list=$('takeList'),select=$('takeGroup');
-    groups.forEach(({t,r},i)=>select.add(new Option(trackName(t)+' · '+formatted(r.start)+' – '+formatted(r.end)+' 拍 · 录音组 '+(t.takes.indexOf(r)+1),i)));
+    groups.forEach(({t,r},i)=>{
+      const info=I18n.t(formatted(r.start)+' – '+formatted(r.end)+' 拍 · 录音组 '+(t.takes.indexOf(r)+1));
+      const option=new Option(displayTrackName(t)+' · '+info,i);
+      option.translate=false;select.add(option);
+    });
+    const takeName=({name})=>/^(?:录音|原录音|替换录音|切换前的编辑|第 \d+ 遍)$/.test(name)?I18n.t(name):name;
     select.value=groups.indexOf(picked);
     let stop=null,selected=r.choice;
     select.onchange=()=>{stop?.();const item=groups[+select.value];review(item.t,item.r);};
     function choose(i){
       selected=i;
       [...list.children].forEach((el,j)=>active(el.lastElementChild,i===j));
-      $('takeInfo').textContent=r.versions[i].name;
+      $('takeInfo').textContent=takeName(r.versions[i]);
     }
     r.versions.forEach((v,i)=>{
       const row=document.createElement('div');
       row.className='row';
-      row.innerHTML='<button title="试听 '+esc(v.name)+'">'+icon('play')+'</button><button><b>'+esc(v.name)+'</b>'+
+      const name=esc(takeName(v));
+      row.innerHTML='<button translate="no" title="'+I18n.t('试听')+' '+name+'">'+icon('play')+'</button><button><b translate="no">'+name+'</b>'+
         (i===r.choice?'<small>已采用</small>':'')+'<span class="spacer"></span><small>'+v.notes.length+' 音符 · '+v.events.length+' 事件</small></button>';
       list.append(row);
       const play=row.firstElementChild;
@@ -110,7 +116,7 @@ const RecordUI=(()=>{
     $('takeClose').onclick=()=>dialog.close();
     $('takeUse').onclick=()=>{
       stop?.();if(s.running)s.stop(false);
-      try{TakeBank.choose(t,r,selected);}catch(err){$('takeInfo').textContent=err.message;return;}
+      try{TakeBank.choose(t,r,selected);}catch(err){$('takeInfo').textContent=I18n.t(err.message);return;}
       s.choose(s.p.tracks.indexOf(t));s.commit();s.seek(r.start);
       dialog.close();toast('已采用'+r.versions[selected].name+' · 可撤销');
     };

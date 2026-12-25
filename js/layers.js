@@ -17,7 +17,7 @@ const Layers=(()=>{
       '<div class="layerScale"><span>音轨</span><div></div></div><div id="layerRows"></div>'+
       '<div class="row addLayer"><select id="layerPatch" aria-label="新轨音色"></select>'+
       '<button id="layerAdd">'+icon('plus')+'添加音轨</button></div>'+
-      '<div class="row layerTitle"><b id="layerTitle"></b><span class="spacer"></span>'+
+      '<div class="row layerTitle"><b id="layerTitle" translate="no"></b><span class="spacer"></span>'+
       '<button id="layerListen">'+icon('speaker')+'试听本轨</button><button id="toneReset" title="本轨音色恢复默认">'+icon('reset')+'</button></div>'+
       '<div class="layerGrid"><div class="row"><span>音域</span><select id="layerLow" aria-label="最低音"></select> – <select id="layerHigh" aria-label="最高音"></select></div>'+
       '<div class="row"><span>力度</span><input type="number" min="1" max="127" id="layerMin" aria-label="最小力度"> – <input type="number" min="1" max="127" id="layerMax" aria-label="最大力度"></div></div>'+
@@ -25,7 +25,11 @@ const Layers=(()=>{
       '<button id="layerCancel">取消</button><button id="layerApply" class="primary">应用</button></div></div>',true);
     const list=$('layerRows'),use=$('useLayers'),options=$('layerPatch');
     use.checked=!!s.p.layers;
-    for(const preset of font.presets)options.add(new Option(presetName(font,preset.key)+' · '+preset.key,preset.key));
+    for(const preset of font.presets){
+      const name=displayPreset(font,preset.key);
+      const option=new Option((font===audio.builtin?I18n.t(name):name)+' · '+preset.key,preset.key);
+      option.translate=false;options.add(option);
+    }
     if(font.index.has('0:48'))options.value='0:48';
     for(const id of ['layerLow','layerHigh'])for(let n=0;n<128;n++)$(id).add(new Option(Project.noteName(n),n));
     document.querySelector('.layerScale div').innerHTML=Array.from({length:6},(_,i)=>
@@ -41,12 +45,12 @@ const Layers=(()=>{
     function showTone(){
       for(const [key,[,,,unit]] of Object.entries(Project.toneFields)){
         const input=$('tone-'+key),value=current.tone[key]||0;
-        input.value=value;input.nextElementSibling.textContent=value?value+unit:'原音';
+        input.value=value;input.nextElementSibling.textContent=I18n.t(value?value+unit:'原音');
       }
     }
     function update(){
       const range=current.range;
-      $('layerTitle').textContent=trackName(current.t);
+      $('layerTitle').textContent=displayTrackName(current.t);
       $('layerTitle').style.color=current.t.color;
       for(const k of ['low','high','min','max'])$('layer'+k[0].toUpperCase()+k.slice(1)).value=range[k];
       const n=staged.filter(d=>d.enabled).length;
@@ -69,8 +73,8 @@ const Layers=(()=>{
     function row(d){
       const el=d.row=document.createElement('div');el.className='layerRow';
       el.style.setProperty('--part',d.t.color);
-      const name=trackName(d.t);
-      el.innerHTML='<label class="row"><input type="checkbox" aria-label="启用 '+esc(name)+'"><button title="'+esc(name)+'">'+esc(name)+'</button></label>'+
+      const name=displayTrackName(d.t);
+      el.innerHTML='<label class="row" translate="no"><input type="checkbox" aria-label="'+esc(I18n.t('启用')+' '+name)+'"><button title="'+esc(name)+'">'+esc(name)+'</button></label>'+
         '<div class="layerRail"><div class="layerPart"><span></span><i data-edge="low"></i><i data-edge="high"></i></div></div>';
       list.append(el);
       const check=d.check=el.querySelector('input'),rail=el.lastElementChild,bar=d.bar=rail.firstElementChild;

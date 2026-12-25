@@ -8,7 +8,8 @@ const LocalProjects=(()=>{
   const db=new ProjectVault(factory);
   const id=ProjectVault.key,detail=ProjectVault.describe,message=ProjectVault.message;
   const fallbackKey='keymidi.sf2.draft';
-  const date=n=>new Date(n).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+  const date=(n,lang=typeof I18n==='undefined'?'zh-CN':I18n.lang)=>new Date(n).toLocaleString(lang,
+    {month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
   const size=n=>n<1048576?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB';
   const summary=row=>row.tracks+' 轨 · '+row.notes+' 音符 · '+size(row.bytes);
   let request=0;
@@ -117,7 +118,8 @@ const LocalProjects=(()=>{
   function saveDialog(fork=false){
     if(s.recording)return toast('请先结束录音');
     const more=!!s.documentRef.work,hasFonts=s.p.tracks.some(t=>fontFor(t.patch,t) && fontFor(t.patch,t)!==audio.builtin);
-    modal('保存本地版本','<form id="saveLocal"><h3>'+esc(s.p.title)+'</h3>'+
+    const defaultTitle=s.p.title==='未命名工程' || (s.documentRef.song && Catalog.hasOriginalTitle());
+    modal('保存本地版本','<form id="saveLocal"><h3'+(defaultTitle?'':' translate="no"')+'>'+esc(s.p.title)+'</h3>'+
       '<label>版本备注<input type="text" maxlength="64" id="revisionNote" placeholder="可留空"></label>'+
       (more?'<label>另存为独立工程<input type="checkbox" id="asCopy" '+(fork?'checked':'')+'></label>':'')+
       (hasFonts?'<label>同时保存已使用的外部音色库<input type="checkbox" id="keepFonts"></label>':'')+
@@ -141,7 +143,7 @@ const LocalProjects=(()=>{
     if(s.recording)return toast('请先结束录音');
     const ticket=++request;
     modal(work?'版本历史':'本地工程库','<div id="projectShelf">'+
-      '<div class="row shelfTools">'+(work?'<button id="backToWorks">‹ 所有工程</button><b>'+esc(work.title)+'</b>':
+      '<div class="row shelfTools">'+(work?'<button id="backToWorks">‹ 所有工程</button><b translate="no">'+esc(work.title)+'</b>':
       [['works','工程'],['drafts','自动草稿'],['fonts','音色库'],['archive','已归档']].map(([k,v])=>
         '<button data-tab="'+k+'" class="'+(k===tab?'on':'')+'">'+v+'</button>').join(''))+
       '<span class="spacer"></span><button id="storeVersion">'+icon('plus')+'保存版本</button></div>'+
@@ -157,9 +159,9 @@ const LocalProjects=(()=>{
     $('storeVersion').onclick=()=>saveDialog();
     if(work)$('backToWorks').onclick=()=>open(tab);
     else for(const b of $$('.shelfTools [data-tab]'))b.onclick=()=>open(b.dataset.tab);
-    function row(name,description){
+    function row(name,description,generated=false){
       const el=document.createElement('div');el.className='shelfRow';
-      el.innerHTML='<div><b title="'+esc(name)+'">'+esc(name)+'</b><small>'+esc(description)+'</small></div>';
+      el.innerHTML='<div><b'+(generated?'':' translate="no"')+' title="'+esc(name)+'">'+esc(name)+'</b><small>'+esc(description)+'</small></div>';
       list.append(el);return el;
     }
     function button(el,name,action,main=false){
@@ -182,7 +184,8 @@ const LocalProjects=(()=>{
         const p=Project.parse(raw);
         if(owner===s.documentRef.work)await save('恢复前的编辑');
         if(!current())return;
-        await db.save(owner,detail(p,found.text),found.text,'恢复自 '+date(item.when));
+        // The generated history label has a stable stored format in both UIs.
+        await db.save(owner,detail(p,found.text),found.text,'恢复自 '+date(item.when,'zh-CN'));
       }
       if(await openRaw(raw,{work:owner,allowed:current})){
         dialog.close();
@@ -191,7 +194,7 @@ const LocalProjects=(()=>{
     }
     function history(item,i){
       const n=work.history.length-i;
-      const el=row('第 '+n+' 版'+(item.label?'　'+item.label:''),date(item.when)+' · '+summary(item));
+      const el=row('第 '+n+' 版'+(item.label?'　'+item.label:''),date(item.when)+' · '+summary(item),true);
       button(el,'打开副本',()=>read(item,null));
       button(el,i===0?'打开':'恢复为新版',()=>read(item,work.id,i>0),true);
     }
@@ -231,11 +234,21 @@ const LocalProjects=(()=>{
         archive:'归档不会删除工程或版本，点「移回」即可恢复显示。'
       })[tab];
       const display=work?history:({works:project,archive:project,fonts:bank,drafts:auto})[tab];
+      const search=items.map((item,i)=>{
+        const revision=work?'第 '+(items.length-i)+' 版':'';
+        const fields=[item.title,item.filename,item.label,revision];
+        if(typeof I18n!=='undefined'){
+          if(work)fields.push(I18n.en(revision));
+          if(item.title)fields.push(I18n.en(item.title));
+          if(item.label==='恢复前的编辑' || item.label?.startsWith('恢复自 '))fields.push(I18n.en(item.label));
+        }
+        return fields.join(' ').toLowerCase();
+      });
       function render(){
         list.replaceChildren();
         const query=filter.value.trim().toLowerCase();
         items.forEach((item,i)=>{
-          if([item.title,item.filename,item.label].join(' ').toLowerCase().includes(query))display(item,i);
+          if(search[i].includes(query))display(item,i);
         });
         if(!list.children.length)list.innerHTML='<p class="shelfEmpty">'+(query?'没有匹配的结果':work?'没有历史版本':
           ({works:'当前工程尚未存入本机。点「保存版本」开始。',drafts:'弹奏并录制后，会在这里保留草稿。',fonts:'尚未保存外部音色库。内置音色随应用提供。',archive:'没有已归档的工程。'})[tab])+'</p>';

@@ -51,18 +51,23 @@ const Mixer=(()=>{
     const k=slider.dataset.mix,def=Project.mix[k],v=Math.round(t[k]*def[5]);
     if(+slider.value!==v)slider.value=v;
     slider.style.setProperty('--value',100*(v-Number(slider.min))/(slider.max-slider.min)+'%');
-    const value=number(k,v);
-    slider.setAttribute('aria-valuetext',value);
-    slider.nextElementSibling.textContent=value;
+    const value=I18n.t(number(k,v));
+    if(slider.nextElementSibling.textContent!==value){
+      slider.setAttribute('aria-valuetext',value);
+      slider.nextElementSibling.textContent=value;
+    }
     slider.disabled=s.recording;
   };
+  function describe(slider,name){
+    slider.setAttribute('aria-label',name+' '+I18n.t(Project.mix[slider.dataset.mix][0]));
+    slider.title=I18n.t('拖动调整，双击复位，聚焦时可用滚轮');
+  }
   function fader(t,k){
     const [label,lo,hi,zero,,factor]=Project.mix[k];
     const field=document.createElement('label');
     field.className='mixField field-'+k;
     field.innerHTML=(k==='level'?'':'<span>'+label+'</span>')+
-      '<input type="range" data-mix="'+k+'" min="'+lo*factor+'" max="'+hi*factor+'" step="1" aria-label="'+
-      esc(trackName(t)+' '+label)+'" title="拖动调整，双击复位，聚焦时可用滚轮"><output></output>';
+      '<input translate="no" type="range" data-mix="'+k+'" min="'+lo*factor+'" max="'+hi*factor+'" step="1"><output translate="no"></output>';
     const input=field.querySelector('input');
     let wasZero=t.level===0;
     showValue(input,t);
@@ -103,7 +108,7 @@ const Mixer=(()=>{
     for(const [i,t] of shown.entries()){
       const strip=document.createElement('div');
       strip.className='strip';
-      strip.innerHTML='<button class="mixName"></button><div class="meterTrack"><i></i></div>'+
+      strip.innerHTML='<button class="mixName" translate="no"></button><div class="meterTrack"><i></i></div>'+
         '<button class="mixMute" title="静音">M</button><button class="mixSolo" title="独奏">S</button>';
       strip.querySelector('.mixName').onclick=()=>{s.choose(i);roll.focusTrack(t);};
       strip.querySelector('.mixMute').onclick=()=>toggle(t,'mute');
@@ -118,8 +123,8 @@ const Mixer=(()=>{
     $('mixCount').textContent=shown.length+' 轨';
   }
   function inspector(t){
-    current=t;display=trackName(t);
-    detail.innerHTML='<div class="row"><b title="'+esc(display)+'">'+esc(display)+'</b><span class="spacer"></span>'+
+    current=t;display=displayTrackName(t);
+    detail.innerHTML='<div class="row"><b translate="no" title="'+esc(display)+'">'+esc(display)+'</b><span class="spacer"></span>'+
       '<button id="mixLayers" title="分区与音色">分区</button>'+
       '<button id="mixCC" title="在控制区编辑音量、声像或效果发送">自动化 '+icon('down')+'</button>'+
       '<button id="mixReset" title="重置这一轨的混音">'+icon('reset')+'</button></div>';
@@ -144,15 +149,15 @@ const Mixer=(()=>{
     const rebuild=shown.length!==s.p.tracks.length || shown.some((t,i)=>t!==s.p.tracks[i]);
     const changed=current!==s.current;
     if(rebuild)buildList();
-    if(changed || display!==trackName(s.current))inspector(s.current);
+    if(changed || display!==displayTrackName(s.current))inspector(s.current);
     for(const [i,t] of shown.entries()){
       const el=list.children[i];
       el.style.setProperty('--track',t.color);
       el.classList.toggle('selected',t===s.current);
       el.classList.toggle('silent',!s.audible(t));
       const b=el.querySelector('.mixName');
-      b.textContent=trackName(t);b.title=(t.visible?'':'当前轨已隐藏 · ')+b.textContent;
-      const f=el.querySelector('input');f.setAttribute('aria-label',b.textContent+' 音量');showValue(f,t);
+      b.textContent=displayTrackName(t);b.title=(t.visible?'':I18n.t('当前轨已隐藏')+' · ')+b.textContent;
+      const f=el.querySelector('input');describe(f,b.textContent);showValue(f,t);
       for(const [name,on] of [['.mixMute',t.mute],['.mixSolo',t.solo]]){
         const button=el.querySelector(name);active(button,on);button.disabled=s.recording;
       }
@@ -167,7 +172,7 @@ const Mixer=(()=>{
       }
     }
     panel.style.setProperty('--track',s.current.color);
-    for(const slider of detail.querySelectorAll('input'))showValue(slider,s.current);
+    for(const slider of detail.querySelectorAll('input')){describe(slider,display);showValue(slider,s.current);}
     $('mixReset').disabled=$('mixCC').disabled=s.recording;
     wake();
   }

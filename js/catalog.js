@@ -17,10 +17,33 @@ const Catalog=(()=>{
   }
   const last=()=>{try{return localStorage.getItem(lastKey);}catch{}};
   const clock=seconds=>Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
+  // Remember which name came from the catalog even after undo or a rename.
+  // The project JSON and its public title never need a localization flag.
+  const sourceTitles=new WeakMap(),labels=new WeakMap();
+  const ownsLabel=(kind,name)=>!!labels.get(s.documentRef)?.[kind].has(name);
+  const hasOriginalTitle=(name=s.p.title)=>name===s.p.title && sourceTitles.get(s.documentRef)===name;
+  const normalize=value=>value.normalize('NFKC').toLowerCase().replace(/['’]/g,'').replace(/[.·‐‑()-]/g,' ').replace(/\bsaxophone\b/g,'sax').trim();
+  function searchText(row){
+    // Index the manifest only. A new song can be discovered by its tags
+    // without downloading the project or translating its stored metadata.
+    const labels=[row.title,row.style,row.credit,row.tags,...row.tags.split(/\s+/)];
+    for(const spot of row.spots){
+      labels.push(spot.title);
+      if(spot.patch && typeof GM_NAMES!=='undefined' && GM_NAMES[spot.patch])labels.push(...GM_NAMES[spot.patch]);
+    }
+    if(typeof I18n!=='undefined')labels.push(...labels.map(label=>I18n.en(label)));
+    return normalize(labels.join(' '));
+  }
   let pending=0;
   function install(data,row,spot,initial=false){
     if(s.recording)return;
     openExample(data,row.id);
+    sourceTitles.set(s.documentRef,row.title);
+    labels.set(s.documentRef,{
+      tracks:new Set(s.p.tracks.map(t=>t.name)),
+      markers:new Set([...s.p.sections.map(c=>c.name),...s.p.markers.map(c=>c.text),
+        ...s.p.tracks.flatMap(t=>(t.clips||[]).map(c=>c.name))])
+    });
     if(initial){
       s.undoList.length=s.redoList.length=0;
       if(!data.warnings?.length)$('toast').hidden=true;
@@ -141,6 +164,7 @@ const Catalog=(()=>{
     const map=$('songMap'),canvas=$('songPlot'),line=map.querySelector('i'),seek=map.querySelector('b');
     const listen=$('previewSong'),time=$('songTime'),shuffle=$('shuffleSong');
     let entries=[],shown=[],entry,loaded,info,request=0,version=0,cue=0,playback;
+    const searchIndex=new Map();
     const live=()=>dialog.open && root.isConnected;
     function message(text=''){
       status.textContent=text;status.hidden=!text;
@@ -233,7 +257,7 @@ const Catalog=(()=>{
         $('songLink').innerHTML=icon('copy')+'复制链接';
         const p=data.project;
         $('songTitle').textContent=row.title;
-        $('songCredit').textContent=[row.credit,row.style].filter(Boolean).join('　·　');
+        $('songCredit').replaceChildren(...[row.credit,row.style].filter(Boolean).flatMap((text,i)=>i?['　·　',text]:[text]));
         $('songInfo').textContent=[p.tracks.length+' 轨',info.bars+' 小节',formatted(p.bpm)+' BPM',MidiEvents.keyName(p.key)].join('　');
         root.style.setProperty('--song',row.accent);
         const spots=$('songSpots');
@@ -254,8 +278,8 @@ const Catalog=(()=>{
       }).catch(err=>{if(live() && ticket===request)message(err.message);});
     }
     function filter(preferred){
-      const query=search.value.toLowerCase().trim().split(/\s+/);
-      shown=entries.filter(r=>query.every(q=>[r.title,r.style,r.credit,r.tags].join(' ').toLowerCase().includes(q)));
+      const query=normalize(search.value).split(/\s+/);
+      shown=entries.filter(row=>query.every(q=>searchIndex.get(row).includes(q)));
       list.replaceChildren();
       for(const row of shown){
         const b=document.createElement('button');
@@ -275,6 +299,8 @@ const Catalog=(()=>{
         const {rows,errors}=await Songbook.list(refresh);
         if(!live()||ticket!==version)return;
         entries=rows;
+        searchIndex.clear();
+        for(const row of rows)searchIndex.set(row,searchText(row));
         if(errors.length)toast('有 '+errors.length+' 条目录记录无效，已跳过');
         filter(previous);
       }catch(err){if(live() && ticket===version)message(err.message);}
@@ -329,6 +355,6 @@ const Catalog=(()=>{
   }
   $('catalog').title=label;$('catalog').setAttribute('aria-label',label);
   $('catalog').onclick=open;
-  return {label,open,load,boot,resume,toggleResume,surprise:()=>load(null)};
+  return {label,open,load,boot,resume,toggleResume,hasOriginalTitle,ownsLabel,surprise:()=>load(null)};
 })();
 Catalog.boot().catch(err=>toast('载入工程失败 · '+err.message));

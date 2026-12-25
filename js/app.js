@@ -23,6 +23,16 @@ const patchFor=(patch,t=s.current)=>fontFor(patch,t)?.index.get(monitorPatch(pat
 const presetName=(font,patch)=>(font===audio.builtin && Project.alias(patch)?.name)||font?.index.get(patch)?.name||'未匹配 · '+patch;
 const toneName=(patch,t=s.current)=>presetName(fontFor(patch,t),monitorPatch(patch,t));
 const trackName=t=>t.name || toneName(t.patch,t);
+// UI-only names. Never substitute these into editable fields or MIDI metadata.
+function displayPreset(font,patch){
+  const names=font && font===audio.builtin && GM_NAMES[patch];
+  if(names)return names[I18n.lang==='en'?1:0];
+  return font?.index.get(patch)?.name||I18n.t('未匹配 · '+patch);
+}
+const displayTone=(patch,t=s.current)=>displayPreset(fontFor(patch,t),monitorPatch(patch,t));
+const displayTitle=()=>s.p.title==='未命名工程'||Catalog.hasOriginalTitle()?I18n.t(s.p.title):s.p.title;
+const displayTrackName=t=>!t.name?displayTone(t.patch,t):Catalog.ownsLabel('tracks',t.name)?I18n.t(t.name):t.name;
+const displayMarker=name=>Catalog.ownsLabel('markers',name)?I18n.t(name):name;
 const needsBank=t=>t.fontId && !audio.banks.has(t.fontId);
 let drawPending=false, pending=new Set(), toastTimer, draftTimer;
 let hoverPitch, hoverTrack, lastKeys='', lastBar='', lastTime='', lastPlay='';
@@ -62,7 +72,7 @@ function harmonyUpdate(live,heard){
     const current=info||previous;
     $('chordSource').textContent=current?((!info?'上次 · ':'')+current.label+
       (current.kind==='ambiguous'?'候选':current.kind==='partial'?'缺音':current.kind==='match'?'和弦':'')):'和弦识别';
-    const symbol=Harmony.headline(current);
+    const symbol=I18n.t(Harmony.headline(current));
     if($('chordName').textContent!==symbol && !matchMedia('(prefers-reduced-motion: reduce)').matches){
       $('chordName').animate([{transform:'translateY(4px)',opacity:.45},{transform:'none',opacity:1}],{duration:170,easing:'ease-out'});
     }
@@ -222,7 +232,7 @@ function introNotice(){
   clearTimeout(toastTimer);
   el.classList.add('introNotice');
   const header=document.createElement('span'),title=document.createElement('strong');
-  header.textContent='已随机载入预设工程';title.textContent=s.p.title;
+  header.textContent='已随机载入预设工程';title.translate=false;title.textContent=displayTitle();
   const help=document.createElement('small');
   help.textContent='点 ▶ 播放试听　·　点左上角工程名 → 新建工程';
   el.replaceChildren(header,title,help);el.hidden=false;
@@ -270,6 +280,7 @@ function popup(anchor,items,decorate){
     anchor.setAttribute('aria-expanded','true');
   }
   decorate?.(menu);
+  I18n.prepare(menu);
   menu.hidden=false;
   menu.scrollTop=0;
   const r=anchor.getBoundingClientRect?.();
@@ -328,9 +339,9 @@ function updateSection(beat){
   const current=c && beat<c.end?c:null;
   if(current!==presentSection){
     presentSection=current;
-    const name=current?.name || '段落';
+    const name=current?.name?displayMarker(current.name):I18n.t('段落');
     sectionName.textContent=name;
-    sectionJump.title=current?'跳到段落 · '+name:'跳到段落';
+    sectionJump.title=I18n.t('跳到段落')+(current?' · '+name:'');
     sectionJump.setAttribute('aria-label',sectionJump.title);
     if(!menu.hidden && menu.classList.contains('passages')){
       menu.querySelector('[aria-current]')?.removeAttribute('aria-current');
@@ -347,12 +358,15 @@ function jumpMenu(anchor){
   if(!passages.length || s.recording || roll.down)return;
   const items=passages.map(c=>{
     const seconds=Math.round(s.clock.seconds(c.start));
-    return [c.name,()=>Sections.locate(c.start),'第 '+s.clock.locate(c.start).bar+' 小节　'+Math.floor(seconds/60)+':'+pad(seconds%60)];
+    return [displayMarker(c.name),()=>Sections.locate(c.start),'第 '+s.clock.locate(c.start).bar+' 小节　'+Math.floor(seconds/60)+':'+pad(seconds%60)];
   });
   popup(anchor,items,el=>{
     el.className='passages';
     el.setAttribute('aria-label','跳到段落');
-    for(const [i,row] of [...el.children].entries())row.title=passages[i].name;
+    for(const [i,row] of [...el.children].entries()){
+      row.title=displayMarker(passages[i].name);
+      const label=row.querySelector('span');if(label)label.translate=false;
+    }
     if(anchor===sectionJump)sectionJump.setAttribute('aria-expanded','true');
     const current=el.children[passages.indexOf(presentSection)];
     if(current)current.setAttribute('aria-current','location');
@@ -391,7 +405,7 @@ function updateHead(){
   const meter=map.meter(b),tempo=map.tempo(b);
   const bpm=+tempo.bpm.toFixed(3);
   if(document.activeElement!==$('bpm') && +$('bpm').value!==bpm)$('bpm').value=bpm;
-  const signature=meter.beatsPerMeasure?meter.beatsPerMeasure+'/'+meter.denominator:'自由';
+  const signature=meter.beatsPerMeasure?meter.beatsPerMeasure+'/'+meter.denominator:I18n.t('自由');
   if($('meter').textContent!==signature)$('meter').textContent=signature;
   const time=beat=>{
     const cs=Math.floor(map.seconds(beat)*100);
@@ -408,7 +422,8 @@ function updateHead(){
     output.lastElementChild.textContent=detail;lastBar=stamp;
   }
   if(text!==lastTime){$('clock').textContent=text;lastTime=text;}
-  $('clock').title=formatted(b)+' 拍 · 第 '+posInfo.bar+' 小节 · 共 '+formatted(s.length)+' 拍';
+  const tip=I18n.t(formatted(b)+' 拍 · 第 '+posInfo.bar+' 小节 · 共 '+formatted(s.length)+' 拍');
+  if($('clock').title!==tip)$('clock').title=tip;
 }
 function showSelection(){
   const n=s.selected.values().next().value;
@@ -440,14 +455,17 @@ function render(){
   if(s.running || s.live.size || dirty.has('project') && !s.documentRef.song)dismissIntro();
   const velocity=dirty.has('velocity');
   if(full){
-    $('title').textContent=s.p.title;
+    const title=displayTitle();
+    $('title').textContent=title;
+    const notice=document.querySelector('#toast.introNotice strong');
+    if(notice)notice.textContent=title;
     const hasDraft=!!s.documentRef.hasDraft && !s.documentRef.draft;
     $('project').classList.toggle('hasDraft',hasDraft);
-    $('project').title=s.p.title+(hasDraft?' · 菜单可打开本地草稿':' · 工程名称和选项');
+    $('project').title=title+' · '+I18n.t(hasDraft?'菜单可打开本地草稿':'工程名称和选项');
     passages=Sections.passages(s.p,s.length);
     presentSection=undefined;
     sectionJump.hidden=!passages.length;
-    document.title=s.p.title+' · KeyMidi SF2';
+    document.title=title+' · KeyMidi SF2';
     $('count').textContent=s.p.tracks.length;
     $('undo').disabled=!s.undoList.length;
     $('redo').disabled=!s.redoList.length;
@@ -455,7 +473,7 @@ function render(){
     $('fontTitle').textContent=missing?'重连 · '+s.current.fontName:currentBank?.filename || '打开音色库';
     $('fontTitle').classList.toggle('unlinked',!!missing);
     $('fontInfo').textContent=currentBank?currentBank.presets.length+' 个预设 · SF'+currentBank.major+' '+currentBank.version:'选择 .sf2 / .sf3 文件';
-    $('instrument').textContent=toneName(s.current.patch);
+    $('instrument').textContent=displayTone(s.current.patch);
     $('tone').firstElementChild.innerHTML=icon(patchIcon(s.current.patch));
     $('tone').style.setProperty('--tone',s.current.color);
     $('patchName').textContent=patchFor(s.current.patch)?.name || '—';
@@ -601,10 +619,11 @@ function offerTrackHint(el,t){
     if(trackDrag || dialog.open || !el.isConnected || flyouts.visible())return;
     const hint=$('trackHint'), rect=el.getBoundingClientRect();
     hint.style.setProperty('--track',t.color);
-    hint.firstElementChild.textContent=trackName(t)+' · '+t.notes.length+' 个音符';
+    hint.firstElementChild.translate=false;
+    hint.firstElementChild.textContent=displayTrackName(t)+' · '+I18n.t(t.notes.length+' 个音符');
     const alone=t.visible && s.p.tracks.every(other=>other===t || !other.visible);
     hint.lastElementChild.textContent=s.recording?'录制中':('单击'+(t.visible?'隐藏':'显示')+' · 右键'+(alone?'显示全部':'独显')+' · 拖出选用');
-    hint.hidden=false;
+    I18n.prepare(hint);hint.hidden=false;
     hint.style.left=bound(rect.right+10,6,innerWidth-hint.offsetWidth-6)+'px';
     hint.style.top=bound(rect.top+(rect.height-hint.offsetHeight)/2,6,innerHeight-hint.offsetHeight-6)+'px';
   },240);
@@ -625,7 +644,7 @@ function renderTracks(){
     el.style.setProperty('--track',t.color);
     el.classList.toggle('unlinked',!!needsBank(t));
     el.innerHTML='<button class="trackIcon" data-track="visible" aria-label="点击显隐 · 右键仅显示此轨 · 拖至键盘选用">'+icon(patchIcon(t.patch))+'</button><div class="trackDetails">'+
-      '<button class="trackName" title="'+esc(toneName(t.patch,t))+' · 选择本轨，再点更换整轨音色">'+esc(trackName(t))+'</button>'+
+      '<button class="trackName" translate="no" title="'+esc(displayTone(t.patch,t)+' · '+I18n.t('选择本轨，再点更换整轨音色'))+'">'+esc(displayTrackName(t))+'</button>'+
       '<div class="row"><button data-track="mute" title="静音">M</button><button data-track="solo" title="独奏">S</button>'+
       '<button data-track="visible" aria-label="显示 / 隐藏音符">'+icon(t.visible?'eye':'hide')+'</button></div></div>'+
       '<button data-track="more" class="more" title="音轨选项">'+icon('more')+'</button>';
@@ -968,7 +987,7 @@ function editMenu(el,beat=s.beat){
     '音符编辑',
     ['设置力度',()=>ask('音符力度','<label>力度 (0–127)<input type="number" min="0" max="127" name="vel" required value="'+
       s.selected.values().next().value.velocity+'"></label>','应用',data=>s.setVelocity(+data.get('vel'))),uniform(n=>n.velocity),empty],
-    ['改变音色',()=>library('move'),uniform(n=>toneName(s.owners.get(n)?.patch,s.owners.get(n))),empty,true],
+    ['改变音色',()=>library('move'),uniform(n=>displayTone(s.owners.get(n)?.patch,s.owners.get(n))),empty,true],
     ['音符处理…',()=>Compose.open(),'量化 · 扫弦 · 琶音'],
     ['音符工具',()=>noteTools(el,beat),'剪辑与渐变'],
     '视图与编排',
@@ -1115,16 +1134,16 @@ function describeKey(note,element=null){
   const t=note?.track || s.owners.get(note) || s.current,patch=t.patch,bank=fontFor(patch,t),preset=patchFor(patch,t);
   const label=$('zoneInfo'),hint=$('keyHint');
   if(!preset || pitch==null){
-    label.textContent=preset?preset.regions.length+' 个分区 · '+(bank.encodedCount?'SF3':(bank.low?'24':'16')+' bit'):'';
+    label.textContent=preset?I18n.t(preset.regions.length+' 个分区 · '+(bank.encodedCount?'SF3':(bank.low?'24':'16')+' bit')):'';
     label.title='';
     return;
   }
   const regions=bank.match(preset,Project.pitch(t,pitch),note.velocity || s.velocity);
   const samples=[...new Set(regions.map(r=>r.sample.name).filter(Boolean))];
-  const partial=regions.length>1?' · '+regions.length+' 层':'';
+  const partial=regions.length>1?' · '+I18n.t(regions.length+' 层'):'';
   const sound=note.soundingPitch??Project.pitch(t,pitch);
-  const name=Project.noteName(pitch)+(sound!==pitch?' → '+(sound<0 || sound>127?'超出音域':Project.noteName(sound)):'');
-  const caption=name+' · '+(regions.length?samples[0]||preset.name:'无采样')+partial;
+  const name=Project.noteName(pitch)+(sound!==pitch?' → '+(sound<0 || sound>127?I18n.t('超出音域'):Project.noteName(sound)):'');
+  const caption=name+' · '+(regions.length?samples[0]||preset.name:I18n.t('无采样'))+partial;
   label.textContent=caption;label.title=samples.join(' / ');
   if(!element)return;
   const first=regions[0];
@@ -1134,7 +1153,7 @@ function describeKey(note,element=null){
   }
   if(Project.keyLayers(s.p).length){
     const tracks=layerMatches(pitch);
-    hint.textContent=Project.noteName(pitch)+' · '+(tracks.map(trackName).join(' + ')||'未分配分区');
+    hint.textContent=Project.noteName(pitch)+' · '+(tracks.map(displayTrackName).join(' + ')||I18n.t('未分配分区'));
     for(const key of $('keyboard').children)key.classList.toggle('related',tracks.some(t=>Project.accepts(t.zone,+key.dataset.pitch,s.velocity)));
   }else hint.textContent=caption;
   hint.hidden=false;
@@ -1354,7 +1373,9 @@ function startTrackDrag(e,track,el){
     };
     zone=inBox(box)?'list':inBox($('rollPane'))||inBox(document.querySelector('aside'))||distance<20?'cancel':'play';
     document.body.classList.toggle('dropTone',zone==='play');
-    ghost.lastElementChild.textContent=zone==='play'?'选用 '+trackName(track):zone==='cancel'?'松开取消':trackName(track);
+    ghost.lastElementChild.translate=false;
+    ghost.lastElementChild.textContent=zone==='play'?(I18n.lang==='en'?'Play ':'选用 ')+displayTrackName(track):
+      zone==='cancel'?I18n.t('松开取消'):displayTrackName(track);
     ghost.style.transform='translate('+bound(x+11,4,innerWidth-ghost.offsetWidth-6)+'px,'+bound(y-16,4,innerHeight-40)+'px)';
     $('tone').classList.toggle('drop',zone==='play');
     if(zone==='list'){
@@ -1393,7 +1414,7 @@ function startTrackDrag(e,track,el){
     }else if(zone==='play'){
       s.choose(s.p.tracks.indexOf(track));
       roll.focusTrack(track);
-      toast('演奏音色 · '+toneName(track.patch,track));
+      toast('演奏音色 · '+displayTone(track.patch,track));
     }else roll.draw();
   }
   for(const name of ['pointerup','pointercancel','blur'])window.addEventListener(name,done);
@@ -1410,3 +1431,17 @@ for(const id of ['bpm','meter','strength']){
     if(id==='strength'){$('strength').value=s.velocity=bound(s.velocity+delta*5,1,127);refreshKeyRanges();}
   },{passive:false});
 }
+
+document.addEventListener('DOMContentLoaded',()=>{
+  function labels(){
+    $('performLabel').textContent=I18n.lang==='en'?'Perform':'演奏';
+    $('stageInstrument').title=I18n.t('切换音色');
+  }
+  I18n.bind(()=>{
+    labels();
+    lastHarmonyKey=lastKeys='';
+    invalidate('init');
+  });
+  labels();
+  if(I18n.lang==='en')document.title=I18n.t(document.title);
+});

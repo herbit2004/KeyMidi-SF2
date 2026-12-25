@@ -85,17 +85,22 @@ const Arrangement=(()=>{
     manual=true;ppb=bound(ppb*factor,.00001,360);
     left=Math.max(0,keep-(px-12)/ppb);draw();
   }
-  function label(msg){status.textContent=msg;status.title=msg;}
+  // Resolve project text separately so a custom clip or instrument name
+  // that matches a menu action is never treated as an interface string.
+  status.translate=false;
+  function label(text){
+    if(status.textContent!==text)status.textContent=status.title=text;
+  }
   function tools(){
     const n=picked.length,solo=picked[0],empty=!n || s.recording;
     $('clipSlice').disabled=empty;
     $('clipJoin').disabled=empty || n<2 || picked.some(u=>u.t!==solo.t);
     $('clipCycle').disabled=$('clipRepeat').disabled=empty;
     $('clipMore').disabled=s.recording;
-    if(s.recording)label('录制中 · '+trackName(s.current));
-    else if(!n)label('拖动片段编排 · 按 Shift 多选 · 双击编辑音符');
-    else if(n===1)label(solo.name+'　'+formatted(solo.start)+' – '+formatted(solo.end)+' 拍　·　'+solo.notes.length+' 音符　'+solo.events.length+' 事件');
-    else label('已选 '+n+' 个片段 · '+formatted(Clips.duration(Clips.bounds(picked)))+' 拍');
+    if(s.recording)label(I18n.t('录制中')+' · '+displayTrackName(s.current));
+    else if(!n)label(I18n.t('拖动片段编排 · 按 Shift 多选 · 双击编辑音符'));
+    else if(n===1)label(displayMarker(solo.name)+'　'+I18n.t(formatted(solo.start)+' – '+formatted(solo.end)+' 拍　·　'+solo.notes.length+' 音符　'+solo.events.length+' 事件'));
+    else label(I18n.t('已选 '+n+' 个片段 · '+formatted(Clips.duration(Clips.bounds(picked)))+' 拍'));
   }
   function grid(){
     const c=ctx;
@@ -138,7 +143,7 @@ const Arrangement=(()=>{
     c.fillStyle=rgb;c.fillRect(l,top,3,h);
     if(z-a>30){
       c.font='500 11px system-ui';c.textBaseline='middle';
-      c.fillText(u.name,Math.max(1,a)+9,top+12,z-a-22);
+      c.fillText(displayMarker(u.name),Math.max(1,a)+9,top+12,z-a-22);
       if(!ghost){
         const {lo,hi}=pitchRange(t);
         c.fillStyle=rgb;
@@ -358,7 +363,8 @@ const Arrangement=(()=>{
       const u=p.u||null;
       canvas.style.cursor=s.recording?'default':p.py<bar?'pointer':p.edge?'ew-resize':u?'grab':'crosshair';
       if(hover!==u){hover=u;schedule();}
-      if(u)label(u.conflict?'标记重叠 · 请右键调整片段标记':p.edge?'向内拖动裁剪 · 可撤销':u.name+'　·　拖动移动，Alt 拖动复制，双击编辑');
+      if(u)label(u.conflict?I18n.t('标记重叠 · 请右键调整片段标记'):p.edge?I18n.t('向内拖动裁剪 · 可撤销'):
+        displayMarker(u.name)+'　·　'+I18n.t('拖动移动，Alt 拖动复制，双击编辑'));
       else tools();
       return;
     }
@@ -380,7 +386,7 @@ const Arrangement=(()=>{
       d.shapes=picked.map(u=>({...u,index:s.p.tracks.indexOf(u.t)+offset,start:u.start+delta,end:u.end+delta}));
     }
     const r=Clips.bounds(d.shapes);
-    label(({move:'移动',copy:'复制',new:'新建',trim:'裁剪'})[d.op]+'　'+formatted(r.start)+' → '+formatted(r.end)+' 拍　·　Esc 取消');
+    label(I18n.t(({move:'移动',copy:'复制',new:'新建',trim:'裁剪'})[d.op]+'　'+formatted(r.start)+' → '+formatted(r.end)+' 拍　·　Esc 取消'));
     schedule();
   }
   function finish(e,cancel=false){

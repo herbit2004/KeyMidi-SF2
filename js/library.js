@@ -256,7 +256,9 @@ function library(mode='play',index=s.active,preferred){
   for(const bank of available){
     const collision=available.some(other=>other!==bank && other.filename===bank.filename);
     const suffix=collision?' · '+bank.id.slice(-6):'';
-    files.add(new Option((bank===audio.builtin?'内置 · ':'')+bank.filename+suffix,bank.id));
+    const option=new Option((bank===audio.builtin?'内置 · ':'')+bank.filename+suffix,bank.id);
+    if(bank!==audio.builtin)option.setAttribute('translate','no');
+    files.add(option);
   }
   files.value=font.id;
   files.onchange=()=>library(mode,index,audio.banks.get(files.value));
@@ -314,16 +316,38 @@ function library(mode='play',index=s.active,preferred){
   $('groups').querySelector('[data-group=legacy]').disabled=!legacy.length;
   $('groups').querySelector('[data-group=drums]').disabled=!font.presets.some(p=>p.bank===128);
   const map=zoneMap(font);
+  // Vendor-defined banks may reuse a GM number for a completely different
+  // sound. Keep those labels verbatim and only add GM names to our stock bank.
+  const stockNames=built && typeof GM_NAMES!=='undefined'?GM_NAMES:null;
+  // Include the longer GM spellings used by other MIDI editors, e.g.
+  // “Acoustic Guitar (nylon)” and “Electric Bass (pick)”.
+  const synonyms={
+    '0:24':'acoustic 尼龙弦吉他 原声吉他','0:25':'acoustic 原声吉他',
+    '0:26':'electric 爵士电吉他','0:28':'闷音电吉他',
+    '0:29':'electric','0:30':'electric',
+    '0:33':'electric 指弹电贝斯','0:34':'electric 拨片电贝斯','0:35':'electric 无品电贝斯'
+  };
+  const searchIndex=new Map();
+  const normalize=value=>value.normalize('NFKC').toLowerCase().replace(/[-‐‑()]+/g,' ').replace(/\bsaxophone\b/g,'sax').trim();
+  function searchText(p){
+    if(!searchIndex.has(p)){
+      const alias=Project.alias(p.key);
+      const names=[p.name,p.key,pad(p.bank,3)+':'+pad(p.program,3),alias?.name,alias?.old,alias?.id];
+      if(stockNames?.[p.key])names.push(...stockNames[p.key],synonyms[p.key]);
+      if(built && alias && typeof I18n!=='undefined')names.push(I18n.en(alias.old));
+      searchIndex.set(p,normalize(names.join(' ')));
+    }
+    return searchIndex.get(p);
+  }
   function renderList(){
-    const q=$('query').value.trim().toLowerCase();
+    const q=normalize($('query').value);
+    const terms=q.split(/\s+/).map(word=>/^\d+:\d+$/.test(word)?{key:word.split(':').map(Number).join(':')}:{word});
     const source=q?font.presets:group==='legacy'?legacy:group==='drums'?font.presets.filter(p=>p.bank===128):
       group==='all'?font.presets:BankHistory.list(group,font);
     const list=source.filter(p=>{
       if(banks.value && p.bank!==Number(banks.value))return false;
       if(!q)return true;
-      if(/^\d+:\d+$/.test(q))return q.split(':').map(Number).join(':')===p.key;
-      const i=Project.alias(p.key);
-      return [p.name,p.key,pad(p.bank,3)+':'+pad(p.program,3),i?.name,i?.old,i?.id].join(' ').toLowerCase().includes(q);
+      return terms.every(term=>term.key?term.key===p.key:searchText(p).includes(term.word));
     });
     for(const b of $$('#groups button'))active(b,!q && b.dataset.group===group);
     $('hits').textContent=list.length+' 个预设';
@@ -338,8 +362,11 @@ function library(mode='play',index=s.active,preferred){
       if(selected)current=p;
       el.className='preset'+(selected?' chosen':'');
       if(alias && built)el.style.setProperty('--badge',alias.color);
-      el.innerHTML='<button class="pick"><small>'+pad(p.bank,3)+':'+pad(p.program,3)+'</small><span>'+
-        esc(presetName(font,p.key))+'</span>'+(alias && built?'<em>'+esc(p.name)+'</em>':'')+
+      const names=stockNames?.[p.key],label=names?.[0]||presetName(font,p.key);
+      const display=names && typeof I18n!=='undefined' && I18n.lang==='en'?names[1]:label;
+      const original=built && p.name!==display?'<em translate="no">'+esc(p.name)+'</em>':'';
+      el.innerHTML='<button class="pick"><small>'+pad(p.bank,3)+':'+pad(p.program,3)+'</small><span'+(built?'':' translate="no"')+'>'+
+        esc(label)+'</span>'+original+
         (selected?icon('check'):'')+'</button><button class="favorite" title="收藏 '+esc(p.name)+'">'+icon('favorite')+
         '</button><button class="audition" title="试听 '+esc(p.name)+'">'+icon('speaker')+'</button>';
       const [pick,star,listen]=el.children;

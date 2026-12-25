@@ -170,7 +170,7 @@ class TrackRoll {
     c.fillStyle='#131419';c.fillRect(0,r.ruler,w,r.height);
     if(!this.rows.length){
       c.fillStyle='#adb3c5';c.font='12px system-ui';c.textAlign='center';
-      c.fillText('在左侧显示音轨后即可编辑',w/2,r.ruler+r.height/2);
+      c.fillText(I18n.t('在左侧显示音轨后即可编辑'),w/2,r.ruler+r.height/2);
       return;
     }
     const keys=g-this.keys;
@@ -229,7 +229,7 @@ class TrackRoll {
       const a=Math.max(r.ruler,top),z=Math.min(r.ruler+r.height,bottom);
       if(z-a<24)continue;
       const mid=(a+z)/2,tx=g<100?7:11,limit=keys-tx-5;
-      const label=trackName(t);
+      const label=displayTrackName(t);
       c.textAlign='left';
       c.font=(active?'600 ':'500 ')+(g<100?'11':'12')+'px system-ui';
       if(p.label!==label || p.limit!==limit || p.bold!==active){

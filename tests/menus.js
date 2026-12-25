@@ -24,7 +24,7 @@ window.workflow=async report=>{
   const intercept=e=>{e.preventDefault();openRequests++;};
   $('file').addEventListener('click',intercept,true);
   const controls=root=>[...root.querySelectorAll('button')].filter(b=>!b.hidden && b.getClientRects().length);
-  const matches=(b,name)=>b.textContent.trim().startsWith(name)||b.getAttribute('aria-label')===name;
+  const matches=(b,name)=>b.textContent.trim().startsWith(I18n.t(name))||b.getAttribute('aria-label')===I18n.t(name);
   const find=(root,name)=>{
     const b=controls(root).find(item=>matches(item,name));
     assert(b && !b.disabled,'缺少可用的「'+name+'」');
@@ -140,7 +140,7 @@ window.workflow=async report=>{
     tap($('catalog'));await paint();
     const collection=$('collection');
     assert(dialog.open && visible(collection),'曲库未打开');
-    assert(!controls(dialog).some(b=>[b.textContent,b.title,b.getAttribute('aria-label')].some(v=>/^新建(?:空白)?(?:工程)?$/.test(v?.trim()))),
+    assert(!controls(dialog).some(b=>[b.textContent,b.title,b.getAttribute('aria-label')].some(v=>/^(?:新建(?:空白)?(?:工程)?|New(?: Blank)?(?: Project)?)$/.test(v?.trim()))),
       '曲库不应出现新建入口');
     $('close').click();await paint();
     tap(save);assert(!quick.hidden && menu.hidden && groups(quick).length>=2,'保存菜单未分组');

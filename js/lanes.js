@@ -108,7 +108,7 @@ const Lanes=(()=>{
         const pt=a[i],x=r.x(pt.beat);
         if(x>r.w)break;
         if(pt.key && !pt.beat && keys.length===1)continue;
-        const text=pt.bpm?formatted(pt.bpm)+' bpm':pt.key??pt.text??(pt.beatsPerMeasure+'/'+pt.denominator);
+        const text=pt.bpm?formatted(pt.bpm)+' bpm':pt.key??(pt.text!=null?displayMarker(pt.text):pt.beatsPerMeasure+'/'+pt.denominator);
         let item=points.get(pt.beat);
         if(!item){
           item={x,parts:[],color:pt.bpm?'#c1afff':pt.text!=null?'#f2ca86':'#6be6cd'};
@@ -191,7 +191,11 @@ const Lanes=(()=>{
     c.fillStyle='#14151bdc';c.fillRect(0,y,r.w,r.laneHeight);
     c.font='10px ui-monospace,monospace';c.textAlign='center';c.fillStyle='#9da4b1';
     c.fillText(max,g/2,y+10);c.fillText(min,g/2,r.h-11);
-    c.fillStyle=colr;c.fillText(chosen.type==='cc'?'CC '+chosen.number:short(chosen),g/2,y+r.laneHeight/2,g-5);
+    let name=chosen.type==='cc'?'CC '+chosen.number:I18n.t(short(chosen));
+    if(I18n.lang==='en' && c.measureText(name).width>g-5){
+      name=({bend:'Bend',pressure:'AT',poly:'K '+chosen.number,meter:'Meter'})[chosen.type]||name;
+    }
+    c.fillStyle=colr;c.fillText(name,g/2,y+r.laneHeight/2,g-5);
     c.beginPath();c.rect(g,y,r.w-g,r.laneHeight);c.clip();
     for(const ratio of [0,.5,1]){c.fillStyle='#ffffff12';c.fillRect(g,Math.round(col(r,min+ratio*(max-min))),r.w-g,1);}
     const src=source(),sel=r.down?.type==='curve'?r.down:null;
@@ -346,7 +350,7 @@ const Lanes=(()=>{
       });
     const fields=$('ask').elements;
     function validate(){
-      fields.to.setCustomValidity(+fields.to.value>+fields.from.value?'':'结束拍要大于开始拍');
+      fields.to.setCustomValidity(+fields.to.value>+fields.from.value?'':I18n.t('结束拍要大于开始拍'));
     }
     fields.from.oninput=fields.to.oninput=validate;validate();
   }
@@ -479,16 +483,16 @@ const Lanes=(()=>{
         case 'meter':return '拍号　'+(e.beatsPerMeasure?e.beatsPerMeasure+'/'+e.denominator:'自由');
         case 'tempo':return '速度　'+formatted(e.bpm)+' BPM';
         case 'signature':return '调号　'+E.keyName(e===s.p?s.p.key:E.signature(e));
-        case 'marker':return e.text;
+        case 'marker':return displayMarker(e.text);
         case 'note':return Project.noteName(e.midiNote)+'　'+formatted(E.keyUp(e)-e.startTime)+' 拍　力度 '+e.velocity+(e.tail?'　延音 +'+formatted(e.tail):'');
         default:return E.label(e)+'　'+e.value;
       }
     };
     modal('事件列表',`<div class="eventTabs row">${Object.entries(tabs).map(([k,name])=>'<button data-tab="'+k+'" class="'+(k===view?'on':'')+'">'+name+'</button>').join('')}</div>
-      <div class="eventHead row"><small>${view==='events'||view==='notes'?esc(trackName(s.current))+' · '+(s.current.channel==null?'自动通道':'CH '+(s.current.channel+1)):'工程'}　${rows.length} 项</small>
+      <div class="eventHead row"><small translate="no">${view==='events'||view==='notes'?esc(displayTrackName(s.current))+' · '+(s.current.channel==null?I18n.t('自动通道'):'CH '+(s.current.channel+1)):I18n.t('工程')}　${I18n.t(rows.length+' 项')}</small>
       <span class="spacer"></span>${view==='events'?'<select id="eventFilter" aria-label="筛选消息"><option value="">所有事件</option>'+items+'</select>':''}
       <select id="newType" aria-label="新增类型">${items}</select><button class="primary" id="newPoint">添加</button></div>
-      <div class="eventList">${shown.map((e,i)=>'<div data-index="'+i+'"><button title="定位到此处" data-go>'+formatted(e.beat)+' 拍</button><button data-edit>'+esc(describe(e))+'</button><button data-delete title="删除" '+(e.item===s.p?'disabled':'')+'>'+icon('close')+'</button></div>').join('')||'<p>没有事件。选择类型，在播放头处添加。</p>'}</div>
+      <div class="eventList">${shown.map((e,i)=>'<div data-index="'+i+'"><button title="定位到此处" data-go>'+formatted(e.beat)+' 拍</button><button data-edit translate="no">'+esc(e.type==='marker'?describe(e):I18n.t(describe(e)))+'</button><button data-delete title="删除" '+(e.item===s.p?'disabled':'')+'>'+icon('close')+'</button></div>').join('')||'<p>没有事件。选择类型，在播放头处添加。</p>'}</div>
       <div class="row eventPages"><small>${s.p.ppq} PPQ</small><span class="spacer"></span><button id="prevPage">上一页</button><span>${page+1} / ${pages}</span><button id="nextPage">下一页</button></div>`,true);
     const back=()=>list(view,page,filter);
     $('prevPage').disabled=!page;$('nextPage').disabled=page===pages-1;

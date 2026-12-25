@@ -218,7 +218,7 @@ async function connectMidi(){
 }
 function devicePanel(){
   const choices=(list,id)=>[...list?.values()||[]].filter(p=>p.state!=='disconnected').map(p=>
-    '<option value="'+esc(p.id)+'" '+(p.id===id?'selected':'')+'>'+esc(p.name||p.id)+'</option>').join('');
+    '<option translate="no" value="'+esc(p.id)+'" '+(p.id===id?'selected':'')+'>'+esc(p.name||p.id)+'</option>').join('');
   modal('MIDI 设备',`<div id="deviceOptions">
     <label>当前音轨通道<select id="trackChannel" ${s.recording?'disabled':''}>${channelOptions(s.current.channel)}</select></label>
     <p>设为相同通道的音轨共用控制消息。第 10 通道通常用于鼓组。</p>

@@ -125,7 +125,12 @@ const Bounce=(()=>{
     const files=[];
     let skipped=0;
     for(const [index,job] of p.jobs.entries()){
-      const update=(label,value)=>report((index+value)/p.jobs.length,label+' · '+(index+1)+' / '+p.jobs.length+'　'+job.name);
+      // Only the progress verb is UI text. Show the same unmodified name that
+      // will be written to the WAV file or its ZIP entry in either language.
+      const update=(label,value)=>{
+        const stage=typeof I18n==='undefined'?label:I18n.t(label);
+        report((index+value)/p.jobs.length,stage+' · '+(index+1)+' / '+p.jobs.length+'　'+job.name);
+      };
       update('渲染',0);
       await AudioFile.pause();
       const {buffer,silent}=await render(p,job,f=>update('渲染',.84*f),signal);
@@ -188,8 +193,11 @@ const Bounce=(()=>{
         controller=new AbortController();
         const {signal}=controller;
         lock(true);
+        const status=document.createElement('span');
+        status.setAttribute('translate','no');
+        info.replaceChildren(status);
         const result=await run(p,(value,label)=>{
-          progress.value=value;info.textContent=Math.floor(value*100)+'% · '+label;
+          progress.value=value;status.textContent=Math.floor(value*100)+'% · '+label;
         },signal);
         if(!form.isConnected || !dialog.open || signal.aborted)return;
         const a=document.createElement('a');

@@ -4,6 +4,8 @@
 
 一台在浏览器里运行的多轨钢琴。打开 SF2 就能弹奏、录制、在钢琴卷帘上改音并保存工程。音色解析、合成、波形和和弦分析均在本机完成。无需账号、API 密钥、CDN 或软件包安装。
 
+右上角的 **CH / EN** 随时切换中文和英文。窄屏仅显示可切换到的语言。也可直接打开[中文界面](https://herbit2004.github.io/KeyMidi-SF2/?lang=ch)或 [English](https://herbit2004.github.io/KeyMidi-SF2/?lang=en)。界面记住手动选择。音色和曲库同时接受中英文搜索，用户的工程名、音轨名和源文件保持原样。
+
 ## 第一次使用
 
 1. 打开[在线版](https://herbit2004.github.io/KeyMidi-SF2/)，或双击本地构建生成的 `local/KeyMidi-SF2.html`。默认随机载入一首曲库乐曲，等待你按播放。本地草稿单独保留。

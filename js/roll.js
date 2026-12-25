@@ -334,7 +334,7 @@ class PianoRoll {
       for(const x of [a,b])line(x,this.band,x,h,active?'#b7a6ff75':'#ffffff24');
       c.fillStyle='#1a1928';c.textAlign='center';
       if(b-a>24){c.fillText('A',a+8,7);c.fillText('B',b-8,7);}
-      if(b-a>138)c.fillText(formatted(range.end-range.start)+' 拍',(a+b)/2,7);
+      if(b-a>138)c.fillText(I18n.t(formatted(range.end-range.start)+' 拍'),(a+b)/2,7);
       c.restore();
     }else{
       for(let x=g;x<w;x+=6)line(x,7,x+2,8,'#34353e');
@@ -500,7 +500,7 @@ class PianoRoll {
     if(!this.preview.hidden)this.preview.style.transform='translateX('+p.x+'px)';
     if(pitch!=null && !curve && !n && !this.s.selected.size){
       const b=p.beat, bar=this.s.clock.locate(b).bar;
-      document.getElementById('selection').textContent=Project.noteName(pitch)+' · '+this.s.clock.seconds(b).toFixed(2)+' s · '+formatted(b)+' 拍 · 第 '+bar+' 小节';
+      document.getElementById('selection').textContent=I18n.t(Project.noteName(pitch)+' · '+this.s.clock.seconds(b).toFixed(2)+' s · '+formatted(b)+' 拍 · 第 '+bar+' 小节');
     }else if(!p && this.hotPitch!=null)this.s.change('hover');
     if(this.hotPitch!==pitch || this.hotNote!==n || this.hotPart!==part){
       this.hotPart=part;
@@ -511,7 +511,9 @@ class PianoRoll {
     }
     this.hint.hidden=!info;
     if(info){
-      this.hint.textContent=info;
+      // Position the tooltip after translating it, with its final rendered width.
+      const text=I18n.t(info);
+      if(this.hint.textContent!==text)this.hint.textContent=text;
       this.hint.style.transform='translate('+Math.max(2,Math.min(this.w-this.hint.offsetWidth-6,p.x+14))+'px,'+
         (p.y<44?p.y+19:p.y-34)+'px)';
     }
@@ -717,7 +719,7 @@ class PianoRoll {
       this.canvas.style.cursor=piano?'pointer':this.tool==='split'?'crosshair':lane?'ns-resize':this.tool==='erase'?'crosshair':h?
         (edge==='left'?'w-resize':edge==='right'?'e-resize':'move'):this.tool!=='select'?'crosshair':'default';
       if(p.y<this.ruler || this.parts?.on && !p.part)return this.hover();
-      if(p.label)return this.hover(p,null,trackName(p.part.t)+' · 点击选用 · 双击适配音域');
+      if(p.label)return this.hover(p,null,displayTrackName(p.part.t)+' · '+I18n.t('点击选用 · 双击适配音域'));
       if(p.part && p.x<this.gutter && !p.blank)return this.hover(p,null,Project.noteName(p.pitch)+
         (p.part.pitches?' · 点击试听':' · 点击试听 · 滚轮移音域'));
       if(p.blank)return this.hover();

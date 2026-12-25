@@ -597,7 +597,7 @@ button.on:not(.key){color:#c4baff;background:#baa8ff20}
 /* The transport stays in one place when moving between score and stage. */
 #studio{min-height:610px;padding-bottom:var(--pad)}
 header{
-  display:grid;grid-template-columns:1fr auto 1fr;gap:14px;
+  display:grid;grid-template-columns:minmax(0,1fr) auto minmax(max-content,1fr);gap:14px;
   height:clamp(76px,9.6vh,112px);background:var(--base);border:0;
 }
 .identity,.fileActions{min-width:0}
@@ -1908,3 +1908,94 @@ dialog.library{width:min(692px,96vw);background:#202127}
 #menu.commandMenu:not(.projectMenu){display:grid;grid-template-columns:minmax(0,1fr)}
 #menu.commandMenu button{min-width:0}
 #menu.commandMenu button:disabled{opacity:.42}
+
+/* Localizable labels. Keep both languages a single click away. */
+#language{font:500 11px/1 var(--mono);letter-spacing:.025em;gap:5px;padding-inline:7px;color:#90939f}
+#language i{height:10px;width:1px;transform:rotate(15deg);background:#494a55}
+#language[aria-pressed=false] span:first-child,#language[aria-pressed=true] span:last-child{color:var(--ink)}
+#language:hover span{color:#d6c8ff}
+@media(max-width:1650px){
+  #language{width:30px;padding:0;color:#d1d1df}
+  #language i,#language[aria-pressed=false] span:first-child,#language[aria-pressed=true] span:last-child{display:none}
+}
+html:lang(en) body.dropping:after{content:'Drop an SF2, SF3, MIDI or JSON file to open'}
+html:lang(en) #volumeControls .dial label:before{content:'Volume'}
+html:lang(en) #record[data-mode="区"]:not([data-mode=""]):after{content:'R'}
+html:lang(en) #record[data-mode="多"]:not([data-mode=""]):after{content:'T'}
+@media(max-width:700px){html:lang(en) #chordSource:before{content:'Chords'}}
+@media(min-width:701px){html:lang(en) #tone.layered:after{content:'Zones'}}
+
+/* Preserve room for the transport and a usable title on each side of it. */
+@media(min-width:901px) and (max-width:1660px){
+  .fileActions{gap:clamp(3px,calc(1vw - 8px),7px)}
+  #views{margin-right:3px}
+  html:lang(en) #views button{padding-inline:8px}
+  html:lang(en) #catalog span{display:none}
+}
+@media(min-width:901px) and (max-width:1439px){
+  html:lang(en) #views i{display:none}
+  html:lang(en) #views button{font-size:12px}
+}
+@media(min-width:901px) and (max-width:1100px){
+  .fileActions #language{width:25px}
+  #views button{padding-inline:6px}
+  html:lang(en) #save i:last-child{display:none}
+}
+@media(min-width:701px) and (max-width:1020px){
+  html:lang(en) .trackHead{padding-inline:6px 4px;gap:1px}
+  html:lang(en) .trackHead>span:first-child{font:500 11px system-ui}
+}
+@media(max-width:1760px){
+  html:lang(en) #clipView{width:26px;padding:0}
+  html:lang(en) #clipView span{display:none}
+}
+@media(max-width:1480px){
+  html:lang(en) #partView{width:28px;padding:0}
+  html:lang(en) #partView span{display:none}
+}
+@media(max-width:700px){
+  html:lang(en) .trackHead :is(#partView,#clipView){width:25%}
+  .fileActions #language{width:26px}
+}
+
+@media(max-width:470px){
+  .identity{flex:1 1 0}
+  #views button{padding-inline:4px}
+  #views button span{display:none}
+  #views button i{display:flex}
+  #views button{width:32px;flex:none}
+  #views svg{width:17px;height:17px}
+}
+#keyWidth i{display:none}
+@media(max-width:470px){
+  .controls :is(#pedal,#keyWidth,#rack){width:29px;padding-inline:2px;min-height:34px}
+  #pedal span,#keyWidth span{display:none}
+  #pedal i,#keyWidth i{display:flex}
+}
+
+/* Let the divider and format badge yield first when the transport is wide. */
+@media(min-width:901px){
+  .identity{container:identity / inline-size}
+}
+@container identity (width < 420px){
+  .identity .brand span{display:none}
+  .identity .rule{margin-inline:0}
+  .identity #project{gap:4px;padding-inline:2px}
+}
+@container identity (width < 375px){
+  .identity .rule{display:none}
+  .identity .brand h1{font-size:19px}
+  .identity .mark{width:23px}
+}
+@container identity (width < 238px){
+  .identity .brand h1{font-size:17px}
+  .identity .mark{width:20px}
+}
+@container identity (width < 208px){
+  .identity .brand h1{display:none}
+}
+@media(max-width:540px){
+  #project{gap:3px;padding-inline:0}
+  #project #title{max-width:27vw}
+  .identity .rule{display:none}
+}

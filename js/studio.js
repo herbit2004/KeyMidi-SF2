@@ -33,8 +33,8 @@ const Stage=(()=>{
     if(stage.hidden)return;
     const play=new Set(heard.map(x=>x.n.midiNote)),down=new Set(live.map(x=>x.pitch));
     const lo=base();
-    $('stageInstrument').firstElementChild.textContent=toneName(s.current.patch);
-    $('stageBank').textContent=trackName(s.current)===toneName(s.current.patch)?$('patchName').textContent:trackName(s.current);
+    $('stageInstrument').firstElementChild.textContent=displayTone(s.current.patch);
+    $('stageBank').textContent=trackName(s.current)===toneName(s.current.patch)?$('patchName').textContent:displayTrackName(s.current);
     stage.style.setProperty('--tone',s.current.color);
     if(flow)Waterfall.request();
     else for(const [i,el] of keys.entries()){

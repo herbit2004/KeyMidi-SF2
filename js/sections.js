@@ -69,7 +69,7 @@ const Sections=(()=>{
         c.fillStyle=t?t.color:'#b8adff';
         c.fillRect(x,t?0:r.band-2,x2-x,2);
         if(!(s.p.range || r.down?.range) && x2-x>44 && !labelled.has(a.start)){
-          c.fillText(a.name,x+5,r.band/2,x2-x-10);
+          c.fillText(displayMarker(a.name),x+5,r.band/2,x2-x-10);
           labelled.add(a.start);
         }
       }
@@ -133,13 +133,17 @@ const Sections=(()=>{
     choose.textContent=p.range?'＋ A–B':selection?'＋ 选区':'＋ 当前小节';
     choose.onclick=()=>open();active(choose,!focus);shelf.append(choose);
     for(const {t,c} of entries){
-      const b=document.createElement('button');b.textContent=c.name;
-      b.title=(t?trackName(t):'全部音轨')+' · '+formatted(c.start)+'–'+formatted(c.end);
-      const label=document.createElement('small');label.textContent=t?trackName(t):'全部音轨';b.append(label);
+      const name=t?displayTrackName(t):I18n.t('全部音轨');
+      const b=document.createElement('button');b.translate=false;b.textContent=displayMarker(c.name);
+      b.title=name+' · '+formatted(c.start)+'–'+formatted(c.end);
+      const label=document.createElement('small');label.textContent=name;b.append(label);
       b.onclick=()=>open(c,t);active(b,c===focus);shelf.append(b);
     }
     scope.add(new Option('全部音轨 · 段落',''));
-    for(const [i,t] of p.tracks.entries())scope.add(new Option((i+1)+' · '+trackName(t),i));
+    for(const [i,t] of p.tracks.entries()){
+      const option=new Option((i+1)+' · '+displayTrackName(t),i);
+      option.translate=false;scope.add(option);
+    }
     scope.value=focusTrack?String(p.tracks.indexOf(focusTrack)):'';
     scope.disabled=!!focus;
     $('clipStart').value=current.start;$('clipEnd').value=current.end;$('clipTo').value=current.end;

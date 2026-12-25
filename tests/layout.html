@@ -26,6 +26,17 @@ function measure(){
   }
   // Force layout after each label, including the idle state. No motion,
   // crossfade or throttled redraw should hide a moving waveform origin.
+  const buttons=['tone','harmony','pedal','keyWidth','rack'].map(id=>r(doc.getElementById(id))).filter(b=>b.width);
+  const centers=buttons.map(b=>b.y+b.height/2);
+  if(Math.max(...centers)-Math.min(...centers)>1)issues.push('keyboard controls wrap');
+  const bar=r(doc.querySelector('header')),files=r(doc.querySelector('.fileActions')),identity=r(doc.querySelector('.identity'));
+  const lang=r(doc.querySelector('#language')),project=r(doc.querySelector('#project'));
+  const name=doc.getElementById('title'),menu=doc.getElementById('project'),draft=menu.classList.contains('hasDraft');
+  menu.classList.add('hasDraft');
+  if(name.clientWidth<name.scrollWidth-1)issues.push('title space '+name.clientWidth+'/'+name.scrollWidth);
+  menu.classList.toggle('hasDraft',draft);
+  if(lang.width<24 || lang.right>bar.right || project.width<42)issues.push('language or project access '+[lang.width,project.width].map(Math.round));
+  if(Math.abs(files.y-identity.y)>8)issues.push('file actions on another row');
   const fixed=['.sources','#wave','#waveSize','.octaves','#pedal','#rack'].map(id=>doc.querySelector(id));
   const boxes=()=>fixed.flatMap(el=>{const b=r(el);return [b.x,b.y,b.width,b.height];});
   const base=boxes(),fields=['instrument','lastPitch','chordName'].map(id=>doc.getElementById(id));
@@ -98,12 +109,12 @@ frame.onload=()=>{
       if(params.has('mixer'))frame.contentDocument.getElementById('mix').click();
       if(params.has('bend')){
         frame.contentDocument.getElementById('laneMenu').click();
-        frame.contentDocument.querySelector('#menu [aria-label="弯音"]').click();
+        frame.contentDocument.querySelector('#menu [aria-label="'+(params.has('en')?'Pitch Bend':'弯音')+'"]').click();
       }
       log.textContent=measure();
     }
   }
   requestAnimationFrame(initial);
 };
-frame.src=(params.has('offline')?'../local/KeyMidi-SF2.html':'../index.html')+'?demo=rhythm'+(params.has('legacy')?'&theme=light':'');
+frame.src=(params.has('offline')?'../local/KeyMidi-SF2.html':'../index.html')+'?demo=rhythm&lang='+(params.has('en')?'en':'ch')+(params.has('legacy')?'&theme=light':'');
 </script></html>
