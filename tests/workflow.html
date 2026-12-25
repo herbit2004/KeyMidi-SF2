@@ -11,7 +11,7 @@ const params=new URLSearchParams(location.search);
 const bundled=params.has('package');
 const timing=params.has('timing');
 const motion=params.has('motion');
-const script=['arrange','takes','layers','projects','studio','harmony-ui','navigation','rhythm','exchange'].find(name=>params.has(name)) || (timing?'timing':motion?'motion':params.has('bounce')?'bounce':'workflow');
+const script=['arrange','takes','layers','projects','studio','harmony-ui','navigation','rhythm','exchange','rack'].find(name=>params.has(name)) || (timing?'timing':motion?'motion':params.has('bounce')?'bounce':'workflow');
 fetch(bundled?'../local/KeyMidi-SF2.html':'../index.html').then(r=>r.text()).then(html=>{
   // Substitute local test instrumentation only in this disposable document.
   const root=new URL('../',location.href).href;

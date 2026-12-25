@@ -1,7 +1,7 @@
 'use strict';
 
-// Measure each changed surface twice, never on an animation frame. The actual
-// layout changes once. Web Animations interpolates transforms on the compositor.
+// Transforms for independent surfaces. The console slides at its own bottom
+// edge because stretching the entire editor moves its toolbar and timeline.
 const Motion=(()=>{
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const active=new Map();
@@ -27,11 +27,38 @@ const Motion=(()=>{
     return 'translate('+(start.x-end.x)+'px,'+(start.y-end.y)+'px) scale('+start.w/end.w+','+start.h/end.h+')';
   }
   const still='translate(0,0) scale(1,1)';
+  function rack(change){
+    const el=document.getElementById('effects');
+    const opening=el.hidden;
+    // Use the painted edge on reversal, not the eventual target. Read the
+    // current margin before cancellation, then measure the intrinsic height
+    // just once. The keyboard and the timeline origin should never move.
+    const prior=active.has(el)?getComputedStyle(el):null;
+    const start=prior?parseFloat(prior.marginTop):null;
+    const opacity=prior?+prior.opacity:opening?0:1;
+    cancel(el);
+    change();
+    el.classList.add('rackSliding');
+    el.inert=!opening;
+    const margin=parseFloat(getComputedStyle(el).marginTop),height=el.offsetHeight;
+    const closed=-height,finish=opening?margin:closed;
+    const from=start??(opening?closed:margin);
+    const frame=(marginTop,opacity)=>({
+      marginTop:marginTop+'px',opacity,
+      clipPath:'inset('+Math.max(0,-marginTop)+'px 0 0 0 round 16px)'
+    });
+    const distance=Math.min(1,Math.abs(finish-from)/Math.max(1,height+margin));
+    run(el,[frame(from,opacity),frame(finish,opening?1:0)],145+105*distance,()=>{
+      el.inert=false;el.classList.remove('rackSliding');
+      if(roll.suspended)Arrangement.measure();else roll.resize();
+    });
+  }
   function move(kind,change){
     if(!enabled()){finish();change();return;}
+    if(kind==='rack')return rack(change);
+    if((kind==='expand'||kind==='mode') && active.has($('effects')))cancel($('effects'));
     const selectors={
       mode:['#score','#stage','.controls','.keyBed','#mixer','#harmonyPanel'],
-      rack:['#editor','#effects'],
       harmony:['#score','#stage','#mixer','#harmonyPanel'],
       expand:['#editor','.performance','#effects'],
       scope:['#scope']

@@ -38,14 +38,18 @@ const Arrangement=(()=>{
   function measure(){
     if(!visible())return;
     const dpr=Math.min(devicePixelRatio||1,2);
+    const oldWidth=width;
     width=panel.clientWidth;height=panel.clientHeight;
     if(!width || !height)return;
-    canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
-    ctx.setTransform(dpr,0,0,dpr,0,0);
+    if(canvas.width!==Math.round(width*dpr))canvas.width=Math.round(width*dpr);
+    if(!canvas.height || !$('effects').classList.contains('rackSliding')){
+      if(canvas.height!==Math.round(height*dpr))canvas.height=Math.round(height*dpr);
+    }
+    ctx.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);
     bar=innerWidth<=445?rail.parentNode.querySelector('.trackHead').offsetHeight:27;
     bottom=Math.min(height-38,bar+rail.clientHeight);
     lane=parseFloat(getComputedStyle(rail.firstElementChild||rail).height)||64;
-    if(!manual)fit();else draw();
+    if(!manual && (width!==oldWidth || !$('effects').classList.contains('rackSliding')))fit();else draw();
   }
   function fit(){
     ppb=bound((width-24)/Math.max(8,end+s.clock.meter(end).bar),.00001,160);
@@ -418,5 +422,5 @@ const Arrangement=(()=>{
     return false;
   }
   function reset(){picked=[];clipboard=[];left=0;manual=false;session=null;drag=null;if(visible()){rebuild();measure();}}
-  return {open,visible,follow,sync,key,menuAt,zoom,fit,reset,cancel:()=>finish(null,true)};
+  return {open,visible,follow,sync,key,menuAt,zoom,fit,measure,reset,cancel:()=>finish(null,true)};
 })();

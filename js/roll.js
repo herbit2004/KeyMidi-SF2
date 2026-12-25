@@ -96,13 +96,14 @@ class PianoRoll {
     if(this.fold)for(const [n,t] of this.s.owners)if(t.visible)used.add(n.midiNote);
     const pitches=used.size?[...used].sort((a,b)=>a-b):null;
     if(pitches?.join()===this.pitches?.join())return;
-    if(!this.pitches)this.fullRows={center:this.center,row:this.row};
+    if(!this.pitches)this.fullRows={center:this.center,row:this.row,fitSpan:this.fitSpan};
     this.pitches=pitches;this.pitchIndex=null;
     if(pitches){
       this.pitchIndex=new Int16Array(128).fill(-1);
       pitches.forEach((n,i)=>this.pitchIndex[n]=i);
       this.center=(pitches.length-1)/2;
-      this.row=bound(this.height/pitches.length,6,32);
+      this.fitSpan=pitches.length;
+      this.row=bound(this.height/pitches.length,1,32);
     }else if(this.fullRows){Object.assign(this,this.fullRows);}
   }
   inputPitch(raw,alt,direction=1,beat=this.s.beat){
@@ -111,20 +112,33 @@ class PianoRoll {
   }
   resize(){
     const ratio=Math.min(devicePixelRatio||1,2);
+    const oldW=this.w,oldH=this.h;
     this.w=this.canvas.clientWidth;
     this.h=this.canvas.clientHeight;
     if(!this.w || !this.h)return;
     this.gutter=this.w<500?36:50;
-    this.canvas.width=this.w*ratio;
-    this.canvas.height=this.h*ratio;
-    this.ctx.setTransform(ratio,0,0,ratio,0,0);
+    const width=Math.round(this.w*ratio),height=Math.round(this.h*ratio);
+    if(this.canvas.width!==width)this.canvas.width=width;
+    // Reuse the current texture through the short rack reveal. Backing
+    // pixels are replaced once at rest instead of reallocating every frame.
+    if(!this.canvas.height || !$('effects').classList.contains('rackSliding')){
+      if(this.canvas.height!==height)this.canvas.height=height;
+    }
+    this.ctx.setTransform(this.canvas.width/this.w,0,0,this.canvas.height/this.h,0,0);
     this.laneHeight=this.lane?(Lanes.custom()?bound(Math.round(this.h*.24),64,130):bound(Math.round(this.h*.16),36,72)):0;
-    if(this.auto)this.fit();
-    else this.draw();
+    // Vertical changes must not reset left to beat zero or reselect a new
+    // pitch span while the playhead is following a later section.
+    if(this.auto && (!oldH || !oldW || oldW!==this.w)){
+      const anchor=this.left;
+      this.fit(false,anchor);
+    }else{
+      if(this.fitSpan && this.height>0)this.row=bound(this.height/this.fitSpan,Math.max(1,this.height/128),this.pitches?32:20);
+      this.draw();
+    }
   }
-  fit(full=false){
+  fit(full=false,anchor=0){
     if(!this.w||!this.h){this.auto=true;return;}
-    this.left=0;
+    this.left=anchor;
     this.updatePitches();
     const bar=Project.bar(this.s.p);
     const span=Math.max(8,Math.ceil(Math.max(this.s.length,this.s.p.range?.end||0)/bar)*bar || 16);
@@ -133,7 +147,7 @@ class PianoRoll {
     for(const t of this.s.p.tracks)if(t.visible && !t.patch.startsWith('128:')) for(const n of t.notes){
       lo=Math.min(lo,n.midiNote);hi=Math.max(hi,n.midiNote);
     }
-    this.auto=!full;
+    this.auto=!full;this.fitSpan=0;
     if(this.s.owners.size){
       let allLow=127,allHigh=0;
       for (const [n,t] of this.s.owners) if(t.visible){allLow=Math.min(allLow,n.midiNote);allHigh=Math.max(allHigh,n.midiNote);}
@@ -141,12 +155,14 @@ class PianoRoll {
     }
     if(this.pitches){
       this.center=(this.pitchCount-1)/2;
-      this.row=bound(this.height/this.pitchCount,full?1:6,32);
+      this.fitSpan=this.pitchCount;
+      this.row=bound(this.height/this.pitchCount,1,32);
       this.draw();return;
     }
     if(lo>hi){lo=52;hi=71;}
     this.center=(hi+lo)/2;
-    this.row=bound(this.height/(hi-lo+3),full?Math.min(5,this.height/128):6.5,20);
+    this.fitSpan=hi-lo+3;
+    this.row=bound(this.height/this.fitSpan,Math.max(1,this.height/128),20);
     this.draw();
   }
   focusTrack(t){
@@ -162,6 +178,7 @@ class PianoRoll {
   zoom(factor,vertical=false,point){
     this.auto=false;
     if(vertical){
+      this.fitSpan=0;
       const fromCenter=point?(this.ruler+this.height/2-point.y):0;
       const ref=this.center+fromCenter/this.row;
       this.row=bound(this.row*factor,Math.max(3,this.height/128),36);
