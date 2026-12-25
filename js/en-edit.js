@@ -219,10 +219,10 @@ I18n.add({
     'First steps',
   '按':
     'Press',
-  '播放或暂停。默认启动时随机载入一首乐曲，本地草稿单独保留。点「曲库」或工程名菜单中的「云端工程库」，可试听、跳到独奏、打开可编辑副本或下载 MIDI。映射一按':
-    'to play or pause. By default, KeyMidi opens a random song and keeps local drafts separate. Click Library or choose Cloud Library from the project menu to preview a song, jump to a solo, open an editable copy or download the MIDI file. With keyboard layout 1, press',
-  '播放或暂停。默认启动时随机载入一首乐曲，本地草稿单独保留。点「曲库」或工程名菜单中的「内置工程库」，可试听、跳到独奏、打开可编辑副本或下载 MIDI。映射一按':
-    'to play or pause. By default, KeyMidi opens a random song and keeps local drafts separate. Click Library or choose Built-in Library from the project menu to preview a song, jump to a solo, open an editable copy or download the MIDI file. With keyboard layout 1, press',
+  '播放或暂停。默认随机载入一首乐曲，本地草稿单独保留。载入时按播放会在就绪后开始，再按一次或点停止可取消。点「曲库」或工程名菜单中的「云端工程库」，可试听、跳到独奏、打开可编辑副本或下载 MIDI。映射一按':
+    'to play or pause. KeyMidi opens a random song by default and keeps local drafts separate. Press Play during loading to start when ready. Press it again or click Stop to cancel. Click Library or choose Cloud Library from the project menu to preview a song, jump to a solo, open an editable copy or download the MIDI file. With keyboard layout 1, press',
+  '播放或暂停。默认随机载入一首乐曲，本地草稿单独保留。载入时按播放会在就绪后开始，再按一次或点停止可取消。点「曲库」或工程名菜单中的「内置工程库」，可试听、跳到独奏、打开可编辑副本或下载 MIDI。映射一按':
+    'to play or pause. KeyMidi opens a random song by default and keeps local drafts separate. Press Play during loading to start when ready. Press it again or click Stop to cancel. Click Library or choose Built-in Library from the project menu to preview a song, jump to a solo, open an editable copy or download the MIDI file. With keyboard layout 1, press',
   '试弹 C 大三和弦。按住空格延音，点击「延音」锁定。点「释放」立即停音。':
     'to play a C major triad. Hold Space for sustain or click Sustain to latch it. Click Release to silence all notes.',
   '跟着《I Got Rhythm》练习':

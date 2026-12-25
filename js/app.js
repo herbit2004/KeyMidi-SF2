@@ -454,18 +454,23 @@ function render(){
   const transport=dirty.has('transport');
   if(s.running || s.live.size || dirty.has('project') && !s.documentRef.song)dismissIntro();
   const velocity=dirty.has('velocity');
-  if(full){
-    const title=displayTitle();
+  // Keep pending playback updates local to the header. Replacing track
+  // buttons on pointerdown would swallow the user's following click.
+  if(full || dirty.has('startup')){
+    const title=Catalog.loading?I18n.t(Catalog.queued?'载入后播放…':'正在载入工程…'):displayTitle();
+    $('project').setAttribute('aria-busy',Catalog.loading);
     $('title').textContent=title;
     const notice=document.querySelector('#toast.introNotice strong');
     if(notice)notice.textContent=title;
     const hasDraft=!!s.documentRef.hasDraft && !s.documentRef.draft;
     $('project').classList.toggle('hasDraft',hasDraft);
     $('project').title=title+' · '+I18n.t(hasDraft?'菜单可打开本地草稿':'工程名称和选项');
+    document.title=title+' · KeyMidi SF2';
+  }
+  if(full){
     passages=Sections.passages(s.p,s.length);
     presentSection=undefined;
     sectionJump.hidden=!passages.length;
-    document.title=title+' · KeyMidi SF2';
     $('count').textContent=s.p.tracks.length;
     $('undo').disabled=!s.undoList.length;
     $('redo').disabled=!s.redoList.length;
@@ -492,9 +497,12 @@ function render(){
   if(full || transport || velocity){
     Mixer.sync();Arrangement.sync();
   }
+  if(full || transport || dirty.has('startup')){
+    const queued=Catalog.queued;
+    buttonIcon($('play'),s.running||queued?'pause':'play',queued?'取消待播放  Enter':s.running?'暂停  Enter':'播放  Enter');
+    active($('play'),queued || s.running&&!s.recording);
+  }
   if(full || transport){
-    buttonIcon($('play'),s.running?'pause':'play',s.running?'暂停  Enter':'播放  Enter');
-    active($('play'),s.running&&!s.recording);
     active($('record'),s.recording);active($('loop'),s.loop);active($('click'),s.metronome);
     RecordUI.sync();
     $('studio').classList.toggle('recording',s.recording);
@@ -1038,9 +1046,12 @@ $('bpm').onchange=e=>{
 $('strength').onchange=e=>{s.velocity=bound(Math.round(+e.target.value)||100,1,127);e.target.value=s.velocity;refreshKeyRanges();};
 $('undo').onclick=()=>s.history();
 $('redo').onclick=()=>s.history(true);
-$('play').onclick=()=>s.running?s.stop(false):s.start();
+$('play').onclick=()=>{
+  if(s.running)s.stop(false);
+  else if(!Catalog.queuePlay())s.start();
+};
 $('record').onclick=()=>s.recording?s.stop():s.start(true);
-$('stop').onclick=()=>s.stop();
+$('stop').onclick=()=>{Catalog.cancelPlay();s.stop();};
 $('home').onclick=()=>{s.seek(0);roll.left=0;roll.draw();};
 $('loop').onclick=()=>{s.loop=!s.loop;if(s.running)s.replan(s.beat);invalidate('transport');};
 $('click').onclick=()=>{s.metronome=!s.metronome;invalidate('transport');};

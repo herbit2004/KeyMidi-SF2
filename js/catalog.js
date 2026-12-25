@@ -34,7 +34,47 @@ const Catalog=(()=>{
     if(typeof I18n!=='undefined')labels.push(...labels.map(label=>I18n.en(label)));
     return normalize(labels.join(' '));
   }
-  let pending=0;
+  let pending=0, startup=null;
+  // The editor is usable while the score, SoundFont and optional draft load.
+  // A view change is not an edit. Keep listening after the first harmless tap
+  // so a later drag, note, import or recording can still take priority.
+  const viewing=[
+    '#language','#views','#showFlow','#showRibbon','#position','#scope','#expand',
+    '#rack','#mix','#closeMix','#harmony','#quickHarmony','#hideHarmony',
+    '#partView','#clipView','#project','#play','#stop','#home','#in','#out','#fit'
+  ].join(',');
+  const loading=()=>startup && startup.start===s.last && !s.running && !s.live.size;
+  function endStartup(){
+    if(!startup)return;
+    startup.events.abort();startup=null;
+    invalidate('startup');
+  }
+  function cancelPlay(){
+    if(!startup?.play)return;
+    startup.play=false;invalidate('startup');
+  }
+  function queuePlay(){
+    if(!loading())return false;
+    if(startup.play)cancelPlay();
+    else{
+      audio.start(); // Unlock Web Audio inside the original Play gesture.
+      startup.play=true;invalidate('startup');
+    }
+    return true;
+  }
+  function guard(e){
+    const el=e.target;
+    if(e.type==='pointerdown'){
+      if(el.closest?.(viewing))return;
+      if(!el.closest?.('button,input,select,textarea,canvas,[role=slider],.track,#ribbon'))return;
+    }
+    if(e.type==='keydown'){
+      if(e.code==='Escape'){cancelPlay();return;}
+      if(e.code==='Enter' || ['Shift','Alt','Meta','Control','CapsLock'].includes(e.key) ||
+        (e.code==='Space' && el.closest?.('#language')))return;
+    }
+    endStartup();
+  }
   function install(data,row,spot,initial=false){
     if(s.recording)return;
     openExample(data,row.id);
@@ -74,6 +114,7 @@ const Catalog=(()=>{
   }
   async function load(id){
     if(s.recording)return toast('请先结束录制');
+    endStartup();
     const ticket=++pending,previous=s.last;
     const safe=()=>ticket===pending && s.last===previous && !s.recording;
     try{
@@ -84,14 +125,15 @@ const Catalog=(()=>{
     }catch(err){if(safe())toast(err.message);}
     return false;
   }
-  // Positive interaction always wins a race with a late network or IDB read.
   async function boot(){
-    let busy=false;
+    endStartup();
     const start=s.last,ticket=++pending;
-    const touch=()=>{busy=true;};
-    const names=['pointerdown','keydown','drop'];
-    for(const name of names)window.addEventListener(name,touch,{capture:true,once:true});
-    const idle=()=>ticket===pending && !busy && !s.running && !s.live.size && !s.recording && !dialog.open;
+    const job=startup={start,play:false,events:new AbortController()};
+    const options={capture:true,signal:job.events.signal};
+    for(const name of ['pointerdown','keydown','drop','pagehide'])window.addEventListener(name,guard,options);
+    document.addEventListener('visibilitychange',cancelPlay,options);
+    const idle=()=>ticket===pending && startup===job && !s.running && !s.live.size && !s.recording && !dialog.open;
+    let opened=false;
     // Old library bookmarks also start with an editable score, no modal.
     const direct=demoLink && demoLink!=='library';
     const online=location.protocol!=='file:'||offline;
@@ -99,30 +141,38 @@ const Catalog=(()=>{
     // response win over an edit or a newly opened document.
     const fetchScore=()=>prepare(direct?demoLink:null,()=>idle() && start===s.last).catch(e=>e);
     const restore=resume() && !direct;
+    invalidate('startup');
     const score=online && (!restore || !getDraft())?fetchScore():null;
     try{
       await stockReady;
       if(!idle()||start!==s.last || !online)return;
-      const recovered=restore && await LocalProjects.recover(false,idle);
+      opened=restore && await LocalProjects.recover(false,idle);
       if(!idle())return;
-      if(!recovered && start===s.last){
+      if(!opened && start===s.last){
         const result=await (score||fetchScore());
         if(!idle() || start!==s.last)return;
         if(result instanceof Error){
-          if(direct || restore || !await LocalProjects.recover(false,idle))toast(result.message);
+          // A failed public download may fall back to a personal draft.
+          // A Play request for the demo must never start that draft.
+          cancelPlay();
+          if(!direct && !restore)opened=await LocalProjects.recover(false,idle);
+          if(!opened && idle())toast(result.message);
         }
         else if(result){
-          install(...result,true);
+          install(...result,true);opened=true;
           if(!direct && !result[0].warnings?.length)introNotice();
         }
       }
     }finally{
-      for(const name of names)window.removeEventListener(name,touch,true);
-      ready=true;invalidate('init');
+      const play=opened && idle() && job.play && !document.hidden;
+      if(startup===job)endStartup();
+      if(!startup)ready=true;
+      if(play && audio.font && s.length)s.start();
     }
   }
   function open(){
     if(s.recording)return toast('请先结束录制');
+    endStartup();
     ++pending;
     modal(label,`<div id="collection">
       <div class="catalogNavigator">
@@ -355,6 +405,7 @@ const Catalog=(()=>{
   }
   $('catalog').title=label;$('catalog').setAttribute('aria-label',label);
   $('catalog').onclick=open;
-  return {label,open,load,boot,resume,toggleResume,hasOriginalTitle,ownsLabel,surprise:()=>load(null)};
+  return {label,open,load,boot,resume,toggleResume,hasOriginalTitle,ownsLabel,surprise:()=>load(null),
+    queuePlay,cancelPlay,get loading(){return !!loading();},get queued(){return !!loading() && startup.play;}};
 })();
 Catalog.boot().catch(err=>toast('载入工程失败 · '+err.message));

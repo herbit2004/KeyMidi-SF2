@@ -99,6 +99,84 @@ window.workflow=async(report,offline)=>{
   assert(!s.documentRef.song && s.p.title==='副本' && Catalog.resume(),'可选恢复草稿');
   Catalog.toggleResume();
   report('独奏直达、曲库原版隔离、首次编辑自动保存、本机恢复与慢请求竞态');
+  // Hold the network reply until a real pointer/keyboard gesture has run.
+  // This test only shadows the disposable iframe's library, never a real draft.
+  const press=id=>{
+    $(id).dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
+    $(id).click();
+  };
+  const delayed=async (interact,fail=false)=>{
+    loadProject(Project.create());await frame();
+    let release,arrived;
+    const gate=new Promise(r=>release=r),blocked=new Promise(r=>arrived=r),copy=Songbook.copy;
+    Songbook.copy=async row=>{
+      arrived();await gate;
+      if(fail)throw Error('模拟曲库读取失败');
+      return copy(row);
+    };
+    try{
+      const loading=Catalog.boot();
+      await blocked;
+      try{await interact();}finally{release();}
+      await loading;await frame();
+    }finally{Songbook.copy=copy;release();}
+  };
+  await delayed(async()=>{
+    press('harmony');press('language');await frame();
+  });
+  assert(!!s.documentRef.song && !chordPanel.hidden && I18n.lang==='en' && !s.running,
+    '下载期间打开和弦助手或切换语言造成空白工程');
+  press('hideHarmony');press('language');
+  await delayed(async()=>{
+    press('mix');press('performView');press('rack');await frame();
+    assert($('project').getAttribute('aria-busy')==='true','缺少载入状态');
+  });
+  assert(s.owners.size && !$('mixer').hidden && !$('stage').hidden && !$('effects').hidden && !s.running,
+    '切换视图取消了载入或重置了面板');
+  press('rack');press('arrangeView');press('closeMix');await Motion.settled();
+  await delayed(async()=>{press('partView');press('play');await frame();
+    assert(!s.running && $('play').getAttribute('aria-pressed')==='true','未就绪时的播放请求丢失');
+  });
+  assert(roll.parts.on && s.running && s.owners.size && $('project').getAttribute('aria-busy')!=='true','提前播放后未开始');
+  press('stop');press('partView');
+  await delayed(async()=>{press('play');press('stop');press('language');await frame();
+    assert($('title').textContent==='Loading project…','未就绪时英文状态错误');
+  });
+  assert(s.owners.size && !s.running,'停止应取消待播放，保留载入');
+  press('language');
+  await delayed(()=>{press('play');press('play');});
+  assert(s.owners.size && !s.running,'再次点击播放应取消待播放');
+  const key=code=>document.body.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true}));
+  await delayed(()=>{key('Enter');key('Escape');});
+  assert(s.owners.size && !s.running,'Esc 没有取消提前播放');
+  await delayed(()=>{key('Enter');document.dispatchEvent(new Event('visibilitychange'));});
+  assert(s.owners.size && !s.running,'切到后台仍会自动出声');
+  await delayed(()=>{press('play');},true);
+  assert(s.p.title==='副本' && !s.running && s.owners.size,'读取失败后误播本地草稿');
+  await delayed(()=>{press('play');press('new');});
+  assert(!s.documentRef.song && !s.running && !s.owners.size,'新建工程被覆盖');
+  await delayed(async()=>{
+    press('harmony');
+    const name=$('tracks').querySelector('.trackName');
+    name.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
+    await frame();
+    assert(name.isConnected,'取消载入时销毁了鼠标正按住的轨道');
+    name.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));
+    name.click();
+  });
+  assert(dialog.open && !s.documentRef.song && !s.running,'选音色时被切换工程');
+  $('close').click();
+  await delayed(()=>{press('play');press('record');});
+  assert(s.recording && !s.documentRef.song,'已开始的录音被覆盖');
+  press('stop');
+  await delayed(()=>{
+    press('play');
+    key('KeyZ');document.body.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyZ',bubbles:true}));
+  });
+  assert(!s.documentRef.song && !s.live.size && !s.running,'键盘实弹后被抢占');
+  await delayed(()=>{press('play');s.p.title='已经编辑';s.commit();});
+  assert(s.p.title==='已经编辑' && !s.running && !s.documentRef.song,'编辑被网络响应覆盖');
+  report('慢速启动 · 切换界面与双语保留工程，提前播放、取消与新建、选音色、录音、编辑保护');
   $('catalog').click();await loaded(rows[0].id);
   const host=window.frameElement;
   for(const size of [1440,850,670,610,444,375,320]){
