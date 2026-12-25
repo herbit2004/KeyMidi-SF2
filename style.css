@@ -347,7 +347,7 @@ font-weight:600;font-size:13px;border-radius:12px;background:var(--track);color:
 #harmony[aria-expanded=true] i{transform:rotate(180deg)}
 #harmony i{color:#b7c2d0;transition:transform .18s}
 #harmonyPanel{position:fixed;z-index:12;width:min(378px,94vw);max-height:60dvh;overflow:auto;gap:12px;padding:13px 16px 16px;
-  background:#26292f;border:1px solid #ffffff25;border-radius:17px;box-shadow:0 10px 40px #0007;animation:appear .16s ease-out}
+  background:#26292f;border:1px solid #ffffff25;border-radius:17px;box-shadow:0 10px 40px #0007}
 #chordDetails{font-size:13px;color:#cdd4df;display:grid;gap:8px}
 #chordDetails>div{font:600 14px var(--mono);display:grid;gap:5px;color:#dfcbff}
 #chordDetails small{font:12px var(--mono)}
@@ -422,7 +422,7 @@ font-weight:600;font-size:13px;border-radius:12px;background:var(--track);color:
 }
 #waveReadout{position:absolute;top:12px;pointer-events:none;background:#1d222be6;color:#e5e7ed;
   font:11px var(--mono);border-radius:6px;padding:4px 7px;white-space:nowrap}
-#scope.large{animation:extendWave .18s ease-out;transform-origin:top}
+#scope.large{left:0;right:0;margin-inline:auto;transform:none}
 @keyframes extendWave{from{opacity:.6;scale:.97 .9}to{opacity:1;scale:1}}
 @media(max-width:540px){
   .controls #mapping i{display:none}
@@ -452,7 +452,7 @@ body.dropTone #tone{position:relative;z-index:20}
 @media(min-width:851px){
   #harmonyPanel{position:relative;z-index:auto;flex:0 0 clamp(317px,24vw,372px);min-height:0;max-height:none;gap:9px;
     border:0;border-left:1px solid #42454c;box-shadow:none;border-radius:0;padding:11px 14px;background:#202329;
-    animation:dock .18s ease-out}
+    animation:none}
   #harmonyPanel>div{flex-shrink:0}
   #harmonyPanel .keyRow{margin-top:auto}
 }
@@ -590,7 +590,7 @@ header{
 #meter{min-width:42px;padding:0 6px}
 #editor{position:relative;margin-inline:var(--pad);border-radius:20px;overflow:hidden}
 .workspace{background:#18191e;border:1px solid #ffffff0a;border-radius:inherit}
-.workspace>aside:first-child{background:#1b1c21;flex:0 0 var(--side);border-color:#2d2e34}
+#score>aside:first-child{background:#1b1c21;flex:0 0 var(--side);border-color:#2d2e34}
 #arrange{display:flex;flex:1;min-width:0;flex-direction:column}
 .toolbar,.trackHead{height:clamp(56px,7vh,76px);gap:9px;padding:0 17px;border-bottom:1px solid #ffffff08;background:transparent}
 .toolbar{color:#bfc1cb;font-size:12px}
@@ -691,7 +691,8 @@ header{
 #effects .vel{min-height:30px;background:#ffffff09}
 
 /* Ribbon: each bar owns a transform and a color. Feedback never drives a layout pass. */
-.performing .workspace>aside:first-child,.performing #arrange{display:none}
+#score{display:flex;flex:1;min-width:0;min-height:0}
+.performing #score{display:none}
 #stage{padding:clamp(24px,4vh,68px) clamp(24px,4.4vw,100px);display:flex;flex-direction:column;flex:1;min-width:0;gap:16px;background:#191a1f}
 .stageTitle,.ribbonFooter{display:flex;align-items:center;justify-content:space-between;gap:15px}
 .stageTitle>div{min-width:0}
@@ -909,12 +910,10 @@ header{
 @media(max-width:445px){
   #editor{display:flex}
   #arrange{display:contents}
-  .performing #arrange{display:none}
-  .workspace{display:grid;grid-template-rows:43px 1fr;grid-template-columns:var(--side) minmax(0,1fr)}
-  .workspace>aside:first-child{grid-row:2;grid-column:1}
+  #score{display:grid;grid-template-rows:43px 1fr;grid-template-columns:var(--side) minmax(0,1fr)}
+  #score>aside:first-child{grid-row:2;grid-column:1}
   .workspace .toolbar{grid-column:1/-1;grid-row:1;height:43px;padding-inline:6px}
   .workspace #rollPane{grid-row:2;grid-column:2}
-  #stage{grid-area:1/1/-1/-1}
   #selection{display:none}
   .toolbar button[data-icon]{width:28px}
   .trackHead{height:40px}
@@ -940,3 +939,51 @@ header{
   .controls #tone{font-size:12px}
   #chordName{font-size:12px}
 }
+
+/* Keep an outgoing surface alive only for its exit. It no longer owns
+   layout, focus or pointer input. No copies of controls or canvas IDs. */
+#studio .departing{
+  position:fixed!important;display:flex!important;pointer-events:none!important;
+  inset:var(--exit-y) auto auto var(--exit-x)!important;
+  margin:0!important;width:var(--exit-w)!important;height:var(--exit-h)!important;
+  min-height:0!important;max-height:none!important;max-width:none!important;
+  z-index:4;overflow:hidden;
+}
+#studio #score.departing{background:#191a1f;border-radius:16px}
+#studio #effects.departing{z-index:1}
+#studio .performance.departing{display:block!important}
+#rack i{transition:rotate .3s cubic-bezier(.18,.8,.24,1)}
+#rack[aria-expanded=true] i{rotate:90deg}
+#scope{transform-origin:0 0}
+@media(max-width:445px){#studio #score.departing{display:grid!important}}
+/* Native discrete transitions preserve menu exit motion without delaying
+   hidden state, keyboard access or click-through. */
+@supports (transition-behavior:allow-discrete){
+  :is(#menu,#toneMenu,#quick){
+    transition:opacity .14s,translate .18s cubic-bezier(.2,.8,.2,1),display .18s allow-discrete;
+    animation:none;
+  }
+  :is(#menu,#toneMenu,#quick)[hidden]{opacity:0;translate:0 -3px;pointer-events:none}
+  @starting-style{
+    :is(#menu,#toneMenu,#quick):not([hidden]){opacity:0;translate:0 -5px}
+  }
+}
+
+@supports (transition-behavior:allow-discrete) and (overlay:auto){
+  dialog{
+    opacity:0;translate:0 8px;scale:.985;
+    transition:opacity .15s,scale .2s,translate .21s cubic-bezier(.22,.75,.24,1),display .2s allow-discrete,overlay .2s allow-discrete;
+  }
+  dialog[open]{animation:none;opacity:1;translate:0 0;scale:1}
+  dialog::backdrop{
+    background:transparent;
+    transition:background .16s,display .2s allow-discrete,overlay .2s allow-discrete;
+  }
+  dialog[open]::backdrop{background:#030407a6}
+  dialog:not([open]),dialog:not([open])::backdrop{pointer-events:none}
+  @starting-style{
+    dialog[open]{opacity:0;translate:0 8px;scale:.985}
+    dialog[open]::backdrop{background:transparent}
+  }
+}
+@media(prefers-reduced-motion:reduce){dialog::backdrop{transition:none!important}}

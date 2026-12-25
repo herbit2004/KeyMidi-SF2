@@ -80,6 +80,7 @@ class PianoRoll {
     else this.draw();
   }
   fit(full=false){
+    if(!this.w||!this.h){this.auto=true;return;}
     this.left=0;
     const bar=Project.bar(this.s.p);
     const span=Math.max(8,Math.ceil(Math.max(this.s.length,this.s.p.range?.end||0)/bar)*bar || 16);
@@ -312,7 +313,7 @@ class PianoRoll {
   }
   point(e){
     const rect=this.canvas.getBoundingClientRect();
-    const x=e.clientX-rect.left,y=e.clientY-rect.top;
+    const x=(e.clientX-rect.left)*this.w/rect.width,y=(e.clientY-rect.top)*this.h/rect.height;
     return {x,y,beat:Math.max(0,this.left+(x-this.gutter)/this.ppb),
       pitch:bound(Math.round(this.top-(y-this.ruler)/this.row),0,127)};
   }
@@ -434,6 +435,7 @@ class PianoRoll {
   }
   begin(e){
     if(e.button!==0 || this.down)return;
+    Motion.settleForEditing();
     const s=this.s, p=this.point(e), hit=this.hit(p);
     if(s.recording)return;
     this.canvas.setPointerCapture(e.pointerId);

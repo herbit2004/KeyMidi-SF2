@@ -95,20 +95,22 @@ const Stage=(()=>{
     if(on===!stage.hidden)return;
     if(roll.down)roll.cancel();
     if(body.classList.contains('expanded'))$('expand').click();
-    stop();body.classList.toggle('performing',on);
-    stage.hidden=!on;
+    stop();
+    Motion.move('mode',()=>{
+      body.classList.toggle('performing',on);
+      stage.hidden=!on;
+    });
     $('arrangeView').setAttribute('aria-pressed',!on);
     $('performView').setAttribute('aria-pressed',on);
     if(!on){roll.resize();roll.follow();}
     else refreshLights(true);
-    enter(on?stage:$('arrange'));
   }
   $('arrangeView').onclick=()=>mode(false);
   $('performView').onclick=()=>mode(true);
   $('rack').onclick=()=>{
     const open=$('effects').hidden;
-    $('effects').hidden=!open;$('rack').setAttribute('aria-expanded',open);
-    if(open)enter($('effects'));
+    Motion.move('rack',()=>{$('effects').hidden=!open;});
+    $('rack').setAttribute('aria-expanded',open);
   };
   $('position').onclick=()=>{showSeconds=!showSeconds;updateHead();};
   $('position').onkeydown=e=>{if(e.key==='Enter'){e.stopPropagation();$('position').click();}};

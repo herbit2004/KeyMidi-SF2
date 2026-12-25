@@ -34,7 +34,7 @@ const flyouts=installMenus();
 const scope=new WaveScope(audio,$('wave'),[$('liveTrace'),$('playTrace')]);
 function resizeScope(large){
   scope.clearInspection();
-  $('scope').classList.toggle('large',large);
+  Motion.move('scope',()=>$('scope').classList.toggle('large',large));
   buttonIcon($('waveSize'),large?'collapse':'expand',large?'收起波形':'展开波形');
   $('wave').title=large?'点击收起波形':'点击展开波形';
 }
@@ -156,7 +156,7 @@ function openHarmony(show){
   if(!show && previewChord)previewKeys();
   $('harmony').setAttribute('aria-expanded',show);
   $('quickHarmony').setAttribute('aria-expanded',show);
-  chordPanel.hidden=!show;
+  if(chordPanel.hidden===show)Motion.move('harmony',()=>{chordPanel.hidden=!show;});
   if(show){
     renderHarmony(harmonyState);
   }
@@ -806,7 +806,7 @@ function tools(){
 }
 $('actions').onclick=()=>editMenu($('actions'));
 for(const key of ['select','hold','pencil','split','erase'])$(key).onclick=()=>{roll.tool=key===roll.tool?'select':key;tools();};
-$('velocity').onclick=()=>{roll.lane=!roll.lane;roll.resize();tools();};
+$('velocity').onclick=()=>Motion.lane(roll,()=>{roll.lane=!roll.lane;roll.resize();tools();});
 $('magnet').onclick=()=>{s.snap=!s.snap;tools();};
 $('meter').onclick=()=>ask('拍号','<label>每小节拍数<input name="num" type="number" value="'+s.p.beatsPerMeasure+
   '" min="0" max="32" required></label><label>一拍的音符时值<select name="den">'+[1,2,4,8,16,32].map(x=>'<option value="'+x+'" '+(x===s.p.denominator?'selected':'')+'>1/'+x+'</option>').join('')+
@@ -829,7 +829,9 @@ $('in').onclick=()=>roll.zoom(1.25);
 $('out').onclick=()=>roll.zoom(.8);
 $('fit').onclick=()=>roll.fit(true);
 $('expand').onclick=()=>{
-  const yes=document.body.classList.toggle('expanded');
+  const yes=!document.body.classList.contains('expanded');
+  if($('scope').classList.contains('large'))resizeScope(false);
+  Motion.move('expand',()=>document.body.classList.toggle('expanded',yes));
   buttonIcon($('expand'),yes?'collapse':'expand',yes?'退出全屏编辑':'全屏编辑');
 };
 function keyboard(){

@@ -1,0 +1,100 @@
+'use strict';
+
+// Measure each changed surface twice, never on an animation frame. The actual
+// layout changes once. Web Animations interpolates transforms on the compositor.
+const Motion=(()=>{
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const active=new Map();
+  const ease='cubic-bezier(.22,.75,.24,1)';
+  const enabled=()=>!reduced.matches && !document.hidden && !!Element.prototype.animate;
+  function rect(el){
+    const {left:x,top:y,width:w,height:h}=el.getBoundingClientRect();
+    return w&&h?{x,y,w,h,opacity:+getComputedStyle(el).opacity}:null;
+  }
+  function cancel(el){
+    const task=active.get(el);
+    if(!task)return;
+    active.delete(el);
+    task.animation.cancel();task.cleanup?.();
+  }
+  function run(el,frames,ms,cleanup){
+    const animation=el.animate(frames,{duration:ms,easing:ease,fill:'both'});
+    active.set(el,{animation,cleanup});
+    animation.onfinish=()=>{if(active.get(el)?.animation===animation)cancel(el);};
+  }
+  function finish(){for(const el of [...active.keys()])cancel(el);}
+  function delta(start,end){
+    return 'translate('+(start.x-end.x)+'px,'+(start.y-end.y)+'px) scale('+start.w/end.w+','+start.h/end.h+')';
+  }
+  const still='translate(0,0) scale(1,1)';
+  function move(kind,change){
+    if(!enabled()){finish();change();return;}
+    const selectors={
+      mode:['#score','#stage','.controls','.keyBed','#harmonyPanel'],
+      rack:['#editor','#effects'],
+      harmony:['#score','#stage','#harmonyPanel'],
+      expand:['#editor','.performance','#effects'],
+      scope:['#scope']
+    }[kind];
+    const nodes=selectors.map(q=>document.querySelector(q));
+    // A transformed ancestor changes the containing block of a fixed exit.
+    // Finish only that parent when a different nested panel is interrupted.
+    if(kind==='mode'||kind==='harmony')cancel(document.getElementById('editor'));
+    const first=nodes.map(rect);
+    nodes.forEach(cancel);
+    change();
+    const last=nodes.map(rect);
+    const time=kind==='mode'?310:kind==='scope'?240:270;
+    const horizontal=kind==='harmony'||kind==='mode';
+    const start=horizontal?'translate(18px,0) scale(.985,1)':'translate(0,-9px) scale(1,.91)';
+    const finishAt=horizontal?'translate(-15px,0) scale(.985,1)':'translate(0,-7px) scale(1,.93)';
+    const origin={transformOrigin:'0 0'};
+    nodes.forEach((el,i)=>{
+      const a=first[i],b=last[i];
+      if(a && b){
+        if(Math.abs(a.w-b.w)+Math.abs(a.h-b.h)+Math.abs(a.x-b.x)+Math.abs(a.y-b.y)<.25 && a.opacity===1)return;
+        run(el,[{...origin,transform:delta(a,b),opacity:a.opacity},{...origin,transform:still,opacity:1}],time);
+      }else if(a){
+        const exiting=el.id==='harmonyPanel'||el.id==='stage'?'translate(20px,0) scale(.99,1)':finishAt;
+        for(const k of ['x','y','w','h'])el.style.setProperty('--exit-'+k,a[k]+'px');
+        el.classList.add('departing');el.inert=true;
+        run(el,[{...origin,transform:still,opacity:a.opacity},{...origin,transform:exiting,opacity:0}],Math.round(time*.71),()=>{
+          el.classList.remove('departing');el.inert=false;
+          for(const k of ['x','y','w','h'])el.style.removeProperty('--exit-'+k);
+        });
+      }else if(b){
+        const entering=el.id==='score'?'translate(-15px,0) scale(.99,1)':start;
+        run(el,[{...origin,opacity:0,transform:entering},{...origin,opacity:1,transform:still}],time);
+      }
+    });
+  }
+  let lastPlot;
+  function lane(roll,update){
+    const c=roll.canvas;
+    if(!enabled()||!c.clientWidth){update();return;}
+    if(lastPlot)cancel(lastPlot);
+    const previous=roll.height;
+    // Only a temporary bitmap is needed for the old plot. The real cursor
+    // and live playback remain on the original timeline.
+    cancel(c);
+    const layer=document.createElement('canvas');
+    layer.width=c.width;layer.height=c.height;
+    layer.getContext('2d').drawImage(c,0,0);
+    layer.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+    lastPlot=layer;c.after(layer);update();
+    const origin={transformOrigin:'50% '+roll.ruler+'px'};
+    const factor=roll.height/previous;
+    run(layer,[{...origin,opacity:1,transform:'scaleY(1)'},{...origin,opacity:0,transform:'scaleY('+factor+')'}],185,()=>{layer.remove();lastPlot=null;});
+    run(c,[{...origin,opacity:.5,transform:'scaleY('+(1/factor)+')'},{...origin,opacity:1,transform:'scaleY(1)'}],230);
+  }
+  function settleForEditing(){
+    // Pointer coordinates must be in the final canvas space for the full drag.
+    if(lastPlot)cancel(lastPlot);
+    for(const el of active.keys())if(!el.inert && (el.id==='roll' || el.contains($('roll'))))cancel(el);
+  }
+  const settled=()=>Promise.allSettled([...active.values()].map(a=>a.animation.finished));
+  window.addEventListener('resize',finish);
+  reduced.addEventListener('change',finish);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)finish();});
+  return {move,lane,finish,settled,settleForEditing,enabled};
+})();

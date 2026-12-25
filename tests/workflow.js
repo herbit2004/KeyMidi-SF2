@@ -354,7 +354,7 @@ window.workflow=async function(report,bundled=false){
   $('expand').click();await wait(75);$('quickHarmony').click();await wait(75);
   assert(document.body.classList.contains('expanded') && !chordPanel.hidden && $('roll').clientWidth>300,'全屏助手');
   key('Escape');assert(chordPanel.hidden && document.body.classList.contains('expanded'),'Esc 优先关助手');
-  key('Escape');assert(!document.body.classList.contains('expanded'),'Esc 退出全屏');
+  key('Escape');assert(!document.body.classList.contains('expanded'),'Esc 退出全屏');await Motion.settled();
   report('常用库、Bank 筛选、旧名和编号检索 · 建议键位预览 · 全屏助手与分层退出');
   loadProject(Project.create());await wait(55);
   const topPoint=x=>({...point(x,60),clientY:canvas.getBoundingClientRect().top+6});
@@ -370,7 +370,7 @@ window.workflow=async function(report,bundled=false){
   assert(s.current.notes.length===1,'合并');
   key('KeyD',false,{ctrlKey:true});key('KeyD',false,{metaKey:true});s.selectAll();await wait(40);
   assert(s.current.notes.length===3,'连续复制');
-  if(!roll.lane)$('velocity').click();
+  if(!roll.lane)$('velocity').click();await Motion.settled();
   const lane=(x,v)=>({...point(x,60),clientY:canvas.getBoundingClientRect().bottom-4-(roll.laneHeight-10)*v/127});
   pointer('down',lane(.9,20),{shiftKey:true});pointer('move',lane(5.1,114));pointer('up',lane(5.1,114));
   assert(s.current.notes[0].velocity<26 && s.current.notes[2].velocity>105,'力度斜线');
@@ -379,14 +379,14 @@ window.workflow=async function(report,bundled=false){
   key('KeyZ',false,{ctrlKey:true});assert(s.current.notes.length===3,'撤回整次复制');
   report('V1.1 · A–B 创建、平移、拉伸及清除 · 剪刀合并 · 连续和拖动复制 · 直接绘制力度');
   const stageP=Project.create();loadProject(stageP);await wait(50);
-  $('record').click();await wait(85);$('performView').click();await wait(55);
+  $('record').click();await wait(85);$('performView').click();await Motion.settled();await wait(40);
   assert(s.recording && !$('stage').hidden && !$('roll').clientWidth,'演奏切换保持录制');
   const strip=$('ribbon'), stripBounds=strip.getBoundingClientRect();
   const gliss=(event,i,v)=>strip.dispatchEvent(new PointerEvent('pointer'+event,{bubbles:true,pointerId:14,
     clientX:stripBounds.left+(i+.5)*stripBounds.width/37,clientY:stripBounds.top+v*stripBounds.height}));
   gliss('down',12,.8);await wait(45);gliss('move',14,.2);await wait(42);
   assert(strip.children[14].classList.contains('live') && s.live.size===1,'滑奏高亮');
-  gliss('cancel',14,.2);$('arrangeView').click();await wait(65);
+  gliss('cancel',14,.2);$('arrangeView').click();await Motion.settled();await wait(45);
   assert(s.recording && !s.live.size && $('roll').clientWidth>100,'停止滑奏恢复编曲');
   $('stop').click();await wait(55);
   const recorded=stageP.tracks[0].notes;
