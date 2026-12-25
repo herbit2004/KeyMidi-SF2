@@ -1,5 +1,8 @@
 'use strict';
 const icons = {
+  clips:'M3 4h8v4H3zM14 4h7v4h-7zM6 10h13v4H6zM3 16h8v4H3z',
+  join:'M8 5H3v14h5M16 5h5v14h-5M7 12h10m-7-3-3 3 3 3m4-6 3 3-3 3',
+  copy:'M8 8h12v12H8zM4 15V4h11M11 14h6m-3-3v6',
   favorite:'m12 3 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5L2.6 9.8l6.5-.9Z',
   mixer:'M5 3v3m0 5v10M12 3v10m0 5v3M19 3v5m0 5v8M3 6h4v5H3zM10 13h4v5h-4zM17 8h4v5h-4z',
   split:'M8 8 21 20M8 16 21 4M9 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0Zm0 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',

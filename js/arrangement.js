@@ -1,0 +1,416 @@
+'use strict';
+
+const Arrangement=(()=>{
+  const panel=$('clipsPane'),canvas=$('clipCanvas'),ctx=canvas.getContext('2d'),rail=$('tracks');
+  const status=$('clipStatus'),scroll=$('clipScroll'),head=$('clipHead');
+  let rows=new Map(),picked=[],clipboard=[],left=0,ppb=40,width=0,height=0,bar=27,lane=64,bottom=0;
+  let end=16,session=null,drag=null,hover=null,manual=false,drawing=0;
+  const visible=()=>!panel.hidden && $('stage').hidden;
+  const x=beat=>12+(beat-left)*ppb;
+  const beat=px=>Math.max(0,left+(px-12)/ppb);
+  const y=i=>bar+lane*i-rail.scrollTop;
+  const span=()=>Math.max(1,width-24)/ppb;
+  const atIndex=i=>s.p.tracks[i];
+  const color=(t,opacity)=>t.color+opacity;
+  function rebuild(restore=picked){
+    rows=new Map(s.p.tracks.map(t=>[t,Clips.row(t,s.clock)]));
+    session=s.last;
+    end=Math.max(s.length,s.p.range?.end||0,8);
+    picked=[];
+    const markers=new Set(),bars=new Map();
+    for(const u of restore){
+      if(u.mark)markers.add(u.mark);
+      else{
+        if(!bars.has(u.t))bars.set(u.t,new Map());
+        bars.get(u.t).set(u.start,u.end);
+      }
+    }
+    for(const [t,row] of rows){
+      for(const u of row){
+        end=Math.max(end,u.end);
+        if(markers.has(u.mark) || bars.get(t)?.get(u.start)===u.end)picked.push(u);
+      }
+    }
+    hover=null;
+  }
+  function measure(){
+    if(!visible())return;
+    const dpr=Math.min(devicePixelRatio||1,2);
+    width=panel.clientWidth;height=panel.clientHeight;
+    if(!width || !height)return;
+    canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    bar=innerWidth<=445?rail.parentNode.querySelector('.trackHead').offsetHeight:27;
+    bottom=Math.min(height-38,bar+rail.clientHeight);
+    lane=parseFloat(getComputedStyle(rail.firstElementChild||rail).height)||64;
+    if(!manual)fit();else draw();
+  }
+  function fit(){
+    ppb=bound((width-24)/Math.max(8,end+s.clock.meter(end).bar),.00001,160);
+    left=0;manual=false;draw();
+  }
+  function zoom(factor,px=x(s.beat)){
+    if(px<12||px>width-12)px=width/2;
+    const keep=beat(px);
+    manual=true;ppb=bound(ppb*factor,.00001,360);
+    left=Math.max(0,keep-(px-12)/ppb);draw();
+  }
+  function label(msg){status.textContent=msg;status.title=msg;}
+  function tools(){
+    const n=picked.length,solo=picked[0],empty=!n || s.recording;
+    $('clipSlice').disabled=empty;
+    $('clipJoin').disabled=empty || n<2 || picked.some(u=>u.t!==solo.t);
+    $('clipCycle').disabled=$('clipRepeat').disabled=empty;
+    $('clipMore').disabled=s.recording;
+    if(s.recording)label('录制中 · '+trackName(s.current));
+    else if(!n)label('拖动片段编排 · 按 Shift 多选 · 双击编辑音符');
+    else if(n===1)label(solo.name+'　'+formatted(solo.start)+' – '+formatted(solo.end)+' 拍　·　'+solo.notes.length+' 音符　'+solo.events.length+' 事件');
+    else label('已选 '+n+' 个片段 · '+formatted(Clips.duration(Clips.bounds(picked)))+' 拍');
+  }
+  function grid(){
+    const c=ctx;
+    c.fillStyle='#1d1e24';c.fillRect(0,0,width,bar);
+    const last=left+span()+12/ppb;
+    c.textBaseline='middle';c.font='11px system-ui';c.textAlign='left';
+    let b=s.clock.locate(left).start;
+    for(let j=0;b<=last && j<2000;j++){
+      const m=s.clock.meter(b),step=Math.max(1,Math.ceil(38/(m.bar*ppb)));
+      const right=Math.min(b+step*m.bar,m.until),a=x(b);
+      if(a>=-10){
+        c.fillStyle='#b5b5bf';c.fillText(s.clock.locate(b).bar,a+4,bar/2);
+        c.fillStyle='#ffffff1c';c.fillRect(Math.round(a),0,1,bottom);
+      }
+      if(m.unit*ppb>11)for(let i=b+m.unit;i<right-1e-7;i+=m.unit){
+        c.fillStyle='#ffffff0a';c.fillRect(Math.round(x(i)),bar,1,bottom-bar);
+      }
+      if(right<=b)break;b=right;
+    }
+    const range=s.p.range;
+    if(s.loop && range){
+      c.fillStyle='#b398ff38';c.fillRect(x(range.start),0,ppb*(range.end-range.start),bar);
+      c.fillStyle='#c0a6ff';c.fillRect(x(range.start),bar-3,ppb*(range.end-range.start),3);
+    }
+  }
+  function paint(u,index,selected,ghost=false){
+    const c=ctx,t=atIndex(index);
+    if(!t)return;
+    const top=y(index)+4,h=lane-8,l=x(u.start),w=Math.max(2,ppb*Clips.duration(u)-2);
+    if(l>width || l+w<0)return;
+    const rgb=u.conflict?'#ff8888':t.color;
+    c.save();
+    c.globalAlpha=ghost?.78:(!t.visible||t.mute)?.42:1;
+    c.beginPath();
+    const a=Math.max(-10,l),z=Math.min(width+10,l+w);
+    if(c.roundRect)c.roundRect(a,top,z-a,h,Math.min(8,w/2));else c.rect(a,top,z-a,h);
+    c.fillStyle=rgb+(selected?'50':hover===u?'38':'23');c.fill();
+    c.strokeStyle=selected?'#edeaff':rgb+(hover===u?'aa':'52');c.lineWidth=selected?1.7:1;c.stroke();
+    c.clip();
+    c.fillStyle=rgb;c.fillRect(l,top,3,h);
+    if(z-a>30){
+      c.font='500 11px system-ui';c.textBaseline='middle';
+      c.fillText(u.name,Math.max(1,a)+9,top+12,z-a-22);
+      if(!ghost){
+        const {lo,hi}=pitchRange(t);
+        c.fillStyle=rgb;
+        for(const n of u.notes){
+          const from=x(n.startTime),to=x(n.endTime);
+          if(from>width||to<0)continue;
+          const py=top+22+(hi-n.midiNote)/Math.max(1,hi-lo)*(h-31);
+          c.globalAlpha=(t.visible&&!t.mute?1:.5)*(n.muted?.12:.35+n.velocity/200);
+          c.fillRect(from+2,py,Math.max(2,to-from-2),2.7);
+        }
+        c.globalAlpha=.62;
+        for(const e of u.events)c.fillRect(x(e.beat),top+h-3,1.5,2);
+      }
+    }
+    if((selected||hover===u)&&w>14){
+      c.globalAlpha=.93;c.fillStyle='#f6f5ff';
+      for(const edge of [l+3,l+w-5])c.fillRect(edge,top+h*.35,2,h*.3);
+    }
+    c.restore();
+  }
+  const ranges=new WeakMap();
+  function pitchRange(t){
+    let p=ranges.get(t);
+    if(!p || p.session!==session){
+      let lo=127,hi=0;
+      for(const n of t.notes){lo=Math.min(lo,n.midiNote);hi=Math.max(hi,n.midiNote);}
+      p={lo,hi,session};ranges.set(t,p);
+    }
+    return p;
+  }
+  function draw(){
+    if(!visible() || !width || !height)return;
+    const c=ctx;
+    const max=Math.max(end+4,span()*.5+end,s.beat+4);
+    left=bound(left,0,Math.max(0,max-span()));
+    scroll.max=Math.max(.001,max-span());scroll.value=left;
+    c.clearRect(0,0,width,height);grid();
+    c.save();c.beginPath();c.rect(0,bar,width,Math.max(0,bottom-bar));c.clip();
+    const first=Math.max(0,Math.floor(rail.scrollTop/lane));
+    const chosen=new Set(picked);
+    for(let i=first;i<s.p.tracks.length && y(i)<bottom;i++){
+      const t=atIndex(i);
+      if(t===s.current){c.fillStyle=color(t,'08');c.fillRect(0,y(i),width,lane);}
+      c.fillStyle='#ffffff0e';c.fillRect(0,y(i)+lane-1,width,1);
+      for(const u of rows.get(t)||[])paint(u,i,chosen.has(u));
+    }
+    if(drag?.shapes)for(const u of drag.shapes)paint(u,u.index,true,true);
+    c.restore();cursor();
+  }
+  function schedule(){
+    if(!drawing && visible())drawing=requestAnimationFrame(()=>{drawing=0;draw();});
+  }
+  function cursor(b=s.beat){
+    const px=x(b);
+    head.hidden=px<0||px>width;
+    head.style.transform='translateX('+px+'px)';
+  }
+  function follow(b){
+    if(!visible())return;
+    if(s.running && !drag && (b<left || b>left+span())){
+      left=Math.max(0,b-span()*.12);
+      if(s.recording)end=Math.max(end,b+span());
+      schedule();
+    }
+    cursor(b);
+  }
+  function sync(){
+    if(!visible())return;
+    if(s.recording && drag)drag=null;
+    if(session!==s.last){drag=null;rebuild();}
+    tools();schedule();
+  }
+  function open(on){
+    if(panel.hidden!==on)return;
+    if(roll.down)roll.cancel();
+    drag=null;
+    $('score').classList.toggle('clipsMode',on);
+    roll.suspended=on;
+    panel.hidden=!on;$('clipTools').hidden=!on;
+    active($('clipView'),on);
+    if(on){
+      rebuild([]);
+      manual=false;measure();
+      const t=s.current;
+      if(s.selected.size)picked=rows.get(t).filter(c=>c.notes.some(n=>s.selected.has(n)));
+      tools();draw();
+    }else{
+      roll.resize();roll.draw();placeTool();
+    }
+    Motion.switchPlot(on?panel:roll.canvas);
+  }
+  function run(op,opt={},units=picked){
+    if(s.recording||drag)return;
+    try{
+      const marks=Clips.apply(rows,units,op,opt);
+      if(marks.length && op!=='delete'){
+        const i=s.p.tracks.indexOf(marks[0].t);
+        if(i!==s.active)s.choose(i);
+      }
+      s.selected.clear();
+      s.commit();
+      rebuild(marks);
+      if(picked.length){
+        const range=Clips.bounds(picked);
+        if(range.start<left || range.start>left+span() || range.end>left+span() && op==='repeat')
+          left=Math.max(0,range.start-span()*.15);
+      }
+      tools();draw();return true;
+    }catch(err){toast(err.message);return false;}
+  }
+  function select(u,extend=false){
+    if(!u){picked=[];tools();draw();return;}
+    if(u.t!==s.current)s.choose(s.p.tracks.indexOf(u.t));
+    if(extend)picked=picked.includes(u)?picked.filter(c=>c!==u):picked.concat(u);
+    else picked=[u];
+    tools();draw();
+  }
+  function edit(u=picked[0]){
+    if(s.recording)return;
+    if(u){
+      s.choose(s.p.tracks.indexOf(u.t));s.selected=new Set(u.notes);
+      if(!s.running)s.seek(u.start);
+    }
+    open(false);
+    if(u){
+      roll.focusTrack(u.t);roll.auto=false;
+      roll.left=Math.max(0,u.start-.25);
+      roll.ppb=bound((roll.w-roll.gutter-18)/(Clips.duration(u)+.5),.001,160);
+      roll.draw();invalidate('selection');
+    }
+  }
+  function split(){
+    const at=s.quantize(s.beat,s.snap);
+    const sources=picked.filter(u=>u.start+1/480<=at && u.end>=at+1/480);
+    if(!sources.length)return toast('先在上方时间尺点选片段内的分割位置');
+    run('split',{at},sources);
+  }
+  function loop(){
+    if(!picked.length || s.recording)return;
+    const {start,end}=Clips.bounds(picked);s.setRange(start,end);
+    s.seek(start);if(!s.running)s.start();
+  }
+  function copy(cut=false){
+    if(!picked.length)return;
+    const saved=Clips.snapshot(picked);
+    if(cut&&!run('delete'))return;
+    clipboard=saved;toast((cut?'已剪切 ':'已复制 ')+saved.length+' 个片段');
+  }
+  function paste(b=s.beat){
+    if(!clipboard.length)return;
+    const original=s.p.tracks.indexOf(clipboard[0].t);
+    if(original<0 || clipboard.some(u=>!s.p.tracks.includes(u.t)))return toast('音轨已变更，请重新复制片段');
+    run('paste',{delta:b-Clips.bounds(clipboard).start,offset:s.active-original},clipboard);
+  }
+  const repeat=()=>run('repeat');
+  function menuAt(anchor,b=s.beat){
+    if(s.recording)return;
+    const solo=picked[0],empty=!solo,one=picked.length===1;
+    popup(anchor,[
+      ['打开钢琴卷帘',()=>edit(),'双击'],
+      ['在播放头分割',split,'',empty],
+      ['拼接选中片段',()=>run('join'),'',picked.length<2 || picked.some(u=>u.t!==solo.t)],
+      ['循环试听',loop,'⌘ L',empty],
+      ['重复…',()=>ask('重复片段','<label>追加次数<input name="count" type="number" min="1" max="64" value="1" required></label><p>按选区总长度向后重复，保留各轨之间的间隔。每份都能独立修改。</p>','重复',f=>run('repeat',{count:+f.get('count')})),'1 – 64 次',empty],
+      ['重命名…',()=>ask('片段名称','<input name="name" maxlength="56" value="'+esc(solo.name)+'" required>','应用',f=>run('rename',{name:f.get('name')})),'',!one],
+      null,['撤销',()=>s.history(),'⌘ Z',!s.undoList.length],['重做',()=>s.history(true),'⌘ ⇧ Z',!s.redoList.length],
+      ['剪切',()=>copy(true),'⌘ X',empty],['复制',()=>copy(),'⌘ C',empty],
+      ['粘贴到当前轨',()=>paste(b),formatted(b)+' 拍',!clipboard.length],
+      ['删除所选片段和内容',()=>run('delete'),'Delete',empty],null,
+      ['段落与片段标记…',()=>solo?.mark?Sections.open(solo.mark,solo.t):Sections.open()],
+      ['适应工程范围',fit,'缩放']
+    ]);
+  }
+  function hit(e){
+    const r=canvas.getBoundingClientRect();
+    const px=(e.clientX-r.left)*width/r.width,py=(e.clientY-r.top)*height/r.height;
+    const b=beat(px),i=Math.floor((py-bar+rail.scrollTop)/lane),t=atIndex(i);
+    const u=py>=bar && py<bottom && t && rows.get(t)?.find(u=>Clips.inside(u,b));
+    const pad=u?Math.min(8,Clips.duration(u)*ppb/4):0;
+    const edge=!u?'':px-x(u.start)<pad?'start':x(u.end)-px<pad+1?'end':'';
+    return {px,py,b,i,t,u,edge};
+  }
+  function snap(b,e){
+    if(e.altKey)return Math.max(0,b);
+    const q=s.quantize(b,true);
+    return Math.max(0,(s.snap || Math.abs(q-b)*ppb<6)?q:b);
+  }
+  function start(e){
+    if(e.button!==0 || drag || s.recording)return;
+    Motion.settleForEditing();
+    const p=hit(e),{u,edge}=p;
+    if(p.py>=bottom)return;
+    if(p.py<bar){s.seek(snap(p.b,e));cursor();return;}
+    if(!p.t)return;
+    if(e.shiftKey && u){select(u,true);return;}
+    if(!u || !picked.includes(u) || edge)select(u);
+    if(!u && s.current!==p.t)s.choose(p.i);
+    drag={...p,id:e.pointerId,op:edge?'trim':!u?'new':(e.altKey?'copy':'move'),data:null};
+    if(e.isTrusted)canvas.setPointerCapture(e.pointerId);
+  }
+  function move(e){
+    const p=hit(e);
+    if(!drag){
+      const u=p.u||null;
+      canvas.style.cursor=s.recording?'default':p.py<bar?'pointer':p.edge?'ew-resize':u?'grab':'crosshair';
+      if(hover!==u){hover=u;schedule();}
+      if(u)label(u.conflict?'标记重叠 · 请右键调整片段标记':p.edge?'向内拖动裁剪 · 可撤销':u.name+'　·　拖动移动，Alt 拖动复制，双击编辑');
+      else tools();
+      return;
+    }
+    const d=drag;
+    if(d.id!==e.pointerId || (!d.data && Math.abs(p.px-d.px)+Math.abs(p.py-d.py)<4))return;
+    canvas.style.cursor=d.op==='trim'?'ew-resize':'grabbing';
+    if(d.op==='new'){
+      const a=snap(d.b,e),b=snap(p.b,e);
+      d.data={t:d.t,start:Math.min(a,b),end:Math.max(a,b),name:'新片段'};
+      d.shapes=[{...d.data,index:d.i}];
+    }else if(d.op==='trim'){
+      d.data={start:d.u.start,end:d.u.end};
+      d.data[d.edge]=bound(snap(p.b,e),d.u.start,d.u.end);
+      d.shapes=[{...d.u,...d.data,index:d.i}];
+    }else{
+      const delta=Math.max(-Clips.bounds(picked).start,snap(d.u.start+p.b-d.b,e)-d.u.start);
+      const offset=p.i-d.i;
+      d.data={delta,offset};
+      d.shapes=picked.map(u=>({...u,index:s.p.tracks.indexOf(u.t)+offset,start:u.start+delta,end:u.end+delta}));
+    }
+    const r=Clips.bounds(d.shapes);
+    label(({move:'移动',copy:'复制',new:'新建',trim:'裁剪'})[d.op]+'　'+formatted(r.start)+' → '+formatted(r.end)+' 拍　·　Esc 取消');
+    schedule();
+  }
+  function finish(e,cancel=false){
+    const d=drag;
+    if(!d || e && d.id!==e.pointerId)return;
+    drag=null;canvas.style.cursor='default';
+    if(!cancel){
+      if(d.data)run(d.op,d.data);
+      else if(d.u)select(d.u);
+      else s.seek(snap(d.b,e));
+    }
+    tools();draw();
+  }
+  canvas.onpointerdown=start;canvas.onpointermove=move;
+  canvas.onpointerup=e=>finish(e);
+  canvas.onpointercancel=canvas.onlostpointercapture=e=>finish(e,true);
+  canvas.onpointerleave=()=>{hover=null;if(!drag){tools();schedule();}};
+  window.addEventListener('blur',()=>finish(null,true));
+  canvas.oncontextmenu=e=>{
+    e.preventDefault();
+    if(s.recording)return;
+    const p=hit(e);
+    if(!p.u || !picked.includes(p.u))select(p.u);
+    if(!p.u && p.t)s.choose(p.i);
+    menuAt(e,snap(p.b,e));
+  };
+  canvas.ondblclick=e=>{
+    const p=hit(e);
+    if(p.py<bar||p.py>=bottom||!p.t||s.recording)return;
+    if(p.u)edit(p.u);
+    else{
+      const start=s.clock.locate(p.b).start;
+      if(run('new',{t:p.t,start,end:s.clock.ceil(start+1e-4,true),name:'新片段'}))edit();
+    }
+  };
+  canvas.addEventListener('wheel',e=>{
+    e.preventDefault();
+    if(drag)return;
+    if(e.ctrlKey || e.metaKey)zoom(Math.exp(-bound(e.deltaY,-80,80)*.008),hit(e).px);
+    else if(e.shiftKey || Math.abs(e.deltaX)>Math.abs(e.deltaY) || rail.scrollHeight<=rail.clientHeight){
+      left+=((e.shiftKey?e.deltaY:0)||e.deltaX||e.deltaY)/ppb;manual=true;draw();
+    }else rail.scrollTop+=e.deltaY;
+  },{passive:false});
+  rail.addEventListener('scroll',schedule,{passive:true});
+  scroll.oninput=()=>{left=+scroll.value;manual=true;draw();};
+  scroll.onchange=()=>scroll.blur();
+  $('clipView').onclick=()=>open(panel.hidden);
+  $('clipNotes').onclick=()=>open(false);
+  $('clipRepeat').onclick=repeat;
+  $('clipSlice').onclick=split;
+  $('clipCycle').onclick=loop;
+  $('clipJoin').onclick=()=>run('join');
+  $('clipMore').onclick=()=>menuAt($('clipMore'));
+  new ResizeObserver(measure).observe(panel);
+  function key(e,command){
+    if(!visible() || s.recording)return false;
+    if(drag){if(e.code==='Escape')finish(null,true);return true;}
+    if(!command && e.code==='Escape'){
+      if(!chordPanel.hidden || !$('mixer').hidden || document.body.classList.contains('expanded'))return false;
+      if(picked.length)select(null);else open(false);
+      return true;
+    }
+    const shortcuts=command?{KeyD:repeat,KeyL:loop,KeyA:()=>{picked=[...rows.values()].flat();tools();draw();},KeyC:()=>copy(),KeyX:()=>copy(true),KeyV:()=>paste()}:
+      {Delete:()=>{if(picked.length)run('delete');}};
+    const fn=shortcuts[e.code];
+    if(fn){if(!e.repeat)fn();return true;}
+    if(!command && picked.length && e.code.startsWith('Arrow')){
+      const delta=((e.code==='ArrowRight')-(e.code==='ArrowLeft'))*(e.shiftKey?s.clock.meter(picked[0].start).bar:s.step);
+      const offset=(e.code==='ArrowDown')-(e.code==='ArrowUp');
+      run('move',{delta,offset});return true;
+    }
+    return false;
+  }
+  function reset(){picked=[];clipboard=[];left=0;manual=false;session=null;drag=null;if(visible()){rebuild();measure();}}
+  return {open,visible,follow,sync,key,menuAt,zoom,fit,reset,cancel:()=>finish(null,true)};
+})();

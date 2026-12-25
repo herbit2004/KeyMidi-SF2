@@ -94,6 +94,7 @@ const Stage=(()=>{
   function mode(on){
     if(on===!stage.hidden)return;
     if(roll.down)roll.cancel();
+    Arrangement.cancel();
     if(body.classList.contains('expanded'))$('expand').click();
     stop();
     Motion.move('mode',()=>{
@@ -102,7 +103,7 @@ const Stage=(()=>{
     });
     $('arrangeView').setAttribute('aria-pressed',!on);
     $('performView').setAttribute('aria-pressed',on);
-    if(!on){roll.resize();roll.follow();}
+    if(!on){roll.resize();roll.follow();Arrangement.sync();}
     else refreshLights(true);
   }
   $('arrangeView').onclick=()=>mode(false);

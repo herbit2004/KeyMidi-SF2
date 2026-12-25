@@ -11,13 +11,14 @@ const params=new URLSearchParams(location.search);
 const bundled=params.has('package');
 const timing=params.has('timing');
 const motion=params.has('motion');
+const script=['arrange','takes','layers','projects','studio'].find(name=>params.has(name)) || (timing?'timing':motion?'motion':params.has('bounce')?'bounce':'workflow');
 fetch(bundled?'../local/KeyMidi-SF2.html':'../index.html').then(r=>r.text()).then(html=>{
   // Substitute local test instrumentation only in this disposable document.
   const root=new URL('../',location.href).href;
   frame.srcdoc=html.replace('<head>','<head><base href="'+root+'">')
     .replaceAll('src="js/','src="'+root+'js/').replaceAll('src="assets/','src="'+root+'assets/')
     .replace('href="style.css','href="'+root+'style.css')
-    .replace('</body>','<script src="'+root+'tests/sf2-fixture.js"><\/script><script src="'+root+'tests/'+(timing?'timing':motion?'motion':params.has('bounce')?'bounce':'workflow')+'.js"><\/script></body>');
+    .replace('</body>','<script src="'+root+'tests/sf2-fixture.js"><\/script><script src="'+root+'tests/' +script+'.js"><\/script></body>');
 });
 window.loaded=()=>{
   result.textContent='准备就绪';go.disabled=false;

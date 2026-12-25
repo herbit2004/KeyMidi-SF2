@@ -56,12 +56,16 @@ window.workflow=async report=>{
     await sequence(['expand','expand'],'#editor');
     await sequence(['waveSize','waveSize'],'#scope');
     await sequence(['velocity','velocity','velocity','velocity'],'#editor');
+    await sequence(['clipView','clipNotes','clipView','clipNotes'],'#editor');
     const max=jumps.sort((a,b)=>b.value-a.value)[0];
     const p95=a=>a.sort((a,b)=>a-b)[Math.floor(a.length*.95)].toFixed(2);
     report(timings.length+' 次切换 · '+(Motion.enabled()?'过渡中断最大位置跳变 '+max.value.toFixed(2)+' px ('+max.name+')':'减少动态效果'));
     report('切换处理 p95 '+p95(timings)+' ms · '+gaps.length+' 帧 · 帧间隔 p95 '+p95(gaps)+' ms · 音频预排最小余量 '+lead.toFixed(1)+' ms');
     assert(!max || max.value<=1,'反向切换跳动 '+JSON.stringify(jumps.filter(j=>j.value>1)));
-    assert(!document.querySelector('[inert],.departing')&&document.querySelectorAll('#rollPane canvas').length===1,'残留挡层');
+    const plots=[...document.querySelectorAll('#rollPane canvas')];
+    assert(!document.querySelector('[inert],.departing') && plots.length===2 &&
+      plots.includes($('clipCanvas')) && !$('clipCanvas').offsetWidth && plots.includes($('roll')) &&
+      getComputedStyle($('roll')).visibility==='visible' && $('clipsPane').hidden,'过渡层未清理或片段视图遮挡卷帘');
     assert(s.running && s.beat>1 && scheduled>6,'切换中断回放');
     assert(s.snapshot().data===prior,'视图切换修改了工程');
   }finally{running=false;s.stop();audio.play=start;}

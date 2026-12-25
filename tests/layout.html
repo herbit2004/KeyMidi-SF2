@@ -59,7 +59,10 @@ frame.onload=()=>{
   function initial(){
     if(requested)return;
     if(!frame.contentDocument.querySelector('.track') && performance.now()<deadline)requestAnimationFrame(initial);
-    else log.textContent=measure();
+    else{
+      if(params.has('clips'))frame.contentDocument.getElementById('clipView').click();
+      log.textContent=measure();
+    }
   }
   requestAnimationFrame(initial);
 };

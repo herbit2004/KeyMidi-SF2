@@ -1343,3 +1343,37 @@ dialog.library{width:min(692px,96vw);background:#202127}
 #bounceInfo{display:block;font:12px/1.6 var(--mono);color:#99e5d3;overflow-wrap:anywhere}
 #bounceInfo.warn{color:#ffa3a0}
 #bounceProgress{width:100%;height:7px;accent-color:#99e5d3}
+
+/* The arranger shares the instrument rail, transport and time grid. */
+#clipView{min-height:28px;padding:0 6px;font-size:12px;gap:4px;color:#b9bbc6}
+#clipView i svg,#clipTools svg{width:17px;height:17px}
+#clipView.on,#clipNotes{background:#b4a0ff20;color:#c7b7ff}
+.trackHead{gap:4px}
+@media(max-width:1300px){#clipView span{display:none}#clipView{width:26px;padding:0}}
+@media(max-width:900px){.trackHead #count{display:none}}
+@media(max-width:700px){.trackHead button:is(#add,#clipView,#mix){width:24px}}
+.clipsMode #rollPane>:not(#clipsPane){visibility:hidden}
+.clipsMode :is(#tools,#editNotes,.laneButtons,#selection){display:none!important}
+.clipsMode #tracks{margin-top:calc(27px + var(--seam))}
+.clipsMode #tracks .track{height:clamp(55px,8vh,75px);min-height:0;margin:0;border-block:2px solid #1b1c21}
+#clipTools{gap:3px;color:#c7c8d4}
+#clipNotes{padding:0 10px;gap:6px;font-size:13px;margin-right:4px}
+#clipMore{gap:2px;padding:0 6px;font-size:13px}
+#clipMore i svg{width:14px}
+#clipsPane,#clipCanvas{position:absolute;inset:0;width:100%;height:100%}
+#clipsPane{overflow:hidden;background:#15161a}
+#clipCanvas{display:block;touch-action:none}
+#clipHead{position:absolute;left:0;top:2px;bottom:38px;width:1px;background:#f1effe;pointer-events:none}
+#clipHead:before{content:"";display:block;position:absolute;left:-4px;width:9px;height:10px;clip-path:polygon(0 0,100% 0,100% 65%,50% 100%,0 65%);background:inherit}
+.recording #clipHead{background:var(--red)}
+#clipFooter{display:flex;align-items:center;gap:10px;position:absolute;bottom:0;width:100%;height:38px;border-top:1px solid #ffffff0c;background:#191a1f;padding:0 15px}
+#clipStatus{min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#b6b8c6;font-size:12px}
+#clipScroll{height:20px;padding:0;cursor:ew-resize;width:clamp(56px,28%,240px);appearance:none;border:0;background:transparent}
+#clipScroll::-webkit-slider-runnable-track{background:#33353e;border-radius:3px;height:5px}
+#clipScroll::-webkit-slider-thumb{appearance:none;width:22%;height:7px;background:#858696;border-radius:5px;margin-top:-1px}
+#clipScroll::-moz-range-track{background:#33353e;height:5px}
+#clipScroll::-moz-range-thumb{width:22%;height:7px;background:#858696;border:0}
+@media(max-width:1020px){#clipTools{gap:0}#clipNotes{padding-inline:6px;gap:3px}}
+@media(max-width:700px){#clipNotes i,#clipMore span{display:none}#clipMore i svg{width:18px}#clipFooter{padding:0 9px}}
+@media(max-width:540px){#clipMore,#clipCycle{display:none}}
+@media(max-width:445px){.clipsMode #tracks{margin-top:0}}

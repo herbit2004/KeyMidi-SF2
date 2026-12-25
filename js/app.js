@@ -274,6 +274,7 @@ function updateHead(){
     $('countdown').textContent=remaining?'预备  '+remaining:'';
   }
   const b=s.beat,map=s.clock,posInfo=map.locate(Math.round(b*s.p.ppq)/s.p.ppq);
+  Arrangement.follow(b);
   const pos=pad(posInfo.bar,3)+'.'+pad(posInfo.part)+'.'+pad(posInfo.tick,3);
   const meter=map.meter(b),tempo=map.tempo(b);
   const bpm=+tempo.bpm.toFixed(3);
@@ -350,7 +351,9 @@ function render(){
     $('undo').disabled=!s.undoList.length;
     $('redo').disabled=!s.redoList.length;
   }
-  if(full || transport || velocity)Mixer.sync();
+  if(full || transport || velocity){
+    Mixer.sync();Arrangement.sync();
+  }
   if(full || transport){
     buttonIcon($('play'),s.running?'pause':'play',s.running?'暂停  Enter':'播放  Enter');
     active($('play'),s.running&&!s.recording);
@@ -593,7 +596,7 @@ function loadProject(project,fx=null,notes=[]){
   storeDraft();
   clearTimeout(harmonyTimer);
   lastHarmony=[];harmonyState=[];lastHarmonyKey='';
-  s.load(project);
+  s.load(project);Arrangement.reset();
   if(fx)for(const [key,,,min,max] of dials)if(Number.isFinite(fx[key]))audio.fx[key]=bound(fx[key],min,max);
   if(Number.isFinite(fx?.click))audio.fx.click=bound(fx.click,-60,0);
   audio.update();updateDials();
@@ -715,6 +718,7 @@ function noteTools(el,beat=s.beat){
   const none=!s.selected.size;
   popup(el,[
     ['音符处理…',()=>Compose.open(),'量化 · 力度 · 琶音'],
+    ['多轨片段视图',()=>Arrangement.open(true),'拖拽与拼接'],
     ['段落与片段…',()=>Sections.open(),'编排'],
     ['鼓组步进…',()=>Drums.open(),s.current.patch.startsWith('128:')?'当前鼓组':'当前音轨'],
     ['调性与音高折叠',()=>Compose.pitchMenu(el),s.p.key+(roll.fold?' · 折叠':'')],null,
@@ -754,6 +758,7 @@ function editMenu(el,beat=s.beat){
     ['改变音色',()=>library('move'),uniform(n=>toneName(s.owners.get(n)?.patch,s.owners.get(n))),empty,true],
     ['音符处理…',()=>Compose.open(),'量化 · 扫弦 · 琶音'],
     ['音符工具',()=>noteTools(el,beat),'剪辑与渐变'],
+    ['多轨片段视图',()=>Arrangement.open(true),'拖拽与拼接'],
     ['段落与片段…',()=>Sections.open(),'编排'],
     ['鼓组步进…',()=>Drums.open(),'当前音轨'],
     ['控制曲线',()=>Lanes.menu(el),'CC · 弯音'],
@@ -778,7 +783,7 @@ function tools(){
   $('precision').textContent='1/'+s.division+' 拍';
   roll.draw();
 }
-$('actions').onclick=()=>editMenu($('actions'));
+$('actions').onclick=()=>Arrangement.visible()?Arrangement.menuAt($('actions')):editMenu($('actions'));
 for(const key of ['select','hold','pencil','split','erase'])$(key).onclick=()=>{roll.tool=key===roll.tool?'select':key;tools();};
 $('laneMenu').onclick=()=>Lanes.menu($('laneMenu'));
 $('velocity').oncontextmenu=e=>{e.preventDefault();Lanes.menu($('velocity'));};
@@ -799,9 +804,9 @@ $('stop').onclick=()=>s.stop();
 $('home').onclick=()=>{s.seek(0);roll.left=0;roll.draw();};
 $('loop').onclick=()=>{s.loop=!s.loop;if(s.running)s.replan(s.beat);invalidate('transport');};
 $('click').onclick=()=>{s.metronome=!s.metronome;invalidate('transport');};
-$('in').onclick=()=>roll.zoom(1.25);
-$('out').onclick=()=>roll.zoom(.8);
-$('fit').onclick=()=>roll.fit(true);
+$('in').onclick=()=>Arrangement.visible()?Arrangement.zoom(1.25):roll.zoom(1.25);
+$('out').onclick=()=>Arrangement.visible()?Arrangement.zoom(.8):roll.zoom(.8);
+$('fit').onclick=()=>Arrangement.visible()?Arrangement.fit():roll.fit(true);
 $('expand').onclick=()=>{
   const yes=!document.body.classList.contains('expanded');
   if($('scope').classList.contains('large'))resizeScope(false);
@@ -958,6 +963,7 @@ document.addEventListener('keydown',e=>{
   if(e.code==='Escape' && hadMenu)return;
   const command=e.metaKey||e.ctrlKey;
   const code=e.code;
+  if(Arrangement.key(e,command)){e.preventDefault();return;}
   if(roll.down && code==='Escape'){roll.cancel();return;}
   if(roll.down && (command || code.startsWith('Arrow') || ['Delete','Enter','Home'].includes(code)))return;
   if(command){

@@ -199,6 +199,7 @@ class PianoRoll {
     box.onpointerup=box.onpointercancel=()=>start=null;
   }
   draw(){
+    if(this.suspended)return;
     this.updatePitches();
     const {s,ctx:c,w,h,row,gutter:g,ruler:r}=this;
     if(!w || !h)return;

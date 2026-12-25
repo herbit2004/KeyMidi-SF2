@@ -87,7 +87,13 @@ const Motion=(()=>{
     run(layer,[{...origin,opacity:1,transform:'scaleY(1)'},{...origin,opacity:0,transform:'scaleY('+factor+')'}],185,()=>{layer.remove();lastPlot=null;});
     run(c,[{...origin,opacity:.5,transform:'scaleY('+(1/factor)+')'},{...origin,opacity:1,transform:'scaleY(1)'}],230);
   }
+  function switchPlot(target){
+    cancel($('roll'));cancel($('clipsPane'));
+    if(lastPlot)cancel(lastPlot);
+    if(enabled())run(target,[{opacity:.25,transform:'translateY(4px)'},{opacity:1,transform:'none'}],175);
+  }
   function settleForEditing(){
+    cancel($('clipsPane'));
     // Pointer coordinates must be in the final canvas space for the full drag.
     if(lastPlot)cancel(lastPlot);
     for(const el of active.keys())if(!el.inert && (el.id==='roll' || el.contains($('roll'))))cancel(el);
@@ -96,5 +102,5 @@ const Motion=(()=>{
   window.addEventListener('resize',finish);
   reduced.addEventListener('change',finish);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)finish();});
-  return {move,lane,finish,settled,settleForEditing,enabled};
+  return {move,lane,switchPlot,finish,settled,settleForEditing,enabled};
 })();
