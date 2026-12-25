@@ -25,6 +25,16 @@
 - 该初版已于 2026 年 1 月 1 日在美国进入公有领域。参见[杜克大学公有领域中心的 2026 年清单](https://cspd.law.duke.edu/publicdomainday/2026)和[美国版权局对 1930 年作品的说明](https://blogs.loc.gov/copyright/2025/12/lifecycle-of-copyright-1930-works-in-the-public-domain/)。这一说明限于美国的初版作品。后来的编曲、演奏录音和其他地区的保护期限应分别判断。
 - [js/rhythm.js](js/rhythm.js) 取原谱声乐旋律，先奏副歌再奏主歌，保留副歌延伸句与两种结尾。乐队编配、吉他独奏、鼓组对答、摇摆时值、力度和控制曲线为此工程制作。全曲由内置 SF2 合成，不含歌词、第三方 MIDI、原谱文件或其他演奏录音。
 
+## 曲库的五首八轨乐队版
+
+以下均根据列明的美国早期印本制作器乐工程，采用本项目的节奏组、独奏、乐器分配及控制曲线。收录范围不含歌词、后期录音、其他乐手的改编、扫描件或下载的 MIDI。出版年代与公版范围按[美国版权局说明](https://www.copyright.gov/what-is-copyright/)和[杜克大学公有领域中心的 2026 年清单](https://cspd.law.duke.edu/publicdomainday/2026)核对，其他地区的期限及再使用条件需另行判断。
+
+- **St. James Infirmary Blues** 使用 Carl Sandburg 编《[The American Songbag](https://commons.wikimedia.org/wiki/File:Carl_Sandburg_-_The_American_Songbag.pdf)》，Harcourt, Brace，1927 年，第 228–231 页的 *Those Gambler’s Blues*。按 A 组第 1、3、4、5、7 节的音高及时值编排，保留 6/8 和两拍律动。这是[早期旋律版本](https://balladindex.org/Ballads/San228.html)，与后来的爵士录音有别。[编曲](js/james.js)
+- **St. Louis Blues** 采用 W. C. Handy 的 [1914 年孟菲斯 Pace & Handy 初版](https://commons.wikimedia.org/wiki/File:W._C._Handy_-_St._Louis_Blues_%281914,_Pace_and_Handy%29.pdf)，版号 The St. L. B. 4，第 2–5 页。原谱 2/4 的时值等比扩大为 4/4。中段转入 G 小调哈巴涅拉，回到布鲁斯副歌后加入吉他独奏。[编曲](js/st-louis.js)
+- **Basin Street Blues** 采用 Spencer Williams 的 [Mayfair Music Corp. 1929 年纽约印本](https://archive.org/details/carner_44_2190/page/n1/mode/2up)，约翰霍普金斯大学 Sheridan 图书馆 Sam Carner 藏品 MS-MUS-0060，盒 44，文件夹 2190。第 2 页为钢琴引子及主歌，第 3 页为副歌与两种尾房。保留两种结尾，在两轮副歌之间插入十六小节清音电吉他独奏。[编曲](js/basin.js)
+- **Georgia on My Mind** 采用 Hoagy Carmichael 的 [Southern Music 1930 年纽约初版](https://imslp.org/wiki/Georgia_on_My_Mind_(Carmichael,_Hoagy)#IMSLP1009862)，IMSLP #1009862，第 3–5 页。原谱词作者 Stuart Gorrell。保留 F 大调、2/2 拍、序唱、AABA 和两个终止句。第二轮前十六小节用电吉他即兴段取代。[编曲](js/georgia.js)
+- **Ain’t Misbehavin’** 采用 Thomas Waller 和 Harry Brooks 作曲的 [Mills Music 纽约 1929 年版](https://levysheetmusic.mse.jhu.edu/collection/155/004a)，约翰霍普金斯大学 Lester S. Levy 馆藏 155/004a，第 3–5 页。原谱词作者 Andy Razaf。保留主歌、副歌和两种尾房。次中音萨克斯与单簧管轮流呈示主题，吉他与颤音琴接续。[编曲](js/aint.js)
+
 ## 实现参考
 
 - [旧 KEYS-MIDI 项目](https://github.com/herbit2004/KEYS-MIDI/tree/52fbdb881eb20a3fc0fca92042761addb70bd43b) 只用于核对键位、交互和工程数据。新实现没有引用其站点资源或依赖旧目录。

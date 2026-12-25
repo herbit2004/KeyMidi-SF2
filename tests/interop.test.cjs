@@ -6,7 +6,7 @@ const {execFileSync}=require('node:child_process');
 const P=global.Project=require('../js/project'),E=P.events;
 const Midi=global.Midi=require('../js/midi');
 const Session=require('../js/session');
-const Rhythm=require('../js/rhythm');
+const Songbook=require('../js/songbook');
 const cc=(beat,number,value)=>({type:'cc',beat,number,value});
 const note=(startTime,midiNote=64)=>({midiNote,startTime,endTime:startTime+.5,velocity:82});
 const json=p=>P.parse(JSON.parse(P.json(p)));
@@ -89,8 +89,94 @@ test('MIDI 导出设置 · 原始模式无损，混音模式生成 CC 与移调�
   assert.equal(JSON.stringify(p),before);
   t.notes[0].midiNote=1;assert.throws(()=>Midi.exchange(p,{mix:true,audible:true}),/超出/);
 });
-test('Apple AudioToolbox ↔ KeyMidi · 原生写入，格式 0 与 1 再交给系统读回，核对全部乐队音符和控制消息',
-  {skip:process.platform!=='darwin'?'Apple AudioToolbox requires macOS':false},()=>{
+// Use the published files, not a second call to the score generators.
+// This exact-event contract applies to our arrangements with dedicated
+// channels. Any standalone MIDI or hand-edited JSON remains plug-and-play.
+function arrangements(){
+  const root=path.join(__dirname,'../songs');
+  const jsonFile=file=>JSON.parse(fs.readFileSync(path.join(root,file),'utf8'));
+  const {rows}=Songbook.manifest(jsonFile('index.json'));
+  return rows.filter(({id,file})=>file===id+'.json' && fs.existsSync(path.join(__dirname,'../js',id+'.js')))
+    .map(row=>Songbook.decode(row,jsonFile(row.file)).project);
+}
+function checkAppleScore(p,format,file,read){
+  const tick=beat=>Math.round(beat*p.ppq);
+  const bytes=Midi.write(p,format);
+  assert.equal(bytes[9],format);
+  assert.equal(bytes[10]*256+bytes[11],format?p.tracks.length+1:1);
+  assert.equal(bytes[12]*256+bytes[13],p.ppq);
+  fs.writeFileSync(file,bytes);
+  const result=read(file);
+  const byKind=kind=>result.filter(r=>r.kind===kind);
+  const meta=type=>byKind('M').filter(r=>r.v[0]===type).map(({b,v})=>[tick(b),...v.slice(1)]);
+  // In type 1, keep notes and their automation on the same named part.
+  // Core Audio can move conductor events onto its separate tempo track.
+  const names=byKind('M').filter(r=>r.v[0]===3);
+  if(format)assert.deepEqual(names.map(r=>Buffer.from(r.v.slice(1)).toString('utf8')),p.tracks.map(t=>t.name),'分轨名称');
+  const trackByChannel=new Map(p.tracks.map((t,i)=>[t.channel,format?names[i].track:0]));
+  for(const r of result){
+    if(r.kind==='N')assert.equal(r.track,trackByChannel.get(r.v[0]),'音符所在音轨');
+    if(r.kind==='C')assert.equal(r.track,trackByChannel.get(r.v[0]&15),'控制消息所在音轨');
+  }
+  // An FF 51 stores whole microseconds per quarter. Compare on that
+  // grid so rounding a fractional BPM in Core Audio is harmless.
+  const micros=bpm=>Math.round(60000000/bpm);
+  assert.deepEqual(byKind('T').map(({b,v})=>[tick(b),micros(v[0])]),
+    [{beat:0,bpm:p.bpm},...p.tempos].map(t=>[tick(t.beat),micros(t.bpm)]),'速度图');
+  assert.deepEqual(meta(88),[p,...p.meters].map(m=>[tick(m.beat??0),m.beatsPerMeasure,
+    Math.log2(m.denominator),m.clickClocks??Math.round(96/m.denominator),m.notated32??8]),'拍号和节拍器');
+  const keys=(p.meta||[]).filter(e=>e.type===89).map(e=>[tick(e.beat),...e.data]);
+  if(!keys.some(([tick])=>tick===0) && p.key!=='C'){
+    const minor=p.key.endsWith('m');
+    const fifths=(minor?'Abm Ebm Bbm Fm Cm Gm Dm Am Em Bm F#m C#m G#m D#m A#m':
+      'Cb Gb Db Ab Eb Bb F C G D A E B F# C#').split(' ').indexOf(p.key)-7;
+    assert.ok(fifths>=-7,p.key);
+    keys.unshift([0,fifths&255,Number(minor)]);
+  }
+  // An absent key event denotes the default C-major signature.
+  assert.deepEqual(meta(89),keys,'调号和转调');
+  const markers=meta(6).map(([tick,...value])=>[tick,Buffer.from(value).toString('utf8')]);
+  const expected=p.markers.filter(m=>m.type===6).map(m=>[tick(m.beat),m.text]);
+  for(const s of p.sections)if(!expected.some(([b,n])=>b===tick(s.start) && n===s.name))expected.push([tick(s.start),s.name]);
+  assert.deepEqual(markers,expected.sort((a,b)=>a[0]-b[0]),'段落标记');
+
+  const notes=[],messages=byKind('C');
+  let eventCount=0;
+  for(const t of p.tracks){
+    const ch=t.channel;
+    for(const n of t.notes){
+      if(n.muted || !n.velocity)continue;
+      const start=tick(n.startTime);
+      // AudioToolbox reports key-up, not the audible pedal tail.
+      const duration=Math.max(1,tick(n.endTime-(n.tail||0))-start);
+      notes.push([start,ch,n.midiNote,n.velocity,n.release||0,duration].join(' '));
+    }
+    // Independently encode the expected status and data bytes. Preserve
+    // same-tick order: bank select must precede program change.
+    const [bank,pg]=t.patch.split(':').map(Number);
+    const select=ch===9 && bank===128?0:bank;
+    const events=[[0,176+ch,0,select>>7],[0,176+ch,32,select&127],[0,192+ch,pg,0]];
+    for(const e of t.events){
+      const time=tick(e.beat),v=e.value;
+      switch(e.type){
+        case 'cc':events.push([time,176+ch,e.number,v]);break;
+        case 'bend':events.push([time,224+ch,(v+8192)&127,(v+8192)>>7]);break;
+        case 'poly':events.push([time,160+ch,e.number,v]);break;
+        case 'pressure':events.push([time,208+ch,v,0]);break;
+        case 'program':events.push([time,192+ch,v,0]);break;
+        default:assert.fail('检查未覆盖的消息 '+e.type);
+      }
+    }
+    const got=messages.filter(r=>(r.v[0]&15)===ch).map(({b,v})=>[tick(b),...v]);
+    assert.deepEqual(got,events,t.name+' · 通道 '+(ch+1));
+    eventCount+=events.length;
+  }
+  assert.equal(messages.length,eventCount);
+  const real=byKind('N').map(({b,v})=>[tick(b),...v.slice(0,4),tick(v[4])].join(' '));
+  assert.deepEqual(real.sort(),notes.sort(),'起音、通道、音高、力度、抬键力度和时长');
+}
+test('Apple AudioToolbox ↔ KeyMidi · 原生写入与已发布的乐队工程',
+  {skip:process.platform!=='darwin'?'Apple AudioToolbox requires macOS':false},async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'keymidi-smf-'));
   const bin=path.join(dir,'smf'),source=path.join(dir,'input.mid'),file=path.join(dir,'output.mid');
   const read=target=>execFileSync(bin,['read',target],{encoding:'utf8',maxBuffer:12*1024*1024})
@@ -111,33 +197,15 @@ test('Apple AudioToolbox ↔ KeyMidi · 原生写入，格式 0 与 1 再交给�
     assert.deepEqual(p.tracks.map(t=>t.patch),['133:26','0:4','128:0']);
     assert.equal(p.tracks[0].notes[0].tail,.625);
     assert.equal(E.compile(p).lanes.get(p.tracks[0]).at(0).range,12.25);
-    const band=Rhythm.create(P);
-    const notes=[],events=[];
-    for(const t of band.tracks){
-      for(const n of t.notes)notes.push([Math.round(n.startTime*480),t.channel,n.midiNote,n.velocity,n.release||0,
-        Math.round(E.keyUp(n)*480)-Math.round(n.startTime*480)].join(' '));
-      const [bank,pg]=t.patch.split(':').map(Number),ch=t.channel;
-      events.push([0,176+ch,0,ch===9?0:bank>>7].join(' '),[0,176+ch,32,bank&127].join(' '),[0,192+ch,pg,0].join(' '));
-      for(const e of t.events){
-        const time=Math.round(e.beat*480);
-        if(e.type==='cc')events.push([time,176+ch,e.number,e.value].join(' '));
-        else if(e.type==='bend')events.push([time,224+ch,(8192+e.value)%128,Math.floor((8192+e.value)/128)].join(' '));
-        else assert.fail('检查未覆盖的消息 '+e.type);
-      }
-    }
+    const bands=arrangements();
+    assert.ok(bands.length,'目录中没有可测试的乐队工程');
     for(const f of [0,1]){
       fs.writeFileSync(file,Midi.write(json(p),f));
       const back=read(file);
       assert.deepEqual(musical(back),musical(apple));
       const common=back.filter(r=>r.kind==='C' && r.b===0 && (r.v[0]&15)===2).map(r=>r.v);
       assert.deepEqual(common,apple.filter(r=>r.kind==='C' && r.b===0 && (r.v[0]&15)===2).map(r=>r.v));
-      fs.writeFileSync(file,Midi.write(band,f));
-      const result=read(file);
-      const real=result.filter(r=>r.kind==='N').map(({b,v})=>[Math.round(b*480),...v.slice(0,4),Math.round(v[4]*480)].join(' '));
-      const control=result.filter(r=>r.kind==='C').map(({b,v})=>[Math.round(b*480),...v].join(' '));
-      assert.deepEqual(real.sort(),notes.sort());
-      assert.deepEqual(control.sort(),events.sort());
-      assert.equal(result.filter(r=>r.kind==='T').length,band.tempos.length+1);
+      for(const band of bands)await t.test(band.title+' · SMF '+f,()=>checkAppleScore(band,f,file,read));
     }
   }finally{fs.rmSync(dir,{force:true,recursive:true});}
 });

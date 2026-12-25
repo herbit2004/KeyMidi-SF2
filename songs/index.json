@@ -26,5 +26,78 @@
       {"id":"solo","title":"吉他独奏","beat":248,"patch":"0:26","lane":"bend"},
       {"title":"鼓组对答","beat":376,"patch":"128:0","lane":"velocity"}
     ]
+  },
+  {
+    "id": "james",
+    "file": "james.json",
+    "title": "St. James Infirmary Blues",
+    "credit": "传统曲调 · 1927 年收录版",
+    "style": "慢蓝调 · 6/8 拍",
+    "tags": "Those Gambler’s Blues 弱音小号 次中音萨克斯 爵士吉他 电钢琴 原声贝斯 爵士鼓刷 风琴 颤音琴 Cm",
+    "accent": "#89bfea",
+    "cue": 12,
+    "spots": [
+      {"title":"吉他独奏","beat":84,"patch":"0:26","lane":"bend"},
+      {"title":"风琴独奏","beat":108,"patch":"0:16","lane":"expression"},
+      {"title":"贝斯间奏","beat":132,"patch":"0:32","lane":"velocity"}
+    ]
+  },
+  {
+    "id": "st-louis",
+    "file": "st-louis.json",
+    "title": "St. Louis Blues",
+    "credit": "W. C. Handy · 1914",
+    "style": "弱音小号 · 哈巴涅拉与布鲁斯",
+    "tags": "次中音萨克斯 指弹贝斯 低音 爵士吉他 闷音吉他 电钢琴 鼓组 风琴 St Louis",
+    "accent": "#dd9a73",
+    "cue": 16,
+    "spots": [
+      {"title":"哈巴涅拉","beat":112,"patch":"0:66","lane":"expression"},
+      {"title":"吉他独奏","beat":224,"patch":"0:26","lane":"bend"}
+    ]
+  },
+  {
+    "id": "basin",
+    "file": "basin.json",
+    "title": "Basin Street Blues",
+    "credit": "Spencer Williams · 1929 年印本",
+    "style": "新奥尔良 · 铜管与清音吉他",
+    "tags": "钢琴 次中音萨克斯 弱音小号 原声贝斯 爵士鼓组 拉杆风琴 长号 爵士 布鲁斯",
+    "accent": "#efac87",
+    "cue": 16,
+    "spots": [
+      {"title":"弱音小号","beat":80,"patch":"0:59","lane":"expression"},
+      {"title":"吉他独奏","beat":144,"patch":"0:27","lane":"bend"},
+      {"title":"合奏尾声","beat":240,"patch":"0:57","lane":"velocity"}
+    ]
+  },
+  {
+    "id": "georgia",
+    "file": "georgia.json",
+    "title": "Georgia on My Mind",
+    "credit": "Hoagy Carmichael · 1930",
+    "style": "慢拍灵魂爵士 · 中音萨克斯",
+    "tags": "Georgia 清音电吉他 电钢琴 指弹贝斯 标准鼓组 尼龙吉他 长笛 弦乐 F",
+    "accent": "#a6d59a",
+    "cue": 80,
+    "spots": [
+      {"title":"序唱","beat":16,"patch":"0:27","lane":"expression"},
+      {"title":"长笛桥段","beat":144,"patch":"0:73","lane":"expression"},
+      {"title":"推弦独奏","beat":208,"patch":"0:27","lane":"bend"}
+    ]
+  },
+  {
+    "id": "aint",
+    "file": "aint.json",
+    "title": "Ain’t Misbehavin’",
+    "credit": "Thomas Waller & Harry Brooks · 1929",
+    "style": "刷鼓 · 单簧管与次中音",
+    "tags": "Ain't Misbehavin Fats Waller 爵士吉他 尼龙吉他 颤音琴 三角钢琴 原声贝斯 次中音萨克斯 刷鼓",
+    "accent": "#e7adcd",
+    "cue": 0,
+    "spots": [
+      {"title":"吉他独奏","beat":192,"patch":"0:26","lane":"bend"},
+      {"title":"颤音琴对答","beat":224,"patch":"0:11","lane":"velocity"}
+    ]
   }
 ]

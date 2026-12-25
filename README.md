@@ -16,8 +16,15 @@
 
 打开[曲库](https://herbit2004.github.io/KeyMidi-SF2/?demo=library)按曲名、乐器或风格搜索。在分轨缩略图上点选位置，按试听，或直接选一个段落。打开副本会定位到选中的段落，点「回到开头」可从头开始。曲目的 MIDI 可单独下载，也可以复制曲目链接。网页刷新目录后就能识别[新发布的 JSON 或 MIDI](songs/README.md)，离线版带有构建时的曲库。
 
+- [Georgia on My Mind](https://herbit2004.github.io/KeyMidi-SF2/?demo=georgia) · 3:44。吉他序唱后是中音萨克斯主旋律。0:55 主题，1:38 长笛桥段，2:20 电吉他独奏。
+- [St. James Infirmary Blues](https://herbit2004.github.io/KeyMidi-SF2/?demo=james) · 2:09。1927 年收录的早期旋律。小调 6/8，弱音小号、风琴和原声贝斯轮流带队。
+- [Basin Street Blues](https://herbit2004.github.io/KeyMidi-SF2/?demo=basin) · 2:51。钢琴起句的八人小乐队。1:31 清音吉他独奏，2:10 铜管再现。
+- [St. Louis Blues](https://herbit2004.github.io/KeyMidi-SF2/?demo=st-louis) · 3:06。1:06 切到小调和哈巴涅拉节拍，2:12 转入爵士吉他。
+- [Ain’t Misbehavin’](https://herbit2004.github.io/KeyMidi-SF2/?demo=aint) · 2:59。刷鼓和原声贝斯托住旋律，单簧管、次中音萨克斯和颤音琴对答。
 - [末班渡轮](https://herbit2004.github.io/KeyMidi-SF2/?demo=ferry) · 原创，约 2 分 40 秒。94 BPM，D 大调，八轨。电钢琴和指弹贝斯铺底，萨克斯与清音吉他交替，吉他从第 33 小节进入独奏。
 - [I Got Rhythm](https://herbit2004.github.io/KeyMidi-SF2/?demo=rhythm) · George Gershwin，1930 年。双管、行进低音和吉他，段落见下表。
+
+具体的谱本、出处及编配处理见[曲库来源](THIRD_PARTY.md)。
 
 ## I Got Rhythm
 

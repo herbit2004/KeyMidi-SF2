@@ -66,6 +66,22 @@ window.workflow=async(report,offline)=>{
   loadProject(Project.create());await opened;
   assert(!s.documentRef.song && !s.owners.size,'异步载入覆盖用户操作');
   const previousDraft=getDraft();
+  let spots=0;
+  for(const item of rows){
+    assert(await Catalog.load(item.id),'无法打开 '+item.id);await frame();
+    assert(s.p.title===item.title && !s.running && s.beat===0 && s.owners.size>0 && !s.undoList.some(h=>!h.data),'曲目直达 '+item.id);
+    assert(s.p.tracks.every(t=>!needsBank(t) && patchFor(t.patch,t)),'实际音色匹配 '+item.id);
+    for(const spot of item.spots){
+      s.seek(spot.beat);
+      const hit=s.p.tracks.find(t=>t.patch===spot.patch)||s.current;
+      s.choose(s.p.tracks.indexOf(hit));
+      s.start();await wait(110);
+      assert(s.running && s.beat>spot.beat,'段落时钟 '+item.id);
+      s.stop(false);++spots;
+    }
+    assert(previousDraft===getDraft(),'切曲写入草稿');
+  }
+  report(rows.length+' 首 · 各曲直达及 '+spots+' 个段落定位播放');
   await Catalog.boot();await frame();
   assert(s.documentRef.song && previousDraft===getDraft() && !Catalog.resume(),'有旧草稿也应随机启动并保留草稿');
   Catalog.toggleResume();
