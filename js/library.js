@@ -42,6 +42,7 @@ async function importBanks(files,opts={}){
       const font=audio.banks.get(id) || await BankLoader.parse(buffer,job);
       if(!job.current())return;
       font.id=id;
+      if(file instanceof Blob)font.sourceFile=file;
       switchBank(font);last=font;
       for(const t of lost)if(t.fontId===id && font.index.has(t.patch)){linked++;lost.delete(t);}
     }catch(err){
@@ -282,6 +283,8 @@ function library(mode='play',index=s.active,preferred){
       switchBank(font);s.commit();
       dialog.close();toast('已匹配 '+tracks.length+' 轨 · 可撤销');
     }
+    if(!built && font.sourceFile)action('保存到本机',()=>LocalProjects.remember(font).then(()=>stats()));
+    action('本机音色库…',()=>LocalProjects.open('fonts'));
     if(relink.length)action('重连缺失的 '+relink.length+' 轨',()=>replace(relink));
     if(candidates.length)action('按编号替换 '+candidates.length+' 轨',()=>replace(candidates));
     action('释放采样缓存',()=>{font.cache.clear();font.bytes=0;stats();});

@@ -94,6 +94,8 @@ function installMenus(){
       action(quick,'量化与摇摆…',()=>{close();Compose.open();});
       action(quick,'调性与音高折叠',()=>{close();Compose.pitchMenu($('grid'));},s.p.key);
     }else{
+      action(quick,'保存本地版本…',()=>{close();LocalProjects.saveDialog();},'本机');
+      action(quick,'本地工程库…',()=>{close();LocalProjects.open();},'历史');
       action(quick,'保存工程 JSON',()=>{close();download();},'⌘ S');
       action(quick,'导出 MIDI',()=>{close();download(true);},'.mid');
       action(quick,'导出单轨 MIDI',()=>{close();download(true,0);},'格式 0');

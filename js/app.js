@@ -585,19 +585,25 @@ function queueDraft(){
   draftTimer=setTimeout(storeDraft,550);
 }
 function storeDraft(){
-  if(s.recording || savedDraft || (!s.owners.size && !s.p.tracks.some(t=>t.events.length||t.takes?.length||t.clips.length) && !s.p.markers.length && !s.p.tempos.length && !s.p.meters.length))return;
+  if(s.recording || savedDraft)return;
+  const blank=!s.owners.size && !s.p.layers && !s.p.sections.length &&
+    !s.p.tracks.some(t=>t.events.length||t.takes?.length||t.clips.length||t.tone) &&
+    !s.p.markers.length && !s.p.tempos.length && !s.p.meters.length;
+  if(blank && !s.documentRef.work && !s.documentRef.draft)return;
   if(roll.down){queueDraft();return;}
-  try{localStorage.setItem('keymidi.sf2.draft',projectData(true));savedDraft=true;}
-  catch {toast('无法保留本地草稿，请手动保存 JSON');}
+  clearTimeout(draftTimer);
+  const text=projectData(true);
+  savedDraft=true;
+  LocalProjects.draft(text);
 }
 function getDraft(){
   try{return localStorage.getItem('keymidi.sf2.draft');}catch{return null;}
 }
-function loadProject(project,fx=null,notes=[]){
+function loadProject(project,fx=null,notes=[],documentRef={}){
   storeDraft();
   clearTimeout(harmonyTimer);
   lastHarmony=[];harmonyState=[];lastHarmonyKey='';
-  s.load(project);Arrangement.reset();
+  s.load(project,documentRef);Arrangement.reset();
   if(fx)for(const [key,,,min,max] of dials)if(Number.isFinite(fx[key]))audio.fx[key]=bound(fx[key],min,max);
   if(Number.isFinite(fx?.click))audio.fx.click=bound(fx.click,-60,0);
   audio.update();updateDials();
@@ -623,7 +629,7 @@ async function importFile(file,opts=null){
       return await importBanks([file],opts);
     }else if(ext==='json'){
       const raw=JSON.parse(await file.text());
-      loadProject(Project.parse(raw,title),raw.fx);
+      await LocalProjects.openRaw(raw,{title});
     }else if(['mid','midi'].includes(ext)){
       const {project,warnings}=Midi.read(await file.arrayBuffer(),title);
       loadProject(project,null,warnings);
@@ -669,9 +675,9 @@ $('project').onclick=()=>{
     ['重命名',()=>ask('工程名称','<input name="name" required maxlength="80" value="'+esc(s.p.title)+'">','确定',f=>{
       s.p.title=f.get('name').trim()||'未命名工程';s.commit();
     })],
-    ['新建工程',$('new').onclick],['打开本地草稿',()=>{
-      try{const raw=JSON.parse(draft);loadProject(Project.parse(raw),raw.fx);}catch(err){toast(err.message);}
-    },'',!draft],
+    ['本地工程库…',()=>LocalProjects.open(),'工程与历史'],
+    ['保存本地版本…',()=>LocalProjects.saveDialog()],
+    ['新建工程',$('new').onclick],['打开本地草稿',()=>LocalProjects.recover(true),'',!draft && !LocalProjects.available],
     ['打开和弦练习',()=>loadProject(Project.create(true))],
     ['分区与音色…',()=>Layers.open(),'键盘'],
     ['段落与片段…',()=>Sections.open()],
@@ -1107,7 +1113,7 @@ function makeDials(){
 makeDials();
 tools();
 keyboard();
-initBank();
+const stockReady=initBank();
 
 // A click on a colored badge still toggles visibility. Moving a few pixels
 // starts a ghost gesture without stealing a click or editing the original data.

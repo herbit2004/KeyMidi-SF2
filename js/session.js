@@ -8,6 +8,7 @@ class Session {
     this.change=change;
     this.notify=notify;
     this.p=Project.create(true);
+    this.documentRef={};
     this.active=0;
     this.selected=new Set();
     this.clipboard=[];
@@ -104,11 +105,11 @@ class Session {
     return visible;
   }
   audible(t) {return t.visible && !t.mute && t.level>0 && (t.solo || !this.p.tracks.some(x=>x.solo&&x.visible));}
-  snapshot(){ return {data:JSON.stringify(this.p), active:this.active}; }
+  snapshot(){ return {data:JSON.stringify(this.p),active:this.active,documentRef:this.documentRef}; }
   commit(group='',velocityOnly=group==='velocity'){
     if(!velocityOnly)this.refresh();
     const now=performance.now(), snap=this.snapshot();
-    if(snap.data===this.last.data){
+    if(snap.data===this.last.data && snap.documentRef===this.last.documentRef){
       this.last.active=this.active;
       this.change(velocityOnly?'selection':'track');
       return;
@@ -141,7 +142,7 @@ class Session {
     to.push(this.last);
     this.last=from.pop();
     const prevRange=this.p.range;
-    this.p=JSON.parse(this.last.data);this.controls.clear();
+    this.p=JSON.parse(this.last.data);this.documentRef=this.last.documentRef;this.controls.clear();
     if(JSON.stringify(this.p.range)!==JSON.stringify(prevRange))this.loop=!!this.p.range;
     this.active=this.last.active;
     this.lastGroup='';
@@ -149,11 +150,11 @@ class Session {
     this.refresh();
     this.change('project');
   }
-  load(p){
+  load(p,documentRef={}){
     this.stop();
     this.recordMode='overdub';this.capture=null;
     this.allOff();
-    this.p=p;this.controls.clear();
+    this.p=p;this.documentRef=documentRef;this.controls.clear();
     this.loop=!!p.range;
     this.active=0;
     this.selected.clear();

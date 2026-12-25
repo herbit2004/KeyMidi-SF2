@@ -140,3 +140,8 @@ python3 tools/serve.py
 
 - [网页](http://127.0.0.1:8765/tests/workflow.html?layers) 与[内嵌版](http://127.0.0.1:8765/tests/workflow.html?layers&package) 检查左右分区、拖动边界、添加取消、重叠区和力度层、两轨延音、录制、回读、回放与撤销。
 - 音频测试页用同一个合成测试 SF2 比较起音、低通、共振和释放，验证共用采样的其他轨道保持基准波形。MIDI 通道分配使用模拟输出端口验证。
+
+## v1.10 本地工程库
+
+- [网页检查](http://127.0.0.1:8765/tests/workflow.html?projects)和[内嵌检查](http://127.0.0.1:8765/tests/workflow.html?projects&package)分别用独立、临时命名的 IndexedDB 检查版本备注、恢复、归档、双连接同时保存、同名音色库校验与重连、自动草稿、已开始编辑时跳过恢复和禁用存储降级。测试只清理本次创建的临时库。
+- 另在本机顶层页面禁用同步草稿回退，刷新后恢复最近的 119 BPM 草稿，保留两份手动版本。内嵌版测试经 HTTP 加载，未覆盖所有浏览器对 file URL 的存储限制。

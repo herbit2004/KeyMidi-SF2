@@ -1462,3 +1462,32 @@ dialog.library{width:min(692px,96vw);background:#202127}
   #layerRows{max-height:19dvh}
 }
 @media(max-width:700px){#tone.layered:after{content:"";width:5px;height:5px;background:var(--aqua);border-radius:100%}}
+
+/* Saved versions, auto-saved drafts, and retained SoundFonts. */
+#localMessage,#shelfHint{color:#b7bac8;font-size:12px;line-height:1.6;min-height:20px;margin:15px 0 0}
+#saveLocal h3{overflow-wrap:anywhere;font-size:20px}
+#saveLocal label{font-size:13px}
+#saveLocal input[type=checkbox]{width:17px;height:17px}
+.shelfTools{gap:4px;flex-wrap:wrap;margin-block:8px 14px;font-size:13px}
+.shelfTools button{padding:0 9px;color:#bfc1d0}
+.shelfTools button.on{color:#cdc3ff}
+.shelfTools b{min-width:0;max-width:52%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#storeVersion{color:#c9bcff}
+#storeVersion svg{width:16px}
+#localSearch{padding:10px 12px;width:100%;font-size:13px;background:#1a1b20}
+#localList{margin-top:10px;min-height:124px;max-height:52dvh;overflow-y:auto;overscroll-behavior:contain}
+.shelfRow{display:flex;align-items:center;gap:6px;border-bottom:1px solid #ffffff10;padding:14px 4px;min-width:0}
+.shelfRow>div{flex:1;min-width:0}
+.shelfRow b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;color:#eff0fb}
+.shelfRow small{display:block;color:#afb1c0;margin-top:5px;line-height:1.5}
+.shelfRow button{padding:0 10px;color:#cccddb;font-size:12px}
+.shelfRow .shelfPrimary{color:#d4c9ff;background:#bbaaff14}
+.shelfRow .shelfPrimary:hover{background:#bbaaff25}
+.shelfEmpty{padding:26px 14px;text-align:center;color:#bdc0ce;font-size:13px}
+@media(max-width:550px){
+  .shelfTools{gap:3px}
+  .shelfTools button{font-size:12px;padding:0 7px}
+  .shelfRow{flex-wrap:wrap;justify-content:end;gap:4px;padding:11px 0}
+  .shelfRow>div{flex:1 0 100%}
+  .shelfRow b{font-size:15px}
+}

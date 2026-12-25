@@ -15,7 +15,11 @@ const script=['arrange','takes','layers','projects','studio'].find(name=>params.
 fetch(bundled?'../local/KeyMidi-SF2.html':'../index.html').then(r=>r.text()).then(html=>{
   // Substitute local test instrumentation only in this disposable document.
   const root=new URL('../',location.href).href;
-  frame.srcdoc=html.replace('<head>','<head><base href="'+root+'">')
+  const baseName='keymidi-qa-'+Date.now()+'-'+Math.random().toString(36).slice(2);
+  const isolate='<script>const testDBName="'+baseName+'";const testDB=window.indexedDB;'+
+    'Object.defineProperty(window,"indexedDB",{value:'+(script==='projects'?'{open:(_,version)=>testDB.open(testDBName,version)}':'null')+'});'+
+    'Object.defineProperty(window,"localStorage",{configurable:true,value:{getItem:()=>null,setItem:()=>{},removeItem:()=>{}}});<\/script>';
+  frame.srcdoc=html.replace('<head>','<head><base href="'+root+'">'+isolate)
     .replaceAll('src="js/','src="'+root+'js/').replaceAll('src="assets/','src="'+root+'assets/')
     .replace('href="style.css','href="'+root+'style.css')
     .replace('</body>','<script src="'+root+'tests/sf2-fixture.js"><\/script><script src="'+root+'tests/' +script+'.js"><\/script></body>');
