@@ -1,5 +1,52 @@
 'use strict';
 
+// Project, edit and context menus use the same affordances. Passages
+// and controller lanes keep their own data-dense selection grids.
+function menuGroup(host,text){
+  const row=document.createElement('div');
+  row.className='menuGroup';row.setAttribute('role','presentation');
+  row.textContent=text;host.append(row);
+}
+const actionIcons=new Map([
+  ['plus','新建工程|添加事件|插入调号…|放大'],
+  ['open','打开文件…|本地工程库…'],
+  ['collection','云端工程库…|内置工程库…'],['shuffle','随机打开一首'],
+  ['archive','保存本地版本…'],['history','打开本地草稿|启动时优先恢复草稿|录音版本…'],
+  ['pencil','重命名|重命名…|编辑事件|名称、音量和通道'],
+  ['save','保存工程 JSON'],['midi','MIDI 导出设置…|导出 MIDI|导出单轨 MIDI|MIDI 事件'],
+  ['wave','导出音频…'],['help','使用说明与快捷键'],
+  ['flag','段落与片段…|段落与片段标记…'],['cue','跳到段落…|粘贴到光标处'],
+  ['mixer','混音台|录音设置…|音符处理…|设置循环区间'],
+  ['drums','鼓组步进…'],['bank','分区与音色…|改变音色|更换音色|全部音色与试听'],
+  ['parts','分轨卷帘'],['edit','返回叠加卷帘|打开钢琴卷帘|音符工具'],
+  ['clips','多轨片段视图'],['piano','调性与音高折叠|对齐调内音…|工程调性…'],
+  ['note','静音 / 恢复音符|选中同音高|选中此轨音符|全选可见音符'],
+  ['arrow','移至当前轨|移入选中音符'],['undo','撤销'],['redo','重做'],
+  ['copy','连续复制|复制音轨|复制|重复…'],['paste','粘贴|粘贴到当前轨'],
+  ['split','从此处切割|剪切|在播放头分割'],['join','合并同音高|拼接选中片段'],
+  ['bin','删除|删除所选片段和内容|删除事件|删除音轨'],
+  ['loop','开启循环|关闭循环|循环试听|循环选区'],
+  ['close','清除区间'],['click','速度、拍号与调号'],
+  ['velocity','设置力度|力度渐变|弯音范围…'],
+  ['list','事件列表|MIDI 事件列表'],['curve','选择曲线|控制曲线|精确渐变…'],
+  ['magnet','吸附所选起点|吸附所选时长'],['mixer','量化与摇摆…'],
+  ['fit','时间轴缩放|适应工程范围'],['minus','缩小']
+].flatMap(([name,labels])=>labels.split('|').map(text=>[text,name])));
+function styleAction(b,label,hint){
+  const name=actionIcons.get(label);
+  if(name){
+    b.querySelector('span').insertAdjacentHTML('afterbegin',icon(name));
+    if(name==='bin')b.classList.add('menuDanger');
+  }
+  if(/^(⌘|⇧|Delete$)/.test(hint))b.classList.add('hasShortcut');
+  if(hint==='✓')b.classList.add('chosen');
+  if(label==='启动时优先恢复草稿'){
+    b.classList.add('menuSwitch');b.setAttribute('role','menuitemcheckbox');
+    b.setAttribute('aria-checked',hint==='✓');
+    b.lastElementChild.textContent='';
+  }
+}
+
 // Keep the old hover route as well as an explicit click target for touch.
 // A short grace period lets the pointer cross the gap to a floating control.
 function installMenus(){
@@ -20,6 +67,7 @@ function installMenus(){
   function hideMenu(){
     if(!menu.hidden && menu.classList.contains('curves'))$('laneMenu').setAttribute('aria-expanded','false');
     if(!menu.hidden && menu.classList.contains('passages'))$('sectionJump').setAttribute('aria-expanded','false');
+    $('project').setAttribute('aria-expanded','false');
     menu.hidden=true;
   }
   function close(){
@@ -56,6 +104,7 @@ function installMenus(){
   function action(host,label,fn,hint=''){
     const b=document.createElement('button');
     b.innerHTML='<span>'+esc(label)+'</span><small>'+esc(hint)+'</small>';
+    if(host===quick && label)styleAction(b,label,hint);
     b.onclick=fn;
     host.append(b);
     return b;
@@ -93,16 +142,19 @@ function installMenus(){
       slider('snapRange','吸附灵敏度',0,50,s.sensitivity,n=>n+'%',v=>s.sensitivity=v);
       slider('snapUnit','网格精度',1,10,s.division,n=>'1/'+n+' 拍',v=>{s.division=v;tools();});
       action(quick,'',()=>$('magnet').click()).id='snapState';
-      quick.append(document.createElement('hr'));
+      menuGroup(quick,'对齐与量化');
       action(quick,'吸附所选起点',()=>s.snapNotes(false)).id='alignStart';
       action(quick,'吸附所选时长',()=>s.snapNotes(true)).id='alignDuration';
       action(quick,'量化与摇摆…',()=>{close();Compose.open();});
       action(quick,'调性与音高折叠',()=>{close();Compose.pitchMenu($('grid'));},s.key);
     }else{
+      menuGroup(quick,'保存工程');
       action(quick,'保存本地版本…',()=>{close();LocalProjects.saveDialog();},'本机');
+      action(quick,'保存工程 JSON',()=>{close();download();},'⌘ S');
+      menuGroup(quick,'浏览工程');
       action(quick,Catalog.label+'…',()=>{close();Catalog.open();},'试听');
       action(quick,'本地工程库…',()=>{close();LocalProjects.open();},'历史');
-      action(quick,'保存工程 JSON',()=>{close();download();},'⌘ S');
+      menuGroup(quick,'导出文件');
       action(quick,'导出 MIDI',()=>{close();download(true);},'.mid');
       action(quick,'MIDI 导出设置…',()=>{close();midiExport();},'通道');
       action(quick,'导出单轨 MIDI',()=>{close();download(true,0);},'格式 0');
@@ -133,14 +185,39 @@ function installMenus(){
   document.addEventListener('pointerdown',e=>{
     if(!menu.contains(e.target)&&!tones.contains(e.target)){
       hideTones();
-      if(!(menu.classList.contains('curves') && $('laneMenu').contains(e.target)) &&
+      if(!(menu.classList.contains('projectMenu') && $('project').contains(e.target)) &&
+         !(menu.classList.contains('curves') && $('laneMenu').contains(e.target)) &&
          !(menu.classList.contains('passages') && $('sectionJump').contains(e.target)))hideMenu();
     }
     if(!quick.contains(e.target)&&!anchors[open]?.contains(e.target))hideQuick();
   });
+  for(const anchor of [$('project'),$('save'),$('editNotes'),$('actions'),$('take')]){
+    anchor.addEventListener('keydown',e=>{
+      if(e.code!=='ArrowDown' && e.code!=='ArrowUp')return;
+      e.stopPropagation();e.preventDefault();
+      const host=anchor===$('save')?quick:menu;
+      if(host.hidden || anchor.getAttribute('aria-expanded')!=='true')anchor.click();
+      if(host.hidden)return;
+      const list=host.querySelectorAll('button:enabled');
+      list[e.code==='ArrowDown'?0:list.length-1]?.focus();
+    });
+  }
+  function navigate(host,e,target){
+    if(host.hidden)return;
+    if(e.code==='Escape'){
+      e.stopPropagation();e.preventDefault();close();target?.focus({preventScroll:true});return;
+    }
+    if(!['ArrowUp','ArrowDown','Home','End'].includes(e.code) || e.target.tagName==='INPUT')return;
+    e.stopPropagation();e.preventDefault();
+    const list=[...host.querySelectorAll('button:enabled')],i=list.indexOf(document.activeElement);
+    const j=e.code==='Home'?0:e.code==='End'?list.length-1:(i+(e.code==='ArrowUp'?-1:1)+list.length)%list.length;
+    list[j]?.focus({preventScroll:true});list[j]?.scrollIntoView({block:'nearest'});
+  }
+  quick.addEventListener('keydown',e=>navigate(quick,e,anchors[open]));
   menu.addEventListener('keydown',e=>{
     const sections=menu.classList.contains('passages');
-    if(menu.hidden || !(sections || menu.classList.contains('curves')))return;
+    if(menu.hidden)return;
+    if(!sections && !menu.classList.contains('curves'))return navigate(menu,e,menu.menuOwner);
     if(e.code==='Escape'){
       const target=sections?($('sectionJump').getClientRects().length?'sectionJump':'project'):'laneMenu';
       e.stopPropagation();close();$(target).focus();return;
@@ -165,7 +242,7 @@ function installMenus(){
       if(menu.hidden || !s.selected.size || s.recording)return;
       clearTimeout(away);
       const rect=menu.getBoundingClientRect();
-      if(Math.max(rect.left,innerWidth-rect.right)<213)return;
+      if(Math.max(rect.left,innerWidth-rect.right)<225)return;
       tones.replaceChildren();
       action(tones,'全部音色与试听',()=>{close();library('move');},'SF2 / SF3').className='moreTones';
       const key=t=>[fontFor(t.patch,t)?.id,t.patch].join('/');
@@ -190,6 +267,8 @@ function installMenus(){
           roll.focusTrack(target);
           requestAnimationFrame(()=>$('tracks').children[s.active]?.scrollIntoView({block:'nearest'}));
         },used.has(identifier)?'✓':id);
+        b.style.setProperty('--chip',t.color||Project.colorFor(id));
+        b.classList.toggle('chosen',used.has(identifier));
         b.role='menuitem';b.dataset.patch=id;b.title=f.filename+' · '+patchFor(id,t).name;
       }
       tones.hidden=false;

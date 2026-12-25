@@ -1,5 +1,15 @@
 'use strict';
 const icons = {
+  history:'M3 11a9 9 0 1 1 3 8m-3-9V4m0 6h6m3-3v5l3 2',
+  archive:'M4 8v12h16V8M3 4h18v4H3ZM9 12h6',
+  flag:'M5 21V3m0 1h14l-3 5 3 5H5',
+  bin:'M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7',
+  paste:'M8 5H5v16h14V5h-3M9 3h6v4H9Zm0 9h6m-6 4h4',
+  wave:'M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4',
+  arrow:'M4 12h15m-6-6 6 6-6 6',
+  list:'M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5',
+  curve:'M3 17h3c7 0 5-11 12-11h3M3 6h1M20 17h1',
+  cue:'M12 3v4m0 10v4M3 12h4m10 0h4M5 12a7 7 0 1 0 14 0 7 7 0 1 0-14 0Z',
   right:'M9 5l7 7-7 7',
   collection:'M3 5v14M7 5v14M11 6h4v13h-4zM18 5l3 13',
   shuffle:'M3 6h2c6 0 8 12 14 12h2m-3-3 3 3-3 3M3 18h2c2 0 4-2 5-4m4-5c1-2 3-3 5-3h2m-3-3 3 3-3 3',

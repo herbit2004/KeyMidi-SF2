@@ -1804,3 +1804,89 @@ dialog.library{width:min(692px,96vw);background:#202127}
 }
 @media(prefers-reduced-motion:reduce){#toast.introNotice{animation:none}}
 @media(max-width:500px){#toast.introNotice{padding:10px 11px}#toast.introNotice strong{display:block;margin-left:0}}
+
+/* A shared hierarchy for commands. The compact passage and automation
+   selectors keep their own layout and keyboard order. */
+#menu.commandMenu,#quick,#toneMenu{
+  --flyout-bg:#212228;--flyout-line:#ffffff12;--hint:#a4a7b6;
+  background:var(--flyout-bg);border:1px solid #ffffff16;border-radius:16px;
+  box-shadow:0 10px 35px #0005,0 2px 8px #0003;scrollbar-width:thin;overscroll-behavior:contain;
+  max-height:min(84dvh,calc(100dvh - 24px));scroll-padding:8px;padding:7px;
+}
+#menu.commandMenu{width:max-content;min-width:min(237px,calc(100vw - 16px));max-width:min(345px,calc(100vw - 16px))}
+#menu.projectMenu{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:6px;align-content:start;
+  width:min(310px,calc(100vw - 18px));padding:9px
+}
+#menu.projectMenu>*{grid-column:1/-1}
+#menu.commandMenu button,#quick button,#toneMenu button{
+  display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:13px;
+  line-height:1.25;color:#e1e2eb;border-radius:8px;min-height:33px;padding:6px 10px;text-align:left;
+}
+#menu.commandMenu button span,#quick button span,#toneMenu button span{
+  display:flex;align-items:center;gap:10px;min-width:0;overflow:hidden;text-overflow:ellipsis;
+}
+#menu.commandMenu button span{flex-shrink:0;max-width:100%}
+#menu.commandMenu button span svg,#quick button span svg,#toneMenu button span svg{
+  width:16px;height:16px;flex:none;color:#9c9eae;transition:color .15s ease,translate .16s ease
+}
+#menu.commandMenu button small,#quick button small,#toneMenu button small{
+  font-size:11.5px;font-weight:400;color:var(--hint);text-overflow:ellipsis;overflow:hidden;white-space:nowrap;
+}
+#menu.commandMenu button small:empty:not(.hasSubmenu *),#quick button small:empty{display:none}
+#menu.commandMenu .hasShortcut small,#quick .hasShortcut small{
+  font:11px var(--mono);background:#ffffff08;border:1px solid #ffffff0f;border-radius:5px;line-height:16px;
+  padding:0 5px;color:#bec1ce;font-variant-numeric:tabular-nums;flex:none;
+}
+#menu .menuGroup,#quick .menuGroup{
+  display:flex;align-items:center;gap:10px;padding:10px 10px 4px;
+  font-size:11px;line-height:15px;font-weight:600;letter-spacing:.04em;color:#a7aabc
+}
+#menu .menuGroup:after,#quick .menuGroup:after{content:'';height:1px;flex:1;background:var(--flyout-line)}
+#menu .menuGroup:first-child,#quick .menuGroup:first-child{padding-top:5px}
+#menu.commandMenu hr,#quick hr{margin:6px 9px;background:var(--flyout-line)}
+#menu.commandMenu button:is(:hover,:focus-visible),#quick button:is(:hover,:focus-visible),#toneMenu button:is(:hover,:focus-visible){color:#fff;background:#ffffff0f}
+#menu.commandMenu button:is(:hover,:focus-visible) svg,#quick button:is(:hover,:focus-visible) svg{color:#e0d6ff}
+#menu.projectMenu>button:nth-child(-n+2){
+  grid-column:auto;justify-content:center;background:#ffffff0a;font-size:13px;min-height:40px;border-radius:10px;
+  padding:6px;gap:0;font-weight:550
+}
+#menu.projectMenu>button:first-child{background:#bca5ff1e;color:#e5dbff}
+#menu.projectMenu>button:first-child svg{color:#c6afff}
+#menu.projectMenu>button:nth-child(-n+2):hover{background:#bba0ff2e}
+#menu.commandMenu .menuDanger,#menu.commandMenu .menuDanger svg{color:#ff999e}
+#menu.commandMenu button.menuDanger:not(:disabled):is(:hover,:focus-visible){background:#ff737318;color:#ffb3af}
+#menu.commandMenu button.chosen small,#toneMenu button.chosen small{color:#c8afff;font-weight:700}
+#menu.commandMenu button.menuSwitch:after{
+  content:'';flex:0 0 26px;height:16px;border-radius:20px;
+  background:radial-gradient(circle at 8px 8px,#d4d5dd 5px,transparent 5.8px) #42454f
+}
+#menu.commandMenu button.menuSwitch[aria-checked=true]:after{background:radial-gradient(circle at 18px 8px,#202127 5px,transparent 5.8px) #bda6ff}
+#quick{width:min(257px,calc(100vw - 16px))}
+#quick[data-type=save]{width:min(290px,calc(100vw - 16px))}
+#quick[data-type=click]{width:min(218px,calc(100vw - 16px))}
+#quick button[aria-pressed=true]{background:#bda3ff15;color:#d7c6ff}
+#quick button[aria-pressed=true]:before{content:'';background:#bba4ff;width:6px;height:6px;border-radius:50%}
+#toneMenu{width:min(218px,calc(100vw - 16px));max-height:min(480px,78dvh);padding-top:0}
+#toneMenu .moreTones{background:var(--flyout-bg);border-bottom:1px solid #ffffff0f;color:#ccbaff;z-index:1}
+#toneMenu button[data-patch] span:before{content:'';background:var(--chip);width:7px;height:7px;border-radius:50%;flex:none}
+#project[aria-expanded=true]{color:#ece7ff;background:#ffffff0a}
+#project i{transition:rotate .18s ease}
+#project[aria-expanded=true] i{rotate:180deg}
+@media(max-height:748px){
+  #menu.commandMenu button,#quick button{min-height:30px;padding-block:5px}
+  #menu .menuGroup,#quick .menuGroup{padding-block:7px 3px}
+}
+@media(max-width:520px){
+  #menu.commandMenu button,#quick button{min-height:37px;gap:9px}
+  #menu.projectMenu>button:nth-child(-n+2){min-height:43px}
+}
+
+/* An outgoing two-column menu must not keep a subsequent picker in
+   implicit grid columns while display is in its discrete transition. */
+#menu.passages{display:grid;grid-template-columns:minmax(0,1fr);background:#212228;scrollbar-width:thin}
+#menu.passages button{min-width:0;max-width:100%;border-radius:8px}
+#menu:not([hidden]){transition-property:opacity,translate}
+#menu.commandMenu:not(.projectMenu){display:grid;grid-template-columns:minmax(0,1fr)}
+#menu.commandMenu button{min-width:0}
+#menu.commandMenu button:disabled{opacity:.42}

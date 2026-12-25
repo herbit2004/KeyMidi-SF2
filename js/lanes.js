@@ -392,11 +392,14 @@ const Lanes=(()=>{
   function context(r,p,evt){
     const value=hit(r,p),beat=value?.beat??at(r,p).beat;
     popup(evt,[
+      ...(canRamp() || chosen.type==='bend'?['曲线编辑']:[]),
       ...(canRamp()?[['精确渐变…',()=>precise(beat,value),short(chosen)]]:[]),
       ...(canRamp() && !isTime()?[[resetName(),()=>resetAt(beat,value),String(initial())]]:[]),
       ...(chosen.type==='bend'?[['弯音范围…',()=>bendRange(beat),spanAt(beat)]]:[]),
+      '事件操作',
       [value?'编辑事件':'添加事件',()=>edit(chosen.type,value,at(r,p))],
       ['删除事件',()=>{remove(value);s.commit();},'',!value],
+      '曲线与列表',
       ['选择曲线',()=>menu(evt),short(chosen)],
       ['事件列表',()=>list(isTime()?'time':'events')]
     ]);

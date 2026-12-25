@@ -306,16 +306,19 @@ const Arrangement=(()=>{
     if(s.recording)return;
     const solo=picked[0],empty=!solo,one=picked.length===1;
     popup(anchor,[
+      '片段编辑',
       ['打开钢琴卷帘',()=>edit(),'双击'],...compactZoom(anchor),
       ['在播放头分割',split,'',empty],
       ['拼接选中片段',()=>run('join'),'',picked.length<2 || picked.some(u=>u.t!==solo.t)],
       ['循环试听',loop,'⌘ L',empty],
       ['重复…',()=>ask('重复片段','<label>追加次数<input name="count" type="number" min="1" max="64" value="1" required></label><p>按选区总长度向后重复，保留各轨之间的间隔。每份都能独立修改。</p>','重复',f=>run('repeat',{count:+f.get('count')})),'1 – 64 次',empty],
       ['重命名…',()=>ask('片段名称','<input name="name" maxlength="56" value="'+esc(solo.name)+'" required>','应用',f=>run('rename',{name:f.get('name')})),'',!one],
-      null,['撤销',()=>s.history(),'⌘ Z',!s.undoList.length],['重做',()=>s.history(true),'⌘ ⇧ Z',!s.redoList.length],
+      '剪贴板',
+      ['撤销',()=>s.history(),'⌘ Z',!s.undoList.length],['重做',()=>s.history(true),'⌘ ⇧ Z',!s.redoList.length],
       ['剪切',()=>copy(true),'⌘ X',empty],['复制',()=>copy(),'⌘ C',empty],
       ['粘贴到当前轨',()=>paste(b),formatted(b)+' 拍',!clipboard.length],
-      ['删除所选片段和内容',()=>run('delete'),'Delete',empty],null,
+      ['删除所选片段和内容',()=>run('delete'),'Delete',empty],
+      '标记与视图',
       ['段落与片段标记…',()=>solo?.mark?Sections.open(solo.mark,solo.t):Sections.open()],
       ['适应工程范围',fit,'缩放']
     ]);

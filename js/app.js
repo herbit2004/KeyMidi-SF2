@@ -251,18 +251,25 @@ function toast(message,link=null){
 function popup(anchor,items,decorate){
   flyouts.close();
   menu.replaceChildren();
-  menu.className='';
+  menu.className=decorate?'':'commandMenu';
+  menu.menuOwner=anchor instanceof HTMLElement?anchor:null;
   menu.removeAttribute('aria-label');
   for(const item of items){
     if(!item){menu.append(document.createElement('hr'));continue;}
+    if(typeof item==='string'){menuGroup(menu,item);continue;}
     const [text,action,hint='',disabled=false,submenu=false]=item;
     const b=document.createElement('button');
     b.innerHTML='<span>'+esc(text)+'</span><small>'+esc(hint)+'</small>';
     b.disabled=disabled;
     b.role='menuitem';
+    if(!decorate)styleAction(b,text,hint);
     b.onclick=()=>{flyouts.close();action();};
     if(submenu)flyouts.submenu(b);
     menu.append(b);
+  }
+  if(anchor===$('project') && !decorate){
+    menu.classList.add('projectMenu');menu.setAttribute('aria-label','工程选项');
+    anchor.setAttribute('aria-expanded','true');
   }
   decorate?.(menu);
   menu.hidden=false;
@@ -646,9 +653,11 @@ function renderTracks(){
 function trackMenu(el,i){
   const track=s.p.tracks[i];
   popup(el,[
+    '音色与混音',
     ['更换音色',()=>library('change',i)],
     ['混音台',()=>{s.choose(i);Mixer.open(true);}],
     ['分区与音色…',()=>Layers.open(track),track.zone && s.p.layers?'已启用':'叠奏'],
+    '音轨设置',
     ['鼓组步进…',()=>Drums.open(track)],
     ['MIDI 事件',()=>{s.choose(i);Lanes.list();},track.channel==null?'自动':'CH '+(track.channel+1)],
     ['名称、音量和通道',()=>{
@@ -660,6 +669,7 @@ function trackMenu(el,i){
           track.name=data.get('name').trim();track.level=+data.get('level')/100;track.color=data.get('color');s.commit();
         });
     }],
+    '音符与音轨',
     ['移入选中音符',()=>s.toTrack(track),'',!s.selected.size],
     ['选中此轨音符',()=>{track.visible=true;s.choose(i);s.selected=new Set(track.notes);s.commit();}],
     ['复制音轨',()=>{
@@ -822,22 +832,29 @@ function openExample({project,fx,warnings=[]},id){
 }
 $('project').onclick=()=>{
   if(s.recording)return toast('请先结束录制');
+  if(!menu.hidden && menu.classList.contains('projectMenu')){flyouts.close();return;}
   const draft=getDraft();
   popup($('project'),[
+    ['新建工程',$('new').onclick],['打开文件…',()=>$('open').click()],
+    '当前工程',
     ['重命名',()=>ask('工程名称','<input name="name" required maxlength="80" value="'+esc(s.p.title)+'">','确定',f=>{
       s.p.title=f.get('name').trim()||'未命名工程';s.commit();
     })],
-    ['本地工程库…',()=>LocalProjects.open(),'工程与历史'],
-    ['保存本地版本…',()=>LocalProjects.saveDialog()],
-    ['新建工程',$('new').onclick],['打开本地草稿',()=>LocalProjects.recover(true),'',!draft && !LocalProjects.available],
+    ['保存本地版本…',()=>LocalProjects.saveDialog(),'本机'],
+    ['保存工程 JSON',()=>download(),'⌘ S'],
+    '工程库与草稿',
     [Catalog.label+'…',()=>Catalog.open(),'试听 · 载入'],
     ['随机打开一首',()=>Catalog.surprise()],
+    ['本地工程库…',()=>LocalProjects.open(),'工程与历史'],
+    ['打开本地草稿',()=>LocalProjects.recover(true),'',!draft && !LocalProjects.available],
     ['启动时优先恢复草稿',Catalog.toggleResume,Catalog.resume()?'✓':'关'],
+    '编曲与标记',
     ...(passages.length?[['跳到段落…',()=>jumpMenu($('project')),presentSection?.name]]:[]),
     ['分区与音色…',()=>Layers.open(),'键盘'],
     ['段落与片段…',()=>Sections.open()],
-    ['使用说明与快捷键',()=>$('help').click()],
-    null,['保存工程 JSON',()=>download(),'⌘ S'],['MIDI 导出设置…',()=>midiExport(),'编号 · 通道'],['导出音频…',()=>Bounce.open(),'WAV · ZIP']
+    '导出文件',
+    ['MIDI 导出设置…',()=>midiExport(),'编号 · 通道'],['导出音频…',()=>Bounce.open(),'WAV · ZIP'],
+    null,['使用说明与快捷键',()=>$('help').click()]
   ]);
 };
 $('add').onclick=()=>library('add');
@@ -855,8 +872,10 @@ function loopMenu(el){
   if(s.recording)return;
   const r=s.p.range;
   popup(el,[
+    '录制',
     ['录音设置…',RecordUI.settings,RecordUI.modes[s.recordMode]],
-    ['录音版本…',()=>RecordUI.review(),'试听与择优',!s.p.tracks.some(t=>t.takes?.length)],null,
+    ['录音版本…',()=>RecordUI.review(),'试听与择优',!s.p.tracks.some(t=>t.takes?.length)],
+    '循环回放',
     [s.loop?'关闭循环':'开启循环',()=>$('loop').click(),r?'A–B':'整曲'],
     ['循环选区',loopSelection,'⌘ L',!s.selected.size],
     ['设置循环区间',()=>{
@@ -867,7 +886,8 @@ function loopMenu(el){
       });
     },r?formatted(r.start)+'–'+formatted(r.end):'拖动上尺'],
     ['清除区间',()=>s.setRange(null),'双击上尺',!r],
-    ['段落与片段…',()=>Sections.open(),r?'A–B':'编排'],null,
+    ['段落与片段…',()=>Sections.open(),r?'A–B':'编排'],
+    '预备拍',
     ...[0,1,2].map(n=>[n?'预备 '+n+' 小节':'直接录制',()=>{
       s.countIn=n;$('take').dataset.bars=n||'';toast(n?'录制前预备 '+n+' 小节':'已关闭预备拍');
     },s.countIn===n?'✓':''])
@@ -884,17 +904,20 @@ function duplicate(){
 function noteTools(el,beat=s.beat){
   const none=!s.selected.size;
   popup(el,[
+    '编曲工具',
     ['音符处理…',()=>Compose.open(),'量化 · 力度 · 琶音'],
     [roll.parts.on?'返回叠加卷帘':'分轨卷帘',()=>Arrangement.parts(!roll.parts.on),'分行编辑'],
     ['多轨片段视图',()=>Arrangement.open(true),'拖拽与拼接'],
     ['段落与片段…',()=>Sections.open(),'编排'],
     ['鼓组步进…',()=>Drums.open(),s.current.patch.startsWith('128:')?'当前鼓组':'当前音轨'],
-    ['调性与音高折叠',()=>Compose.pitchMenu(el),s.key+(roll.fold?' · 折叠':'')],null,
+    ['调性与音高折叠',()=>Compose.pitchMenu(el),s.key+(roll.fold?' · 折叠':'')],
+    '编辑所选音符',
     ['连续复制',duplicate,'⌘ D',none],
     ['从此处切割',()=>Edits.split(s,beat),formatted(beat)+' 拍',none],
     ['合并同音高',()=>Edits.glue(s),'',s.selected.size<2],
     ['静音 / 恢复音符',()=>Edits.mute(s),'',none],
-    ['选中同音高',()=>Edits.pitches(s),'',none],null,
+    ['选中同音高',()=>Edits.pitches(s),'',none],
+    '循环与力度',
     ['循环选区',loopSelection,'⌘ L',none],
     ['力度渐变',()=>{
       const notes=[...s.selected].sort((a,b)=>a.startTime-b.startTime);
@@ -927,20 +950,23 @@ function editMenu(el,beat=s.beat){
     ['剪切',()=>s.copy(true),'⌘ X',empty],['复制',()=>s.copy(),'⌘ C',empty],
     ['粘贴',()=>s.paste(),'⌘ V',!s.clipboard.length],
     ...(s.clipboard.length && Math.abs(s.beat-beat)>.01?[['粘贴到光标处',()=>s.paste(beat),formatted(beat)+' 拍']]:[]),
-    ['删除',()=>s.remove(),'Delete',empty],null,
+    ['删除',()=>s.remove(),'Delete',empty],
+    '音符编辑',
     ['设置力度',()=>ask('音符力度','<label>力度 (0–127)<input type="number" min="0" max="127" name="vel" required value="'+
       s.selected.values().next().value.velocity+'"></label>','应用',data=>s.setVelocity(+data.get('vel'))),uniform(n=>n.velocity),empty],
     ['改变音色',()=>library('move'),uniform(n=>toneName(s.owners.get(n)?.patch,s.owners.get(n))),empty,true],
     ['音符处理…',()=>Compose.open(),'量化 · 扫弦 · 琶音'],
     ['音符工具',()=>noteTools(el,beat),'剪辑与渐变'],
+    '视图与编排',
     [roll.parts.on?'返回叠加卷帘':'分轨卷帘',()=>Arrangement.parts(!roll.parts.on),'分行编辑'],
     ['多轨片段视图',()=>Arrangement.open(true),'拖拽与拼接'],
     ['段落与片段…',()=>Sections.open(),'编排'],
     ['鼓组步进…',()=>Drums.open(),'当前音轨'],
+    '曲线与事件',
     ['控制曲线',()=>Lanes.menu(el),'CC · 弯音'],
     ['MIDI 事件列表',()=>Lanes.list(),'当前通道'],
     ['速度、拍号与调号',()=>Lanes.list('time'),'工程'],
-    ['移至当前轨',()=>s.toTrack(s.current),'',empty],
+    null,['移至当前轨',()=>s.toTrack(s.current),'',empty],
     ['全选可见音符',()=>s.selectAll(),'⌘ A']
   ]);
 }
