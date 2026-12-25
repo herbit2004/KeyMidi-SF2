@@ -26,7 +26,8 @@ const Songbook=(()=>{
         if(alias)ids.add(alias);
         entry.spots.push({id:alias,title:String(spot.title).slice(0,32),beat:spot.beat,
           patch:/^\d+:\d+$/.test(spot.patch)?spot.patch:null,
-          lane:['bend','velocity','expression','volume'].includes(spot.lane)?spot.lane:null});
+          channel:Number.isInteger(spot.channel)&&spot.channel>=0&&spot.channel<16?spot.channel:null,
+          lane:['bend','velocity','expression','volume','pedal','soft','tempo'].includes(spot.lane)?spot.lane:null});
       }
       rows.push(entry);
     }
@@ -41,6 +42,13 @@ const Songbook=(()=>{
       if(spot)return {row,spot};
     }
     return {};
+  }
+  // Two hands or several guitar parts can use one preset. The channel is
+  // zero-based like a project track and independent of the visual track order.
+  function spotTrack(project,spot){
+    if(!spot.patch && spot.channel==null)return -1;
+    return project.tracks.findIndex(t=>(!spot.patch || t.patch===spot.patch) &&
+      (spot.channel==null || t.channel===spot.channel));
   }
   function random(rows,last,rand=Math.random){
     const next=rows.length>1?rows.filter(r=>r.id!==last):rows;
@@ -111,6 +119,6 @@ const Songbook=(()=>{
     }
     return {list,copy};
   }
-  return {manifest,route,random,decode,details,shelf,...shelf()};
+  return {manifest,route,spotTrack,random,decode,details,shelf,...shelf()};
 })();
 if(typeof module!=='undefined')module.exports=Songbook;

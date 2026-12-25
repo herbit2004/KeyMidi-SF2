@@ -144,6 +144,11 @@ const GM_NAMES = {
 {
   const instruments = {
     ...Object.fromEntries(Object.values(GM_NAMES)),
+    '钢琴右手': 'Piano · Right hand',
+    '钢琴左手': 'Piano · Left hand',
+    '吉他 · 旋律': 'Guitar · Melody',
+    '吉他 · 内声': 'Guitar · Inner voice',
+    '吉他 · 低音': 'Guitar · Bass',
     '鼓组': 'Drums',
     '电钢琴': 'Electric Piano',
     '萨克斯': 'Saxophone',
@@ -165,6 +170,24 @@ const GM_NAMES = {
 
   // Sections, markers and preview cues.
   const sections = {
+    '自由速度': 'Rubato',
+    '左手琶音': 'Left-hand arpeggios',
+    '旋律起伏': 'Melody dynamics',
+    '柔音再现': 'Soft pedal returns',
+    '主题回应': 'Theme response',
+    '主题回声': 'Theme echo',
+    '夜色 · 两次呼唤': 'Night · Two calls',
+    '公主的寝宫': 'The princess’s chamber',
+    '藏在心底的秘密': 'The secret',
+    '吻与微光': 'A kiss in the dark',
+    '夜色再现': 'Night returns',
+    '远处的女声': 'Distant chorus',
+    '夜幕消散': 'Night fades',
+    '黎明 · 胜利': 'Dawn · Victory',
+    '吉他尾奏': 'Guitar coda',
+    '咏叹主题': 'Aria theme',
+    '低音推进': 'Bass line',
+    '轮指高潮': 'Tremolo climax',
     '次中音主题': 'Tenor Theme',
     '单簧管接句': 'Clarinet Answer',
     '双管桥段': 'Two-Horn Bridge',
@@ -551,6 +574,8 @@ const GM_NAMES = {
     // Catalog metadata. The source title, marker and track data stay unchanged.
     '末班渡轮': 'Last Ferry',
     'KeyMidi 原创': 'A KeyMidi original',
+    '月光 · 钢琴独奏': 'Solo piano · 9/8',
+    '今夜无人入睡 · 古典吉他': 'Classical guitar · Drop D',
     '夜航 · 灵魂爵士': 'Night crossing · Soul jazz',
     '双管 · 摇摆爵士': 'Two horns · Swing',
     '传统曲调 · 1927 年收录版': 'Traditional · 1927 collection',

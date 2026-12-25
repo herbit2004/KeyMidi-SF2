@@ -9,8 +9,8 @@
     "accent": "#69d7c3",
     "cue": 16,
     "spots": [
-      {"title":"吉他独奏","beat":128,"patch":"0:26","lane":"bend"},
-      {"title":"主题再现","beat":192,"patch":"0:66","lane":"expression"}
+      {"id":"ferry-solo","title":"吉他独奏","beat":128,"patch":"0:26","lane":"bend"},
+      {"id":"ferry-return","title":"主题再现","beat":192,"patch":"0:66","lane":"expression"}
     ]
   },
   {
@@ -24,7 +24,7 @@
     "cue": 0,
     "spots": [
       {"id":"solo","title":"吉他独奏","beat":248,"patch":"0:26","lane":"bend"},
-      {"title":"鼓组对答","beat":376,"patch":"128:0","lane":"velocity"}
+      {"id":"rhythm-drums","title":"鼓组对答","beat":376,"patch":"128:0","lane":"velocity"}
     ]
   },
   {
@@ -37,9 +37,9 @@
     "accent": "#89bfea",
     "cue": 12,
     "spots": [
-      {"title":"吉他独奏","beat":84,"patch":"0:26","lane":"bend"},
-      {"title":"风琴独奏","beat":108,"patch":"0:16","lane":"expression"},
-      {"title":"贝斯间奏","beat":132,"patch":"0:32","lane":"velocity"}
+      {"id":"james-solo","title":"吉他独奏","beat":84,"patch":"0:26","lane":"bend"},
+      {"id":"james-organ","title":"风琴独奏","beat":108,"patch":"0:16","lane":"expression"},
+      {"id":"james-bass","title":"贝斯间奏","beat":132,"patch":"0:32","lane":"velocity"}
     ]
   },
   {
@@ -52,8 +52,8 @@
     "accent": "#dd9a73",
     "cue": 16,
     "spots": [
-      {"title":"哈巴涅拉","beat":112,"patch":"0:66","lane":"expression"},
-      {"title":"吉他独奏","beat":224,"patch":"0:26","lane":"bend"}
+      {"id":"st-louis-habanera","title":"哈巴涅拉","beat":112,"patch":"0:66","lane":"expression"},
+      {"id":"st-louis-solo","title":"吉他独奏","beat":224,"patch":"0:26","lane":"bend"}
     ]
   },
   {
@@ -66,9 +66,9 @@
     "accent": "#efac87",
     "cue": 16,
     "spots": [
-      {"title":"弱音小号","beat":80,"patch":"0:59","lane":"expression"},
-      {"title":"吉他独奏","beat":144,"patch":"0:25","lane":"bend"},
-      {"title":"合奏尾声","beat":240,"patch":"0:57","lane":"velocity"}
+      {"id":"basin-trumpet","title":"弱音小号","beat":80,"patch":"0:59","lane":"expression"},
+      {"id":"basin-solo","title":"吉他独奏","beat":144,"patch":"0:25","lane":"bend"},
+      {"id":"basin-ensemble","title":"合奏尾声","beat":240,"patch":"0:57","lane":"velocity"}
     ]
   },
   {
@@ -81,9 +81,9 @@
     "accent": "#a6d59a",
     "cue": 80,
     "spots": [
-      {"title":"序唱","beat":16,"patch":"0:26","lane":"expression"},
-      {"title":"长笛桥段","beat":144,"patch":"0:73","lane":"expression"},
-      {"title":"推弦独奏","beat":208,"patch":"0:26","lane":"bend"}
+      {"id":"georgia-intro","title":"序唱","beat":16,"patch":"0:26","lane":"expression"},
+      {"id":"georgia-flute","title":"长笛桥段","beat":144,"patch":"0:73","lane":"expression"},
+      {"id":"georgia-solo","title":"推弦独奏","beat":208,"patch":"0:26","lane":"bend"}
     ]
   },
   {
@@ -96,8 +96,40 @@
     "accent": "#e7adcd",
     "cue": 0,
     "spots": [
-      {"title":"吉他独奏","beat":192,"patch":"0:26","lane":"bend"},
-      {"title":"颤音琴对答","beat":224,"patch":"0:11","lane":"velocity"}
+      {"id":"aint-solo","title":"吉他独奏","beat":192,"patch":"0:26","lane":"bend"},
+      {"id":"aint-vibes","title":"颤音琴对答","beat":224,"patch":"0:11","lane":"velocity"}
+    ]
+  },
+  {
+    "id": "dorma",
+    "file": "dorma.json",
+    "title": "Nessun dorma",
+    "credit": "Giacomo Puccini · 1926",
+    "style": "今夜无人入睡 · 古典吉他",
+    "tags": "今夜无人如睡 普契尼 图兰朵 咏叹调 尼龙弦 独奏 轮指 六弦降D Turandot classical guitar nylon acoustic aria solo Drop D tremolo",
+    "accent": "#e9b98f",
+    "cue": 36,
+    "spots": [
+      {"id":"dorma-theme","title":"咏叹主题","beat":36,"patch":"0:24","channel":0,"lane":"bend"},
+      {"id":"dorma-echo","title":"远处的女声","beat":82,"patch":"0:24","channel":1,"lane":"expression"},
+      {"id":"dorma-bass","title":"低音推进","beat":92,"patch":"0:24","channel":2,"lane":"velocity"},
+      {"id":"dorma-finale","title":"轮指高潮","beat":108,"patch":"0:24","channel":0,"lane":"tempo"}
+    ]
+  },
+  {
+    "id": "clair",
+    "file": "clair.json",
+    "title": "Clair de lune",
+    "credit": "Claude Debussy · 1905",
+    "style": "月光 · 钢琴独奏",
+    "tags": "德彪西 贝加莫组曲 贝加摩组曲 古典 纯钢琴 9/8 左手 右手 三角钢琴 琶音 踏板 月色 Suite bergamasque classical grand piano solo moonlight arpeggio rubato",
+    "accent": "#b6baff",
+    "cue": 0,
+    "spots": [
+      {"id":"clair-rubato","title":"自由速度","beat":63,"patch":"0:0","channel":0,"lane":"tempo"},
+      {"id":"clair-flow","title":"左手琶音","beat":117,"patch":"0:0","channel":1,"lane":"pedal"},
+      {"id":"clair-peak","title":"旋律起伏","beat":162,"patch":"0:0","channel":0,"lane":"velocity"},
+      {"id":"clair-return","title":"柔音再现","beat":189,"patch":"0:0","channel":0,"lane":"soft"}
     ]
   }
 ]

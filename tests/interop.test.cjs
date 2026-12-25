@@ -175,7 +175,7 @@ function checkAppleScore(p,format,file,read){
   const real=byKind('N').map(({b,v})=>[tick(b),...v.slice(0,4),tick(v[4])].join(' '));
   assert.deepEqual(real.sort(),notes.sort(),'起音、通道、音高、力度、抬键力度和时长');
 }
-test('Apple AudioToolbox ↔ KeyMidi · 原生写入与已发布的乐队工程',
+test('Apple AudioToolbox ↔ KeyMidi · 原生写入与已发布的乐队、独奏工程',
   {skip:process.platform!=='darwin'?'Apple AudioToolbox requires macOS':false},async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'keymidi-smf-'));
   const bin=path.join(dir,'smf'),source=path.join(dir,'input.mid'),file=path.join(dir,'output.mid');
@@ -198,7 +198,7 @@ test('Apple AudioToolbox ↔ KeyMidi · 原生写入与已发布的乐队工程'
     assert.equal(p.tracks[0].notes[0].tail,.625);
     assert.equal(E.compile(p).lanes.get(p.tracks[0]).at(0).range,12.25);
     const bands=arrangements();
-    assert.ok(bands.length,'目录中没有可测试的乐队工程');
+    assert.ok(bands.length,'目录中没有可测试的工程');
     for(const f of [0,1]){
       fs.writeFileSync(file,Midi.write(json(p),f));
       const back=read(file);

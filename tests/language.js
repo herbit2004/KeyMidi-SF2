@@ -285,6 +285,11 @@ window.workflow=async(report,bundled)=>{
     }
     input('songFilter','no song xyz');await visit('No songs');
     assert($('songDetail').hidden,'Empty search retained old song');
+    for(const [id,query] of [['dorma','classical guitar'],['dorma','今夜无人如睡'],['dorma','图兰朵'],['clair','Debussy'],['clair','月光']]){
+      if(!rows.includes(id))continue;
+      input('songFilter',query);await until(()=>chosen(id),'Song search '+query);
+      await visit('Found '+id);
+    }
     for(const query of ['Last Ferry','末班渡轮']){
       input('songFilter',query);
       await until(()=>chosen('ferry'),'Song search '+query);await visit('Found Ferry');

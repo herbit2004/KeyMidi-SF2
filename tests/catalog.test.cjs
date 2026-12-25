@@ -23,10 +23,16 @@ test('发布目录与原工程、版本生成器、试听起点、标准 MIDI �
     assert.ok(notes>0 && length>row.cue && duration>0);
     for(const spot of row.spots){
       assert.ok(spot.beat<length,row.title+' '+spot.title);
-      if(spot.patch)assert.ok(p.tracks.some(t=>t.patch===spot.patch),row.title+' '+spot.patch);
+      if(spot.patch||spot.channel!=null){
+        const t=p.tracks[Songbook.spotTrack(p,spot)];
+        assert.ok(t,row.title+' '+spot.title);
+        if(spot.patch)assert.equal(t.patch,spot.patch);
+        if(spot.channel!=null)assert.equal(t.channel,spot.channel);
+      }
+      if(spot.id)assert.equal(Songbook.route(rows,spot.id).spot,spot);
     }
     if(fs.existsSync(path.join(__dirname,'../js/'+row.id+'.js')) && row.file.endsWith('.json') &&
-       ['rhythm','ferry','james','georgia','st-louis','aint','basin'].includes(row.id)){
+       ['rhythm','ferry','james','georgia','st-louis','aint','basin','dorma','clair'].includes(row.id)){
       assert.equal(serialize(require('../js/'+row.id)),read(row.file));
     }
     const original=JSON.stringify(p);
@@ -71,4 +77,19 @@ test('启动选择尽量避免重复，保留直达段落，隔离空工程、�
   const flaky=Songbook.shelf(async name=>{if(tries++===0)throw Error('网络错误');return JSON.parse(read(name));});
   await assert.rejects(flaky.copy(rows[0]),/网络错误/);
   assert.ok((await flaky.copy(rows[0])).project.tracks[0]);
+});
+
+test('同一个音色的不同声部按通道定位，兼容旧目录和不完整的记录',()=>{
+  const tracks=[2,1,0].map(channel=>({channel,patch:'0:0'}));
+  const spots=[{channel:0,lane:'pedal'},{channel:1,lane:'soft'},{channel:2,lane:'tempo'},
+    {},{channel:4,lane:'bad'},{channel:'1'},{channel:-1},{channel:16}];
+  const book=Songbook.manifest([{...raw[0],spots:spots.slice(0,5).map((spot,i)=>({
+    title:'段落 '+i,beat:i,patch:'0:0',...spot
+  }))}]);
+  assert.deepEqual(book.rows[0].spots.map(x=>Songbook.spotTrack({tracks},x)),[2,1,0,0,-1]);
+  assert.deepEqual(book.rows[0].spots.map(x=>x.lane),['pedal','soft','tempo',null,null]);
+  const cases=Songbook.manifest([{...raw[0],spots:spots.slice(5).map(s=>({...s,title:'位置',beat:0}))}]);
+  assert.deepEqual(cases.rows[0].spots.map(x=>x.channel),[null,null,null]);
+  assert.equal(Songbook.spotTrack({tracks},{channel:0}),2);
+  assert.equal(Songbook.spotTrack({tracks},{beat:1}),-1);
 });

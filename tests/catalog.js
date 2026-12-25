@@ -62,6 +62,13 @@ window.workflow=async(report,offline)=>{
   $('catalog').click();await loaded(rows[0].id);
   document.querySelector('[data-song=rhythm]').click();await loaded('rhythm');
   $('songSpots').firstElementChild.nextElementSibling.click();await wait(100);
+  if(!offline){
+    let link;
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{link=value;}}});
+    $('songLink').click();await frame();
+    assert(new URL(link).searchParams.get('demo')==='solo','应复制所选段落的直达链接');
+    delete navigator.clipboard;
+  }
   $('editSong').click();await frame();await wait(590);
   assert(!dialog.open && s.documentRef.song==='rhythm' && s.beat===248 && s.current.patch==='0:26' && !s.documentRef.work,'打开独奏');
   assert(getDraft()===before && savedDraft,'打开示范覆盖草稿');
@@ -82,9 +89,18 @@ window.workflow=async(report,offline)=>{
     assert(s.p.title===item.title && !s.running && s.beat===0 && s.owners.size>0 && !s.undoList.some(h=>!h.data),'曲目直达 '+item.id);
     assert(s.p.tracks.every(t=>!needsBank(t) && patchFor(t.patch,t)),'实际音色匹配 '+item.id);
     for(const spot of item.spots){
-      s.seek(spot.beat);
-      const hit=s.p.tracks.find(t=>t.patch===spot.patch)||s.current;
-      s.choose(s.p.tracks.indexOf(hit));
+      if(spot.id){
+        assert(await Catalog.load(spot.id),'专属链接 '+spot.id);await frame();
+        assert(s.beat===spot.beat && s.documentRef.song===item.id,'段落定位 '+spot.id);
+        if(spot.patch)assert(s.current.patch===spot.patch,'段落音色 '+spot.id);
+        if(spot.channel!=null)assert(s.current.channel===spot.channel,'段落声部 '+spot.id);
+        const labels={velocity:'力度',bend:'弯音',expression:'表情',volume:'音量',tempo:'速度',pedal:'延音',soft:'柔音'};
+        if(spot.lane)assert(roll.lane && $('laneName').textContent===labels[spot.lane],'曲线类型 '+spot.id+' '+$('laneName').textContent);
+      }else{
+        s.seek(spot.beat);
+        const index=Songbook.spotTrack(s.p,spot);
+        if(index>=0)s.choose(index);
+      }
       s.start();await wait(110);
       assert(s.running && s.beat>spot.beat,'段落时钟 '+item.id);
       s.stop(false);++spots;
@@ -179,9 +195,18 @@ window.workflow=async(report,offline)=>{
   report('慢速启动 · 切换界面与双语保留工程，提前播放、取消与新建、选音色、录音、编辑保护');
   $('catalog').click();await loaded(rows[0].id);
   const host=window.frameElement;
-  for(const size of [1440,850,670,610,444,375,320]){
+  const finalRow=rows.at(-1);
+  document.querySelector('[data-song="'+finalRow.id+'"]').click();await loaded(finalRow.id);
+  filter(finalRow.title);await loaded(finalRow.id);filter('');await loaded(finalRow.id);
+  for(const size of [1440,850,670,610,444,375,320,1440]){
     host.width=size;host.style.width=size+'px';await frame();
+    const box=$('songList').getBoundingClientRect();
+    const item=$('songList').querySelector('[aria-pressed=true]').getBoundingClientRect();
+    assert(item.left>=box.left-2 && item.right<=box.right+2 && item.top>=box.top-2 && item.bottom<=box.bottom+2,
+      '当前曲目应在列表内可见 '+size+' px');
     for(const name of ['dialog','collection','songDetail','songSpots'])assert($(name).scrollWidth<=$(name).clientWidth+1,name+' 在 '+size+'px 超出宽度');
   }
-  $('close').click();report('320–1440 px 目录布局');
+  $('editSong').click();await frame();
+  assert(!dialog.open && s.beat===0 && s.documentRef.song===finalRow.id,'直接打开完整副本应从开头开始');
+  report('320–1440 px 目录布局和横纵滚动定位，打开完整副本从头开始');
 };
