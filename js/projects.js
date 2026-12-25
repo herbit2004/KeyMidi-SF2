@@ -238,7 +238,7 @@ const LocalProjects=(()=>{
       filter.oninput=render;render();
     }catch(err){if(current())info.textContent=message(err);}
   }
-  if(window===window.top){
+  if(window===window.top && demoLink!=='rhythm' && demoLink!=='solo'){
     let touched=false;
     const busy=()=>{touched=true;};
     for(const name of ['pointerdown','keydown','drop'])window.addEventListener(name,busy,{capture:true,once:true});

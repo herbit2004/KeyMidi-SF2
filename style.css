@@ -630,6 +630,9 @@ header{
   .identity:has(#sectionJump:not([hidden])) #project{gap:4px}
   #sectionJump{width:84px;padding-inline:6px}
 }
+@media(min-width:1280px) and (max-width:1450px){
+  .identity:has(#sectionJump:not([hidden])) .brand span{display:none}
+}
 .fileActions{justify-content:flex-end;gap:8px}
 #new,#open span,#save i:first-child{display:none}
 #open,#help{background:none;color:#c0c3ce;padding:0;width:35px;border:0}

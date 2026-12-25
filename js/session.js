@@ -3,11 +3,11 @@
 // Beat positions always refer to quarter notes, even for a non-quarter meter.
 const RecordingData=typeof module!=='undefined'?require('./takes'):TakeBank;
 class Session {
-  constructor(audio, change, notify) {
+  constructor(audio, change, notify, project=Project.create(true)) {
     this.audio=audio;
     this.change=change;
     this.notify=notify;
-    this.p=Project.create(true);
+    this.p=project;
     this.documentRef={};
     this.active=0;
     this.selected=new Set();

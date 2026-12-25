@@ -9,7 +9,12 @@ function license(id,path){
 $('help').onclick=()=>modal('演奏与编辑',`
   <div class="guide">
     <h3>第一次试琴</h3>
-    <p>从和弦练习开始，按 <kbd>Enter</kbd> 播放或暂停。映射一按 <kbd>Z</kbd> <kbd>C</kbd> <kbd>B</kbd> 试弹 C 大三和弦。按住空格延音，点击「延音」锁定。点「释放」立即停音。</p>
+    <p>按 <kbd>Enter</kbd> 播放或暂停《I Got Rhythm》。从工程名菜单可重新打开乐队示范或四轨和弦练习。映射一按 <kbd>Z</kbd> <kbd>C</kbd> <kbd>B</kbd> 试弹 C 大三和弦。按住空格延音，点击「延音」锁定。点「释放」立即停音。</p>
+    <details><summary>跟着《I Got Rhythm》练习</summary>
+      <p>点曲名旁的段落名跳到第 63 小节「吉他独奏」。选「主奏吉他」轨，打开「曲线 → 弯音」看推弦。切到「音量」或「表情」看强弱变化。想自己接一段，先将主奏吉他静音，再新建音轨跟着伴奏录音。</p>
+      <p>第 95 小节起，管乐与鼓组各接一小节。第 103 小节主题再现。点左侧的 S 独听一轨，再点恢复。乐队工程可保存为 JSON、MIDI 或 WAV。</p>
+      <p>George Gershwin 作曲。旋律取自 New World Music 1930 年出版的 <a href="https://commons.wikimedia.org/wiki/File:George_Gershwin_and_Ira_Gershwin_-_I_Got_Rhythm.pdf" target="_blank" rel="noopener">原谱第 2–5 页</a>。本版重新编配九个声部并创作吉他独奏，使用内置音色实时合成。</p>
+    </details>
     <p>点「新建」或从工程名的菜单新建空白工程。选择演奏音色，点红圆录制，点方块结束并归位。原有音轨会同步回放，选用新音色时保留已有录音。左侧轨名再点一次可换整轨音色。</p>
     <p>右上方可切换「编曲」和「演奏」。演奏时滑过彩色音带，越靠右音高越高，越靠上力度越强。点「控制台」调整效果器、映射、MIDI 和力度。点击时间码切换小节和秒数。</p>
     <details><summary>弯音、音量与精确渐变</summary>

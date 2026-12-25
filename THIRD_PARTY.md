@@ -15,6 +15,12 @@
 - 原文件来自 [tonaljs/tonal 的浏览器构建](https://github.com/tonaljs/tonal/blob/65ce7d8a9bbf614492af1d4c40a4f98b0108f742/packages/tonal/browser/tonal.min.js)。SHA-256 为 `db58c28c2b935b01edbbbb021bcac7efd1372b97f18063b2951bcc35f63d2951`。独立版省略指向调试用 source map 的注释。
 - 随附 [MIT 许可及适用范围](assets/Tonal-LICENSE.txt)，来自[同一提交的许可文件](https://github.com/tonaljs/tonal/blob/65ce7d8a9bbf614492af1d4c40a4f98b0108f742/docs/LICENSE)。未引入文档网站或网站示例代码。
 
+## I Got Rhythm
+
+- 乐曲出自音乐剧《Girl Crazy》。George Gershwin 作曲，原词作者 Ira Gershwin。本项目只演奏器乐版。依据 New World Music Corporation 在纽约出版的 [1930 年初版扫描件](https://commons.wikimedia.org/wiki/File:George_Gershwin_and_Ira_Gershwin_-_I_Got_Rhythm.pdf)，版号 S-354-4，第 2–3 页为主歌，第 4–5 页为副歌。
+- 该初版已于 2026 年 1 月 1 日在美国进入公有领域。参见[杜克大学公有领域中心的 2026 年清单](https://cspd.law.duke.edu/publicdomainday/2026)和[美国版权局对 1930 年作品的说明](https://blogs.loc.gov/copyright/2025/12/lifecycle-of-copyright-1930-works-in-the-public-domain/)。这一说明限于美国的初版作品。后来的编曲、演奏录音和其他地区的保护期限应分别判断。
+- [js/rhythm.js](js/rhythm.js) 取原谱声乐旋律，先奏副歌再奏主歌，保留副歌延伸句与两种结尾。乐队编配、吉他独奏、鼓组对答、摇摆时值、力度和控制曲线为此工程制作。全曲由内置 SF2 合成，不含歌词、第三方 MIDI、原谱文件或其他演奏录音。
+
 ## 实现参考
 
 - [旧 KEYS-MIDI 项目](https://github.com/herbit2004/KEYS-MIDI/tree/52fbdb881eb20a3fc0fca92042761addb70bd43b) 只用于核对键位、交互和工程数据。新实现没有引用其站点资源或依赖旧目录。

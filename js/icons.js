@@ -34,6 +34,9 @@ const icons = {
   drums:'M2 10c0-4 20-4 20 0s-20 4-20 0Zm0 0v7c0 4 20 4 20 0v-7M4 2l8 7M20 2l-5 7M4 12l4 7 4-6 4 6 4-7',
   sax:'M3 5l3-2q4-2 5 3l2 9a1.6 1.6 0 0 0 3-.5q0-3-2-5l8-2q-2 3-2 8a5.6 5.6 0 0 1-11 1L7 5M6 9h3m-2 4h3m-2 4h2',
   mallets:'M2 12v9m5-10v9m5-9v8m5-9v8m5-9v8M2 14l20-3M5 3l4 4m-6-5a1.5 1.5 0 1 0 3 1 1.5 1.5 0 1 0-3-1Zm12 5 4-4m0-1a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0Z',
+  trumpet:'M2 9h13q4 0 7-4v12q-3-4-7-4H7a3 3 0 0 0 0 6h7q3 0 3-3M2 7v4m5-5v10m3-10v10m3-10v10',
+  slide:'M2 6h7q3 0 6-3v8Q12 8 9 8H5a3 3 0 0 0 0 6h14a3 3 0 0 1 0 6H7a3 3 0 0 1-3-3m7-3v6m5-6v6',
+  organ:'M3 21V11m4 10V6m5 15V3m5 18V6m4 15V11M2 21h20M2 16h20',
   note:'M8 17V6l12-3v11M8 17a3.5 3 0 1 1-7 0 3.5 3 0 0 1 7 0Zm12-3a3.5 3 0 1 1-7 0 3.5 3 0 0 1 7 0Z',
   reset:'M4 4v6h6M4 10a8 8 0 1 1 1 7',
   pedal:'M3 17h18v3H3ZM4 13l12-9q3-2 4 1l1 2-12 6Z',
@@ -54,6 +57,9 @@ function patchIcon(patch) {
   const [bank,n]=patch.split(':').map(Number);
   if(bank===128)return 'drums';
   if(n>=11 && n<=13)return 'mallets';
+  if(n>=16 && n<=19)return 'organ';
+  if(n===56 || n===59)return 'trumpet';
+  if(n===57)return 'slide';
   if(n>=64 && n<=67)return 'sax';
   return n<8 ? 'piano' : n>=24 && n<40 ? 'guitar' : n>=40 && n<52 ? 'strings' : 'note';
 }

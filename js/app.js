@@ -13,7 +13,8 @@ const buttonIcon=(el,name,title)=>{
 };
 for(const el of $$('[data-icon]'))buttonIcon(el,el.dataset.icon);
 const audio=new Sampler();
-const s=new Session(audio,invalidate,toast);
+const demoLink=new URLSearchParams(location.search).get('demo');
+const s=new Session(audio,invalidate,toast,Rhythm.create(Project));
 const prefs={oct:0,tr:0,map:0};
 const keyOffset=()=>prefs.oct*12+prefs.tr;
 const fontFor=(patch,t=s.current)=>audio.bankFor(patch,t);
@@ -353,7 +354,14 @@ function updateHead(){
     $('countdown').hidden=!remaining;
     $('countdown').textContent=remaining?'预备  '+remaining:'';
   }
-  const b=s.beat,map=s.clock,posInfo=map.locate(Math.round(b*s.p.ppq)/s.p.ppq);
+  // A paint can land after the last audio tick but before the scheduler
+  // has returned to zero. Do not flash an empty section or an extra bar.
+  // Recording and range loops have their own, possibly longer, timelines.
+  const ppq=s.p.ppq,map=s.clock;
+  const ending=s.running && !s.recording && !s.cycling;
+  const b=ending?Math.min(s.beat,Math.max(0,s.length-1e-8)):s.beat;
+  const tick=Math.round(b*ppq);
+  const posInfo=map.locate((ending?Math.max(0,Math.min(tick,Math.ceil(s.length*ppq-1e-8)-1)):tick)/ppq);
   Arrangement.follow(b);RecordUI.badge();updateSection(b);
   const pos=pad(posInfo.bar,3)+'.'+pad(posInfo.part)+'.'+pad(posInfo.tick,3);
   const meter=map.meter(b),tempo=map.tempo(b);
@@ -769,6 +777,7 @@ $('project').onclick=()=>{
     ['本地工程库…',()=>LocalProjects.open(),'工程与历史'],
     ['保存本地版本…',()=>LocalProjects.saveDialog()],
     ['新建工程',$('new').onclick],['打开本地草稿',()=>LocalProjects.recover(true),'',!draft && !LocalProjects.available],
+    ['打开《'+Rhythm.title+'》',()=>openExample(Rhythm.create(Project)),'示范工程'],
     ['打开和弦练习',()=>openExample(Project.create(true))],
     ...(passages.length?[['跳到段落…',()=>jumpMenu($('project')),presentSection?.name]]:[]),
     ['分区与音色…',()=>Layers.open(),'键盘'],
@@ -1218,6 +1227,15 @@ makeDials();
 tools();
 keyboard();
 const stockReady=initBank();
+if(demoLink==='solo')document.addEventListener('DOMContentLoaded',()=>{
+  const lead=s.p.tracks.findIndex(t=>t.patch===Rhythm.leadPatch);
+  if(lead<0 || s.undoList.length || s.running || s.recording)return;
+  s.choose(lead);
+  Lanes.select('bend');
+  Sections.locate(Rhythm.soloStart);
+  roll.focusTrack(s.current);
+},{once:true});
+
 // A click on a colored badge still toggles visibility. Moving a few pixels
 // starts a ghost gesture without stealing a click or editing the original data.
 function startTrackDrag(e,track,el){
