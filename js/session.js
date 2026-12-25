@@ -505,7 +505,7 @@ class Session {
     const until=base+this.map.seconds(end);
     if(at>=until-1e-8)return;
     const from=Math.max(n.startTime,this.beginBeat,this.map.beat(at-base));
-    const expression=lane?.expression(from,end,this.map.seconds);
+    const expression=lane?.expression(from,end,this.map.seconds,n);
     const program=this.resolve(t,expression?.initial);
     const font=this.audio.bankFor(program,t),patch=font?.index.get(program);
     if(!patch)return;

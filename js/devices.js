@@ -22,7 +22,11 @@ class MidiPort {
     const tracks=all.filter(t=>!session.capture?.armed.has(t));
     try{
       this.assignment=Midi.assign(all,session.p.tracks);
-      this.messages=Midi.messages(tracks,this.assignment,session.p.tracks).flatMap(t=>t.events);
+      this.messages=Midi.messages(tracks,this.assignment,session.p.tracks).flatMap(({t,events})=>{
+        const lane=session.automation?.lanes.get(t);
+        if(lane)for(const m of events)if(m.note)m.until=lane.soundingEnd(m.note);
+        return events;
+      });
       this.messages.sort((a,b)=>a.beat-b.beat||a.order-b.order);
     }catch(err){
       this.messages=[];this.notify('MIDI 输出 · '+err.message);
@@ -30,29 +34,60 @@ class MidiPort {
   }
   seek(begin,end){
     this.begin=begin;this.end=end;this.initial=[];
-    const chasing=new Map(),notes=[];
+    const chasing=new Map(),notes=new Map();
+    const patch=st=>st.bank+':'+(st.program??0);
     let i=0;
     for(;i<this.messages.length && this.messages[i].beat<begin;i++){
       const m=this.messages[i],d=m.data,ch=d[0]&15,kind=d[0]>>4;
-      if(m.note && m.note.endTime>begin){
-        notes.push(d);
-        if(Project.events.keyUp(m.note)<begin)notes.push([128|ch,d[1],0]);
-      }
-      if(m.note || m.off)continue;
       if(!chasing.has(ch))chasing.set(ch,Project.events.state());
+      const st=chasing.get(ch);
+      if(m.note){
+        if((m.until??m.note.endTime)>begin)notes.set(m.note,{d,ch,patch:patch(st)});
+        continue;
+      }
+      if(m.off){
+        const n=notes.get(m.off);
+        if(n)n.off=d;
+        continue;
+      }
       const ev=Project.events.fromBytes(...d);
-      if(ev && !(kind===11 && d[1]>=120 && d[1]!==121))Project.events.apply(chasing.get(ch),ev);
+      if(kind===11 && (d[1]===66 || d[1]===120 || d[1]===121 || d[1]===123)){
+        for(const [key,n] of notes)if(n.ch===ch){
+          if(d[1]===120)notes.delete(key);
+          if(d[1]===123)n.off=[128|ch,n.d[1],0];
+          if(d[1]===121 || d[1]===66 && d[2]<64)n.captured=false;
+          if(d[1]===66 && d[2]>=64 && !(st.cc[66]>=64) && !n.off)n.captured=true;
+        }
+      }
+      if(ev && !(kind===11 && d[1]>=120 && d[1]!==121))Project.events.apply(st,ev);
     }
     for(const [ch,st] of chasing){
       if(st.program!=null)this.initial.push(...Midi.preset(st.bank+':'+st.program,ch));
       for(const [num,val] of Object.entries(st.cc)){
-        if(val!=null && ![6,38,96,97,98,99,100,101].includes(+num))this.initial.push([176|ch,+num,val]);
+        if(val!=null && ![6,38,66,96,97,98,99,100,101].includes(+num))this.initial.push([176|ch,+num,val]);
       }
       for(const [num,val] of Project.events.resumeParameters(st))this.initial.push([176|ch,num,val]);
       this.initial.push(Project.events.bytes({type:'bend',value:st.bend},ch),[208|ch,st.pressure]);
       for(const [note,v] of Object.entries(st.poly))this.initial.push([160|ch,+note,v]);
+      // Chase each held key under its attack program. Recreate the
+      // sostenuto capture before pressing keys played after CC66.
+      let current=patch(st),switched=false;
+      const select=next=>{
+        if(current===next)return;
+        this.initial.push(...Midi.preset(next,ch));
+        current=next;switched=true;
+      };
+      for(const captured of [true,false]){
+        for(const n of notes.values())if(n.ch===ch && !!n.captured===captured){
+          select(n.patch);this.initial.push(n.d);
+        }
+        if(captured && st.cc[66]!=null)this.initial.push([176|ch,66,st.cc[66]]);
+        for(const n of notes.values())if(n.ch===ch && !!n.captured===captured && n.off)this.initial.push(n.off);
+      }
+      select(patch(st));
+      // A bank select queued for a future PC must survive the chase.
+      if(switched)for(const num of [0,32])if(st.cc[num]!=null)this.initial.push([176|ch,num,st.cc[num]]);
     }
-    this.initial.push(...notes);
     this.index=i;this.cut=false;
   }
   schedule(limit,base,map,now){

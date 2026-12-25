@@ -134,6 +134,8 @@ const Project = (() => {
         const startTime=number(n.startTime,0,1e7,'起拍');
         const endTime=number(n.endTime ?? startTime+.25,startTime,1e7,'结束拍');
         const extras={};
+        if(n.onOrder!=null)extras.onOrder=events.parseOrder(n.onOrder,number);
+        if(n.offOrder!=null)extras.offOrder=events.parseOrder(n.offOrder,number);
         if(n.tail)extras.tail=number(n.tail,0,endTime-startTime,'踏板时长');
         if(n.choke)extras.choke=true;
         if(n.release!=null)extras.release=number(n.release,0,127,'抬键力度',true);

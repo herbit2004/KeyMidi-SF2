@@ -68,8 +68,21 @@ const Midi = (() => {
   }
   function messages(tracks,assignments=assign(tracks),source=tracks){
     const E=Project.events,hasProgram=new Set(),initialized=new Set();
-    const controls=sharedEvents(tracks,source);
-    for(const t of tracks)if(controls.get(t).some(e=>e.type==='program' && !e.beat))hasProgram.add(assignments.get(t));
+    const controls=sharedEvents(tracks,source),pedals=new Map();
+    for(const t of tracks)for(const e of controls.get(t)){
+      const ch=assignments.get(t);
+      if(e.type==='program' && !e.beat)hasProgram.add(ch);
+      if(e.type==='cc' && (e.number===64 || e.number===66) && e.value>=64)
+        pedals.set(e.beat,(pedals.get(e.beat)||0)|(1<<ch));
+    }
+    // Keep one order for the Web MIDI port and both SMF formats. The
+    // default is off / control / on, except a damper drawn exactly at
+    // release, which also holds the key in the local piano roll.
+    const last=Number.MAX_SAFE_INTEGER;
+    const rank=(stamp,beat,otherwise)=>{
+      const position=E.orderAt(stamp,beat);
+      return position?2+position:otherwise;
+    };
     return tracks.map(t=>{
       const ch=assignments.get(t),events=[];
       const push=(beat,order,data,extra)=>events.push({beat,order,data,...extra});
@@ -77,12 +90,12 @@ const Midi = (() => {
         for(const data of preset(t.patch,ch))push(0,0,data);
       }
       initialized.add(ch);
-      for(const e of controls.get(t))push(e.beat,2,E.bytes(e,ch),{event:e});
+      for(const e of controls.get(t))push(e.beat,rank(e.midiOrder,e.beat,2),E.bytes(e,ch),{event:e});
       for(const n of t.notes){
         if(n.muted || n.velocity<=0)continue;
-        const key=n.midiNote;
-        push(n.startTime,3,[144|ch,key,Math.max(1,Math.round(n.velocity))],{note:n});
-        push(E.keyUp(n),1,[128|ch,key,n.release||0],{off:n});
+        const key=n.midiNote,up=E.keyUp(n);
+        push(n.startTime,rank(n.onOrder,n.startTime,last),[144|ch,key,Math.max(1,Math.round(n.velocity))],{note:n});
+        push(up,rank(n.offOrder,up,pedals.get(up)&(1<<ch)?last-1:1),[128|ch,key,n.release||0],{off:n});
       }
       return {t,ch,events,midiEnd:t.midiEnd||0};
     });
@@ -236,6 +249,32 @@ const Midi = (() => {
     if(!format)chunk(conductor,end);
     return Uint8Array.from(bytes);
   }
+  // Mark only ties whose playback depends on order. Keep these anchors
+  // across a split into program parts, without tagging every note in a song.
+  function markTies(raw,ppq){
+    for(let i=0,j=0;i<raw.length;i=j){
+      let on=0,off=0,damper=0,sostenuto=0,marked=0;
+      while(j<raw.length && raw[j].tick===raw[i].tick){
+        const {status,a,b}=raw[j++],type=status>>4,bit=1<<(status&15);
+        if(type===9 && b)on|=bit;
+        else if(type===8 || type===9)off|=bit;
+        else{
+          // A control or program following Note On must not be hoisted.
+          marked|=on&bit;
+          if(type===11){
+            if(a===120 || a===123)off|=bit;
+            if(a===64)damper|=bit;
+            if(a===66 || a===121)sostenuto|=bit; // Reset also lifts CC66.
+          }
+        }
+      }
+      // A damper can take over a sostenuto tail only if it goes down
+      // before the other pedal lifts, even with no note at that tick.
+      marked|=(off&damper)|((on|off|damper)&sostenuto);
+      if(!marked)continue;
+      for(let k=i;k<j;k++)if(marked&(1<<(raw[k].status&15)))raw[k].midiOrder=[raw[k].tick/ppq,k-i+1];
+    }
+  }
   function read(buffer,title) {
     const v=new DataView(buffer), p=Project.create(), warnings=new Set();
     let i=0, limit=v.byteLength;
@@ -326,10 +365,13 @@ const Midi = (() => {
     };
     // MIDI channels span chunks. Preserve the original track order for ties,
     // and split separate instruments for editing while sharing channel controls.
-    for(const {tr,tick,status,a,b} of raw.sort((a,b)=>a.tick-b.tick)){
+    raw.sort((a,b)=>a.tick-b.tick);
+    markTies(raw,ppq);
+    for(const {tr,tick,status,a,b,midiOrder} of raw){
       const type=status>>4,ch=status&15,c=states[ch],beat=tick/ppq;
       const e=E.fromBytes(status,a,b);
       if(e){
+        if(midiOrder)e.midiOrder=midiOrder;
         // Some sequencers use a channel mode command in place of
         // individual note-offs. All Notes Off still obeys the pedal.
         // All Sound Off also cuts already released tails in the lane.
@@ -338,7 +380,10 @@ const Midi = (() => {
             const id=ch+'-'+k;
             const q=down.get(id);
             if(!q)continue;
-            for(const {n} of q)n.endTime=Math.max(n.startTime+1/ppq,beat);
+            for(const {n} of q){
+              n.endTime=Math.max(n.startTime+1/ppq,beat);
+              if(midiOrder)n.offOrder=midiOrder;
+            }
             down.delete(id);
           }
         }
@@ -351,6 +396,7 @@ const Midi = (() => {
       if(type===9 && b>0){
         const t=make(tr,ch,(ch===9?128:c.bank)+':'+(c.program??0));
         const n={midiNote:a,velocity:b,startTime:beat};
+        if(midiOrder)n.onOrder=midiOrder;
         t.notes.push(n);
         if(!down.has(key))down.set(key,[]);
         down.get(key).push({tr,n});
@@ -360,6 +406,7 @@ const Midi = (() => {
         const item=q?.length?q.splice(Math.max(0,q.findIndex(x=>x.tr===tr)),1)[0]:null;
         if(item){
           item.n.endTime=Math.max(item.n.startTime+1/ppq,beat);
+          if(midiOrder)item.n.offOrder=midiOrder;
           if(b)item.n.release=b;
         }
       }

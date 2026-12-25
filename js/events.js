@@ -12,7 +12,24 @@ const MidiEvents=(()=>{
   }
   const last=(list,beat,key)=>list[Math.max(0,upper(list,beat,key)-1)];
   const empty=Object.freeze([]);
-  const compare=(a,b)=>a.beat-b.beat;
+  // Only non-trivial SMF ties carry [original beat, sequence]. Ignore
+  // stale positions after an edit, including a copy moved to another beat.
+  const orderAt=(stamp,beat)=>stamp && Math.abs(stamp[0]-beat)<1e-8?stamp[1]:0;
+  const compare=(a,b)=>a.beat-b.beat||orderAt(a.midiOrder,a.beat)-orderAt(b.midiOrder,b.beat);
+  function parseOrder(stamp,number){
+    if(!Array.isArray(stamp) || stamp.length!==2)throw Error('MIDI 同刻顺序有误');
+    return [number(stamp[0],0,1e7,'MIDI 同刻位置'),number(stamp[1],1,0xffffffff,'MIDI 同刻顺序',true)];
+  }
+  function through(list,beat,stamp){
+    const rank=orderAt(stamp,beat);
+    if(!rank)return upper(list,beat);
+    let a=0,b=list.length;
+    while(a<b){
+      const i=(a+b)>>>1,e=list[i];
+      if(e.beat<beat || e.beat===beat && orderAt(e.midiOrder,beat)<=rank)a=i+1;else b=i;
+    }
+    return a;
+  }
   // SMF FF 59 02 sf mi. The count of fifths is a *signed* byte.
   const signatures=[
     'Cb Gb Db Ab Eb Bb F C G D A E B F# C#'.split(' '),
@@ -159,6 +176,7 @@ const MidiEvents=(()=>{
         if(!['cc','pressure','poly','bend','program'].includes(type))throw Error('未知 MIDI 事件');
         const value=type==='bend'?number(e.value,-8192,8191,'弯音',true):number(e.value,0,127,'事件数值',true);
         const extra=type==='cc'||type==='poly'?{number:number(e.number,0,127,'事件编号',true)}:{};
+        if(e.midiOrder!=null)extra.midiOrder=parseOrder(e.midiOrder,number);
         return {type,value,...extra};
       })
     };
@@ -257,45 +275,62 @@ const MidiEvents=(()=>{
       for(const [j,k] of [64,66].entries()){
         if(e.number!==k && e.number!==121)continue;
         const intervals=steps[j],open=intervals.at(-1)?.end===Infinity;
-        if(!open && st.cc[k]>=64)intervals.push({beat:e.beat,end:Infinity});
-        if(open && !(st.cc[k]>=64))intervals.at(-1).end=e.beat;
+        if(!open && st.cc[k]>=64)intervals.push({beat:e.beat,midiOrder:e.midiOrder,end:Infinity});
+        if(open && !(st.cc[k]>=64)){
+          intervals.at(-1).end=e.beat;
+          intervals.at(-1).endOrder=e.midiOrder;
+        }
       }
     }
-    function at(b){
-      const end=upper(events,b),block=Math.floor((end-1)/32);
+    function read(end){
       if(!end)return state();
+      const block=Math.floor((end-1)/32);
       const s=clone(snapshots[block]);
       for(let i=block*32;i<end;i++)apply(s,events[i]);
       return s;
     }
-    function extend(n,up,end){
+    const at=(b,stamp)=>read(through(events,b,stamp));
+    const next=(list,n)=>list[through(list,n.startTime,n.onOrder)];
+    function extend(n,up,end,stamp=n.offOrder){
       let release=up;
       for(let j=1;j>=0;j--){
-        const spans=steps[j],interval=spans[upper(spans,release)-1];
-        if(interval && interval.end>release && (!j || interval.beat>=n.startTime && interval.beat<=up)){
-          release=Math.min(end,interval.end);
-        }
+        const spans=steps[j],interval=spans[through(spans,release,stamp)-1];
+        if(!interval || interval.end<release)continue;
+        // A CC66 lift after key-up can hand off to CC64 within one tick.
+        if(interval.end===release && orderAt(interval.endOrder,release)<=orderAt(stamp,release))continue;
+        // Sostenuto captures only keys already down at the instant of CC66.
+        if(j && (interval.beat<n.startTime || interval.beat===n.startTime &&
+          orderAt(interval.midiOrder,n.startTime)<=(orderAt(n.onOrder,n.startTime)||Infinity)))continue;
+        release=Math.min(end,interval.end);
+        stamp=interval.endOrder;
       }
       // CC120 silences even a sustained voice. Unlike CC121 it does not
       // lift the pedal, so the next attack can still sustain.
-      if(cuts.length)release=Math.min(release,cuts[upper(cuts,n.startTime)]?.beat??Infinity);
+      if(cuts.length)release=Math.min(release,next(cuts,n)?.beat??Infinity);
       return Math.max(up,release);
     }
     // A newly drawn channel-mode message must affect playback without
     // destroying the underlying key length if the user moves it again.
     function soundingEnd(n){
-      const off=releases.length?releases[upper(releases,n.startTime)]?.beat:null;
-      const end=off!=null && off<keyUp(n)?extend(n,off,n.endTime):n.endTime;
-      return cuts.length?Math.min(end,cuts[upper(cuts,n.startTime)]?.beat??Infinity):end;
+      const off=releases.length?next(releases,n):null;
+      const end=off && off.beat<keyUp(n)?extend(n,off.beat,n.endTime,off.midiOrder):n.endTime;
+      return cuts.length?Math.min(end,next(cuts,n)?.beat??Infinity):end;
     }
-    function expression(from,to,seconds){
+    function expression(from,to,seconds,n){
       if(!events.length)return;
-      const initial=at(from),changes=[];
-      for(let i=upper(events,from);i<events.length && events[i].beat<to;i++){
+      if(n && Math.abs(from-n.startTime)<1e-8)from=n.startTime;
+      const first=through(events,from,n?.onOrder),initial=read(first),changes=[];
+      // A seek chases continuous controls at the cursor. An existing voice
+      // keeps the bank/program selected at its original attack.
+      if(n && from>n.startTime){
+        const onset=at(n.startTime,n.onOrder);
+        initial.bank=onset.bank;initial.program=onset.program;
+      }
+      for(let i=first;i<events.length && events[i].beat<to;i++){
         const e=events[i];
         changes.push({event:e,offset:seconds(e.beat)-seconds(from)});
       }
-      const cut=cuts.length?cuts[upper(cuts,from)]:null;
+      const cut=cuts.length?cuts[through(cuts,from,n?.onOrder)]:null;
       return cut?{initial,changes,cut:seconds(cut.beat)-seconds(from)}:{initial,changes};
     }
     return {events,at,extend,expression,soundingEnd,pedals:steps.some(x=>x.length)};
@@ -313,7 +348,12 @@ const MidiEvents=(()=>{
     }
     return result;
   }
-  const keyUp=n=>Math.max(n.startTime+1e-9,n.endTime-(n.tail||0));
+  function keyUp(n){
+    const up=Math.max(n.startTime+1e-9,n.endTime-(n.tail||0));
+    // Subtracting a long pedal tail can round an imported key-up to
+    // either side of its event. Recover the exact original PPQ boundary.
+    return orderAt(n.offOrder,up) && n.offOrder[0]>n.startTime?n.offOrder[0]:up;
+  }
   function compile(p,update=true){
     const byChannel=new Map(),lanes=new Map(),owners=new Map();
     let end=0,rest=p.midiEnd||0;
@@ -346,7 +386,7 @@ const MidiEvents=(()=>{
     }
     return {lanes,owners,end};
   }
-  return {upper,intervals,compare,clock,timingBytes,signatures,signature,keyBytes,keyName,setKey,
+  return {upper,intervals,compare,orderAt,parseOrder,clock,timingBytes,signatures,signature,keyBytes,keyName,setKey,
     normalize,ccNames,label,fromBytes,bytes,state,rangeEvents,resumeParameters,clone,apply,lane,ramp,keyUp,compile};
 })();
 if(typeof module!=='undefined')module.exports=MidiEvents;

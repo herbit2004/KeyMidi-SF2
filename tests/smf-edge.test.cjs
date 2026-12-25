@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const Project=global.Project=require('../js/project'),E=Project.events;
 const Midi=global.Midi=require('../js/midi');
+global.bound=(x,lo,hi)=>Math.min(hi,Math.max(lo,x));
 const Port=require('../js/devices'),Session=require('../js/session');
 const SFMod=require('../js/sf-mod'),SF2=require('../js/sf2'),fixture=require('./sf2-fixture');
 const json=p=>Project.parse(JSON.parse(Project.json(p)));
@@ -178,4 +179,148 @@ test('SF2 自动释放 · 调度 CC120 时采用快速收音，早先的松键�
   const tail=plan(.08,.4,92);
   assert.ok(tail.targets.some(([v,t])=>v===0 && t===.4));
   assert.ok(tail.stops.includes(.08));near(tail.stops.at(-1),.68);
+});
+
+const sameTickProgram=[
+  [0,176,0,1],[0,176,32,5],[0,192,26],[0,144,60,95],
+  [0,176,0,0],[0,176,32,0],[0,192,4],[0,176,11,65],[0,144,67,81],
+  [48,176,11,79],[48,192,56],[0,144,64,94],[0,192,25],[0,144,72,88],
+  [24,176,32,7],[72,128,60,33],[0,128,67,39],[0,128,64,43],[0,128,72,51],eot(0)
+];
+const phrases=p=>p.tracks.flatMap(t=>t.notes.map(n=>[n.midiNote,t.patch]));
+const patches=[[60,'133:26'],[67,'0:4'],[64,'0:56'],[72,'0:25']];
+function hardware(p,begin=0,limit=5){
+  const sent=[],port=new Port({send:d=>sent.push(d)},msg=>{throw Error(msg);});
+  port.prepare(makeSession(p));port.seek(begin,Infinity);port.schedule(limit,0,Project.clock(p),0);
+  return sent;
+}
+
+test('同 tick 换音色 · 同通道四个声部分拆编辑、JSON、格式 0 / 1 和 Web MIDI 顺序一致',()=>{
+  const p=json(Midi.read(smf(sameTickProgram)).project);
+  const wire=sameTickProgram.slice(0,-1).map(r=>r.slice(1));
+  assert.deepEqual(hardware(p),wire);
+  for(const format of [0,1]){
+    let q=p;
+    for(let i=0;i<2;i++){
+      assert.deepEqual(phrases(q),patches);
+      const bytes=Midi.write(q,format),out=chunks(bytes);
+      assert.equal(out.length,format+1);
+      assert.deepEqual(out.at(-1).data.map(r=>r.slice(1)),wire);
+      q=json(Midi.read(bytes.buffer).project);
+    }
+    assert.deepEqual(phrases(q),patches);
+  }
+  // An earlier attack gets its own program during a seek. The final
+  // CC32 is a pending bank change, not part of any sounding voice.
+  const st=E.state(),heard=[];
+  for(const d of hardware(p,1.5,1.75)){
+    const ev=E.fromBytes(...d);
+    if(ev)E.apply(st,ev);
+    if(d[0]===144)heard.push([d[1],st.bank+':'+st.program]);
+  }
+  assert.deepEqual(heard,patches);
+  assert.equal(st.program,25);assert.equal(st.cc[32],7);
+});
+
+test('同 tick 换音色 · 实时预排、从长音中间定位与离线导出均按起音取样，连续表情按游标读取',async()=>{
+  const p=json(Midi.read(smf(sameTickProgram)).project);
+  const font={index:new Map(patches.map(([,id])=>[id,{}])),match:()=>[{}]};
+  const calls=[],audio={font,start(){},silence(){},bankFor:()=>font,ctx:{currentTime:0},play:(...args)=>calls.push(args)};
+  const s=makeSession(p,audio);
+  const voices=()=>calls.map(v=>[v[1],v[8]]);
+  try{
+    s.start();
+    assert.deepEqual(voices(),patches.slice(0,2));
+    assert.equal(calls[0][7].initial.cc[11],undefined);
+    assert.equal(calls[0][7].changes[0].offset,0);
+    assert.equal(calls[1][7].initial.cc[11],65);
+    audio.ctx.currentTime=.49;s.schedule();
+    assert.deepEqual(voices(),patches);
+    calls.length=0;s.seek(1.5);
+    assert.deepEqual(voices(),patches);
+    assert.ok(calls.every(v=>v[7].initial.cc[11]===79));
+  }finally{s.stop();}
+  calls.length=0;
+  const src=fs.readFileSync(path.join(__dirname,'../js/bounce.js'),'utf8');
+  const bounce=vm.runInNewContext(src+'\nBounce',{Project,performance,AudioFile:{cancelled(){},async pause(){}},
+    OfflineAudioContext:class{async startRendering(){return {};}},
+    Sampler:class{start(){} bankFor(){return font;} play(...args){calls.push(args);}}});
+  const plan=bounce.plan(s,{});
+  await bounce.render(plan,plan.jobs[0],()=>{});
+  assert.deepEqual(voices(),patches);
+});
+
+test('同 tick 踏板 · CC64 前抬键与之后抬键音长不同，零力度抬键、非整数拍与两次往返',()=>{
+  const p=Midi.read(smf([[0,144,60,91],[0,144,64,79],[19,144,60,0],[0,176,64,127],
+    [0,128,64,47],[365,176,64,0],eot(0)])).project;
+  const expected=[[128,60,0],[176,64,127],[128,64,47]];
+  for(const format of [0,1]){
+    let q=json(p);
+    for(let i=0;i<2;i++){
+      const [a,b]=q.tracks[0].notes;
+      assert.equal(a.endTime,19/96);assert.equal(E.keyUp(b),19/96);assert.equal(b.endTime,4);
+      assert.deepEqual(hardware(q).slice(-4,-1),expected);
+      const bytes=Midi.write(q,format);
+      assert.deepEqual(chunks(bytes).at(-1).data.filter(r=>r[0]===19).map(r=>r.slice(1)),expected);
+      q=Midi.read(bytes.buffer).project;
+    }
+  }
+  const draft=Project.create(),t=draft.tracks[0];
+  t.notes.push({midiNote:60,startTime:0,endTime:1,velocity:90});
+  t.events=[cc(1,64,127),cc(2,64,0)];
+  E.compile(draft);
+  assert.equal(t.notes[0].endTime,2);
+  assert.equal(Midi.read(Midi.write(draft).buffer).project.tracks[0].notes[0].endTime,2);
+});
+
+test('同 tick 选择延音 · CC66 仅捕获先按下的键，双踏板交接也依次执行',()=>{
+  const down=[176,64,127],up=[176,66,0];
+  for(const overlap of [true,false]){
+    const p=json(Midi.read(smf([[0,144,60,91],[0,176,66,127],[0,144,64,79],[0,144,67,81],
+      [24,128,60,25],[0,128,64,31],[48,128,67,42],[24,...(overlap?down:up)],[0,...(overlap?up:down)],
+      [96,176,64,0],eot(0)])).project);
+    for(const q of [p,Midi.read(Midi.write(p).buffer).project]){
+      assert.deepEqual(q.tracks[0].notes.map(n=>n.endTime),[overlap?2:1,.25,.75]);
+      const chase=hardware(q,.5,.6).filter(d=>d[0]===144 || d[0]===128 || d[0]===176 && d[1]===66);
+      assert.deepEqual(chase,[[144,60,91],[176,66,127],[128,60,25],[144,67,81]]);
+    }
+  }
+});
+
+test('同刻锚点仅对源拍位生效，移动与撤销不污染其他拍位，拒绝损坏的顺序字段',()=>{
+  const s=makeSession(Midi.read(smf(sameTickProgram)).project);
+  const n=s.current.notes[0];
+  s.selected.add(n);s.nudge(1,0);
+  const moved=json(s.p);
+  const one=chunks(Midi.write(moved,0))[0].data.filter(r=>r[0]===96);
+  assert.equal(one.at(-1)[2],60);
+  assert.equal(Midi.read(Midi.write(moved,0).buffer).project.tracks.find(t=>t.notes.some(n=>n.midiNote===60)).patch,'0:25');
+  s.history();
+  assert.deepEqual(hardware(s.p),sameTickProgram.slice(0,-1).map(r=>r.slice(1)));
+  s.history(true);
+  assert.deepEqual(json(s.p),moved);
+  moved.tracks[0].notes[0].onOrder=[1,-1];
+  assert.throws(()=>Project.parse(moved),/同刻/);
+  delete moved.tracks[0].notes[0].onOrder;
+  moved.tracks[0].events[0].midiOrder='bad';
+  assert.throws(()=>Project.parse(moved),/同刻/);
+});
+
+test('同 tick 踏板交接 · 捕获、抬键、踩延音、松选择延音可以前后相接，CC121 先复位则结束',()=>{
+  const release=[128,60,44],down=[176,64,127],up=[176,66,0],reset=[176,121,0];
+  for(const [steps,expected] of [
+    [[release,down,up],2],[[release,up,down],1],[[release,reset,down],1],[[release,down,reset],1]
+  ]){
+    const rows=[[0,144,60,88],[24,176,66,127],...steps.map((d,i)=>[i?0:72,...d]),[96,176,64,0],eot(0)];
+    const p=json(Midi.read(smf(rows)).project);
+    for(const q of [p,Midi.read(Midi.write(p,1).buffer).project]){
+      const n=q.tracks[0].notes[0];
+      assert.equal(E.keyUp(n),1);assert.equal(n.endTime,expected);
+    }
+  }
+  // No key event occurs when the held pedal is reset and the damper depressed.
+  const p=Midi.read(smf([[0,144,60,88],[24,176,66,127],[24,...release],[48,...reset],[0,...down],
+    [96,176,64,0],eot(0)])).project;
+  assert.equal(p.tracks[0].notes[0].endTime,1);
+  assert.equal(Midi.read(Midi.write(p,0).buffer).project.tracks[0].notes[0].endTime,1);
 });

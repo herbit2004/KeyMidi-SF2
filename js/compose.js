@@ -28,7 +28,7 @@ function auditionRows(rows,from,to,repeat,progress,ended,curves=s.automation.lan
         const {t,n,at,len,end}=events[next++],when=epoch+at;
         if(when+len<=now)continue;
         const duration=Math.min(len,epoch+length-when);
-        const automation=curves.get(t)?.expression(n.startTime,end,map.seconds);
+        const automation=curves.get(t)?.expression(n.startTime,end,map.seconds,n);
         const program=s.resolve(t,automation?.initial);
         const release=audio.play(t,n.midiNote,n.velocity,Math.max(now,when),duration,playback,null,automation,program);
         held.add({release,until:when+duration});
