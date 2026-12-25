@@ -90,7 +90,7 @@ window.workflow=async report=>{
   assert(sectionJump.ariaExpanded==='false' && roll.left<=248 && roll.left+roll.visible>248,'显示播放头');
   $$('#tracks .trackName').find(el=>el.textContent==='主奏吉他').click();await frame();
   $('laneMenu').click();menuItem('弯音');await Motion.settled();await frame();
-  assert(roll.lane && roll.handles.length>5 && s.current.patch===Rhythm.leadPatch,'选轨并显示弯音');
+  assert(roll.lane && roll.handles.length>5 && s.current.patch==='0:26','选轨并显示弯音');
   $('play').click();await wait(620);
   assert(s.running && s.beat>248 && s.playing.some(e=>e.t===s.current),'独奏起音');
   sectionJump.click();menuItem('独奏高潮');await wait(180);
@@ -117,7 +117,7 @@ window.workflow=async report=>{
   assert(sectionName.textContent==='主题' && $('position').textContent==='001.01.000','归位后回到开头');
   report('跳到第 63 小节 · 主奏吉他弯音 · 播放中换段 · 演奏与回放双路');
   // Check that this is an ordinary editable project, including the solo.
-  const lead=s.current,phrase=lead.notes.find(n=>n.startTime>=Rhythm.soloStart);
+  const lead=s.current,phrase=lead.notes.find(n=>n.startTime>=248);
   const v=phrase.velocity,original=s.snapshot().data;
   s.selected.add(phrase);s.setVelocity(-7,true);await frame();
   const edit=Project.parse(JSON.parse(projectData(true)));
@@ -158,11 +158,11 @@ window.workflow=async report=>{
   assert(s.current.notes.length===0 && sectionJump.hidden,'空白工程');
   s.p.title='应保留的草稿';s.current.notes.push({midiNote:66,startTime:0,endTime:1,velocity:79});s.commit();
   storeDraft();const draft=getDraft();
-  $('project').click();menuItem('打开和弦练习');await frame();
-  assert(s.p.title==='和弦练习' && s.owners.size===76 && sectionJump.hidden,'原练习');
-  $('project').click();menuItem('打开《I Got Rhythm》');await frame();await wait(610);
+  await Catalog.load('ferry');await frame();
+  assert(s.p.title==='末班渡轮' && s.owners.size>1000,'原创曲');
+  await Catalog.load('rhythm');await frame();await wait(610);
   assert(s.p.title==='I Got Rhythm' && savedDraft && draft===getDraft(),'浏览示范不写草稿');
   $('project').click();menuItem('打开本地草稿');await wait(70);
   assert(s.p.title==='应保留的草稿' && s.owners.size===1 && s.current.notes[0].velocity===79,'草稿优先');
-  report('空白工程与四轨练习保留 · 未编辑的示范工程不覆盖已有草稿');
+  report('空白工程与两首乐队曲 · 未编辑的示范工程不覆盖已有草稿');
 };

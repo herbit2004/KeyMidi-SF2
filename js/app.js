@@ -13,8 +13,8 @@ const buttonIcon=(el,name,title)=>{
 };
 for(const el of $$('[data-icon]'))buttonIcon(el,el.dataset.icon);
 const audio=new Sampler();
-const demoLink=new URLSearchParams(location.search).get('demo');
-const s=new Session(audio,invalidate,toast,Rhythm.create(Project));
+const demoLink=new URL(document.baseURI).searchParams.get('demo');
+const s=new Session(audio,invalidate,toast,Project.create());
 const prefs={oct:0,tr:0,map:0};
 const keyOffset=()=>prefs.oct*12+prefs.tr;
 const monitorPatch=(patch,t=s.current)=>audio.localPatch(patch,t);
@@ -417,7 +417,9 @@ function render(){
   const velocity=dirty.has('velocity');
   if(full){
     $('title').textContent=s.p.title;
-    $('project').title=s.p.title+' · 工程名称和选项';
+    const hasDraft=!!s.documentRef.hasDraft && !s.documentRef.draft;
+    $('project').classList.toggle('hasDraft',hasDraft);
+    $('project').title=s.p.title+(hasDraft?' · 菜单可打开本地草稿':' · 工程名称和选项');
     passages=Sections.passages(s.p,s.length);
     presentSection=undefined;
     sectionJump.hidden=!passages.length;
@@ -454,7 +456,7 @@ function render(){
     active($('record'),s.recording);active($('loop'),s.loop);active($('click'),s.metronome);
     RecordUI.sync();
     $('studio').classList.toggle('recording',s.recording);
-    for(const id of ['loop','take','editNotes','home','meter','bpm','add','tone','bank','actions','open','new','sectionJump'])$(id).disabled=s.recording;
+    for(const id of ['loop','take','editNotes','home','meter','bpm','add','tone','bank','actions','open','new','catalog','sectionJump'])$(id).disabled=s.recording;
     $('home').disabled=s.recording;
     $('undo').disabled=s.recording || !s.undoList.length;
     $('redo').disabled=s.recording || !s.redoList.length;
@@ -645,7 +647,6 @@ async function initBank(){
       launch.src='local/open.js';
       launch.onerror=()=>toast('请通过「导入」选择 assets/TimGM6mb.sf2，或打开离线版');
       document.head.append(launch);
-      ready=true;
       invalidate('init');
       return;
     }else{
@@ -662,7 +663,6 @@ async function initBank(){
     console.warn('内置音色库加载失败',err);
     toast('未加载内置库，可打开离线版或手动选择 .sf2 / .sf3 文件');
   }finally{progress.end();}
-  ready=true;
   invalidate('init');
 }
 let pendingLibrary=null;
@@ -765,8 +765,8 @@ document.addEventListener('drop',e=>{
   }
 });
 $('new').onclick=()=>loadProject(Project.create());
-function openExample(project){
-  loadProject(project);
+function openExample({project,fx,warnings=[]},id){
+  loadProject(project,fx,[...warnings],{song:id,hasDraft:!!getDraft()});
   // Listening to a built-in score should never replace the last draft.
   // Normal autosave resumes on the first edit, with a fresh document ID.
   clearTimeout(draftTimer);savedDraft=true;
@@ -781,8 +781,9 @@ $('project').onclick=()=>{
     ['本地工程库…',()=>LocalProjects.open(),'工程与历史'],
     ['保存本地版本…',()=>LocalProjects.saveDialog()],
     ['新建工程',$('new').onclick],['打开本地草稿',()=>LocalProjects.recover(true),'',!draft && !LocalProjects.available],
-    ['打开《'+Rhythm.title+'》',()=>openExample(Rhythm.create(Project)),'示范工程'],
-    ['打开和弦练习',()=>openExample(Project.create(true))],
+    [Catalog.label+'…',()=>Catalog.open(),'试听 · 载入'],
+    ['随机打开一首',()=>Catalog.surprise()],
+    ['启动时优先恢复草稿',Catalog.toggleResume,Catalog.resume()?'✓':'关'],
     ...(passages.length?[['跳到段落…',()=>jumpMenu($('project')),presentSection?.name]]:[]),
     ['分区与音色…',()=>Layers.open(),'键盘'],
     ['段落与片段…',()=>Sections.open()],
@@ -1231,15 +1232,6 @@ makeDials();
 tools();
 keyboard();
 const stockReady=initBank();
-if(demoLink==='solo')document.addEventListener('DOMContentLoaded',()=>{
-  const lead=s.p.tracks.findIndex(t=>t.patch===Rhythm.leadPatch);
-  if(lead<0 || s.undoList.length || s.running || s.recording)return;
-  s.choose(lead);
-  Lanes.select('bend');
-  Sections.locate(Rhythm.soloStart);
-  roll.focusTrack(s.current);
-},{once:true});
-
 // A click on a colored badge still toggles visibility. Moving a few pixels
 // starts a ghost gesture without stealing a click or editing the original data.
 function startTrackDrag(e,track,el){

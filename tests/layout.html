@@ -68,7 +68,7 @@ frame.onload=()=>{
   const deadline=performance.now()+5000;
   function initial(){
     if(requested)return;
-    if(!frame.contentDocument.querySelector('.track') && performance.now()<deadline)requestAnimationFrame(initial);
+    if(frame.contentDocument.querySelectorAll('#tracks>.track').length!==9 && performance.now()<deadline)requestAnimationFrame(initial);
     else{
       if(params.has('clips'))frame.contentDocument.getElementById('clipView').click();
       if(params.has('harmony'))frame.contentDocument.getElementById('harmony').click();
@@ -82,5 +82,5 @@ frame.onload=()=>{
   }
   requestAnimationFrame(initial);
 };
-frame.src=(params.has('offline')?'../local/KeyMidi-SF2.html':'../index.html')+(params.has('legacy')?'?theme=light':'');
+frame.src=(params.has('offline')?'../local/KeyMidi-SF2.html':'../index.html')+'?demo=rhythm'+(params.has('legacy')?'&theme=light':'');
 </script></html>

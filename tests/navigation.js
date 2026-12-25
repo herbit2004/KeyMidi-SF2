@@ -20,7 +20,7 @@ window.workflow=async report=>{
   const ctx=audio.start(),silent=ctx.createGain();
   silent.gain.value=0;audio.limiter.disconnect();audio.limiter.connect(silent).connect(ctx.destination);
   await ctx.resume();
-  const p=Project.create(true);
+  const p=sampleProject();
   p.title='段落练习';
   p.sections=[{name:'开头',start:0,end:4},{name:'吉他独奏',start:8,end:12}];
   p.markers=[{type:6,beat:4,text:'前半段'},{type:7,beat:6,text:'灯光'},{type:6,beat:12,text:'结束'}];

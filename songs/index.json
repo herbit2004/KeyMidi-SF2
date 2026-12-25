@@ -1,0 +1,30 @@
+[
+  {
+    "id": "ferry",
+    "file": "ferry.json",
+    "title": "末班渡轮",
+    "credit": "KeyMidi 原创",
+    "style": "夜航 · 灵魂爵士",
+    "tags": "Last Ferry 电钢琴 Rhodes 指弹贝斯 萨克斯 鼓 主奏吉他 弦乐 颤音琴",
+    "accent": "#69d7c3",
+    "cue": 16,
+    "spots": [
+      {"title":"吉他独奏","beat":128,"patch":"0:26","lane":"bend"},
+      {"title":"主题再现","beat":192,"patch":"0:66","lane":"expression"}
+    ]
+  },
+  {
+    "id": "rhythm",
+    "file": "rhythm.json",
+    "title": "I Got Rhythm",
+    "credit": "George Gershwin · 1930",
+    "style": "双管 · 摇摆爵士",
+    "tags": "萨克斯 小号 吉他 电钢琴 贝斯 标准鼓组 风琴 长号",
+    "accent": "#ffb65e",
+    "cue": 0,
+    "spots": [
+      {"id":"solo","title":"吉他独奏","beat":248,"patch":"0:26","lane":"bend"},
+      {"title":"鼓组对答","beat":376,"patch":"128:0","lane":"velocity"}
+    ]
+  }
+]

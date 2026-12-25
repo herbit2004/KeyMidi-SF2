@@ -27,6 +27,12 @@ class WaveScope {
       this.read();
     };
     audio.onSound=()=>this.wake();
+    // A stopped AudioContext or a throttled tab may retain the analyser's
+    // last window. A hard all-notes-off should never leave a frozen trace.
+    audio.onSilence=()=>{
+      cancelAnimationFrame(this.raf);this.raf=0;
+      this.peaks.fill(0);this.paint();
+    };
     document.addEventListener('visibilitychange',()=>{
       if(!document.hidden){this.read();this.wake();}
     });
@@ -62,7 +68,7 @@ class WaveScope {
     for(let i=0;i<2;i++){
       const node=this.audio.scopes?.[i], a=this.samples[i];
       let peak=0;
-      if(this.enabled[i] && node){
+      if(this.enabled[i] && node && this.audio.voices.size){
         node.getFloatTimeDomainData(a);
         for(let j=0;j<a.length;j++)peak=Math.max(peak,Math.abs(a[j]));
       }

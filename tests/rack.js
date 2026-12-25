@@ -8,7 +8,7 @@ window.workflow=async report=>{
   const frame=()=>new Promise(requestAnimationFrame);
   const ctx=audio.start(),silent=ctx.createGain();silent.gain.value=0;
   audio.limiter.disconnect();audio.limiter.connect(silent).connect(ctx.destination);await ctx.resume();
-  loadProject(Rhythm.create(Project));await frame();await frame();
+  assert(s.p.title==='I Got Rhythm','测试工程');await frame();await frame();
   const before=s.snapshot().data,editor=$('editor'),button=$('rack');
   const rect=el=>el.getBoundingClientRect();
   const tool=$('select'),ruler=$('roll'),key=$('keyboard');

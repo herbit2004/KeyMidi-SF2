@@ -14,7 +14,25 @@ window.workflow=async report=>{
   const ctx=audio.start();await ctx.resume();audio.limiter.disconnect();
   const silent=ctx.createGain();silent.gain.value=0;audio.limiter.connect(silent).connect(ctx.destination);
   const key=(code,mods={})=>document.body.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true,...mods}));
-  const p=Project.create(true);
+  const rail9=$('tracks');
+  const row=()=>rail9.firstElementChild.getBoundingClientRect().height;
+  rail9.scrollTop=34;
+  $('clipView').click();await Motion.settled();await frame();await wait(200);
+  const aligned=()=>{
+    const top=rail9.getBoundingClientRect().top;
+    const visible=[...rail9.children].map(x=>x.getBoundingClientRect()).find(x=>x.bottom>top+1);
+    return visible && Math.abs(visible.top-top)<1.5 && Math.abs(top-$('clipCanvas').getBoundingClientRect().top-27)<1.5;
+  };
+  assert(aligned() && rail9.scrollTop===0,'片段首轨切换时被裁切');
+  rail9.scrollTop=row()*1.56;await wait(300);
+  assert(aligned() && Math.abs(rail9.scrollTop-2*row())<1,'滚动后未对齐');
+  rail9.scrollTop=rail9.scrollHeight;await wait(300);
+  assert(aligned() && rail9.lastElementChild.getBoundingClientRect().bottom<=rail9.getBoundingClientRect().bottom+1.5,'底部音轨裁切');
+  $('clipLocate').click();await frame();
+  assert(rail9.scrollTop===0 && aligned(),'定位当前轨');
+  $('clipView').click();await Motion.settled();
+  report('9 轨片段 · 顶部、滚动停靠、最后一轨和定位对齐');
+  const p=sampleProject();
   p.tracks[0].events=[{beat:1,type:'bend',value:1024},{beat:3,type:'cc',number:7,value:84}];
   loadProject(p);await frame();
   s.snap=true;

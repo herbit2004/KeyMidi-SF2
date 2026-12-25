@@ -1,0 +1,74 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const Project=global.Project=require('../js/project');
+const Midi=global.Midi=require('../js/midi');
+const Songbook=require('../js/songbook');
+const serialize=require('../tools/score.cjs');
+const read=file=>fs.readFileSync(path.join(__dirname,'../songs/'+file),'utf8');
+const raw=JSON.parse(read('index.json'));
+const {rows,errors}=Songbook.manifest(raw);
+
+test('发布目录与原工程、版本生成器、试听起点、标准 MIDI 一致',async()=>{
+  assert.deepEqual(errors,[]);
+  assert.equal(Songbook.route(rows,'solo').spot.beat,248);
+  assert.equal(Songbook.route(rows,'rhythm').row.title,'I Got Rhythm');
+  assert.equal(Songbook.route(rows,'ferry').row.title,'末班渡轮');
+  const library=Songbook.shelf(async f=>/\.json$/i.test(f)?JSON.parse(read(f)):new Uint8Array(fs.readFileSync(path.join(__dirname,'../songs/'+f))).buffer);
+  for(const row of rows){
+    assert.doesNotMatch(row.title,/和弦练习/);
+    const {project:p}=await library.copy(row);
+    const {notes,length,duration}=Songbook.details(p);
+    assert.ok(notes>0 && length>row.cue && duration>0);
+    for(const spot of row.spots){
+      assert.ok(spot.beat<length,row.title+' '+spot.title);
+      if(spot.patch)assert.ok(p.tracks.some(t=>t.patch===spot.patch),row.title+' '+spot.patch);
+    }
+    if(fs.existsSync(path.join(__dirname,'../js/'+row.id+'.js')) && row.file.endsWith('.json') &&
+       ['rhythm','ferry','james','georgia','st-louis','aint','basin'].includes(row.id)){
+      assert.equal(serialize(require('../js/'+row.id)),read(row.file));
+    }
+    const original=JSON.stringify(p);
+    for(const f of [0,1]){
+      const q=Midi.read(Midi.write(p,f).buffer,p.title).project;
+      assert.equal(Songbook.details(q).notes,notes);
+    }
+    p.tracks[0].notes.length=0;p.tracks[0].events.length=0;p.title='已修改';
+    assert.equal(JSON.stringify((await library.copy(row)).project),original);
+  }
+});
+test('新曲可独立上架，目录刷新前只读取一次，原生 MIDI 和 JSON 都能打开',async()=>{
+  const p=Project.create();p.tracks[0].notes.push({midiNote:64,velocity:83,startTime:0,endTime:1});
+  const entry={id:'fresh',file:'fresh.mid',title:'新曲'},files={'index.json':[raw[0]],[raw[0].file]:JSON.parse(read(raw[0].file))};
+  let loads=0;
+  const api=Songbook.shelf(async key=>{loads++;return files[key];});
+  const data=await api.list();
+  assert.equal(data.rows.length,1);
+  files['index.json']=[...files['index.json'],entry];
+  files[entry.file]=Midi.write(p,1).buffer;
+  assert.equal((await api.list()).rows.length,1);
+  assert.equal(loads,1);
+  const latest=await api.list(true);
+  const song=Songbook.route(latest.rows,'fresh').row;
+  assert.equal(latest.rows.length,2);assert.equal(loads,2);
+  const a=await api.copy(song),b=await api.copy(song);
+  assert.equal(loads,3);
+  assert.equal(b.project.tracks[0].notes[0].midiNote,64);
+  a.project.tracks[0].notes.length=0;assert.equal(b.project.tracks[0].notes.length,1);
+});
+test('启动选择尽量避免重复，保留直达段落，隔离空工程、损坏记录与路径',async()=>{
+  assert.equal(Songbook.random([rows[0]],rows[0].id),rows[0]);
+  for(const song of rows)for(let i=0;i<20;i++)assert.notEqual(Songbook.random(rows,song.id,()=>i/20),song);
+  const bad=['../index.html','https://test.org/a.mid','x.js','index.json','a.midi?x','a%2fb.mid'];
+  const manifest=Songbook.manifest([raw[0],...bad.map((file,i)=>({file,id:'bad'+i,title:'x'})),raw[0],{id:'library',title:'x',file:'ok.mid'}]);
+  assert.equal(manifest.errors.length,bad.length+2);
+  assert.throws(()=>Songbook.manifest([]));
+  const source=Songbook.shelf(async()=>Project.create());
+  await assert.rejects(source.copy(rows[0]),/没有可试听/);
+  await assert.rejects(source.copy({file:bad[0]}),/文件名/);
+  let tries=0;
+  const flaky=Songbook.shelf(async name=>{if(tries++===0)throw Error('网络错误');return JSON.parse(read(name));});
+  await assert.rejects(flaky.copy(rows[0]),/网络错误/);
+  assert.ok((await flaky.copy(rows[0])).project.tracks[0]);
+});

@@ -35,6 +35,28 @@ const Arrangement=(()=>{
     }
     hover=null;
   }
+  // Share the same lane origin with the timeline. While a gesture is in
+  // progress the canvas follows every pixel. At rest keep the first name
+  // and the final instrument fully visible, even at fractional zoom.
+  let settleTimer=0;
+  function align(focus=false){
+    if(!visible() || !rail.clientHeight || !lane || drag)return;
+    const count=s.p.tracks.length,capacity=Math.max(1,Math.floor((rail.clientHeight+.25)/lane));
+    const last=Math.max(0,count-capacity);
+    const tail=last?Math.max(0,rail.clientHeight-capacity*lane):0;
+    rail.style.setProperty('--clip-tail',tail+'px');
+    let top=bound(Math.round(rail.scrollTop/lane),0,last);
+    if(focus)top=bound(top,Math.max(0,s.active-capacity+1),Math.min(last,s.active));
+    if(Math.abs(rail.scrollTop-top*lane)>.75)rail.scrollTop=top*lane;
+    const text=(top+1)+'–'+Math.min(count,top+capacity)+' / '+count;
+    if($('clipPage').textContent!==text)$('clipPage').textContent=text;
+    schedule();
+  }
+  function settle(){
+    if(!visible())return;
+    clearTimeout(settleTimer);
+    settleTimer=setTimeout(()=>align(),135);
+  }
   function measure(){
     if(!visible())return;
     const dpr=Math.min(devicePixelRatio||1,2);
@@ -49,6 +71,7 @@ const Arrangement=(()=>{
     bar=innerWidth<=445?rail.parentNode.querySelector('.trackHead').offsetHeight:27;
     bottom=Math.min(height-38,bar+rail.clientHeight);
     lane=parseFloat(getComputedStyle(rail.firstElementChild||rail).height)||64;
+    if(!$('effects').classList.contains('rackSliding'))align();
     if(!manual && (width!==oldWidth || !$('effects').classList.contains('rackSliding')))fit();else draw();
   }
   function fit(){
@@ -186,7 +209,7 @@ const Arrangement=(()=>{
     if(!visible())return;
     if(s.recording && drag)drag=null;
     if(session!==s.last){drag=null;rebuild();}
-    tools();schedule();
+    tools();settle();schedule();
   }
   function open(on){
     if(panel.hidden!==on)return;
@@ -198,7 +221,7 @@ const Arrangement=(()=>{
     active($('clipView'),on);
     if(on){
       rebuild([]);
-      manual=false;measure();
+      manual=false;measure();align(true);
       const t=s.current;
       if(s.selected.size)picked=rows.get(t).filter(c=>c.notes.some(n=>s.selected.has(n)));
       tools();draw();
@@ -391,7 +414,9 @@ const Arrangement=(()=>{
       left+=((e.shiftKey?e.deltaY:0)||e.deltaX||e.deltaY)/ppb;manual=true;draw();
     }else rail.scrollTop+=e.deltaY;
   },{passive:false});
-  rail.addEventListener('scroll',schedule,{passive:true});
+  rail.addEventListener('scroll',()=>{schedule();settle();},{passive:true});
+  $('clipLocate').onclick=()=>align(true);
+  new ResizeObserver(settle).observe(rail);
   scroll.oninput=()=>{left=+scroll.value;manual=true;draw();};
   scroll.onchange=()=>scroll.blur();
   $('clipView').onclick=()=>open(panel.hidden);
@@ -421,6 +446,6 @@ const Arrangement=(()=>{
     }
     return false;
   }
-  function reset(){picked=[];clipboard=[];left=0;manual=false;session=null;drag=null;if(visible()){rebuild();measure();}}
+  function reset(){rail.scrollTop=0;picked=[];clipboard=[];left=0;manual=false;session=null;drag=null;if(visible()){rebuild();measure();}}
   return {open,visible,follow,sync,key,menuAt,zoom,fit,measure,reset,cancel:()=>finish(null,true)};
 })();

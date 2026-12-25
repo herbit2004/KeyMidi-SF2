@@ -14,17 +14,17 @@ test('30 个标准大小调支持正负七个升降号，旧工程的等音拼�
     const key=E.signatures[mode][n+7],data=[n&255,mode];
     assert.deepEqual(E.keyBytes(key),data);
     assert.equal(E.signature(sig(0,...data)),key);
-    const p=Project.create(true);p.key=key;
+    const p=require('./sample')();p.key=key;
     assert.equal(reopened(p).key,key);assert.equal(reopened(p,0).key,key);
   }
-  const p=Project.create(true);p.key='Dbm';
+  const p=require('./sample')();p.key='Dbm';
   assert.equal(reopened(p).key,'C#m');assert.equal(p.key,'Dbm');
   assert.equal(E.signature(sig(0,248,1)),undefined);
   assert.equal(E.signature(sig(0,7,2)),undefined);
 });
 
 for(const format of [0,1])test('MIDI '+format+' 导入、修改起始调、移动中途调号，保留其他元数据与音符',()=>{
-  const p=Project.create(true);
+  const p=require('./sample')();
   p.meta=[sig(0,254,0),{type:1,beat:0,data:[65]},sig(4,4,1),sig(8,251,0),sig(10,8,0),sig(12,0,0)];
   const q=reopened(p,format),original=JSON.stringify(q.tracks);
   assert.equal(q.key,'Bb');assert.deepEqual(q.meta,p.meta);
@@ -43,7 +43,7 @@ for(const format of [0,1])test('MIDI '+format+' 导入、修改起始调、移�
 });
 
 test('旧工程中显式 MIDI 调号与默认值不同时，打开、修改与再导出保持一致',()=>{
-  const old=Project.create(true);
+  const old=require('./sample')();
   old.meta=[sig(0,254,0),sig(0,1,1),sig(0,8,1),sig(6,3,0)];
   const p=Project.parse(old);
   assert.equal(p.key,'Em');assert.equal(reopened(p).key,p.key);
@@ -54,7 +54,7 @@ test('旧工程中显式 MIDI 调号与默认值不同时，打开、修改与�
 });
 
 test('段落与 MIDI 标记可共存，导航去重且不会把提示、歌词或分轨片段变成段落',()=>{
-  const p=Project.create(true);
+  const p=require('./sample')();
   p.sections=[segment(8,10,'副歌'),segment(0,8,'主歌')];
   p.tracks[0].clips=[segment(2,4,'钢琴')];
   p.markers=[{beat:0,type:6,text:'主歌'},{beat:0,type:7,text:'主歌'},
@@ -74,7 +74,7 @@ test('段落与 MIDI 标记可共存，导航去重且不会把提示、歌词�
 });
 
 test('段落名称与位置在导出时生成，移动后不留旧标记，按实际 PPQ 判定重复',()=>{
-  const p=Project.create(true);
+  const p=require('./sample')();
   p.ppq=96;
   p.sections=[segment(3,4,'旧段落')];
   assert.equal(reopened(p).markers[0].beat,3);

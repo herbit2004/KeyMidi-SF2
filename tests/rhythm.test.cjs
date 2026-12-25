@@ -17,12 +17,12 @@ const count=p=>p.tracks.reduce((a,t)=>a+t.notes.length,0);
 const tick=b=>Math.round(480*b);
 const onTick=b=>Math.abs(tick(b)-480*b)<1e-6;
 
-test('I Got Rhythm · 每次打开均为独立的九轨工程，旧练习和空白工程仍然可用',()=>{
+test('I Got Rhythm · 每次打开均为独立的九轨工程，空白工程仍然可用',()=>{
   const p=Rhythm.create(Project),q=Rhythm.create(Project);
   assert.deepEqual(p,q);
   p.tracks[0].notes[0].midiNote=1;p.tracks[3].events[0].value=0;p.sections[0].name='edited';
   assert.deepEqual(q,Rhythm.create(Project));
-  assert.equal(count(Project.create()),0);assert.equal(count(Project.create(true)),76);
+  assert.equal(count(Project.create()),0);
   assert.equal(q.tracks.length,9);assert.equal(new Set(q.tracks.map(t=>t.channel)).size,9);
   assert.equal(q.tracks.find(t=>t.patch==='128:0').channel,9);
   assert.ok(count(q)>5000);assert.equal(q.key,'Bb');assert.equal(q.ppq,480);

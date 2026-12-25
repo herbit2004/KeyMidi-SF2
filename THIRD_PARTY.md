@@ -15,6 +15,10 @@
 - 原文件来自 [tonaljs/tonal 的浏览器构建](https://github.com/tonaljs/tonal/blob/65ce7d8a9bbf614492af1d4c40a4f98b0108f742/packages/tonal/browser/tonal.min.js)。SHA-256 为 `db58c28c2b935b01edbbbb021bcac7efd1372b97f18063b2951bcc35f63d2951`。独立版省略指向调试用 source map 的注释。
 - 随附 [MIT 许可及适用范围](assets/Tonal-LICENSE.txt)，来自[同一提交的许可文件](https://github.com/tonaljs/tonal/blob/65ce7d8a9bbf614492af1d4c40a4f98b0108f742/docs/LICENSE)。未引入文档网站或网站示例代码。
 
+## 末班渡轮
+
+[原创多轨工程](songs/ferry.json)由本项目早期的[编曲代码](js/ferry.js)重新生成。使用内置 TimGM6mb 演奏，没有使用外部歌曲的录音或 MIDI。
+
 ## I Got Rhythm
 
 - 乐曲出自音乐剧《Girl Crazy》。George Gershwin 作曲，原词作者 Ira Gershwin。本项目只演奏器乐版。依据 New World Music Corporation 在纽约出版的 [1930 年初版扫描件](https://commons.wikimedia.org/wiki/File:George_Gershwin_and_Ira_Gershwin_-_I_Got_Rhythm.pdf)，版号 S-354-4，第 2–3 页为主歌，第 4–5 页为副歌。

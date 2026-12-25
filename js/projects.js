@@ -148,6 +148,11 @@ const LocalProjects=(()=>{
       '<input type="search" id="localSearch" aria-label="搜索本地内容" placeholder="搜索名称或版本备注">'+
       '<div id="localList"></div><p id="shelfHint" role="status">正在读取…</p></div>',true);
     const list=$('localList'),info=$('shelfHint'),filter=$('localSearch');
+    if(!work){
+      const link=document.createElement('button');
+      link.className='shelfCloud';link.textContent=Catalog.label;
+      link.onclick=()=>Catalog.open();dialog.firstElementChild.insertBefore(link,$('close'));
+    }
     const current=()=>ticket===request && list.isConnected && dialog.open;
     $('storeVersion').onclick=()=>saveDialog();
     if(work)$('backToWorks').onclick=()=>open(tab);
@@ -237,15 +242,6 @@ const LocalProjects=(()=>{
       }
       filter.oninput=render;render();
     }catch(err){if(current())info.textContent=message(err);}
-  }
-  if(window===window.top && demoLink!=='rhythm' && demoLink!=='solo'){
-    let touched=false;
-    const busy=()=>{touched=true;};
-    for(const name of ['pointerdown','keydown','drop'])window.addEventListener(name,busy,{capture:true,once:true});
-    Promise.all([stockReady,new Promise(resolve=>window.addEventListener('load',resolve,{once:true}))])
-      .then(()=>recover(false,()=>!touched)).finally(()=>{
-        for(const name of ['pointerdown','keydown','drop'])window.removeEventListener(name,busy,true);
-      });
   }
   return {db,available:!!factory,draft,recover,openRaw,save,saveDialog,open,remember,loadBank};
 })();

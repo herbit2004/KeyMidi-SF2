@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const ProjectVault=require('../js/vault'),Project=global.Project=require('../js/project');
 const Session=require('../js/session');
 test('版本摘要独立于内容，UTF-8 大小、音轨数和音符数准确',()=>{
-  const p=Project.create(true);
+  const p=require('./sample')();
   const text=Project.json(p,'test',{},0);
   const m=ProjectVault.describe(p,text);
   assert.equal(m.tracks,4);assert.equal(m.notes,76);assert.equal(m.bytes,Buffer.byteLength(text));

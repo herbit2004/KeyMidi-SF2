@@ -5,6 +5,7 @@ from html import escape
 from urllib.parse import quote
 from pathlib import Path
 import re
+import json
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "local" / "KeyMidi-SF2.html"
@@ -28,6 +29,21 @@ def build():
     embedded = '<script type="application/octet-stream" id="inlineBank">' + b64encode(data).decode("ascii") + "</script>"
     for name, file in [("bankLicense", "GPL-2.0.txt"), ("tonalLicense", "Tonal-LICENSE.txt")]:
         embedded += '\n<template id="' + name + '">' + escape(read("assets/" + file)) + "</template>"
+    # Embed a snapshot of the same data-only shelf as Pages. Parse only
+    # the chosen song on startup. Escape markup so titles cannot close tags.
+    catalog = json.loads(read("songs/index.json"))
+    for name in ["index.json"] + list(dict.fromkeys(row["file"] for row in catalog)):
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*\.(?:json|midi?)", name):
+            raise ValueError("Invalid score file name")
+        data_path = "songs/" + name
+        if name.lower().endswith(".json"):
+            kind = "application/json"
+            payload = read(data_path).replace("<", r"\u003c")
+            json.loads(payload)
+        else:
+            kind = "audio/midi"
+            payload = b64encode((ROOT / data_path).read_bytes()).decode("ascii")
+        embedded += f'\n<script type="{kind}" id="score-{name}">{payload}</script>'
     source = read("index.html")
     icon = quote(read("assets/keymidi.svg").strip())
     source = source.replace('href="assets/keymidi.svg"', f'href="data:image/svg+xml,{icon}"')

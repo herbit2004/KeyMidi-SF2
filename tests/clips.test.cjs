@@ -54,7 +54,7 @@ test('拆分和拼接不改变声音，重复出独立副本，多轨范围按�
   assert.equal(a.notes.at(-1).startTime,14);assert.equal(b.notes.at(-1).startTime,18);
 });
 test('碰撞、无效偏移、超大复制和旧标记重叠时整批操作不改工程',()=>{
-  const p=Project.create(true),[a,b]=p.tracks,r=inspect(p),before=JSON.stringify(p);
+  const p=require('./sample')(),[a,b]=p.tracks,r=inspect(p),before=JSON.stringify(p);
   for(const [op,opt] of [['repeat',{count:65}],['move',{offset:-1}],['move',{delta:-1}],['move',{delta:4}],['copy',{delta:0}],['split',{at:0}]]){
     assert.throws(()=>Clips.apply(r,[r.get(a)[0],r.get(b)[0]],op,opt));
     assert.equal(JSON.stringify(p),before);

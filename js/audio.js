@@ -468,5 +468,6 @@ class Sampler {
   }
   silence(onlyPlayback=false) {
     for (const v of this.voices) if (!onlyPlayback || v.playback) v.stop(this.ctx.currentTime,true);
+    if(!onlyPlayback)this.onSilence?.();
   }
 }

@@ -85,7 +85,7 @@ test('键盘实际使用的两套 41 键和转调前基准',()=>{
   assert.equal(a.length,41);assert.equal(new Set(b).size,41);
 });
 test('MIDI 格式 1，四轨、鼓组、速度、拍号及力度往返误差 ≤ 半个 tick',()=>{
-  const p=Project.create(true);
+  const p=require('./sample')();
   p.bpm=111.23;p.denominator=8;p.beatsPerMeasure=6;
   p.tracks[0].notes[0].velocity=127;
   p.tracks[1].patch='42:65';
@@ -166,7 +166,7 @@ test('多选、移动、两种量化、力度、复制粘贴、移轨及撤销',
 });
 test('回放、暂停、静音/独奏、定位长音，播放期间录制不重复触发',()=>{
   const {s,sent,time}=stub();
-  s.load(Project.create(true));s.p.tracks[1].solo=true;
+  s.load(require('./sample')());s.p.tracks[1].solo=true;
   s.start();
   try{
     assert.deepEqual(sent.map(x=>x.id),['0:33']);

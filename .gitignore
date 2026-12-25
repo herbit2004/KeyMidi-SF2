@@ -5,6 +5,8 @@ local/
 *.wav
 *.mid
 *.midi
+!songs/*.mid
+!songs/*.midi
 __pycache__/
 *.pyc
 !assets/TimGM6mb.sf2
