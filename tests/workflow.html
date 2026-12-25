@@ -16,9 +16,7 @@ fetch(bundled?'../local/KeyMidi-SF2.html':'../index.html').then(r=>r.text()).the
   const root=new URL('../',location.href).href;
   frame.srcdoc=html.replace('<head>','<head><base href="'+root+'">')
     .replaceAll('src="js/','src="'+root+'js/').replaceAll('src="assets/','src="'+root+'assets/')
-    .replace('<html lang="zh-CN">','<html lang="zh-CN" data-theme="'+(params.has('light')?'light':'dark')+'">')
     .replace('href="style.css','href="'+root+'style.css')
-    .replace('href="appearance.css','href="'+root+'appearance.css')
     .replace('</body>','<script src="'+root+'tests/sf2-fixture.js"><\/script><script src="'+root+'tests/'+(timing?'timing':motion?'motion':params.has('bounce')?'bounce':'workflow')+'.js"><\/script></body>');
 });
 window.loaded=()=>{

@@ -142,15 +142,15 @@ function zoneMap(font){
     const step=w/(to-from+1);
     const x=k=>(k-from)*step;
     for(let k=from;k<=to;k++){
-      if([1,3,6,8,10].includes(k%12)){c.fillStyle=Appearance.palette.blackKey;c.fillRect(x(k),0,step,h);}
+      if([1,3,6,8,10].includes(k%12)){c.fillStyle='#0004';c.fillRect(x(k),0,step,h);}
       if(k%12===0 && x(k)+24<w){
-        c.fillStyle=Appearance.palette.zoneInk;c.font='10px monospace';c.fillText(Project.noteName(k),x(k)+2,h-3);
-        c.fillStyle=Appearance.palette.zoneTick;c.fillRect(x(k),0,1,h);
+        c.fillStyle='#afb0bf';c.font='10px monospace';c.fillText(Project.noteName(k),x(k)+2,h-3);
+        c.fillStyle='#ffffff19';c.fillRect(x(k),0,1,h);
       }
     }
     for(const [i,r] of current.regions.entries()){
       const a=x(r.lo),b=x(r.hi+1),y=(127-r.hard)/127*(h-16),bottom=(128-Math.max(1,r.soft))/127*(h-16);
-      c.fillStyle=Appearance.palette.zones[i%4];
+      c.fillStyle=['#b3a0ff70','#79dec666','#8cb4ff70','#9cc8ff4f'][i%4];
       c.fillRect(a+.5,Math.max(0,y),Math.max(1,b-a-1),Math.max(1,bottom-y-1));
     }
   }
@@ -330,7 +330,7 @@ function library(mode='play',index=s.active,preferred){
       const selected=target.patch===p.key && fontFor(target.patch,target)===font && ['change','play'].includes(mode);
       if(selected)current=p;
       el.className='preset'+(selected?' chosen':'');
-      if(alias && built)el.style.setProperty('--badge',Appearance.color(alias.color));
+      if(alias && built)el.style.setProperty('--badge',alias.color);
       el.innerHTML='<button class="pick"><small>'+pad(p.bank,3)+':'+pad(p.program,3)+'</small><span>'+
         esc(presetName(font,p.key))+'</span>'+(alias && built?'<em>'+esc(p.name)+'</em>':'')+
         (selected?icon('check'):'')+'</button><button class="favorite" title="收藏 '+esc(p.name)+'">'+icon('favorite')+

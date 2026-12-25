@@ -98,12 +98,12 @@ const Compose=(()=>{
       const unit=(w-24)/Math.max(.001,end-start),row=Math.min(17,(h-38)/(max-min+1));
       range={start,end,unit};
       const from=12+(h-38-row*(max-min+1))*.5;
-      c.fillStyle=Appearance.palette.beat;
+      c.fillStyle='#ffffff0e';
       for(let i=Math.ceil(start);i<end;i+=Math.max(1,Math.ceil(8/unit)))c.fillRect(12+(i-start)*unit,0,1,h);
       for(const [data,ghost] of [[source,true],[rows,false]])for(const {n,t} of data){
         const x=12+(n.startTime-start)*unit,y=from+(max-n.midiNote)*row;
         const length=Math.max(1,(Creative.up(n)-n.startTime)*unit-1);
-        c.fillStyle=ghost?Appearance.palette.ghost:Appearance.color(t.color);
+        c.fillStyle=ghost?'#aaadbf':t.color;
         c.globalAlpha=ghost?.29:n.muted?.12:.28+.72*n.velocity/127;
         c.fillRect(x,y+(ghost?0:row*.18),length,Math.max(1,row*(ghost?.92:.62)));
         c.fillRect(x,h-2,ghost?3:2,-n.velocity*20/127);

@@ -9,8 +9,6 @@ window.workflow=async report=>{
   const assert=(ok,message)=>{if(!ok)throw Error(message);};
   const wait=ms=>new Promise(r=>setTimeout(r,ms));
   const frame=()=>new Promise(requestAnimationFrame);
-  // Theme switches in this same-origin frame must not change preferences.
-  Object.defineProperty(window,'localStorage',{configurable:true,value:{setItem(){},getItem(){return null;}}});
   const ctx=audio.start();
   const dummy=ctx.createGain();dummy.gain.value=0;
   audio.limiter.disconnect();audio.limiter.connect(dummy).connect(ctx.destination);
@@ -53,7 +51,6 @@ window.workflow=async report=>{
     await sequence(['rack','rack','rack','rack'],'#editor');
     await sequence(['performView','arrangeView','performView','arrangeView'],'.keyBed');
     await sequence(['harmony','hideHarmony','harmony','hideHarmony'],'#score');
-    await sequence(['harmony','theme','theme','hideHarmony'],'#score');
     await sequence(['mix','closeMix','mix','closeMix'],'#score');
     await sequence(['mix','harmony','mix','closeMix'],'#score');
     await sequence(['expand','expand'],'#editor');

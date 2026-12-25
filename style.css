@@ -5,6 +5,7 @@
   --base:#101114;--rim:#2b2c32;--grid:#131416;--inset:#14151a;
   --mono:'SFMono-Regular','Menlo',Consolas,monospace;
   --side:clamp(198px,16.5vw,290px);
+  --seam:clamp(10px,1vw,18px);--panel-radius:clamp(16px,1.45vw,25px);
   --pad:clamp(14px,2.05vw,42px);
 
   font:14px/1.35 'Helvetica Neue','PingFang SC','Microsoft YaHei',sans-serif;
@@ -455,6 +456,7 @@ body.dropTone #tone{position:relative;z-index:20}
   #harmonyPanel{position:relative;z-index:auto;flex:0 0 clamp(317px,24vw,372px);min-height:0;max-height:none;gap:9px;
     border:0;border-left:1px solid #42454c;box-shadow:none;border-radius:0;padding:11px 14px;background:#202329;
     animation:none}
+  #harmonyPanel{border:0;margin-left:var(--seam)}
   #harmonyPanel>div{flex-shrink:0}
   #harmonyPanel .keyRow{margin-top:auto}
 }
@@ -471,9 +473,18 @@ body.dropTone #tone{position:relative;z-index:20}
 
 #tools{position:relative;isolation:isolate}
 #tools button.on{background:transparent}
-#tools:before{content:'';position:absolute;inset:3px auto 3px 0;width:var(--tool-width,34px);
-  border-radius:7px;z-index:-1;pointer-events:none;transform:translateX(var(--tool-x,3px));
-  transition:transform .18s cubic-bezier(.18,.76,.25,1.16),width .15s;background:#c3b6ff}
+#tools:before,#tools:after{
+  position:absolute;content:"";pointer-events:none;inset:3px auto 3px 0;
+  width:var(--tool-width,34px);transform:translateX(var(--tool-x,3px));
+  transition:transform .21s cubic-bezier(.21,.78,.22,1.06),width .16s;
+}
+#tools:before{z-index:-1;background:#393844;border-radius:6px;box-shadow:0 0 0 1.4px #ae9afb}
+#tools:after{
+  --dot:radial-gradient(circle,#2e2b40 0 1.8px,#ae9afb 2.15px 3.2px,transparent 3.75px);
+  border:4px solid transparent;box-sizing:content-box;top:-1px;bottom:-1px;left:-4px;
+  background:var(--dot) 0 0,var(--dot) 100% 0,var(--dot) 100% 100%,var(--dot) 0 100%;
+  background-size:8px 8px;background-repeat:no-repeat;background-origin:border-box;
+}
 .track.playing .trackName{color:var(--track)}
 .track .trackName{transition:color .14s}
 #pedal.on i,#loop.on svg{animation:activate .18s ease-out}
@@ -584,18 +595,24 @@ header{
 .transport button:not(#play):not(.on):hover{background:#fff1}
 #record svg{width:21px;height:21px}
 #record.on{background:#ff828b}
-#position{cursor:pointer;font-size:15px;letter-spacing:.3px;min-width:12ch;text-align:center;padding:0 8px}
+#position{cursor:pointer;font-weight:600;font-size:15px;letter-spacing:.3px;min-width:12ch;text-align:center;padding:0 8px}
 #position:hover{color:#c8bfff}
 .lcd{gap:5px;font:500 13px var(--mono);color:#ececf2}
 .lcd label{gap:5px}
 .lcd label small{color:#989aa5}
 #meter{min-width:42px;padding:0 6px}
-#editor{position:relative;margin-inline:var(--pad);border-radius:20px;overflow:hidden}
-.workspace{background:#18191e;border:1px solid #ffffff0a;border-radius:inherit}
-#score>aside:first-child{background:#1b1c21;flex:0 0 var(--side);border-color:#2d2e34}
+#editor{position:relative;margin-inline:var(--pad);overflow:hidden}
+.workspace{background:transparent;border:1px solid transparent}
+#score,#arrange{gap:var(--seam)}
+/* Each separated panel clips its own corners. The bank button, including
+   its hover fill, stays inside the bottom edge of the track list. */
+#score>aside:first-child,.toolbar,#rollPane,#stage,#scope.large,#mixer,#harmonyPanel{border-radius:var(--panel-radius)}
+#score>aside:first-child{background:#1b1c21;flex:0 0 var(--side);border:0;overflow:hidden}
+header svg,.toolbar svg,.controls svg{stroke-width:1.7}
+dialog{border-radius:22px}
 #arrange{display:flex;flex:1;min-width:0;flex-direction:column}
 .toolbar,.trackHead{height:clamp(56px,7vh,76px);gap:9px;padding:0 17px;border-bottom:1px solid #ffffff08;background:transparent}
-.toolbar{color:#bfc1cb;font-size:12px}
+.toolbar{color:#bfc1cb;font-size:12px;background:#18191e;border:0}
 .trackHead{font-weight:600;color:#e5e6ee;padding-inline:22px 13px}
 #add,#count{color:#b9bbc6;background:none}
 #count{padding:0}
@@ -631,8 +648,15 @@ header{
 .toolbar .history{margin:0}
 .toolbar button[data-icon],.toolbar .history button{width:32px;height:32px;min-height:32px}
 #tools,.grid-controls{border:0;background:none;padding:3px 0;gap:2px}
-#tools:before{background:#393844;border-radius:9px}
-#tools button.on{color:#d0c7ff}
+#tools{gap:7px}
+#tools button:not(.on){background:#24252c}
+#tools button:not(.on):hover{background:#30303c}
+#tools button.on,#tools button.on:hover{background:transparent;color:#d0c7ff}
+@media(max-width:1150px){#tools{gap:4px}}
+@media(min-width:701px) and (max-width:1020px){
+  .trackHead{gap:5px;padding-inline:14px 9px}
+  .trackHead>span:first-child{white-space:nowrap}
+}
 #editNotes i:first-child,#velocity i:last-child{display:none}
 #velocity{font-size:13px;gap:5px;padding-inline:8px}
 #velocity.on{color:#cdbeff;background:#c7beff16}
@@ -796,7 +820,8 @@ header{
   #chordName{font-size:14px}
 }
 @media(max-width:900px){
-  :root{--side:158px;--pad:13px}
+  :root{--side:158px;--pad:13px;--seam:8px;--panel-radius:15px}
+  #tools{gap:3px}
   header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;height:auto;padding:12px var(--pad) 10px}
   .conductor{order:3;flex:0 0 100%;gap:9px;margin-top:4px}
   .conductor .transport{gap:6px}
@@ -828,10 +853,9 @@ header{
   #effects{gap:8px}
 }
 @media(max-width:700px){
-  :root{--side:90px;--pad:10px}
+  :root{--side:90px;--pad:10px;--seam:5px;--panel-radius:12px}
   .brand span,#help,.trackIcon,#count,#bank i,.controls #tone i:first-child{display:none}
   .trackHead{padding-inline:9px 5px;gap:2px;font-size:13px}
-  #editor{border-radius:14px}
   .toolbar,.trackHead{height:46px}
   #tracks{padding-inline:3px}
   #tracks .track{gap:0;padding:5px;min-height:59px;border-radius:7px}
@@ -841,7 +865,7 @@ header{
   #bank{padding-inline:5px}
   #fontTitle{font-size:10px}
   .toolbar{padding-inline:6px;gap:2px}
-  #tools{gap:0}
+  #tools{gap:1px}
   #editNotes{padding-inline:4px}
   #velocity{font-size:0;padding-inline:5px;gap:0}
   #velocity i:first-child{display:block}
@@ -877,6 +901,9 @@ header{
 }
 @media(max-width:540px){
   :root{--pad:7px;--side:83px}
+  #tools{gap:0}
+  #tools button:not(.on){background:none}
+  #tools:after{background-size:7px 7px}
   .mark{width:18px}
   .brand h1{font-size:17px}
   .identity{gap:4px}
@@ -951,7 +978,7 @@ header{
   min-height:0!important;max-height:none!important;max-width:none!important;
   z-index:4;overflow:hidden;
 }
-#studio #score.departing{background:#191a1f;border-radius:16px}
+#studio #score.departing{background:var(--base)}
 #studio #effects.departing{z-index:1}
 #studio .performance.departing{display:block!important}
 #rack i{transition:rotate .3s cubic-bezier(.18,.8,.24,1)}
@@ -1037,7 +1064,7 @@ header{
 @media(min-width:1021px){
   .identity .brand h1{font-size:22px;letter-spacing:-1.1px}
   .identity .mark{width:29px}
-  .conductor #position{font:500 clamp(17px,1.45vw,25px) var(--mono);letter-spacing:-.055em}
+  .conductor #position{font:600 clamp(17px,1.45vw,25px) var(--mono);letter-spacing:-.055em}
   .conductor #position span{color:#8e909e;font-size:.72em;letter-spacing:0}
   .conductor .lcd label,.conductor #meter{font-size:12px;color:#bec0ca}
   .conductor .lcd small{font-size:9px;color:#92939d}
@@ -1138,6 +1165,7 @@ dialog.library{width:min(692px,96vw);background:#202127}
 #mix{color:#b9bbc6;width:27px;min-height:26px;padding:0}
 #mix.on{color:var(--cyan);background:#b3adff1c}
 #mixer{position:relative;flex:0 0 clamp(334px,24vw,406px);background:#1d1e24;border:0;border-left:1px solid var(--rim);padding:11px 14px 10px;min-height:0;gap:9px;overflow:auto;scrollbar-width:thin}
+@media(min-width:1250px){#mixer{border:0;margin-left:var(--seam)}}
 #mixer>.row{padding:0 2px 0 5px;height:30px;flex:none;font-size:15px;gap:8px}
 #mixer button{min-height:26px;padding:0 7px}
 #mixCount{font:11px var(--mono)}
@@ -1172,7 +1200,7 @@ dialog.library{width:min(692px,96vw);background:#202127}
 .field-level output{font-size:10px}
 .field-echoSend{margin-top:5px;border-top:1px solid var(--rim);padding-top:5px;height:34px}
 @media(max-width:1249px){
-  #mixer{position:absolute;z-index:8;inset:0 0 0 auto;width:min(354px,100%);box-shadow:-10px 0 28px #0003}
+  #mixer{position:absolute;z-index:8;border:1px solid var(--rim);inset:0 0 0 auto;width:min(354px,100%);box-shadow:-10px 0 28px #0003}
 }
 @media(max-width:700px){.trackHead>span:first-child{display:none}.trackHead .spacer{display:none}.trackHead{justify-content:space-evenly;padding:0}}
 @media(max-height:800px),(max-width:700px){

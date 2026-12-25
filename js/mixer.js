@@ -144,7 +144,7 @@ const Mixer=(()=>{
     if(changed || display!==trackName(s.current))inspector(s.current);
     for(const [i,t] of shown.entries()){
       const el=list.children[i];
-      el.style.setProperty('--track',Appearance.color(t.color));
+      el.style.setProperty('--track',t.color);
       el.classList.toggle('selected',t===s.current);
       el.classList.toggle('silent',!s.audible(t));
       const b=el.querySelector('.mixName');
@@ -155,7 +155,7 @@ const Mixer=(()=>{
       }
     }
     if(changed||rebuild)list.children[s.active]?.scrollIntoView({block:'nearest'});
-    panel.style.setProperty('--track',Appearance.color(s.current.color));
+    panel.style.setProperty('--track',s.current.color);
     for(const slider of detail.querySelectorAll('input'))showValue(slider,s.current);
     $('mixReset').disabled=$('mixCC').disabled=s.recording;
     wake();

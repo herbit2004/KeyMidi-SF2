@@ -31,7 +31,7 @@ def build():
     source = read("index.html")
     icon = quote(read("assets/keymidi.svg").strip())
     source = source.replace('href="assets/keymidi.svg"', f'href="data:image/svg+xml,{icon}"')
-    source = re.sub(r'<link rel="stylesheet" href="((?:style|appearance)\.css)[^"]*">', lambda match: "<style>\n" + read(match.group(1)) + "\n</style>", source)
+    source = re.sub(r'<link rel="stylesheet" href="style\.css[^"]*">', lambda _: "<style>\n" + read("style.css") + "\n</style>", source)
     source = re.sub(r'<script src="([^"]+)"></script>', inline, source)
     source = source.replace("<body>", "<body>\n" + embedded)
     # The bank and any future </script> inside code must survive HTML parsing.

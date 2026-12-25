@@ -24,11 +24,19 @@ function measure(){
     }
   }
   const head=r(doc.querySelector('.trackHead')),bank=r(doc.querySelector('#bank')),list=r(doc.querySelector('#tracks'));
-  const cover=r(doc.querySelector('#bankArt')),dark=doc.documentElement.dataset.theme==='dark';
+  const rail=doc.querySelector('#score>aside:first-child'),box=r(rail);
+  const style=frame.contentWindow.getComputedStyle(rail);
+  const corners=['TopLeft','TopRight','BottomLeft','BottomRight'].map(c=>parseFloat(style['border'+c+'Radius']));
+  if(!corners[0] || corners.some(px=>px!==corners[0]) || style.overflow!=='hidden' || parseFloat(style.borderRightWidth))issues.push('track corners');
+  // Check actual hit-testing too. A square child hover fill must not leak
+  // past the bottom or top corners, even when the track list scrolls.
+  for(const x of [box.left+1,box.right-1])for(const y of [box.top+1,box.bottom-1]){
+    if(rail.contains(doc.elementFromPoint(x,y)))issues.push('exposed corner');
+  }
+  if(doc.getElementById('theme') || style.colorScheme!=='dark')issues.push('expected dark studio');
   const label=doc.querySelector('.trackHead>span');
   if(r(label).height>parseFloat(frame.contentWindow.getComputedStyle(label).lineHeight)+1)issues.push('track heading wraps');
-  if(dark && (cover.height || bank.top<list.bottom-1 || head.bottom>list.top+1))issues.push('dark rail');
-  if(!dark && (bank.bottom>head.top+1 || head.bottom>list.top+1))issues.push('light rail');
+  if(bank.top<list.bottom-1 || head.bottom>list.top+1 || Math.abs(bank.bottom-box.bottom)>1)issues.push('bank position');
   if(list.height<50)issues.push('tracks not usable');
   const rect=r(doc.querySelector('#roll'));
   return frame.width+'×'+frame.height+' · 卷帘 '+Math.round(rect.width)+'×'+Math.round(rect.height)+' · 高度 '+doc.body.scrollHeight+' · '+(issues.join(', ')||'OK');
@@ -55,5 +63,5 @@ frame.onload=()=>{
   }
   requestAnimationFrame(initial);
 };
-frame.src=(params.has('offline')?'../local/KeyMidi-SF2.html':'../index.html')+'?theme='+(params.has('light')?'light':'dark');
+frame.src=(params.has('offline')?'../local/KeyMidi-SF2.html':'../index.html')+(params.has('legacy')?'?theme=light':'');
 </script></html>
