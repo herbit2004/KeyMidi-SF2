@@ -1178,6 +1178,21 @@ dialog{border-radius:22px}
   .controls .scopeSlot{flex-basis:18vw}
 }
 
+/* Keep the scope at rest while harmony and preset labels change.
+   Reserve responsive slots instead of feeding label widths into flex. */
+@media(min-width:701px){
+  .controls #tone{flex:0 1 clamp(140px,17.5vw,340px);min-width:0}
+  .controls #harmony{flex:0 1 clamp(118px,14.5vw,270px);min-width:0}
+  .controls #harmony>span,.controls #instrument{flex:1;min-width:0}
+  .controls #harmony i,.controls #tone i{flex:none}
+  .controls #chordSource{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .controls #harmony:has(#lastPitch:empty) #chordName{display:none}
+}
+@media(max-width:700px){
+  .controls #tone{width:22vw}
+  .controls #harmony{width:18vw}
+}
+
 /* Library: the grid derives directly from the selected preset's ranges. */
 .unlinked#fontTitle,.unlinked .trackName:before,#lostFonts{color:#f0bd83}
 .unlinked .trackName:before{content:'○ ';font:12px var(--mono)}

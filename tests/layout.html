@@ -24,6 +24,19 @@ function measure(){
       if(r(child).width>0 && (r(child).right>r(el).right+2 || r(child).left<r(el).left-2))issues.push(name+' ← '+(child.id||child.className));
     }
   }
+  // Force layout after each label, including the idle state. No motion,
+  // crossfade or throttled redraw should hide a moving waveform origin.
+  const fixed=['.sources','#wave','#waveSize','.octaves','#pedal','#rack'].map(id=>doc.querySelector(id));
+  const boxes=()=>fixed.flatMap(el=>{const b=r(el);return [b.x,b.y,b.width,b.height];});
+  const base=boxes(),fields=['instrument','lastPitch','chordName'].map(id=>doc.getElementById(id));
+  const saved=fields.map(el=>el.textContent);
+  const labels=[['Flute','','—'],['Flute','C4 E4 G4','C'],['Flute','C4 E4 G4 B4','B♭maj13(#11)/D♭'],['Concert Grand Piano · Stereo Hall 2026','G2 B2','Cm9']];
+  for(const [index,row] of labels.entries()){
+    fields.forEach((el,i)=>el.textContent=row[i]);
+    const delta=Math.max(...boxes().map((n,i)=>Math.abs(base[i]-n)));
+    if(delta>.1)issues.push('unstable scope '+index+' Δ'+delta+'px');
+  }
+  fields.forEach((el,i)=>el.textContent=saved[i]);
   if(params.has('flow')){
     const canvas=r(doc.getElementById('fallCanvas')),bed=r(doc.querySelector('.keyBed'));
     if(Math.abs(canvas.bottom-bed.top)>1 || Math.abs(canvas.left-bed.left)>1 || Math.abs(canvas.width-bed.width)>1)issues.push('flow alignment');

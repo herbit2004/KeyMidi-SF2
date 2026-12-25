@@ -105,27 +105,36 @@ const Waterfall=(()=>{
       last=y;
     }
   }
-  // Give overlapping voices their own thin columns, grouped by pitch.
-  // Unrelated future notes stay centered even in an orchestral passage.
-  function split(events){
-    const last=new Map();
+  // One pitch, one center line. Back voices show through as wider rims.
+  // Events arrive in attack order. Group only overlapping intervals so a
+  // later, unrelated note on this key still gets a normal silhouette.
+  function stack(events,live=false){
+    const last=new Map(),groups=[];
     for(const e of events){
-      let group=last.get(e.pitch);
-      if(!group || group.end<=e.start+1e-6){
-        group={end:e.end,tracks:[e.t]};
-        last.set(e.pitch,group);
-      }else{
-        group.end=Math.max(e.end,group.end);
-        if(!group.tracks.includes(e.t))group.tracks.push(e.t);
+      let g=last.get(e.pitch);
+      if(!g || g.end<=e.start+1e-6){
+        g={end:e.end,items:[]};
+        last.set(e.pitch,g);groups.push(g);
       }
-      e.group=group;
+      g.end=Math.max(e.end,g.end);
+      g.items.push(e);
     }
-    for(const e of events)if(!e.group.ready){
-      const g=e.group;g.ready=true;
-      if(g.tracks.length>1)g.tracks.sort((a,b)=>s.p.tracks.indexOf(a)-s.p.tracks.indexOf(b));
+    const result=[];
+    for(const {items} of groups){
+      if(items.length===1){result.push({e:items[0],depth:0,count:1});continue;}
+      // Sorting a separate list leaves the live trail in input order.
+      if(live)items.sort((a,b)=>Number(a.up===Infinity)-Number(b.up===Infinity) || a.start-b.start);
+      else items.sort((a,b)=>voiceOrder(a.t,a.start,b.t,b.start));
+      const layers=new Map();
+      for(let i=items.length-1;i>=0;i--){
+        const t=items[i].t;
+        if(!layers.has(t))layers.set(t,layers.size);
+      }
+      for(const e of items)result.push({e,depth:layers.get(e.t),count:layers.size});
     }
+    return result;
   }
-  function bar(e,start,end,up,outline,px){
+  function bar({e,depth,count},start,end,up,outline,px){
     const col=columns.get(e.pitch);
     if(!col || col.x<0 || col.x>w){
       // Out-of-range notes stay at the edge, never on an unrelated key.
@@ -136,9 +145,10 @@ const Waterfall=(()=>{
       }
       return;
     }
-    const voices=e.group.tracks,count=voices.length;
-    const size=col.size*(outline?1.26:1),unit=size/count;
-    const width=Math.max(1,unit-(count>1?.8:0)),x=col.x-size/2+voices.indexOf(e.t)*unit;
+    const size=col.size*(outline?1.26:1);
+    const steps=Math.min(3,count-1);
+    const rim=steps?Math.min(2.65,col.w*(col.black?.145:.165)/steps):0;
+    const width=size+2*Math.min(depth,steps)*rim,x=col.x-width/2;
     const y=h-Math.min(h+14,Math.max(0,end*px)),bottom=h-Math.max(0,start*px);
     if(bottom<=0 || y>h)return;
     const length=Math.max(3,bottom-y),top=bottom-length;
@@ -160,7 +170,13 @@ const Waterfall=(()=>{
         c.globalAlpha=fade;c.fillStyle=color;c.fillRect(x,release,width,1.4);
       }
     }else{
-      c.globalAlpha=opacity;rect(x,top,width,length,Math.min(6,width*.32));
+      const radius=Math.min(6,width*.32);
+      if(count>1 && depth<count-1){
+        // Avoid creating a third, mixed track color through a soft attack.
+        c.globalAlpha=1;c.fillStyle='#16171c';rect(x,top,width,length,radius);
+        c.fillStyle=color;
+      }
+      c.globalAlpha=opacity;rect(x,top,width,length,radius);
       if(length>9 && width>4){
         c.globalAlpha=opacity*.55;c.fillStyle='#fff';
         c.fillRect(x+width*.23,bottom-4,width*.54,1.5);
@@ -185,12 +201,13 @@ const Waterfall=(()=>{
     c.globalAlpha=1;
     grid(now,px);
     const playback=stream.playback(now,span);
-    split(playback);
-    for(const e of playback)bar(e,e.start,e.end,0,false,px);
+    for(const layer of stack(playback))bar(layer,layer.e.start,layer.e.end,0,false,px);
     if(traces.length){
       traces=traces.filter(e=>now-e.end<span);
-      split(traces);
-      for(const e of traces)bar(e,Math.max(0,now-e.end),Math.max(0,now-e.start),now-e.up,true,px);
+      for(const layer of stack(traces,true)){
+        const e=layer.e;
+        bar(layer,Math.max(0,now-e.end),Math.max(0,now-e.start),now-e.up,true,px);
+      }
     }
     c.globalAlpha=1;c.fillStyle=shade;c.fillRect(0,0,w,h);
     c.fillStyle='#ffffff35';c.fillRect(0,h-1,w,1);

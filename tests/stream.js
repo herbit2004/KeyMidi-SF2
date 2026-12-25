@@ -26,8 +26,8 @@ window.workflow=async report=>{
   const color=(el,...tracks)=>{
     const fill=pressed(el);
     const colors=tracks.map(t=>t.color.toLowerCase());
-    assert(colors.length===1?fill===colors[0]:fill.includes('gradient') && colors.every(c=>fill.includes(c)),
-      '按键分色 '+colors.join(' / ')+'，实际 '+fill);
+    assert(colors.length===1?fill===colors[0]:fill.startsWith('linear-gradient(180deg,') && colors.every(c=>fill.includes(c)),
+      '琴键叠色 '+colors.join(' / ')+'，实际 '+fill);
   };
   const ctx=audio.start(),silent=ctx.createGain();
   silent.gain.value=0;audio.limiter.disconnect();audio.limiter.connect(silent).connect(ctx.destination);
@@ -67,6 +67,19 @@ window.workflow=async report=>{
       if(blue?b-red>35 && b-green>10:red-b>35 && red-green>25)hit++;
     }
     return hit;
+  }
+  function verifyUnison(pitch){
+    const {x,size,w}=Waterfall.geometry().get(pitch),r=canvas.getBoundingClientRect();
+    const scale=canvas.width/r.width,ix=Math.floor(x*scale),half=Math.ceil(w*scale*.6);
+    const data=canvas.getContext('2d').getImageData(ix-half,canvas.height-Math.round(28*canvas.height/r.height),half*2+1,1).data;
+    const blue=[],red=[];
+    for(let j=0;j<data.length;j+=4){
+      if(data[j+2]-data[j]>45)blue.push(j/4-half);
+      if(data[j]-data[j+2]>45)red.push(j/4-half);
+    }
+    assert(blue.includes(0) && blue.length>=size*scale*.82 && Math.abs(blue[0]+blue.at(-1))<=2,
+      '前景音符必须保留完整宽度并和黑键居中 '+blue);
+    assert(red[0]<blue[0] && red.at(-1)>blue.at(-1),'后层应从两侧对称露出 '+red);
   }
   const live=pitch=>Waterfall.live().find(row=>row.pitch===pitch && row.end===Infinity);
   const falling=(now=ctx.currentTime)=>Waterfall.stream.playback(now,3);
@@ -122,13 +135,21 @@ window.workflow=async report=>{
     assert(pixels(60)>3,'回放发声时键面上方没有本轨色音符');
     await until(()=>key(61).classList.contains('sounding'),'齐奏黑键未触发');
     color(key(61),a,b);color(key(60),a);
-    report('预备拍、真实 SF2 回放分路、落键时刻和画布像素 · 单轨白键、双轨黑键');
+    await settle();verifyUnison(61);
+    assert(pressed(key(61)).endsWith(b.color+' 4px 100%)'),'同起音时选中轨应占据键面');
+    const d={color:'#ccddff'},lt=keyTracks([{pitch:61,track:a},{pitch:61,track:d,held:true}],
+      [{n:b.notes[0],t:b,at:1}]).get(61);
+    assert(lt.length===3 && lt[0]===a && lt[1]===d && lt[2]===b,'三轨优先级应是实弹、延音、回放');
+    assert(keyTracks([],[{n:b.notes[0],t:b,at:1},{n:a.notes[1],t:a,at:1.7}]).get(61)[0]===a,
+      '较新的起音应位于前层');
+    report('预备拍、真实 SF2 回放分路、落键时刻、单轨白键、双轨黑键原宽居中与叠层像素、三轨优先级');
 
     const heldAt=ctx.currentTime;
     down('KeyZ');down('KeyC');await settle();
     const z=s.live.get('KeyZ'),c=s.live.get('KeyC');
     assert(z?.pitch===60 && c?.pitch===64 && z.record && c.record,'实弹未写入第二轨');
     color(key(60),a,b);color(key(64),b);
+    assert(pressed(key(60)).endsWith(b.color+' 4px 100%)'),'实弹应覆盖回放主色');
     const actual=live(60);
     assert(actual?.t===b && actual.velocity===z.velocity && actual.up===Infinity &&
       actual.start>=heldAt-.02 && actual.start<=ctx.currentTime,'上行音符、力度或时钟错误');

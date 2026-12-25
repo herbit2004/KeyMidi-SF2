@@ -511,17 +511,35 @@ function frame(now){
   raf=requestAnimationFrame(frame);
 }
 // One mapping for the keys, ribbon and waterfall, including unisons.
+// Positive means a is in front. In a true unison prefer the selected track,
+// then the track higher up in the arrangement. Never reorder Session.playing.
+function voiceOrder(a,at,b,bt){
+  return at-bt || Number(a===s.current)-Number(b===s.current) ||
+    s.p.tracks.indexOf(b)-s.p.tracks.indexOf(a);
+}
 function keyTracks(live,heard){
-  const keys=new Map(),order=new Map(s.p.tracks.map((t,i)=>[t,i]));
+  const keys=new Map();
   function add(pitch,t){
     if(!keys.has(pitch))keys.set(pitch,[]);
     const list=keys.get(pitch);
     if(!list.includes(t))list.push(t);
   }
-  for(const k of live)add(k.pitch,k.track);
-  for(const e of heard)add(e.n.midiNote,e.t);
-  for(const tracks of keys.values())if(tracks.length>1)tracks.sort((a,b)=>order.get(a)-order.get(b));
+  // Fingers, pedal, then scheduled notes. The last press is on top.
+  for(const held of [false,true])for(let i=live.length-1;i>=0;i--){
+    const k=live[i];
+    if(!!k.held===held)add(k.pitch,k.track);
+  }
+  for(const e of heard.slice().sort((a,b)=>voiceOrder(b.t,b.at,a.t,a.at)))add(e.n.midiNote,e.t);
   return keys;
+}
+function keyFill(tracks){
+  if(tracks.length===1)return tracks[0].color;
+  const step=Math.min(4,16/(tracks.length-1)),stops=[];
+  for(let i=tracks.length-1;i>=0;i--){
+    const top=(tracks.length-1-i)*step;
+    stops.push(tracks[i].color+' '+top+'px '+(i?(top+step)+'px':'100%'));
+  }
+  return 'linear-gradient(180deg,'+stops.join(',')+')';
 }
 function keyColor(el,tracks){
   if(!tracks){
@@ -530,12 +548,10 @@ function keyColor(el,tracks){
     }
     return;
   }
-  const n=tracks.length;
-  const fill=n===1?tracks[0].color:'linear-gradient(90deg,'+
-    tracks.map((t,i)=>t.color+' '+i*100/n+'% '+(i+1)*100/n+'%').join(',')+')';
+  const fill=keyFill(tracks);
   if(el.style.getPropertyValue('--pressed')===fill)return;
   el.style.setProperty('--pressed',fill);
-  const rgb=parseInt(tracks[Math.floor(n/2)].color.slice(1),16);
+  const rgb=parseInt(tracks[0].color.slice(1),16);
   const luma=(rgb>>16)*.299+((rgb>>8)&255)*.587+(rgb&255)*.114;
   el.style.setProperty('--ink',luma<132?'#fff':'#15161c');
 }
@@ -543,7 +559,7 @@ function refreshLights(force=false){
   const live=[...s.live.values()], time=audio.ctx?.currentTime ?? 0;
   const heard=s.playing.filter(e=>e.at<=time && e.until>time);
   const liveSet=new Set(live.map(k=>k.pitch)), playSet=new Set(heard.map(e=>e.n.midiNote));
-  const light=s.key+'|'+heard.map(e=>e.at).join()+'|'+live.map(k=>k.pitch+'-'+k.track.patch+(k.held?'*':'')).join()+'/'+heard.map(e=>e.n.midiNote+'-'+e.t.patch).join()+'/'+s.pedals.size;
+  const light=s.p.tracks.indexOf(s.current)+'|'+s.key+'|'+heard.map(e=>e.at).join()+'|'+live.map(k=>k.pitch+'-'+k.track.patch+(k.held?'*':'')).join()+'/'+heard.map(e=>e.n.midiNote+'-'+e.t.patch).join()+'/'+s.pedals.size;
   if(force || light!==lastKeys){
     harmonyUpdate(live,heard);
     const changed=light!==lastKeys;
