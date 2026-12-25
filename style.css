@@ -1405,3 +1405,60 @@ dialog.library{width:min(692px,96vw);background:#202127}
   #recordForm .buttons button{padding:0 6px;font-size:12px}
   #takeList button:last-child small:first-of-type:not(:last-child){display:none}
 }
+
+/* Keyboard routing. Keep performance controls compact when disabled. */
+.controls #tone.layered{position:relative}
+#tone.layered:after{content:'分区';color:var(--aqua);font-size:10px;letter-spacing:0}
+.key .keyLayers{position:absolute;bottom:3px;left:13%;width:74%;height:3px;border-radius:4px;pointer-events:none;z-index:1}
+.key:is(.live,.sounding) .keyLayers{opacity:.25}
+#keyHint{max-width:95vw;overflow:hidden;text-overflow:ellipsis}
+#layerEditor{--label:132px}
+.layerSwitch{gap:5px;margin-top:5px;font-size:13px}
+.layerSwitch label{display:flex;align-items:center;gap:5px;cursor:pointer;margin-left:-2px}
+.layerSwitch button{font-size:12px;color:#c3b7ff;background:#b39aff0e}
+#layerEditor p{font-size:12px;line-height:1.6;color:#b6b7c6;margin:9px 0 14px}
+.layerScale,.layerRow{display:grid;grid-template-columns:var(--label) minmax(0,1fr);align-items:center;padding-right:8px;gap:8px}
+.layerScale{color:#a4a6b1;font-size:11px;margin-bottom:4px}
+.layerScale div{height:16px;position:relative;font:10px var(--mono)}
+.layerScale div span{position:absolute}
+#layerRows{max-height:24dvh;min-height:44px;overflow-y:auto}
+.layerRow{height:42px;border-radius:9px}
+.layerRow.focused{background:#ffffff09}
+.layerRow input{accent-color:var(--part);cursor:pointer}
+.layerRow button{min-height:30px;display:block;flex:1;min-width:0;text-overflow:ellipsis;overflow:hidden;text-align:left;font-size:13px;color:var(--part);padding-inline:5px}
+.layerRail{height:29px;border-radius:7px;background:repeating-linear-gradient(90deg,#ffffff10 0 1px,transparent 1px 9.375%),#1a1b20;position:relative;touch-action:none;cursor:crosshair}
+.layerPart{position:absolute;display:flex;align-items:center;justify-content:center;inset-block:0;border-radius:7px;
+  color:var(--part);background:color-mix(in srgb,var(--part) 20%,#111219);cursor:grab;min-width:4px}
+.layerPart:active{cursor:grabbing}
+.layerRow.muted .layerPart{opacity:.44}
+.layerPart span{font:11px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-inline:12px;pointer-events:none}
+.layerPart i{position:absolute;inset-block:0;width:14px;cursor:ew-resize;display:grid;place-items:center}
+.layerPart i:after{content:"";height:13px;width:2px;border-radius:2px;background:currentColor}
+.layerPart [data-edge=low]{left:-2px}
+.layerPart [data-edge=high]{right:-2px}
+.addLayer{gap:10px;margin:9px 0 15px;justify-content:end}
+.addLayer select{padding:6px 9px;max-width:62%;font-size:12px;color:#d7d9e5}
+.addLayer button,.layerTitle button{font-size:12px;color:#c8c1ee;padding:0 8px}
+.addLayer svg,.layerTitle svg{width:15px;height:15px}
+.layerTitle{border-top:1px solid #ffffff14;padding-top:13px;gap:8px}
+.layerTitle b{font-size:18px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.layerGrid{margin-top:12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 27px;font-size:12px;color:#c6c8d6}
+.layerGrid .row{gap:6px;justify-content:space-between}
+.layerGrid .row>span{margin-right:auto}
+.layerGrid .row :is(input,select){padding:6px;width:31%;font:12px var(--mono);color:white}
+#toneFields{margin-top:18px}
+#toneFields label{display:flex;align-items:center;gap:8px}
+#toneFields input{flex:1;padding:0;cursor:pointer}
+#toneFields output{width:52px;text-align:right;color:white;font:11px var(--mono)}
+#layerInfo{white-space:normal}
+@media(max-width:610px){
+  #layerEditor{--label:96px}
+  .layerSwitch{font-size:12px;flex-wrap:wrap}
+  .layerSwitch button{padding-inline:6px}
+  .layerGrid{grid-template-columns:1fr;gap:8px}
+  .layerScale div span:nth-child(even){display:none}
+  .layerRow button{font-size:12px}
+  #layerEditor .buttons{gap:3px}
+  #layerRows{max-height:19dvh}
+}
+@media(max-width:700px){#tone.layered:after{content:"";width:5px;height:5px;background:var(--aqua);border-radius:100%}}

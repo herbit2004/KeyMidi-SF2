@@ -135,3 +135,8 @@ python3 tools/serve.py
 
 - [网页](http://127.0.0.1:8765/tests/workflow.html?takes) 与[内嵌版](http://127.0.0.1:8765/tests/workflow.html?takes&package) 用浏览器音频时钟和模拟输入检查 A–B 自动停止、1/4 拍量化、两遍试听与选择、撤销、JSON 重新打开并采用原录音。
 - Node 测试另覆盖预备拍、50% 量化、空录、单录控制器、区间边界、跨圈长音与非法数据。未接入实体 MIDI 设备。
+
+## v1.9 分区和调音
+
+- [网页](http://127.0.0.1:8765/tests/workflow.html?layers) 与[内嵌版](http://127.0.0.1:8765/tests/workflow.html?layers&package) 检查左右分区、拖动边界、添加取消、重叠区和力度层、两轨延音、录制、回读、回放与撤销。
+- 音频测试页用同一个合成测试 SF2 比较起音、低通、共振和释放，验证共用采样的其他轨道保持基准波形。MIDI 通道分配使用模拟输出端口验证。

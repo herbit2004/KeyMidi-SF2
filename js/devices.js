@@ -18,9 +18,10 @@ class MidiPort {
   }
   prepare(session){
     this.stop();this.failed=false;
-    const tracks=session.p.tracks.filter(t=>session.audible(t) && !session.capture?.armed.has(t));
+    const all=session.p.tracks.filter(t=>session.audible(t));
+    const tracks=all.filter(t=>!session.capture?.armed.has(t));
     try{
-      this.assignment=Midi.assign(tracks);
+      this.assignment=Midi.assign(all);
       this.messages=Midi.messages(tracks,this.assignment).flatMap(t=>t.events);
       this.messages.sort((a,b)=>a.beat-b.beat||a.order-b.order);
     }catch(err){
@@ -69,8 +70,12 @@ class MidiPort {
       this.reset(time(this.end));this.cut=true;
     }
   }
-  liveOn(id,track,pitch,velocity,patch){
+  liveOn(id,track,pitch,velocity,patch,parts){
     if(!this.thru)return;
+    if(parts && !this.assignment?.has(track)){
+      try{this.assignment=Midi.assign(parts);}
+      catch(err){this.notify('分区 MIDI 输出 · '+err.message);return;}
+    }
     const ch=track.channel??this.assignment?.get(track)??(patch.startsWith('128:')?9:0);
     if(this.patches.get(ch)!==patch){
       for(const d of Midi.preset(patch,ch))this.send(d);
@@ -92,7 +97,7 @@ class MidiPort {
       try{this.port.clear?.();}catch{}
       this.reset();
     }
-    this.touched.clear();this.live.clear();this.patches.clear();
+    this.touched.clear();this.live.clear();this.patches.clear();this.assignment=null;
   }
 }
 if(typeof module!=='undefined')module.exports=MidiPort;
@@ -135,13 +140,13 @@ function midiMessage(event){
     if(!track)return;
   }
   if(type===9 && value>0){
-    if(s.live.has(id))s.release(id);
-    s.noteOn(id,key,value,track);
+    if(s.live.has(id)||s.layerKeys.has(id))s.release(id);
+    s.noteOn(id,key,value,route==='channels'?track:undefined);
   }else if(type===8 || type===9)s.noteOff(id,type===8?value:0);
-  else if(type===11 && key===64)s.sustain(src,value>=64,track,value);
+  else if(type===11 && key===64)s.sustain(src,value>=64,route==='channels' || !s.p.layers?track:null,value);
   else{
     const e=Project.events.fromBytes(status,key,value);
-    if(e)s.control(track,e);
+    if(e)for(const t of route==='channels'?[track]:s.layerTargets())s.control(t,e);
   }
 }
 function midiInputs(){

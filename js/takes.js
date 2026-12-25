@@ -43,7 +43,8 @@ const TakeBank=(()=>{
     if(s.recordMode==='overdub')return null;
     const r=s.p.range;
     if(!r || r.end-r.start<1/16)throw Error('请先设置 A–B 录音区间');
-    return {start:r.start,end:r.end,mode:s.recordMode,armed:new Set([s.current]),tracks:new Map(),seen:new WeakMap()};
+    const layers=Project.keyLayers(s.p);
+    return {start:r.start,end:r.end,mode:s.recordMode,armed:new Set(layers.length?layers:[s.current]),tracks:new Map(),seen:new WeakMap()};
   }
   function add(batch,t,pass,entry,key){
     if(!batch)return;

@@ -125,6 +125,18 @@ async function main(){
   assert(Math.abs(tf-424)<6,'跨区移调与微调 '+tf);
   const [dry]=await dual({}),[half]=await dual({level:.5});
   assert(Math.abs(rms(half)/rms(dry)-.5)<.001,'独立音量');
+  const [gentle]=await dual({tone:{attack:240}});
+  const [dark]=await dual({tone:{brightness:-72}});
+  const [tail]=await dual({tone:{release:1250}});
+  const [resonant]=await dual({tone:{brightness:-72,resonance:9}});
+  const [unmodified]=await dual({});
+  const gain=(a,b,start,end)=>rms(a,start,end)/Math.max(1e-9,rms(b,start,end));
+  const onset=gain(gentle,dry,1000,2500),filter=gain(dark,dry,3000,8500);
+  assert(onset<.4 && filter<.85,'独立起音与滤波 '+onset+' / '+filter);
+  assert(rms(tail,14500,16000)>rms(dry,14500,16000)+.000001,'延长释放');
+  assert(Math.abs(gain(resonant,dark,3000,8500)-1)>.02,'轨道共振');
+  assert(unmodified.every((v,i)=>Math.abs(v-dry[i])<1e-6),'共用音色库不受影响');
+  log('分轨调音 · 起音能量比 '+onset.toFixed(3)+'，低通比 '+filter.toFixed(3)+'，释放、共振和原预设隔离通过');
   for(const k of ['echoSend','roomSend','chorusSend']){
     const [wet]=await dual({[k]:.75});
     const diff=Math.max(...wet.map((x,i)=>Math.abs(x-dry[i])));

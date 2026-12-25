@@ -372,6 +372,12 @@ class Sampler {
       const raw=pitch-(track.transpose||0);
       const values=SFMod.evaluate(base,expression?.initial,key,vel,raw);
       const r=SFMod.prepare(base,values);
+      // SFMod.prepare returns a voice-local copy. Tone settings therefore
+      // leave shared samples, generators and other tracks on this bank intact.
+      if(track.tone){
+        r.cutoff+=100*(track.tone.brightness||0);
+        r.resonance=(r.resonance||0)+10*(track.tone.resonance||0);
+      }
       const src=c.createBufferSource(), amp=c.createGain(), pan=c.createStereoPanner();
       src.buffer=font.buffer(c,r);
       src.playbackRate.value=bound(2**(((key-r.root)*r.scale+r.tune+(track.detune||0))/1200)*r.sample.rate/src.buffer.sampleRate, .001, 512);
@@ -396,7 +402,7 @@ class Sampler {
         {key,raw,velocity:vel,at,expression,values,base,wet:this.effects});
       controls.output.connect(input);
       const peak=bound(r.gain,.000001,2);
-      const t0=at+seconds(r.delay), t1=t0+seconds(r.attack), t2=t1+seconds(r.hold+r.keyHold*(60-key));
+      const t0=at+seconds(r.delay), t1=t0+seconds(r.attack)+(track.tone?.attack||0)/1000, t2=t1+seconds(r.hold+r.keyHold*(60-key));
       const decay=seconds(r.decay+r.keyDecay*(60-key));
       const sustain=Math.max(.00001,r.sustain);
       const t3=t2+decay*(-Math.log10(sustain)/5);
@@ -414,7 +420,7 @@ class Sampler {
         if (off<=time && !cut) return;
         if(!cut)mod.release(time);
         off=time;
-        const tail=cut ? .012 : bound(seconds(r.release),.018,12);
+        const tail=cut ? .012 : bound(track.tone?.release?track.tone.release/1000:seconds(r.release),.018,12);
         if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(time);
         else {
           const value=time<t0 ? 0 : time<t1 ? peak*(time-t0)/(t1-t0) :

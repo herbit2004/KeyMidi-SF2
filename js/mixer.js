@@ -120,9 +120,11 @@ const Mixer=(()=>{
   function inspector(t){
     current=t;display=trackName(t);
     detail.innerHTML='<div class="row"><b title="'+esc(display)+'">'+esc(display)+'</b><span class="spacer"></span>'+
+      '<button id="mixLayers" title="分区与音色">分区</button>'+
       '<button id="mixCC" title="在控制区编辑音量、声像或效果发送">自动化 '+icon('down')+'</button>'+
       '<button id="mixReset" title="重置这一轨的混音">'+icon('reset')+'</button></div>';
     for(const name of ['pan','transpose','detune','echoSend','roomSend','chorusSend'])detail.append(fader(t,name));
+    $('mixLayers').onclick=()=>Layers.open(t);
     $('mixReset').onclick=()=>{
       if(s.recording)return;
       Object.assign(t,Project.mixDefaults);s.commit();
@@ -131,6 +133,7 @@ const Mixer=(()=>{
       MidiEvents.label({type:'cc',number:num}),()=>{
         if(!$('stage').hidden)Stage.mode(false);
         if(innerWidth<1250)open(false);
+        if(Arrangement.visible())Arrangement.open(false);
         Lanes.select('cc',num);
       }
     ]));

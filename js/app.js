@@ -503,6 +503,7 @@ function trackMenu(el,i){
   popup(el,[
     ['更换音色',()=>library('change',i)],
     ['混音台',()=>{s.choose(i);Mixer.open(true);}],
+    ['分区与音色…',()=>Layers.open(track),track.zone && s.p.layers?'已启用':'叠奏'],
     ['鼓组步进…',()=>Drums.open(track)],
     ['MIDI 事件',()=>{s.choose(i);Lanes.list();},track.channel==null?'自动':'CH '+(track.channel+1)],
     ['名称、音量和通道',()=>{
@@ -672,6 +673,7 @@ $('project').onclick=()=>{
       try{const raw=JSON.parse(draft);loadProject(Project.parse(raw),raw.fx);}catch(err){toast(err.message);}
     },'',!draft],
     ['打开和弦练习',()=>loadProject(Project.create(true))],
+    ['分区与音色…',()=>Layers.open(),'键盘'],
     ['段落与片段…',()=>Sections.open()],
     ['使用说明与快捷键',()=>$('help').click()],
     null,['保存工程 JSON',()=>download(),'⌘ S'],['导出 MIDI',()=>download(true)],['导出音频…',()=>Bounce.open(),'WAV · ZIP']
@@ -679,6 +681,7 @@ $('project').onclick=()=>{
 };
 $('add').onclick=()=>library('add');
 $('bank').onclick=$('tone').onclick=()=>library();
+$('tone').oncontextmenu=e=>{e.preventDefault();Layers.open();};
 
 function loopSelection(){
   const r=Edits.bounds(s.selected);
@@ -866,14 +869,30 @@ function refreshKeyRanges(){
   hoverKey=null;
   $('keyHint').hidden=true;
   const patch=s.current.patch,bank=fontFor(patch),preset=patchFor(patch);
+  const layers=Project.keyLayers(s.p);
+  $('tone').classList.toggle('layered',!!layers.length);
+  $('tone').title=layers.length?'分区已启用 · '+layers.length+' 轨 · 右键调整':'选择演奏音色，保留已有录音';
   for(const el of $('keyboard').children){
     const pitch=+el.dataset.pitch;
-    const usable=preset && bank.match(preset,Project.pitch(s.current,pitch),s.velocity).length;
-    el.classList.toggle('outside',!!preset && !usable);
+    const voices=layers.length?layerMatches(pitch):[];
+    const usable=layers.length?voices.length:preset && bank.match(preset,Project.pitch(s.current,pitch),s.velocity).length;
+    el.classList.toggle('outside',!!(layers.length||preset) && !usable);
+    let line=el.querySelector('.keyLayers');
+    if(!voices.length)line?.remove();
+    else{
+      if(!line){line=document.createElement('i');line.className='keyLayers';el.append(line);}
+      line.style.background='linear-gradient(to right,'+voices.map((t,i)=>t.color+' '+i*100/voices.length+'% '+(i+1)*100/voices.length+'%').join(',')+')';
+    }
     el.classList.remove('related');
     el.style.setProperty('--tone',s.current.color);
   }
   describeKey();
+}
+function layerMatches(pitch){
+  return s.layerTargets(pitch).filter(t=>{
+    const preset=patchFor(t.patch,t);
+    return preset && fontFor(t.patch,t).match(preset,Project.pitch(t,pitch),s.velocity).length;
+  });
 }
 function describeKey(note,element=null){
   const pitch=note?.pitch ?? note?.midiNote;
@@ -897,7 +916,11 @@ function describeKey(note,element=null){
     const p=Project.pitch(t,+el.dataset.pitch);
     el.classList.toggle('related',!!first && p>=first.lo && p<=first.hi);
   }
-  hint.textContent=caption;
+  if(Project.keyLayers(s.p).length){
+    const tracks=layerMatches(pitch);
+    hint.textContent=Project.noteName(pitch)+' · '+(tracks.map(trackName).join(' + ')||'未分配分区');
+    for(const key of $('keyboard').children)key.classList.toggle('related',tracks.some(t=>Project.accepts(t.zone,+key.dataset.pitch,s.velocity)));
+  }else hint.textContent=caption;
   hint.hidden=false;
   const r=element.getBoundingClientRect();
   const left=bound(r.left+r.width/2-hint.offsetWidth/2,5,innerWidth-hint.offsetWidth-5);

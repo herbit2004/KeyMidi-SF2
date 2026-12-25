@@ -47,6 +47,15 @@ const Project = (() => {
   };
   const mixDefaults=Object.fromEntries(Object.entries(mix).map(([k,d])=>[k,d[3]]));
   const pitch=(t,n)=>n+(t.transpose||0);
+  const toneFields={
+    attack:['起音延迟',0,1500,' ms'],release:['释放时间',0,5000,' ms'],
+    brightness:['滤波亮度',-72,24,' 半音'],resonance:['共振',0,12,' dB']
+  };
+  const baseZone={low:0,high:127,min:1,max:127};
+  const keyLayers=p=>p.layers?p.tracks.filter(t=>t.zone):[];
+  function accepts(zone,pitch,velocity){
+    return pitch>=zone.low && pitch<=zone.high && velocity>=zone.min && velocity<=zone.max;
+  }
   function track(patch,index,extra={}) {
     return {instrument:alias(patch)?.id ?? 'sf2:'+patch, patch, name:'', notes:[], color:colorFor(patch,index),
       mute:false, solo:false, visible:true, ...mixDefaults, channel:null, events:[], clips:[], ...extra};
@@ -118,6 +127,15 @@ const Project = (() => {
         tr.fontId=t.fontId;
         tr.fontName=String(t.fontName||'').slice(0,255);
       }
+      if(t.zone!=null){
+        const low=number(t.zone.low,0,127,'分区低音',true),min=number(t.zone.min,1,127,'分区最小力度',true);
+        tr.zone={low,high:number(t.zone.high,low,127,'分区高音',true),min,max:number(t.zone.max,min,127,'分区最大力度',true)};
+      }
+      if(t.tone!=null){
+        tr.tone={};
+        for(const [key,[label,lo,hi]] of Object.entries(toneFields))
+          tr.tone[key]=number(t.tone[key]??0,lo,hi,label,true);
+      }
       tr.clips=segments(t.clips);
       Object.assign(tr,events.normalize(t,number));
       if (/^#[0-9a-f]{6}$/i.test(t.color)) tr.color=t.color;
@@ -136,6 +154,7 @@ const Project = (() => {
       if(t.takes!=null)tr.takes=takes.parse(t.takes,number,parseNote,events);
       return tr;
     });
+    if(obj.layers && p.tracks.some(t=>t.zone))p.layers=true;
     events.compile(p);
     return p;
   }
@@ -146,6 +165,6 @@ const Project = (() => {
   const unit=p=>4/p.denominator;
   const bar=p=>(p.beatsPerMeasure||4)*unit(p);
   const clock=events.clock;
-  return {clock,events,mix,mixDefaults,pitch,library,alias,legacy,keys,colors,colorFor,noteName,create,track,parse,json,unit,bar};
+  return {clock,events,toneFields,baseZone,keyLayers,accepts,mix,mixDefaults,pitch,library,alias,legacy,keys,colors,colorFor,noteName,create,track,parse,json,unit,bar};
 })();
 if(typeof module!=='undefined') module.exports=Project;

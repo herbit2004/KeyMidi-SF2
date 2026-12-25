@@ -12,6 +12,7 @@ class Session {
     this.selected=new Set();
     this.clipboard=[];
     this.live=new Map();
+    this.layerKeys=new Map();
     this.pedals=new Set();
     this.pedalTargets=new Map();
     this.controls=new Map();
@@ -291,13 +292,32 @@ class Session {
     if(state?.program==null)return t.patch;
     return (t.channel===9 || t.patch.startsWith('128:')?128:state.bank)+':'+state.program;
   }
-  noteOn(id,pitch,velocity=this.velocity,track=this.current){
+  layerTargets(pitch,velocity=this.velocity){
+    const layers=Project.keyLayers(this.p);
+    if(!layers.length)return [this.current];
+    const solo=this.p.tracks.some(t=>t.visible && t.solo);
+    return layers.filter(t=>t.visible && !t.mute && t.level>0 && (!solo || t.solo) &&
+      (pitch==null || Project.accepts(t.zone,pitch,velocity)));
+  }
+  noteOn(id,pitch,velocity=this.velocity,track){
+    if(this.live.has(id) || this.layerKeys.has(id))return;
+    if(track || !this.p.layers)return this.startVoice(id,pitch,velocity,track||this.current);
+    const voices=[];
+    for(const t of this.layerTargets(pitch,velocity)){
+      const voice=Symbol();
+      this.startVoice(voice,pitch,velocity,t,true);
+      if(this.live.has(voice))voices.push(voice);
+    }
+    if(voices.length)this.layerKeys.set(id,voices);
+    else this.notify('此音高或力度没有可用分区');
+  }
+  startVoice(id,pitch,velocity,track,layered=false){
     if(pitch<0 || pitch>127 || this.live.has(id))return;
     const state=this.controls.get(track),program=this.resolve(track,state);
     const font=this.audio.bankFor(program,track), patch=font?.index.get(program);
-    if(!patch){this.notify('请选择可用的音色');return;}
+    if(!patch){if(!layered)this.notify('请选择可用的音色');return;}
     const regions=font.match(patch,Project.pitch(track,pitch),velocity);
-    if(!regions.length){this.notify('该音色未覆盖此音高或力度');return;}
+    if(!regions.length){if(!layered)this.notify('该音色未覆盖此音高或力度');return;}
     for (const [other,k] of this.live) {
       if(k.held && k.track===track && k.pitch===pitch){
         if(k.record)k.record.choke=true;
@@ -307,7 +327,7 @@ class Session {
     const start=this.beat;
     const off=this.audio.play(track,pitch,velocity,undefined,undefined,false,regions,
       state?{initial:state,changes:[]}:undefined,program);
-    this.output?.liveOn(id,track,pitch,velocity,program);
+    this.output?.liveOn(id,track,pitch,velocity,program,layered?this.layerTargets():undefined);
     const k={track,pitch,soundingPitch:Project.pitch(track,pitch),velocity,off,held:false};
     this.live.set(id,k);
     if(this.recording && !this.counting){
@@ -339,6 +359,11 @@ class Session {
     RecordingData.add(this.capture,k.track,k.pass,k.record,'notes');
   }
   release(id){
+    if(this.layerKeys.has(id)){
+      const ids=this.layerKeys.get(id);this.layerKeys.delete(id);
+      for(const voice of ids)this.release(voice);
+      return;
+    }
     const k=this.live.get(id);
     if(!k)return;
     k.off();this.output?.liveOff(k.outputId??id);
@@ -357,6 +382,11 @@ class Session {
     return false;
   }
   noteOff(id,velocity=0){
+    if(this.layerKeys.has(id)){
+      const ids=this.layerKeys.get(id);this.layerKeys.delete(id);
+      for(const voice of ids)this.noteOff(voice,velocity);
+      return;
+    }
     const k=this.live.get(id);
     if(!k)return;
     if(k.record){
@@ -375,7 +405,7 @@ class Session {
   }
   sustain(id,on,t=null,value=on?127:0){
     const target=this.pedalTargets.get(id)??t;
-    const tracks=target?[target]:[...new Set([this.current,...[...this.live.values()].map(k=>k.track)])];
+    const tracks=target?[target]:[...new Set([...this.layerTargets(),...[...this.live.values()].map(k=>k.track)])];
     const held=tracks.map(track=>this.damped(track));
     if(on){this.pedals.add(id);this.pedalTargets.set(id,t);}
     else{this.pedals.delete(id);this.pedalTargets.delete(id);}
@@ -395,6 +425,7 @@ class Session {
   allOff(){
     for(const source of [...this.pedals])this.sustain(source,false);
     for(const t of [...this.sostenuto])this.control(t,{type:'cc',number:66,value:0});
+    this.layerKeys.clear();
     for(const id of this.live.keys())this.release(id);
     this.change('live');
   }
