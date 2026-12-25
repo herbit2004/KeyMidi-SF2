@@ -20,8 +20,8 @@ function fixture(p){
   const audio={
     ctx:{currentTime:10},font,bankFor:()=>font,silence(){},start(){},
     tick(at,major){clicks.push([at,major]);},
-    play(t,k,v,at,length,playback,regions,expression,program){
-      if(playback)fired.push({t,k,v,at,length,expression,program});
+    play(t,k,v,at,length,playback,regions,expression,program,elapsed=0){
+      if(playback)fired.push({t,k,v,at,length,expression,program,elapsed});
       return ()=>{};
     }
   };
@@ -64,7 +64,7 @@ test('音流 · 预备拍不提前落键，6/8 附点节拍、变速变拍及跨
   s.countIn=1;s.metronome=true;start(true);
   const grid=stream.grid(10,6.1);
   assert.deepEqual(grid.filter(e=>e.countIn).map(e=>[e.time,e.major]),
-    [[0,true],[.25,false],[.5,false],[.75,false],[1,false],[1.25,false]]);
+    [[0,true],[.75,false]]);
   assert.deepEqual(grid.filter(e=>!e.countIn).map(e=>[e.time,e.bar,e.major]),
     [[1.5,1,true],[2.25,1,false],[3,2,true],[4,2,false],[5,2,false],[6,3,true]]);
   assert.deepEqual(stream.playback(10,1),[]);
@@ -254,4 +254,21 @@ test('音流 · 实际九轨音符与 22 ms 音频调度窗口逐帧一致，预
     }
   }
   s.stop();
+});
+
+test('定位到踏板和长音中间时传入真实经过秒数，变速与循环均不重复音头',()=>{
+  const p=Project.create();
+  p.bpm=120;p.tempos=[{beat:1,bpm:60}];
+  const t=p.tracks[0];
+  t.notes=[note(0,.5,60),note(.5,4,64),note(2,3,67)];
+  t.events=[cc(.25,64,127),cc(3.75,64,0)];
+  const {s,start,fired,step}=fixture(p);
+  s.setRange(1.5,3);s.seek(2);start();
+  try{
+    assert.deepEqual(fired.map(e=>[e.k,round(e.elapsed),round(e.length)]),[[60,1.5,1],[64,1.25,1],[67,0,1]]);
+    step(.94);
+    assert.deepEqual(fired.slice(3).map(e=>[e.k,round(e.elapsed),round(e.length)]),[[60,1,1.5],[64,.75,1.5]]);
+    s.seek(2.5);
+    assert.deepEqual(fired.slice(5).map(e=>[e.k,round(e.elapsed)]),[[60,2],[64,1.75],[67,.5]]);
+  }finally{s.stop();}
 });

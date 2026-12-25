@@ -386,7 +386,7 @@ sectionJump.onkeydown=e=>{
   if(!menu.hidden)(menu.querySelector('[aria-current]')||menu.querySelector('button'))?.focus();
 };
 function updateHead(){
-  const remaining=s.counting?Math.ceil((s.anchorTime-audio.ctx.currentTime)/s.countStep):0;
+  const remaining=s.counting?Math.max(1,Math.ceil((s.anchorTime-audio.ctx.currentTime)/s.countStep-1e-8)):0;
   if(remaining!==updateHead.last){
     updateHead.last=remaining;
     $('countdown').hidden=!remaining;

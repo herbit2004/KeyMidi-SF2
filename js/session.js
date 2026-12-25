@@ -191,7 +191,13 @@ class Session {
   }
   copy(cut=false){
     if(!this.selected.size)return;
-    this.clipboard=[...this.selected].map(n=>({note:{...n},track:this.owners.get(n)}));
+    // History rebuilds track objects. Keep the part's identity at copy time,
+    // even if the live track is renamed or reassigned before an undo.
+    const origins=new Map(this.p.tracks.map((track,index)=>{
+      const {patch,fontId,fontName,channel,midiSource,name}=track;
+      return [track,{track,index,patch,fontId,fontName,channel,midiSource,name}];
+    }));
+    this.clipboard=[...this.selected].map(n=>({note:{...n},origin:origins.get(this.owners.get(n))}));
     if(cut)this.remove();
     this.notify((cut?'已剪切 ':'已复制 ')+this.clipboard.length+' 个音符');
   }
@@ -200,9 +206,26 @@ class Session {
     const start=this.clipboard.reduce((min,it)=>Math.min(min,it.note.startTime),Infinity);
     const offset=this.quantize(at)-start;
     this.selected.clear();
-    for(const {track,note} of this.clipboard){
-      let target=this.p.tracks.includes(track)?track:this.p.tracks.find(t=>t.patch===track.patch && t.fontId===track.fontId);
-      if(!target){target=Project.track(track.patch,this.p.tracks.length,{fontId:track.fontId,fontName:track.fontName});this.p.tracks.push(target);}
+    const destinations=new Map(),tracks=this.p.tracks;
+    for(const {origin,note} of this.clipboard){
+      let target=destinations.get(origin);
+      if(!target){
+        const {track,index,patch,fontId,fontName}=origin;
+        if(tracks.includes(track))target=track;
+        else{
+          // Two hands can share one piano. Prefer their MIDI routing, then
+          // their names and original slots, before the legacy preset fallback.
+          let parts=tracks.filter(t=>t.patch===patch && t.fontId===fontId);
+          for(const field of ['channel','midiSource','name']){
+            if(parts.length<2)break;
+            const matches=parts.filter(t=>t[field]===origin[field]);
+            if(matches.length)parts=matches;
+          }
+          target=parts.includes(tracks[index])?tracks[index]:parts[0];
+        }
+        if(!target){target=Project.track(patch,tracks.length,{fontId,fontName});tracks.push(target);}
+        destinations.set(origin,target);
+      }
       const n={...note,startTime:note.startTime+offset,endTime:note.endTime+offset};
       target.visible=true;
       target.notes.push(n);
@@ -478,8 +501,11 @@ class Session {
     this.output?.prepare(this);
     this.resetPass(0,start);
     const meter=this.map.meter(start);
-    this.countStep=meter.unit/this.speed;
-    this.countBeats=meter.beatsPerMeasure||4;
+    // Match the metronome's compound beat (e.g. three dotted quarters in
+    // 9/8). Irregular groups still need an exact whole-bar lead-in.
+    const clicks=meter.bar/meter.click;
+    this.countBeats=Math.abs(clicks-Math.round(clicks))<1e-8?Math.round(clicks):(meter.beatsPerMeasure||4);
+    this.countStep=meter.bar/this.countBeats/this.speed;
     this.countTotal=this.countBeats*count;
     this.nextCount=0;
     this.anchorTime=this.audio.ctx.currentTime+this.countTotal*this.countStep;
@@ -493,14 +519,14 @@ class Session {
       // Carry only notes still held across the seek / loop boundary. Exact
       // starts are consumed once by the normal look-ahead cursor.
       if(beat>0)for(const n of q.idx.between(beat,beat)){
-        if(n.startTime<beat && n.endTime>beat)this.due.push({n,t:q.t});
+        if(n.startTime<beat && n.endTime>beat)this.due.push({n,t:q.t,resume:true});
       }
     }
     this.iteration=pass;
     this.nextClick=this.map.clickAt(beat);
     this.output?.seek(beat,this.endBeat);
   }
-  trigger(n,t,base,now){
+  trigger(n,t,base,now,resume=false){
     if(n.velocity<=0 || n.muted)return;
     const at=Math.max(now,this.anchorTime,base+this.map.seconds(Math.max(this.beginBeat,n.startTime)));
     const lane=this.automation.lanes.get(t);
@@ -514,7 +540,10 @@ class Session {
     if(!patch)return;
     const regions=font.match(patch,Project.pitch(t,n.midiNote),n.velocity);
     if(!regions.length)return;
-    this.audio.play(t,n.midiNote,n.velocity,at,until-at,true,regions,expression,program);
+    // Only a held note crossing a seek, pause or loop needs an offset.
+    // Ordinary scheduling jitter must never cut off an instrument's attack.
+    const elapsed=resume?Math.max(0,at-base-this.map.seconds(n.startTime)):0;
+    this.audio.play(t,n.midiNote,n.velocity,at,until-at,true,regions,expression,program,elapsed);
     this.playing.push({n,t,at,until,soundingPitch:Project.pitch(t,n.midiNote)});
   }
   // Audio is scheduled in absolute seconds. Frames only move the cursor.
@@ -575,7 +604,7 @@ class Session {
       }
       if(this.due.length){
         this.due.sort((a,b)=>a.n.startTime-b.n.startTime);
-        for(const {n,t} of this.due)this.trigger(n,t,base,now);
+        for(const {n,t,resume} of this.due)this.trigger(n,t,base,now,resume);
         this.due.length=0;
       }
       if(!this.cycling || base+this.map.seconds(this.endBeat)>=horizon)break;

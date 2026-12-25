@@ -76,6 +76,31 @@ async function main(){
   assert(rms(test.left,sr*1.8)<.000001,'松键后未归零');
   const soft=await render('0:0',60,30);
   assert(soft.energy>0 && soft.energy<piano.energy/2,'力度');
+  // A held or pedal-sustained note should resume near its continuous
+  // level, not strike a fresh key. Compare dry, real SF2 renders.
+  async function longVoice(patch,pitch,elapsed,duration){
+    const ctx=new OfflineAudioContext(2,Math.round(sr*duration),sr);
+    const synth=new Sampler(()=>ctx);
+    synth.font=bank;synth.effects=false;synth.fx.room=synth.fx.echo=0;synth.fx.volume=.36;
+    synth.play({patch},pitch,89,0,duration,true,null,undefined,patch,elapsed);
+    return (await ctx.startRendering()).getChannelData(0);
+  }
+  for(const [patch,pitch] of [['0:0',60],['0:24',64]]){
+    const continuous=await longVoice(patch,pitch,0,3.5);
+    for(const seconds of [.5,2.5]){
+      const joined=await longVoice(patch,pitch,seconds,.48);
+      const offset=Math.round(sr*seconds);
+      const near=rms(continuous,offset+800,offset+17500);
+      const resumed=rms(joined,800,17500);
+      const fresh=rms(continuous,800,17500);
+      const diff=20*Math.log10(resumed/near);
+      log(patch+' 定位 '+seconds+' s · 相对连续演奏 '+diff.toFixed(2)+' dB');
+      assert(near>1e-7 && Math.abs(diff)<1.8,'定位后幅度偏差 '+patch+' '+diff);
+      if(seconds>2)assert(resumed<fresh*.62,'定位时出现新的重音 '+patch);
+      assert(Math.abs(joined[0])<1e-5,'定位瞬间爆音');
+    }
+  }
+  assert(!rms(await longVoice('128:0',60,2,.20)),'已放完的非循环单次采样不应重播');
   const drums=bank.index.get('128:0');
   for(let i=35;i<=81;i++){
     assert(bank.match(drums,i,100).length,'未覆盖 GM 鼓键 '+i);

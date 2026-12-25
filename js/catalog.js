@@ -249,7 +249,9 @@ const Catalog=(()=>{
       const solo=project.tracks.some(t=>t.solo && t.visible);
       for(const t of project.tracks){
         if(!t.visible || t.mute || !t.level || (solo&&!t.solo))continue;
-        for(const n of t.notes)if(n.endTime>from)rows.push({t,n:n.startTime<from?{...n,startTime:from}:n});
+        // Preserve each onset so the sampler can resume its decay and the
+        // correct program, even when the preview begins in a pedal tail.
+        for(const n of t.notes)if(n.endTime>from)rows.push({t,n});
       }
       const lanes=Project.events.compile(project,false).lanes;
       playback=auditionRows(rows,from,info.length,false,cursor,()=>{

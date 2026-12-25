@@ -5,18 +5,23 @@ const seconds = tc => tc <= -32768 ? 0 : 2 ** (bound(tc,-12000,8000)/1200);
 
 // Web Audio detune is in cents. This keeps modulation on the audio clock,
 // including when the UI thread is busy or a note is released mid-attack.
-function modulation(ctx,src,filter,region,key,at,canTremolo=false) {
+function modulation(ctx,src,filter,region,key,at,canTremolo=false,elapsed=0) {
   const r=region, envelopes=[], oscillators=[];
-  const t0=at+seconds(r.modDelay);
+  const t0=at-elapsed+seconds(r.modDelay);
   const t1=t0+seconds(r.modAttack);
   const t2=t1+seconds(r.modHold+r.modKeyHold*(60-key));
   const t3=t2+seconds(r.modDecay+r.modKeyDecay*(60-key))*(1-r.modSustain);
   function envelope(param,amount) {
     if(!amount || !param)return;
-    param.setValueAtTime(0,t0);
-    param.linearRampToValueAtTime(amount,t1);
-    param.setValueAtTime(amount,t2);
-    if(t3>t2)param.linearRampToValueAtTime(r.modSustain*amount,t3);
+    if(elapsed){
+      const stage=at<t0?0:at<t1?(at-t0)/(t1-t0):at<=t2?1:
+        at<t3?1-(1-r.modSustain)*(at-t2)/(t3-t2):r.modSustain;
+      param.setValueAtTime(amount*stage,at);
+    }
+    if(t0>=at)param.setValueAtTime(0,t0);
+    if(t1>=at)param.linearRampToValueAtTime(amount,t1);
+    if(t2>=at)param.setValueAtTime(amount,t2);
+    if(t3>t2 && t3>at)param.linearRampToValueAtTime(amount*r.modSustain,t3);
     envelopes.push([param,amount]);
   }
   envelope(filter?.detune,r.modCutoff);
@@ -31,7 +36,7 @@ function modulation(ctx,src,filter,region,key,at,canTremolo=false) {
       if(!osc){
         osc=ctx.createOscillator();
         osc.type='triangle';osc.frequency.value=bound(hz,.01,100);
-        osc.start(Math.max(time,at+seconds(delay)));
+        osc.start(Math.max(time,at-elapsed+seconds(delay)));
         sources.set(group,osc);oscillators.push(osc);
       }
       let item=depths.get(target);
@@ -66,6 +71,16 @@ function modulation(ctx,src,filter,region,key,at,canTremolo=false) {
   };
 }
 
+function tunedRate(rate,m,state=SFMod.neutral){
+  const cents=m[51]*100+m[52]+m[59]+(state.coarse||0)*100+(state.fine||0);
+  return bound(rate*2**(cents/1200),.001,512);
+}
+function loopOffset(src,time){
+  if(!src.loop || time<src.loopEnd)return time;
+  const span=src.loopEnd-src.loopStart;
+  return span>0?src.loopStart+(time-src.loopStart)%span:time;
+}
+
 // A voice has a dedicated expression gain. This lets a held note follow
 // pressure, pitch, dynamic sends and CCs without rewriting its volume envelope.
 function expressiveVoice(ctx,src,pan,filter,region,getReturn,mod,settings){
@@ -84,8 +99,7 @@ function expressiveVoice(ctx,src,pan,filter,region,getReturn,mod,settings){
       else param.setTargetAtTime(val,time,.004);
     };
     mod.update(m,time,first);
-    const tuning=m[51]*100+m[52]+m[59]+(state.coarse||0)*100+(state.fine||0);
-    const next=bound(rate*2**(tuning/1200),.001,512);
+    const next=tunedRate(rate,m,state);
     if(first || lastRate!==next)bends.push([time,next]);
     lastRate=next;set(src.playbackRate,next);
     set(pan.pan,bound(region.pan+m[17]/500,-1,1));
@@ -119,7 +133,7 @@ function expressiveVoice(ctx,src,pan,filter,region,getReturn,mod,settings){
     }
   }
   function position(time){
-    let pos=0;
+    let pos=settings.offset||0;
     for(let i=0;i<bends.length;i++){
       const [from,r]=bends[i];
       if(from>=time)break;
@@ -353,7 +367,7 @@ class Sampler {
     this.voices.add(voice);
   }
   // Resolve all layers, including separately panned stereo samples, once per note.
-  play(track, pitch, velocity, when, duration, playback=false, matched, expression, program=track.patch) {
+  play(track, pitch, velocity, when, duration, playback=false, matched, expression, program=track.patch, elapsed=0) {
     const c=this.start();
     const font=this.bankFor(program,track), preset=font?.index.get(program);
     pitch+=track.transpose||0;
@@ -393,6 +407,11 @@ class Sampler {
         src.loopStart=(r.ls-r.start)/src.buffer.sampleRate;
         src.loopEnd=(r.le-r.start)/src.buffer.sampleRate;
       }
+      // Resume from the current sample loop and envelope stage. The
+      // cursor's tuning approximates any earlier bends without replaying
+      // unbounded automation. A finished one-shot stays silent.
+      const offset=elapsed>0?loopOffset(src,elapsed*tunedRate(src.playbackRate.value,values,expression?.initial)):0;
+      if(offset>=src.buffer.duration)continue;
       let node=src,filter;
       if (r.cutoff+values[8]<13500 || r.modCutoff || r.lfoCutoff || values[10] || values[9] || r.resonance || !playback || expression) {
         filter=c.createBiquadFilter();
@@ -400,26 +419,31 @@ class Sampler {
         filter.Q.value=bound((r.resonance ?? 0)/10-3,-3,18);
         node=node.connect(filter);
       }
-      const mod=modulation(c,src,filter,r,key,at,SFMod.rules(base).some(m=>m.dest===13));
+      const mod=modulation(c,src,filter,r,key,at,SFMod.rules(base).some(m=>m.dest===13),elapsed);
       const afterSource=node;
       if(mod.tremolo)node=node.connect(mod.tremolo);
       pan.pan.value=bound(r.pan,-1,1);
       node.connect(amp).connect(pan);
       const controls=expressiveVoice(c,src,pan,filter,r,cc=>this.midiSend(track,cc),mod,
-        {key,raw,velocity:vel,at,expression,values,base,wet:this.effects});
+        {key,raw,velocity:vel,at,offset,expression,values,base,wet:this.effects});
       controls.output.connect(input);
       const peak=bound(r.gain,.000001,2);
-      const t0=at+seconds(r.delay), t1=t0+seconds(r.attack)+(track.tone?.attack||0)/1000, t2=t1+seconds(r.hold+r.keyHold*(60-key));
+      const t0=at-elapsed+seconds(r.delay), t1=t0+seconds(r.attack)+(track.tone?.attack||0)/1000, t2=t1+seconds(r.hold+r.keyHold*(60-key));
       const decay=seconds(r.decay+r.keyDecay*(60-key));
       const sustain=Math.max(.00001,r.sustain);
       const t3=t2+decay*(-Math.log10(sustain)/5);
       const g=amp.gain;
+      const level=time=>time<t0?0:time<t1?peak*(time-t0)/(t1-t0):
+        time<=t2?peak:time<t3?peak*sustain**((time-t2)/(t3-t2)):peak*sustain;
+      // A short fade prevents a click when entering a non-zero waveform.
+      const fade=elapsed>0?.004:0,resume=at+fade;
       g.setValueAtTime(0,at);
-      g.setValueAtTime(0,t0);
-      g.linearRampToValueAtTime(peak,t1);
-      g.setValueAtTime(peak,t2);
-      if (t3>t2) g.exponentialRampToValueAtTime(peak*sustain,t3);
-      src.start(at);
+      if(fade)g.linearRampToValueAtTime(level(resume),resume);
+      if(t0>=resume)g.setValueAtTime(0,t0);
+      if(t1>=resume)g.linearRampToValueAtTime(peak,t1);
+      if(t2>=resume)g.setValueAtTime(peak,t2);
+      if(t3>t2 && t3>resume)g.exponentialRampToValueAtTime(peak*sustain,t3);
+      src.start(at,offset);
       const voice={track,playback,group:r.group,expression:controls,until:Infinity};
       let off=Infinity,timer,releaseSource;
       const dispose=()=>{clearTimeout(timer);mod.dispose();this.voices.delete(voice);};
@@ -430,8 +454,7 @@ class Sampler {
         const tail=cut ? .012 : bound(track.tone?.release?track.tone.release/1000:seconds(r.release),.018,12);
         if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(time);
         else {
-          const value=time<t0 ? 0 : time<t1 ? peak*(time-t0)/(t1-t0) :
-            time<=t2 ? peak : time<t3 ? peak*sustain**((time-t2)/(t3-t2)) : peak*sustain;
+          const value=time<=at?0:time<resume?level(resume)*(time-at)/fade:level(time);
           g.cancelScheduledValues(time);
           g.linearRampToValueAtTime(value,time);
         }
@@ -445,8 +468,7 @@ class Sampler {
             // loop is a boolean rather than an AudioParam. During offline
             // rendering schedule a nonlooping continuation on the audio clock.
             const {pos,rate}=controls.position(time);
-            const loop=src.loopEnd-src.loopStart;
-            const offset=pos<src.loopEnd?pos:src.loopStart+(pos-src.loopStart)%loop;
+            const offset=loopOffset(src,pos);
             if(offset<src.buffer.duration){
               releaseSource=c.createBufferSource();releaseSource.buffer=src.buffer;
               releaseSource.playbackRate.value=rate;
