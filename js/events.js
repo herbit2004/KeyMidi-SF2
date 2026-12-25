@@ -1,0 +1,193 @@
+'use strict';
+
+// Beat positions are quarter notes, including in an eighth-note meter.
+const MidiEvents=(()=>{
+  function upper(list,beat,key='beat'){
+    let a=0,b=list.length;
+    while(a<b){
+      const i=(a+b)>>>1;
+      if(list[i][key]<=beat)a=i+1;else b=i;
+    }
+    return a;
+  }
+  const last=(list,beat,key)=>list[Math.max(0,upper(list,beat,key)-1)];
+  const empty=Object.freeze([]);
+  const compare=(a,b)=>a.beat-b.beat;
+  function clock(p){
+    const tempos=[{beat:0,bpm:p.bpm,sec:0}],meters=[];
+    for(const t of p.tempos||[]){
+      const prev=tempos.at(-1);
+      tempos.push({...t,sec:prev.sec+(t.beat-prev.beat)*60/prev.bpm});
+    }
+    for(const m of [{beat:0,beatsPerMeasure:p.beatsPerMeasure,denominator:p.denominator},...p.meters||[]]){
+      const prev=meters.at(-1),unit=4/m.denominator;
+      const first=prev?prev.first+Math.ceil((m.beat-prev.beat)/prev.bar-1e-8):1;
+      if(prev)prev.until=m.beat;
+      meters.push({...m,unit,first,bar:(m.beatsPerMeasure||4)*unit,until:Infinity});
+    }
+    const tempo=b=>last(tempos,b),meter=b=>last(meters,b);
+    function seconds(beat){const t=tempo(beat);return t.sec+(beat-t.beat)*60/t.bpm;}
+    function beat(sec){const t=last(tempos,sec,'sec');return t.beat+(sec-t.sec)*t.bpm/60;}
+    function locate(b){
+      const m=meter(b),index=Math.floor((b-m.beat)/m.bar+1e-9);
+      const start=m.beat+index*m.bar,inner=Math.floor((b-start)/m.unit+1e-9);
+      return {bar:m.first+index,part:inner+1,start,tick:Math.round((b-start-inner*m.unit)*(p.ppq||480))};
+    }
+    function ceil(b,byBar=false){
+      const m=meter(b),d=byBar?m.bar:m.unit;
+      return Math.min(m.until,m.beat+Math.ceil((b-m.beat)/d-1e-8)*d);
+    }
+    return {tempos,meters,tempo,meter,seconds,beat,locate,ceil};
+  }
+  function normalize(obj,number,initial=false){
+    const list=(values,fn)=>{
+      if(!Array.isArray(values??[]))throw Error('事件列表格式错误');
+      return (values||[]).map(e=>({beat:number(e.beat,0,1e7,'事件位置'),...fn(e)})).sort(compare);
+    };
+    if(initial){
+      const unique=entries=>[...new Map(entries.filter(e=>e.beat>0).map(e=>[e.beat,e])).values()];
+      return {
+        ppq:number(obj.ppq??480,1,32767,'PPQ',true),
+        tempos:unique(list(obj.tempos,e=>({bpm:number(e.bpm,3.58,6000,'变速')}))),
+        meters:unique(list(obj.meters,e=>{
+          if(![1,2,4,8,16,32,64,128].includes(e.denominator))throw Error('变拍分母错误');
+          return {beatsPerMeasure:number(e.beatsPerMeasure,1,255,'变拍',true),denominator:e.denominator};
+        })),
+        markers:list(obj.markers,e=>({text:String(e.text??'').slice(0,256),type:e.type===7?7:6}))
+      };
+    }
+    return {
+      channel:obj.channel==null?null:number(obj.channel,0,15,'MIDI 通道',true),
+      events:list(obj.events,e=>{
+        const type=e.type;
+        if(!['cc','pressure','poly','bend','program'].includes(type))throw Error('未知 MIDI 事件');
+        const value=type==='bend'?number(e.value,-8192,8191,'弯音',true):number(e.value,0,127,'事件数值',true);
+        const extra=type==='cc'||type==='poly'?{number:number(e.number,0,127,'事件编号',true)}:{};
+        return {type,value,...extra};
+      })
+    };
+  }
+  const ccNames={0:'Bank MSB',1:'调制',5:'滑音时间',6:'数据 MSB',7:'音量',10:'声像',11:'表情',32:'Bank LSB',
+    38:'数据 LSB',64:'延音',65:'滑音',66:'选择延音',67:'柔音',71:'共振',72:'释放',73:'起音',74:'亮度',
+    91:'混响',93:'合唱',98:'NRPN LSB',99:'NRPN MSB',100:'RPN LSB',101:'RPN MSB',120:'全部静音',121:'复位控制器',123:'全部抬键'};
+  const label=e=>e.type==='cc'?'CC '+e.number+' '+(ccNames[e.number]||''):e.type==='poly'?'复音触后 '+e.number:
+    ({bend:'弯音',pressure:'通道触后',program:'音色切换',tempo:'速度',meter:'拍号',velocity:'力度'})[e.type];
+  function fromBytes(status,a,b){
+    switch(status>>4){
+      case 10:return {type:'poly',number:a,value:b};
+      case 11:return {type:'cc',number:a,value:b};
+      case 12:return {type:'program',value:a};
+      case 13:return {type:'pressure',value:a};
+      case 14:return {type:'bend',value:(a|(b<<7))-8192};
+    }
+  }
+  function bytes(e,ch){
+    switch(e.type){
+      case 'poly':return [160|ch,e.number,e.value];
+      case 'cc':return [176|ch,e.number,e.value];
+      case 'program':return [192|ch,e.value];
+      case 'pressure':return [208|ch,e.value];
+      case 'bend':return [224|ch,(e.value+8192)&127,(e.value+8192)>>7];
+    }
+  }
+  function state(){
+    return {cc:{},poly:{},pressure:0,bend:0,range:2,bank:0,program:null};
+  }
+  function apply(st,e){
+    const {type,number:k,value:v}=e;
+    if(type==='cc'){
+      if(k===121){
+        const {0:msb,32:lsb,7:volume,10:pan}=st.cc;
+        st.cc={0:msb,32:lsb,7:volume,10:pan};st.bend=st.pressure=0;st.poly={};
+        return st;
+      }
+      st.cc[k]=v;
+      if(k===98||k===99)st.cc[100]=st.cc[101]=127;
+      if(st.cc[101]===0 && st.cc[100]===0){
+        if(k===6)st.range=v+st.range%1;
+        if(k===38)st.range=Math.floor(st.range)+Math.min(99,v)/100;
+        if(k===96||k===97)st.range=Math.max(0,Math.min(127,st.range+(k===96?1:-1)));
+      }
+    }else if(type==='poly')st.poly[k]=v;
+    else if(type==='program'){
+      st.program=v;st.bank=(st.cc[0]||0)*128+(st.cc[32]||0);
+    }else st[type]=v;
+    return st;
+  }
+  function clone(st){return {...st,cc:{...st.cc},poly:{...st.poly}};}
+  function lane(events){
+    // Sparse checkpoints avoid replaying an entire song when seeking or
+    // creating a voice, without storing 128 controller values per event.
+    const snapshots=[],steps=[[],[]],st=state();
+    for(let i=0;i<events.length;i++){
+      const e=events[i];
+      if(i%32===0)snapshots.push(clone(st));
+      apply(st,e);
+      if(e.type!=='cc')continue;
+      for(const [j,k] of [64,66].entries()){
+        if(e.number!==k && e.number!==121)continue;
+        const intervals=steps[j],open=intervals.at(-1)?.end===Infinity;
+        if(!open && st.cc[k]>=64)intervals.push({beat:e.beat,end:Infinity});
+        if(open && !(st.cc[k]>=64))intervals.at(-1).end=e.beat;
+      }
+    }
+    function at(b){
+      const end=upper(events,b),block=Math.floor((end-1)/32);
+      if(!end)return state();
+      const s=clone(snapshots[block]);
+      for(let i=block*32;i<end;i++)apply(s,events[i]);
+      return s;
+    }
+    function extend(n,up,end){
+      let release=up;
+      for(let j=1;j>=0;j--){
+        const spans=steps[j],interval=spans[upper(spans,release)-1];
+        if(interval && interval.end>release && (!j || interval.beat>=n.startTime && interval.beat<=up)){
+          release=Math.min(end,interval.end);
+        }
+      }
+      return Math.max(up,release);
+    }
+    function expression(from,to,seconds){
+      if(!events.length)return;
+      const initial=at(from),changes=[];
+      for(let i=upper(events,from);i<events.length && events[i].beat<to;i++){
+        const e=events[i];
+        changes.push({event:e,offset:seconds(e.beat)-seconds(from)});
+      }
+      return {initial,changes};
+    }
+    return {events,at,extend,expression,pedals:steps.some(x=>x.length)};
+  }
+  const keyUp=n=>Math.max(n.startTime+1e-9,n.endTime-(n.tail||0));
+  function compile(p,update=true){
+    const byChannel=new Map(),lanes=new Map(),owners=new Map();
+    let end=0;
+    for(const t of p.tracks){
+      const key=t.channel??t;
+      if(!byChannel.has(key))byChannel.set(key,{events:[],tracks:[]});
+      const group=byChannel.get(key);
+      group.tracks.push(t);
+      for(const e of t.events||empty){group.events.push(e);owners.set(e,t);end=Math.max(end,e.beat);}
+      if(update)for(const n of t.notes)end=Math.max(end,keyUp(n));
+    }
+    for(const group of byChannel.values()){
+      const curve=lane(group.events.sort(compare));
+      for(const t of group.tracks){
+        lanes.set(t,curve);
+        if(!update)continue;
+        for(const n of t.notes){
+          if(!curve.pedals && !n.tail)continue;
+          const up=keyUp(n);
+          const off=n.choke?n.endTime:curve.extend(n,up,end);
+          if(off-up>1e-8)n.tail=off-up;
+          else delete n.tail;
+          n.endTime=off;
+        }
+      }
+    }
+    return {lanes,owners,end};
+  }
+  return {upper,compare,clock,normalize,ccNames,label,fromBytes,bytes,state,clone,apply,lane,keyUp,compile};
+})();
+if(typeof module!=='undefined')module.exports=MidiEvents;

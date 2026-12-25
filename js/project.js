@@ -1,6 +1,7 @@
 'use strict';
 
 const Project = (() => {
+  const events=typeof module!=='undefined'?require('./events'):MidiEvents;
   // Stable KEYS-MIDI ids. Program numbers are zero based, also for drums.
   const library = [
     // The old hue identifies an instrument across projects. Lift darker
@@ -39,11 +40,11 @@ const Project = (() => {
   const colorFor=(patch,index=0)=>alias(patch)?.color ?? colors[index%colors.length];
   function track(patch,index,extra={}) {
     return {instrument:alias(patch)?.id ?? 'sf2:'+patch, patch, name:'', notes:[], color:colorFor(patch,index),
-      mute:false, solo:false, visible:true, level:1, ...extra};
+      mute:false, solo:false, visible:true, level:1, channel:null, events:[], ...extra};
   }
   function create(demo=false) {
     const p={title:demo?'和弦练习':'未命名工程', bpm:demo?96:120, beatsPerMeasure:4, denominator:4, key:'C',
-      tracks:[track('0:0',0)]};
+      ppq:480,tempos:[],meters:[],markers:[],tracks:[track('0:0',0)]};
     if (!demo) return p;
     // Four editable chord-voicing exercises. No prerecorded song.
     p.tracks.push(track('0:33',1),track('0:48',2),track('128:0',3));
@@ -70,11 +71,16 @@ const Project = (() => {
     if(!Array.isArray(obj?.tracks)) throw Error('需要包含 tracks 的 KeyMidi 工程');
     const p=create();
     p.title=String(obj.title || title || p.title).slice(0,80);
-    p.bpm=number(obj.bpm ?? 120, 20,300,'BPM');
-    p.beatsPerMeasure=number(obj.beatsPerMeasure ?? 4, 0,32,'拍号',true);
-    p.denominator=[1,2,4,8,16,32].includes(obj.denominator)?obj.denominator:4;
+    p.bpm=number(obj.bpm ?? 120, 3.58,6000,'BPM');
+    Object.assign(p,events.normalize(obj,number,true));
+    p.beatsPerMeasure=number(obj.beatsPerMeasure ?? 4, 0,255,'拍号',true);
+    p.denominator=[1,2,4,8,16,32,64,128].includes(obj.denominator)?obj.denominator:4;
     if (/^[A-G][#b]?m?$/.test(obj.key)) p.key=obj.key;
     p.font=String(obj.font || '');
+    if(Array.isArray(obj.meta))p.meta=obj.meta.map(e=>{
+      if(![1,2,4,5,89].includes(e.type)||!Array.isArray(e.data)||e.data.length>8192)throw Error('扩展元数据有误');
+      return {beat:number(e.beat,0,1e7,'元数据位置'),type:e.type,data:e.data.map(v=>number(v,0,255,'元数据',true))};
+    });
     if(obj.range){
       const start=number(obj.range.start,0,1e7,'循环起点'),end=number(obj.range.end,start,1e7,'循环终点');
       if(end-start>=1/16)p.range={start,end};
@@ -86,16 +92,22 @@ const Project = (() => {
       if (typeof patch!=='string' || !/^\d{1,5}:\d{1,5}$/.test(patch)) throw Error('音色编号错误');
       const tr=track(patch,i,{instrument:id,name:String(t.name || '').slice(0,64),level:number(t.level??1,0,2,'音量'),
         visible:t.visible!==false, mute:!!t.mute,solo:!!t.solo});
+      Object.assign(tr,events.normalize(t,number));
       if (/^#[0-9a-f]{6}$/i.test(t.color)) tr.color=t.color;
       tr.notes=t.notes.map(n=>{
         const midiNote=number(n.midiNote,0,127,'音高',true);
         const startTime=number(n.startTime,0,1e7,'起拍');
         const endTime=number(n.endTime ?? startTime+.25,startTime,1e7,'结束拍');
-        return {midiNote,startTime,...(n.muted?{muted:true}:{}),endTime:endTime>startTime?endTime:startTime+1/480,
+        const extras={};
+        if(n.tail)extras.tail=number(n.tail,0,endTime-startTime,'踏板时长');
+        if(n.choke)extras.choke=true;
+        if(n.release!=null)extras.release=number(n.release,0,127,'抬键力度',true);
+        return {midiNote,startTime,...extras,...(n.muted?{muted:true}:{}),endTime:endTime>startTime?endTime:startTime+1/480,
           velocity:number(n.velocity??100,0,127,'力度')};
       });
       return tr;
     });
+    events.compile(p);
     return p;
   }
   function json(p,font,fx,indent=2) {
@@ -104,10 +116,7 @@ const Project = (() => {
   }
   const unit=p=>4/p.denominator;
   const bar=p=>(p.beatsPerMeasure||4)*unit(p);
-  function clock(p){
-    const speed=p.bpm/60;
-    return {seconds:b=>b/speed,beat:s=>s*speed};
-  }
-  return {clock,library,alias,legacy,keys,colors,colorFor,noteName,create,track,parse,json,unit,bar};
+  const clock=events.clock;
+  return {clock,events,library,alias,legacy,keys,colors,colorFor,noteName,create,track,parse,json,unit,bar};
 })();
 if(typeof module!=='undefined') module.exports=Project;

@@ -143,7 +143,7 @@ function renderHarmony(current){
       insert.onclick=()=>{
         if(s.running || s.current.patch.startsWith('128:'))return toast('请暂停并选择旋律音轨');
         const at=s.quantize(s.beat);
-        const notes=voicing.pitches.map(midiNote=>({midiNote,startTime:at,endTime:at+Number($('chordLength').value)*Project.unit(s.p),velocity:s.velocity}));
+        const notes=voicing.pitches.map(midiNote=>({midiNote,startTime:at,endTime:at+Number($('chordLength').value)*s.clock.meter(at).unit,velocity:s.velocity}));
         s.current.visible=true;s.current.notes.push(...notes);s.selected=new Set(notes);
         s.commit();roll.focusTrack(s.current);s.seek(notes[0].endTime);
       };
@@ -244,18 +244,29 @@ function updateHead(){
     $('countdown').hidden=!remaining;
     $('countdown').textContent=remaining?'预备  '+remaining:'';
   }
-  const b=s.beat, ticks=Math.round(b*480);
-  const bar=Project.bar(s.p), unit=Project.unit(s.p);
-  const pos=pad(Math.floor(ticks/(bar*480))+1,3)+'.'+pad(Math.floor(ticks%(bar*480)/(unit*480))+1)+'.'+pad(ticks%(unit*480),3);
+  const b=s.beat,map=s.clock,posInfo=map.locate(Math.round(b*s.p.ppq)/s.p.ppq);
+  const pos=pad(posInfo.bar,3)+'.'+pad(posInfo.part)+'.'+pad(posInfo.tick,3);
+  const meter=map.meter(b),tempo=map.tempo(b);
+  const bpm=+tempo.bpm.toFixed(3);
+  if(document.activeElement!==$('bpm') && +$('bpm').value!==bpm)$('bpm').value=bpm;
+  const signature=meter.beatsPerMeasure?meter.beatsPerMeasure+'/'+meter.denominator:'自由';
+  if($('meter').textContent!==signature)$('meter').textContent=signature;
   const time=beat=>{
-    const cs=Math.floor(beat*6000/s.p.bpm);
+    const cs=Math.floor(map.seconds(beat)*100);
     return pad(Math.floor(cs/6000))+':'+pad(Math.floor(cs/100)%60)+'.'+pad(cs%100);
   };
   const text=time(b)+'  /  '+time(Math.max(s.length,s.recording?b:0));
   const stamp=showSeconds?text.split(' ')[0]:pos;
-  if(stamp!==lastBar){$('position').textContent=stamp;lastBar=stamp;}
+  if(stamp!==lastBar){
+    const split=stamp.lastIndexOf('.');
+    const main=stamp.slice(0,split),detail=stamp.slice(split);
+    const output=$('position');
+    if(!output.lastElementChild)output.replaceChildren(document.createTextNode(main),document.createElement('span'));
+    if(output.firstChild.data!==main)output.firstChild.data=main;
+    output.lastElementChild.textContent=detail;lastBar=stamp;
+  }
   if(text!==lastTime){$('clock').textContent=text;lastTime=text;}
-  $('clock').title=formatted(b)+' 拍 · 第 '+(Math.floor(b/bar)+1)+' 小节 · 共 '+formatted(s.length)+' 拍';
+  $('clock').title=formatted(b)+' 拍 · 第 '+posInfo.bar+' 小节 · 共 '+formatted(s.length)+' 拍';
 }
 function showSelection(){
   const n=s.selected.values().next().value;
@@ -267,7 +278,7 @@ function showSelection(){
       low=Math.min(low,note.velocity);high=Math.max(high,note.velocity);
       if(patch!==s.owners.get(note)?.patch)patch=null;
     }
-    const seconds=b=>(b*60/s.p.bpm).toFixed(2);
+    const seconds=b=>s.clock.seconds(b).toFixed(2);
     info=(s.selected.size===1?Project.noteName(n.midiNote):'已选 '+s.selected.size+' 个音符')+
       '  ·  力度 '+(low===high?low:low+'–'+high)+'  ·  '+formatted(start)+' → '+formatted(end)+' 拍  ·  '+
       seconds(start)+' → '+seconds(end)+' s  ·  '+(patch?toneName(patch):patch===null?'多种音色':trackName(s.current));
@@ -288,8 +299,6 @@ function render(){
   if(full){
     $('title').textContent=s.p.title;
     document.title=s.p.title+' · KeyMidi SF2';
-    $('bpm').value=s.p.bpm;
-    $('meter').textContent=s.p.beatsPerMeasure?s.p.beatsPerMeasure+'/'+s.p.denominator:'自由';
     $('count').textContent=s.p.tracks.length;
     $('undo').disabled=!s.undoList.length;
     $('redo').disabled=!s.redoList.length;
@@ -457,21 +466,29 @@ function trackMenu(el,i){
   const track=s.p.tracks[i];
   popup(el,[
     ['更换音色',()=>library('change',i)],
-    ['名称和音量',()=>{
+    ['MIDI 事件',()=>{s.choose(i);Lanes.list();},track.channel==null?'自动':'CH '+(track.channel+1)],
+    ['名称、音量和通道',()=>{
       ask('音轨设置','<label>名称<input name="name" maxlength="64" value="'+esc(track.name)+'" placeholder="'+esc(toneName(track.patch))+'"></label>'+
         '<label>音量 (%)<input name="level" type="number" min="0" max="200" value="'+Math.round(track.level*100)+'"></label>'+
+        '<label>MIDI 通道<select name="channel">'+channelOptions(track.channel)+'</select></label>'+
         '<label>音轨颜色<input name="color" type="color" value="'+track.color+'"></label>','应用',data=>{
+          track.channel=data.get('channel')===''?null:+data.get('channel');
           track.name=data.get('name').trim();track.level=+data.get('level')/100;track.color=data.get('color');s.commit();
         });
     }],
     ['移入选中音符',()=>s.toTrack(track),'',!s.selected.size],
     ['选中此轨音符',()=>{track.visible=true;s.choose(i);s.selected=new Set(track.notes);s.commit();}],
     ['复制音轨',()=>{
-      s.p.tracks.splice(i+1,0,structuredClone(track));s.active=i+1;s.selected.clear();s.commit();
+      const clone=structuredClone(track);
+      clone.channel=null;
+      if(track.channel!=null)clone.events=structuredClone(s.automation.lanes.get(track).events);
+      s.p.tracks.splice(i+1,0,clone);s.active=i+1;s.selected.clear();s.commit();
     }],null,
     ['删除音轨',()=>{
       const drop=()=>{
         s.allOff();s.p.tracks.splice(i,1);
+        const sibling=track.channel==null?null:s.p.tracks.find(t=>t.channel===track.channel);
+        if(sibling){sibling.events.push(...track.events);sibling.events.sort(Project.events.compare);}
         if(!s.p.tracks.length)s.p.tracks.push(Project.track('0:0',0));
         s.active=bound(s.active-(s.active>i?1:0),0,s.p.tracks.length-1);s.selected.clear();s.commit();
       };
@@ -587,6 +604,7 @@ function library(mode='play',index=s.active){
         }else if(mode==='change' || (mode==='play' && !target.notes.length)){
           s.allOff();
           if(target.color===Project.colorFor(target.patch,index))target.color=Project.colorFor(p.key,index);
+          if(target.patch!==p.key)s.overrideProgram(target);
           target.patch=p.key;
           target.instrument=alias?.id || 'sf2:'+p.key;
           target.name='';
@@ -625,7 +643,7 @@ function queueDraft(){
   draftTimer=setTimeout(storeDraft,550);
 }
 function storeDraft(){
-  if(s.recording || savedDraft || !s.owners.size)return;
+  if(s.recording || savedDraft || (!s.owners.size && !s.p.tracks.some(t=>t.events.length) && !s.p.markers.length && !s.p.tempos.length && !s.p.meters.length))return;
   if(roll.down){queueDraft();return;}
   try{localStorage.setItem('keymidi.sf2.draft',projectData(true));savedDraft=true;}
   catch {toast('无法保留本地草稿，请手动保存 JSON');}
@@ -676,10 +694,10 @@ async function importFile(file,opts=null){
     else toast(message);
   }
 }
-function download(midi=false){
+function download(midi=false,format=1){
   if(s.recording)s.stop(false);
   try{
-    const blob=new Blob([midi?Midi.write(s.p):projectData()],{type:midi?'audio/midi':'application/json'});
+    const blob=new Blob([midi?Midi.write(s.p,format):projectData()],{type:midi?'audio/midi':'application/json'});
     const a=document.createElement('a');
     a.href=URL.createObjectURL(blob);
     a.download=s.p.title.replace(/[\\/:*?"<>|]/g,'_')+(midi?'.mid':'.json');
@@ -736,7 +754,7 @@ function loopMenu(el){
     [s.loop?'关闭循环':'开启循环',()=>$('loop').click(),r?'A–B':'整曲'],
     ['循环选区',loopSelection,'⌘ L',!s.selected.size],
     ['设置循环区间',()=>{
-      ask('循环区间','<label>起点（拍）<input type="number" step="any" min="0" name="a" value="'+formatted(r?.start??s.beat)+'" required></label><label>终点（拍）<input type="number" step="any" min="0" name="b" value="'+formatted(r?.end??(s.beat+Project.bar(s.p)))+'" required></label><p>从第 0 拍开始计数。开启区间循环后录制可逐圈叠加。</p>','应用',data=>{
+      ask('循环区间','<label>起点（拍）<input type="number" step="any" min="0" name="a" value="'+formatted(r?.start??s.beat)+'" required></label><label>终点（拍）<input type="number" step="any" min="0" name="b" value="'+formatted(r?.end??(s.beat+s.clock.meter(s.beat).bar))+'" required></label><p>从第 0 拍开始计数。开启区间循环后录制可逐圈叠加。</p>','应用',data=>{
         const a=+data.get('a'),b=+data.get('b');
         if(b-a<1/16 || b>1e7)return toast('终点应比起点至少晚 1/16 拍');
         s.setRange(a,b);
@@ -793,6 +811,9 @@ function editMenu(el,beat=s.beat){
       s.selected.values().next().value.velocity+'"></label>','应用',data=>s.setVelocity(+data.get('vel'))),uniform(n=>n.velocity),empty],
     ['改变音色',()=>library('move'),uniform(n=>toneName(s.owners.get(n)?.patch)),empty,true],
     ['音符工具',()=>noteTools(el,beat),'剪辑与渐变'],
+    ['控制曲线',()=>Lanes.menu(el),'CC · 弯音'],
+    ['MIDI 事件列表',()=>Lanes.list(),'当前通道'],
+    ['变速与变拍',()=>Lanes.list('time'),'工程'],
     ['移至当前轨',()=>s.toTrack(s.current),'',empty],
     ['全选可见音符',()=>s.selectAll(),'⌘ A']
   ]);
@@ -814,15 +835,15 @@ function tools(){
 }
 $('actions').onclick=()=>editMenu($('actions'));
 for(const key of ['select','hold','pencil','split','erase'])$(key).onclick=()=>{roll.tool=key===roll.tool?'select':key;tools();};
+$('laneMenu').onclick=()=>Lanes.menu($('laneMenu'));
+$('velocity').oncontextmenu=e=>{e.preventDefault();Lanes.menu($('velocity'));};
 $('velocity').onclick=()=>Motion.lane(roll,()=>{roll.lane=!roll.lane;roll.resize();tools();});
 $('magnet').onclick=()=>{s.snap=!s.snap;tools();};
-$('meter').onclick=()=>ask('拍号','<label>每小节拍数<input name="num" type="number" value="'+s.p.beatsPerMeasure+
-  '" min="0" max="32" required></label><label>一拍的音符时值<select name="den">'+[1,2,4,8,16,32].map(x=>'<option value="'+x+'" '+(x===s.p.denominator?'selected':'')+'>1/'+x+'</option>').join('')+
-  '</select></label><p>拍数设为 0 时不设置重音。</p>','应用',data=>{
-  s.p.beatsPerMeasure=+data.get('num');s.p.denominator=+data.get('den');s.commit();
-});
+$('meter').onclick=()=>Lanes.editMeter(s.beat);
+$('meter').oncontextmenu=$('bpm').oncontextmenu=e=>{e.preventDefault();Lanes.list('time');};
 $('bpm').onchange=e=>{
-  s.p.bpm=bound(+e.target.value||120,20,300);e.target.value=s.p.bpm;s.commit('bpm');
+  const t=Lanes.activeTime('tempo');
+  t.bpm=bound(+e.target.value||120,20,300);e.target.value=t.bpm;s.commit('bpm');
 };
 $('strength').onchange=e=>{s.velocity=bound(Math.round(+e.target.value)||100,1,127);e.target.value=s.velocity;refreshKeyRanges();};
 $('undo').onclick=()=>s.history();
@@ -1033,41 +1054,6 @@ document.addEventListener('keyup',e=>{
 });
 window.addEventListener('blur',()=>{pointerKeys.clear();s.allOff();});
 window.addEventListener('pagehide',()=>{roll.cancel();s.stop(false);s.allOff();storeDraft();});
-let midiAccess;
-function midiMessage(event){
-  const [status,key,value]=event.data, type=status>>4;
-  const src='midi-'+event.target.id+'-'+(status&15), id=src+'-'+key;
-  if(type===9 && value>0){
-    if(s.live.has(id))s.release(id);
-    s.noteOn(id,key,value);
-  }else if(type===8 || type===9)s.noteOff(id);
-  else if(type===11 && key===64)s.sustain(src,value>=64);
-  else if(type===11 && [120,123].includes(key))s.allOff();
-}
-function midiInputs(){
-  s.allOff();
-  const devices=[...midiAccess.inputs.values()];
-  for(const device of devices)device.onmidimessage=midiMessage;
-  $('midi').title=devices.map(d=>d.name).join(' · ') || '等待 MIDI 输入设备';
-  active($('midi'),devices.length);
-  toast($('midi').title);
-}
-$('midi').onclick=async()=>{
-  if(!navigator.requestMIDIAccess)return toast('当前浏览器不支持 Web MIDI，请使用 Chrome');
-  if(midiAccess){
-    midiAccess.onstatechange=null;
-    for(const d of midiAccess.inputs.values()){d.onmidimessage=null;d.close();}
-    midiAccess=null;
-    s.allOff();active($('midi'),false);$('midi').title='连接 MIDI 输入设备';toast('已断开 MIDI');return;
-  }
-  try{
-    audio.start();
-    midiAccess=await navigator.requestMIDIAccess({sysex:false});
-    midiAccess.onstatechange=midiInputs;
-    midiInputs();
-  }catch{toast('未获得 MIDI 访问权限，电脑键盘仍可演奏');}
-};
-
 const dials=[
   ['delay','延迟时间','echoControls',.01,1.2,.01,'s'],
   ['feedback','反馈','echoControls',0,.88,.01,'%'],
@@ -1225,8 +1211,8 @@ for(const id of ['bpm','meter','strength']){
     if(!e.deltaY || $(id).disabled)return;
     e.preventDefault();
     const delta=-Math.sign(e.deltaY);
-    if(id==='meter'){s.p.beatsPerMeasure=bound(s.p.beatsPerMeasure+delta,0,32);s.commit('meter');}
-    if(id==='bpm'){s.p.bpm=bound(s.p.bpm+delta,20,300);s.commit('bpm');}
+    if(id==='meter'){const t=Lanes.activeTime('meter');t.beatsPerMeasure=bound(t.beatsPerMeasure+delta,t===s.p?0:1,32);s.commit('meter');}
+    if(id==='bpm'){const t=Lanes.activeTime('tempo');t.bpm=bound(t.bpm+delta,20,300);s.commit('bpm');}
     if(id==='strength'){$('strength').value=s.velocity=bound(s.velocity+delta*5,1,127);refreshKeyRanges();}
   },{passive:false});
 }

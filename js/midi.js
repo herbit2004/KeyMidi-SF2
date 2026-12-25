@@ -10,53 +10,97 @@ const Midi = (() => {
     while ((n>>>=7)) result.unshift(128|(n&127));
     return result;
   };
-  function write(p) {
-    const tracks=p.tracks.filter(t=>t.notes.some(n=>!n.muted && n.velocity>0));
-    if (!tracks.length) throw Error('没有可导出的音符');
-    const channels=new Map(), drums=new Set();
-    const bytes=[...ascii('MThd'),0,0,0,6,0,1,...be16(tracks.length+1),1,224];
-    function chunk(data) {
+  function assign(tracks){
+    const reserved=new Set(tracks.map(t=>t.channel).filter(ch=>ch!=null));
+    const free=Array.from({length:16},(_,i)=>i).filter(i=>i!==9 && !reserved.has(i));
+    const result=new Map(),used=new Map(),drums=new Set();
+    for(const t of tracks){
+      const [bank,pg]=t.patch.split(':').map(Number);
+      if(bank>16383 || pg>127)throw Error('音色编号超出标准 MIDI 范围');
+      if(t.channel!=null){result.set(t,t.channel);continue;}
+      if(bank===128){
+        drums.add(pg);
+        if(drums.size>1)throw Error('MIDI 第 10 通道只能同时使用一种鼓组，请先统一鼓组或导出工程');
+        result.set(t,9);continue;
+      }
+      const ch=free.shift()??(!t.events?.length?used.get(t.patch):undefined);
+      if(ch==null)throw Error('超过 15 种旋律音色或没有独立通道，请分组导出或保存为工程');
+      result.set(t,ch);
+      if(!t.events?.length)used.set(t.patch,ch);
+    }
+    return result;
+  }
+  function preset(patch,ch){
+    let [bank,pg]=patch.split(':').map(Number);
+    if(bank===128 && ch===9)bank=0;
+    return [[176|ch,0,bank>>7],[176|ch,32,bank&127],[192|ch,pg]];
+  }
+  function messages(tracks,assignments=assign(tracks)){
+    const E=Project.events,hasProgram=new Set(),initialized=new Set();
+    for(const t of tracks)if(t.events?.some(e=>e.type==='program' && !e.beat))hasProgram.add(assignments.get(t));
+    return tracks.map(t=>{
+      const ch=assignments.get(t),events=[];
+      const push=(beat,order,data,extra)=>events.push({beat,order,data,...extra});
+      if(!initialized.has(ch) && !hasProgram.has(ch)){
+        for(const data of preset(t.patch,ch))push(0,0,data);
+      }
+      initialized.add(ch);
+      for(const e of t.events||[])push(e.beat,2,E.bytes(e,ch),{event:e});
+      for(const n of t.notes){
+        if(n.muted || n.velocity<=0)continue;
+        const key=n.midiNote;
+        push(n.startTime,3,[144|ch,key,Math.max(1,Math.round(n.velocity))],{note:n});
+        push(E.keyUp(n),1,[128|ch,key,n.release||0],{off:n});
+      }
+      return {t,ch,events};
+    });
+  }
+  function write(p,format=1){
+    const tracks=p.tracks.filter(t=>t.notes.some(n=>!n.muted && n.velocity>0)||t.events?.length);
+    if(!tracks.length)throw Error('没有可导出的音符或事件');
+    if(format!==0 && format!==1)throw Error('请选择 MIDI 0 或 1');
+    const ppq=p.ppq||480;
+    const bytes=[...ascii('MThd'),0,0,0,6,0,format,...be16(format?tracks.length+1:1),...be16(ppq)];
+    const encode=new TextEncoder();
+    const text=(type,name)=>{const b=encode.encode(name);return [255,type,...vlq(b.length),...b];};
+    function chunk(events){
+      const data=[];let last=0;
+      for(const e of events){
+        e.tick=Math.round(e.beat*ppq);
+        if(e.off)e.tick=Math.max(e.tick,Math.round(e.off.startTime*ppq)+1);
+      }
+      for(const e of events.sort((a,b)=>a.tick-b.tick||a.order-b.order)){
+        data.push(...vlq(e.tick-last));
+        for(const b of e.data)data.push(b);
+        last=e.tick;
+      }
       data.push(0,255,47,0);
       bytes.push(...ascii('MTrk'),...be32(data.length));
-      for (const b of data) bytes.push(b);
+      for(const b of data)bytes.push(b);
     }
-    const tempo=Math.round(6e7/p.bpm);
-    chunk([0,255,81,3,tempo>>>16,(tempo>>>8)&255,tempo&255,0,255,88,4,p.beatsPerMeasure||4,Math.log2(p.denominator),24,8]);
-    for(const t of tracks) {
-      let [bank,pg]=t.patch.split(':').map(Number);
-      if (bank>16383 || pg>127) throw Error('音色编号超出标准 MIDI 范围');
-      let ch;
-      if (bank===128) {
-        ch=9;
-        drums.add(pg);
-        if(drums.size>1) throw Error('MIDI 第 10 通道只能同时使用一种鼓组，请先统一鼓组或导出工程');
-        bank=0;
-      } else {
-        if(!channels.has(t.patch)) channels.set(t.patch,channels.size+(channels.size>=9?1:0));
-        ch=channels.get(t.patch);
-        if(ch>15) throw Error('超过 15 种旋律音色，请分组导出或保存为工程');
-      }
-      const name=new TextEncoder().encode(t.name||Project.alias(t.patch)?.name||t.instrument);
-      const data=[0,255,3,...vlq(name.length),...name,0,176|ch,0,bank>>7,0,176|ch,32,bank&127,0,192|ch,pg];
-      const events=[];
-      for(const n of t.notes) {
-        if (n.muted || n.velocity<=0) continue;
-        const tick=Math.round(n.startTime*480);
-        events.push([tick,144|ch,n.midiNote,Math.max(1,Math.round(n.velocity))],
-          [Math.max(tick+1,Math.round(n.endTime*480)),128|ch,n.midiNote,0]);
-      }
-      let last=0;
-      for(const [time,...e] of events.sort((a,b)=>a[0]-b[0]||a[1]-b[1])) {
-        data.push(...vlq(time-last),...e);
-        last=time;
-      }
-      chunk(data);
+    const conductor=[];
+    for(const t of [{beat:0,bpm:p.bpm},...p.tempos||[]]){
+      const us=Math.min(0xffffff,Math.max(1,Math.round(60000000/t.bpm)));
+      conductor.push({beat:t.beat,order:-1,data:[255,81,3,us>>>16,us>>>8&255,us&255]});
     }
+    for(const m of [{beat:0,beatsPerMeasure:p.beatsPerMeasure,denominator:p.denominator},...p.meters||[]]){
+      conductor.push({beat:m.beat,order:-1,data:[255,88,4,m.beatsPerMeasure||4,Math.log2(m.denominator),24,8]});
+    }
+    for(const m of p.markers||[])conductor.push({beat:m.beat,order:-1,data:text(m.type||6,m.text)});
+    for(const m of p.meta||[])conductor.push({beat:m.beat,order:-1,data:[255,m.type,...vlq(m.data.length),...m.data]});
+    if(format)chunk(conductor);
+    for(const {t,events} of messages(tracks)){
+      if(format){
+        events.unshift({beat:0,order:-1,data:text(3,t.name||Project.alias(t.patch)?.name||t.instrument)});
+        chunk(events);
+      }else for(const e of events)conductor.push(e);
+    }
+    if(!format)chunk(conductor);
     return Uint8Array.from(bytes);
   }
   function read(buffer,title) {
     const v=new DataView(buffer), p=Project.create(), warnings=new Set();
-    let i=0, limit=v.byteLength, tempoAt=Infinity, meterAt=Infinity;
+    let i=0, limit=v.byteLength;
     const check=(ok,msg='文件损坏')=>{if(!ok) throw Error('MIDI · '+msg);};
     const byte=()=>{check(i<limit);return v.getUint8(i++);};
     const word=()=>byte()*256+byte(), size=()=>word()*65536+word();
@@ -71,16 +115,16 @@ const Midi = (() => {
     check(h>=6 && fmt<=1 && ppq>0 && ppq<32768,'支持格式 0 / 1 和 PPQN 时间制');
     i=8+h;
     p.title=title;
-    p.tracks=[];
+    p.tracks=[];p.ppq=ppq;p.meta=[];
+    const raw=[],names=[],ends=[],E=Project.events;
+    const tempos=new Map(),meters=new Map();
     for(let tr=0;tr<tracks;tr++){
       limit=v.byteLength;
       check(text(4)==='MTrk');
       const length=size();
       check(i+length<=limit);
       limit=i+length;
-      const parts=new Map(), channels=Array.from({length:16},()=>({msb:0,lsb:0,pg:0,bank:0,down:new Map(),held:[],pedal:false}));
-      let tick=0, running, name='';
-      function end(n) {n.endTime=Math.max(n.startTime+1/ppq,tick/ppq);}
+      let tick=0, running;
       while(i<limit) {
         tick+=variable();
         let status=byte();
@@ -89,58 +133,89 @@ const Midi = (() => {
         if(status===255){
           const type=byte(), len=variable(), next=i+len;
           check(next<=limit);
-          if(type===3) name=text(Math.min(len,64));
-          if(type===81 && len===3){
-            if(tempoAt!==Infinity) warnings.add('速度变化按首个 BPM 处理');
-            if(tick<tempoAt){
-              const bpm=6e7/(byte()*65536+word());
-              p.bpm=Math.max(20,Math.min(300,Math.round(bpm*100)/100));tempoAt=tick;
-            }
-          }
-          if(type===88 && len>=2){
-            if(meterAt!==Infinity) warnings.add('按首个拍号处理');
-            if(tick<meterAt){p.beatsPerMeasure=byte();p.denominator=2**byte();meterAt=tick;}
-          }
+          const beat=tick/ppq;
+          if(type===3)names[tr]=text(Math.min(len,256));
+          else if(type===81 && len===3){
+            const us=byte()*65536+word();
+            check(us>0,'速度事件为零');
+            const bpm=6e7/us;
+            if(bpm>6000 || bpm<3.58)warnings.add('极端速度已限制');
+            tempos.set(beat,{beat,bpm:Math.max(3.58,Math.min(6000,bpm))});
+          }else if(type===88 && len>=2){
+            const beatsPerMeasure=byte(),power=byte();
+            if(power<=7 && beatsPerMeasure)meters.set(beat,{beat,beatsPerMeasure,denominator:2**power});
+            else warnings.add('异常拍号已跳过');
+          }else if(type===6 || type===7)p.markers.push({beat,type,text:text(Math.min(1024,len))});
+          else if([1,2,4,5,89].includes(type) && len<=8192){
+            p.meta.push({type,beat,data:[...new Uint8Array(buffer,i,len)]});
+          }else if(type!==47)warnings.add('部分扩展元数据已跳过');
           i=next;
           if(type===47) break;
           continue;
         }
-        if(status===240 || status===247){const len=variable();i+=len;check(i<=limit);running=null;continue;}
+        if(status===240 || status===247){warnings.add('已跳过 SysEx 设备专用数据');const len=variable();i+=len;check(i<=limit);running=null;continue;}
         check(status<240);
         running=status;
-        const type=status>>4,ch=status&15,c=channels[ch];
+        const type=status>>4;
         const a=byte(),b=type===12||type===13?0:byte();
         check(a<128 && b<128);
-        if(type===12){c.pg=a;c.bank=c.msb*128+c.lsb;}
-        if(type===11){
-          if(a===0)c.msb=b;
-          if(a===32)c.lsb=b;
-          if(a===64){c.pedal=b>=64;if(!c.pedal)c.held.splice(0).forEach(end);}
-        }
-        if(type===9 && b>0){
-          const patch=(ch===9?128:c.bank)+':'+c.pg, id=ch+'-'+patch;
-          if(!parts.has(id)){
-            const t=Project.track(patch,p.tracks.length,{name});
-            p.tracks.push(t);parts.set(id,t);
-          }
-          const n={midiNote:a,velocity:b,startTime:tick/ppq};
-          parts.get(id).notes.push(n);
-          if(!c.down.has(a))c.down.set(a,[]);
-          c.down.get(a).push(n);
-        } else if(type===8 || type===9){
-          const n=c.down.get(a)?.shift();
-          if(n) c.pedal?c.held.push(n):end(n);
-        }
+        raw.push({tr,tick,status,a,b});
       }
-      for(const c of channels) {
-        c.held.forEach(end);
-        for(const q of c.down.values())q.forEach(end);
-      }
+      ends.push(tick);
       i=limit;
     }
+    if(tempos.has(0)){p.bpm=tempos.get(0).bpm;tempos.delete(0);}
+    if(meters.has(0)){
+      const m=meters.get(0);p.beatsPerMeasure=m.beatsPerMeasure;p.denominator=m.denominator;meters.delete(0);
+    }
+    p.tempos=[...tempos.values()];p.meters=[...meters.values()];
+    const states=Array.from({length:16},E.state),parts=new Map(),down=new Map(),data=new Map();
+    const make=(tr,ch,patch)=>{
+      const id=tr+'-'+ch+'-'+patch;
+      if(!parts.has(id))parts.set(id,{tr,t:Project.track(patch,parts.size,{name:names[tr]||'',channel:ch})});
+      return parts.get(id).t;
+    };
+    // MIDI channels span chunks. Preserve the original track order for ties,
+    // and split separate instruments for editing while sharing channel controls.
+    for(const {tr,tick,status,a,b} of raw.sort((a,b)=>a.tick-b.tick)){
+      const type=status>>4,ch=status&15,c=states[ch],beat=tick/ppq;
+      const e=E.fromBytes(status,a,b);
+      if(e){
+        E.apply(c,e);
+        const id=tr+'-'+ch;
+        if(!data.has(id))data.set(id,{tr,ch,events:[]});
+        data.get(id).events.push({beat,...e});continue;
+      }
+      const key=tr+'-'+ch+'-'+a;
+      if(type===9 && b>0){
+        const t=make(tr,ch,(ch===9?128:c.bank)+':'+(c.program??0));
+        const n={midiNote:a,velocity:b,startTime:beat};
+        t.notes.push(n);
+        if(!down.has(key))down.set(key,[]);
+        down.get(key).push({tr,n});
+      }else if(type===8 || type===9){
+        const item=down.get(key)?.shift();
+        if(item){
+          item.n.endTime=Math.max(item.n.startTime+1/ppq,beat);
+          if(b)item.n.release=b;
+        }
+      }
+    }
+    for(const q of down.values())for(const {tr,n} of q)n.endTime=Math.max(n.startTime+1/ppq,ends[tr]/ppq);
+    const index=new Map();
+    for(const {tr,t} of parts.values()){
+      const id=tr+'-'+t.channel;
+      if(!index.has(id))index.set(id,t);
+    }
+    for(const [id,{tr,ch,events}] of data){
+      const c=states[ch];
+      const t=index.get(id)||make(tr,ch,(ch===9?128:c.bank)+':'+(c.program??0));
+      t.events=events;
+    }
+    p.tracks=[...parts.values()].sort((a,b)=>a.tr-b.tr).map(x=>x.t);
     check(p.tracks.length,'未找到音符');
     return {project:Project.parse(p,title),warnings:[...warnings]};
   }
-  return {read,write};
+  return {read,write,assign,messages,preset};
 })();
 if(typeof module!=='undefined') module.exports=Midi;

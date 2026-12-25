@@ -56,6 +56,61 @@ function modulation(ctx,src,filter,region,key,at) {
   };
 }
 
+// A separate gain stage keeps CC7/11 independent of the SF2 volume envelope.
+// Bend multiplies playbackRate so program LFOs and envelopes can own detune.
+function expressiveVoice(ctx,src,pan,node,filter,region,track,key,at,expression,live){
+  if(!expression && !live)return {output:node};
+  const gain=ctx.createGain(),rate=src.playbackRate.value,cutoff=filter?.frequency.value;
+  node.connect(gain);
+  let vibrato,depth,room,chorus;
+  const last=new Map();
+  function update(state,time=ctx.currentTime,first=false){
+    const {cc,poly,pressure,range,bend}=state;
+    const set=(param,val)=>{
+      if(!param||last.get(param)===val)return;
+      last.set(param,val);
+      if(first)param.setValueAtTime(val,time);
+      else param.setTargetAtTime(val,time,.004);
+    };
+    const amount=Math.max(cc[1]||0,pressure,poly[key]||0);
+    if(amount && !vibrato){
+      vibrato=ctx.createOscillator();depth=ctx.createGain();depth.gain.value=0;
+      vibrato.frequency.value=5.5;
+      vibrato.connect(depth).connect(src.detune);vibrato.start(time);
+    }
+    set(depth?.gain,amount*50/127);
+    set(src.playbackRate,rate*2**(bend*range/(8192*12)));
+    set(pan.pan,bound(region.pan+((cc[10]??64)-64)/64,-1,1));
+    set(gain.gain,((cc[7]??127)*(cc[11]??127)/(127**2))**1.6*(cc[67]>=64?.68:1));
+    if(filter){
+      set(filter.frequency,bound(cutoff*2**(((cc[74]??64)-64)/16),22,ctx.sampleRate*.48));
+      set(filter.Q,bound(((region.resonance||0)/10-3)+((cc[71]??64)-64)/5,-3,20));
+    }
+    for(const [ccNo,name] of [[91,'roomSend'],[93,'chorusSend']]){
+      if(!track[name])continue;
+      let send=ccNo===91?room:chorus;
+      if(!send && cc[ccNo]){
+        send=ctx.createGain();send.gain.value=0;
+        gain.connect(send).connect(track[name]);
+        if(ccNo===91)room=send;else chorus=send;
+      }
+      set(send?.gain,(cc[ccNo]||0)/127);
+    }
+  }
+  if(expression){
+    const state=expression.initial;
+    update(state,at,true);
+    if(expression.changes.length){
+      const next=Project.events.clone(state);
+      for(const {event,offset} of expression.changes){
+        Project.events.apply(next,event);
+        update(next,at+offset);
+      }
+    }
+  }
+  return {output:gain,update,dispose:()=>vibrato?.stop()};
+}
+
 class Sampler {
   constructor(createContext=()=>new AudioContext({latencyHint:'interactive'})) {
     this.createContext=createContext;
@@ -94,6 +149,8 @@ class Sampler {
       this.pre = ctx.createDelay();
       this.reverb = ctx.createConvolver();
       input.connect(this.pre).connect(this.reverb).connect(this.room).connect(master);
+      // Additional MIDI sends. These nodes are made on demand.
+      this.returns={};
       ctx.addEventListener?.('statechange',()=>{
         if(ctx.state==='running' && this.voices.size)this.onSound?.();
       });
@@ -120,6 +177,37 @@ class Sampler {
       this.reverb.buffer=ir;
     }
   }
+  enableSend(cc){
+    if(!this.ctx)return;
+    const ctx=this.ctx,r=this.returns;
+    if(cc===91 && !r.roomSend){
+      r.roomSend=ctx.createConvolver();
+      let ir=this.reverb.buffer;
+      if(!ir){
+        ir=ctx.createBuffer(2,ctx.sampleRate,ctx.sampleRate);
+        for(let k=0;k<2;k++){
+          const data=ir.getChannelData(k);
+          for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*(1-i/data.length)**3;
+        }
+      }
+      r.roomSend.buffer=ir;r.roomSend.connect(this.master);
+    }
+    if(cc===93 && !r.chorusSend){
+      r.chorusSend=ctx.createGain();
+      const delay=ctx.createDelay(.1),lfo=ctx.createOscillator(),depth=ctx.createGain();
+      delay.delayTime.value=.019;lfo.frequency.value=.82;depth.gain.value=.003;
+      r.chorusSend.gain.value=.57;
+      lfo.connect(depth).connect(delay.delayTime);lfo.start();
+      r.chorusSend.connect(delay).connect(this.master);
+    }
+  }
+  control(track,state,e){
+    if(e.type==='cc' && e.value>0 && (e.number===91||e.number===93))this.enableSend(e.number);
+    for(const v of this.voices)if(!v.playback && v.track===track)v.expression?.update?.(state);
+  }
+  cutTrack(track){
+    for(const v of this.voices)if(v.track===track)v.stop(this.ctx.currentTime,true);
+  }
   tick(when, strong) {
     const c=this.ctx, osc=c.createOscillator(), amp=c.createGain();
     osc.frequency.value=strong ? 1550 : 990;
@@ -133,9 +221,12 @@ class Sampler {
     this.voices.add(voice);
   }
   // Resolve all layers, including separately panned stereo samples, once per note.
-  play(track, pitch, velocity, when, duration, playback=false, matched) {
+  play(track, pitch, velocity, when, duration, playback=false, matched, expression, program=track.patch) {
     const c=this.start();
-    const font=this.bankFor(track.patch), preset=font?.index.get(track.patch);
+    const font=this.bankFor(program,track), preset=font?.index.get(program);
+    if(expression)for(const k of [91,93]){
+      if(expression.initial.cc[k] || expression.changes.some(c=>c.event.type==='cc' && c.event.number===k))this.enableSend(k);
+    }
     if (!preset || velocity<=0 || track.level===0) return () => {};
     const at=Math.max(c.currentTime,when ?? 0);
     const regions=matched ?? font.match(preset,pitch,velocity);
@@ -159,7 +250,7 @@ class Sampler {
         src.loopEnd=(r.le-r.start)/src.buffer.sampleRate;
       }
       let node=src,filter;
-      if (r.cutoff < 13500 || r.modCutoff || r.lfoCutoff) {
+      if (r.cutoff < 13500 || r.modCutoff || r.lfoCutoff || !playback || expression) {
         filter=c.createBiquadFilter();
         filter.frequency.value=bound(8.176 * 2**(r.cutoff/1200),25,c.sampleRate*.48);
         filter.Q.value=bound((r.resonance ?? 0)/10-3,-3,18);
@@ -168,7 +259,9 @@ class Sampler {
       const mod=modulation(c,src,filter,r,key,at);
       if(mod.tremolo)node=node.connect(mod.tremolo);
       pan.pan.value=bound(r.pan,-1,1);
-      node.connect(amp).connect(pan).connect(this.buses[Number(playback)]);
+      node.connect(amp).connect(pan);
+      const controls=expressiveVoice(c,src,pan,pan,filter,r,this.returns,pitch,at,expression,!playback);
+      controls.output.connect(this.buses[Number(playback)]);
       const peak=bound(r.gain*(vel/127)**1.6*(track.level ?? 1),.000001,2);
       const t0=at+seconds(r.delay), t1=t0+seconds(r.attack), t2=t1+seconds(r.hold+r.keyHold*(60-key));
       const decay=seconds(r.decay+r.keyDecay*(60-key));
@@ -181,7 +274,7 @@ class Sampler {
       g.setValueAtTime(peak,t2);
       if (t3>t2) g.exponentialRampToValueAtTime(peak*sustain,t3);
       src.start(at);
-      const voice={track,playback,group:r.group};
+      const voice={track,playback,group:r.group,expression:controls};
       let off=Infinity, timer;
       voice.stop=(time=c.currentTime,cut=false)=>{
         if (off<=time && !cut) return;
@@ -203,7 +296,7 @@ class Sampler {
           else timer=setTimeout(()=>{src.loop=false;},1000*(time-c.currentTime));
         }
       };
-      src.onended=()=>{ clearTimeout(timer); mod.dispose(); this.voices.delete(voice); };
+      src.onended=()=>{ clearTimeout(timer); controls.dispose?.();mod.dispose(); this.voices.delete(voice); };
       this.voices.add(voice);
       layers.push(voice);
       if (duration!=null) voice.stop(at+duration);

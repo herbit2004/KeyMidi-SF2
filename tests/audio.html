@@ -3,6 +3,7 @@
 <h2 id="summary">正在离线渲染…</h2><pre id="report"></pre>
 <script src="../js/sf2.js?v=2"></script>
 <script src="../js/audio.js?v=2"></script>
+<script src="../js/events.js"></script>
 <script src="../js/project.js"></script>
 <script src="sf2-fixture.js"></script>
 <script>
@@ -85,6 +86,21 @@ async function main(){
   const f1=frequency(softZone.left,sr,200), f2=frequency(hardZone.left,sr,400);
   assert(Math.abs(f1-200)<3 && Math.abs(f2-400)<5,'24 bit 采样及力度分层');
   log('独立构造的 SF2 2.04，24 bit · 64 / 65 力度实际基频 '+f1.toFixed(2)+' / '+f2.toFixed(2)+' Hz');
+  const automated=async events=>{
+    const ctx=new OfflineAudioContext(2,Math.floor(sr*.62),sr);
+    const sampler=new Sampler(()=>ctx);sampler.font=bank;sampler.fx.room=0;
+    sampler.play({patch:'0:4'},60,64,0,.55,true,null,MidiEvents.lane(events).expression(0,.55,b=>b));
+    const result=await ctx.startRendering();
+    return [result.getChannelData(0),result.getChannelData(1)];
+  };
+  const cc=(beat,number,value)=>({type:'cc',beat,number,value});
+  const [bend]=await automated([cc(0,101,0),cc(0,100,0),cc(0,6,12),{beat:.21,type:'bend',value:8191}]);
+  const before=frequency(bend,sr,200),after=frequency(bend.slice(Math.round(sr*.24)),sr,400);
+  assert(Math.abs(before-200)<3 && Math.abs(after-400)<5,'RPN 与实时弯音 '+before+' / '+after);
+  const [a,b]=await automated([cc(0,10,0),cc(.15,10,127),cc(.32,11,0)]);
+  assert(rms(a,1800,5800)>rms(b,1800,5800)*8 && rms(b,8500,12600)>rms(a,8500,12600)*8,'左右声像变化');
+  assert(rms(b,16500,20100)<.0001,'表情归零');
+  log('RPN 12 半音 · 弯音前后 '+before.toFixed(2)+' → '+after.toFixed(2)+' Hz · CC10 左右声像和 CC11 归零通过');
   summary.textContent='PASS · '+results.length+' 个预设非静音';
 }
 main().catch(e=>{summary.textContent='FAIL · '+e.message;log(e.stack);});

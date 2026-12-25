@@ -94,6 +94,7 @@ function installMenus(){
     }else{
       action(quick,'保存工程 JSON',()=>{close();download();},'⌘ S');
       action(quick,'导出 MIDI',()=>{close();download(true);},'.mid');
+      action(quick,'导出单轨 MIDI',()=>{close();download(true,0);},'格式 0');
     }
     sync();quick.hidden=false;
     const x=id==='save'?rect.right-quick.offsetWidth:rect.left+(rect.width-quick.offsetWidth)/2;

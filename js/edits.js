@@ -26,9 +26,9 @@ const Edits = (()=>{
   function split(s,beat){
     let changed=false;
     for(const n of [...s.selected]){
-      if(n.startTime+tick>beat || n.endTime-tick<beat)continue;
+      if(n.startTime+tick>beat || Project.events.keyUp(n)-tick<beat)continue;
       const other={...n,startTime:beat};
-      n.endTime=beat;
+      n.endTime=beat;delete n.tail;delete n.choke;
       s.owners.get(n).notes.push(other);
       s.selected.add(other);changed=true;
     }
@@ -50,7 +50,8 @@ const Edits = (()=>{
     for(const notes of groups(s)){
       const first=notes[0];
       for(const n of notes.slice(1)){
-        first.endTime=Math.max(first.endTime,n.endTime);
+        first.endTime=Math.max(Project.events.keyUp(first),Project.events.keyUp(n));
+        delete first.tail;delete first.choke;
         remove.add(n);s.selected.delete(n);
       }
     }
