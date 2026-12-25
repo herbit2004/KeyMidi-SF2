@@ -191,7 +191,7 @@ const Catalog=(()=>{
           <h3 id="songTitle"></h3>
           <div id="songInfo"></div>
           <div id="songMap" role="slider" tabindex="0" aria-label="试听起点" aria-valuemin="0">
-            <canvas id="songPlot" aria-hidden="true"></canvas><i></i><b hidden></b>
+            <canvas id="songPlot" aria-hidden="true"></canvas><span id="cueMarks" aria-hidden="true"></span><i></i><b hidden></b>
           </div>
           <div class="songTransport">
             <button id="previewSong"></button>
@@ -215,7 +215,9 @@ const Catalog=(()=>{
     const map=$('songMap'),canvas=$('songPlot'),line=map.querySelector('i'),seek=map.querySelector('b');
     const listen=$('previewSong'),time=$('songTime'),shuffle=$('shuffleSong');
     let entries=[],shown=[],entry,loaded,info,request=0,version=0,cue=0,picked=false,playback;
-    const searchIndex=new Map();
+    const searchIndex=new Map(),marks=$('cueMarks');
+    const laneLabel={volume:'音量',expression:'表情',velocity:'力度',bend:'弯音',pedal:'延音',soft:'柔音',tempo:'速度'};
+    const durationText=()=>clock(Math.max(1,Math.round(info.duration)));
     const live=()=>dialog.open && root.isConnected;
     function message(text=''){
       status.textContent=text;status.hidden=!text;
@@ -230,10 +232,11 @@ const Catalog=(()=>{
       const b=bound(beat,0,info.length);
       line.style.left=100*b/info.length+'%';
       const secs=info.clock.seconds(b);
-      const value=clock(secs)+' / '+clock(Math.ceil(info.duration));
+      const elapsed=b>=info.length?durationText():clock(secs);
+      const value=elapsed+' / '+durationText();
       if(time.textContent!==value)time.textContent=value;
       map.setAttribute('aria-valuenow',Math.round(secs));
-      map.setAttribute('aria-valuetext',clock(secs));
+      map.setAttribute('aria-valuetext',elapsed);
     }
     function stop(){
       const prev=playback;playback=null;
@@ -263,8 +266,14 @@ const Catalog=(()=>{
     }
     const chosenSpot=()=>picked && entry?.spots.find(p=>p.beat===cue);
     function markCue(){
-      $('songLink').innerHTML=icon('copy')+'复制链接';
-      for(const button of $('songSpots').querySelectorAll('button'))button.setAttribute('aria-pressed',picked && +button.dataset.beat===cue);
+      const link=$('songLink');
+      link.innerHTML=icon('copy')+'复制链接';
+      link.title=chosenSpot()?.id?'复制所选段落链接':'复制整曲链接';
+      for(const button of $('songSpots').querySelectorAll('button')){
+        const active=picked && +button.dataset.beat===cue;
+        button.setAttribute('aria-pressed',active);
+        marks.children[button.dataset.marker].classList.toggle('selected',active);
+      }
     }
     function jump(beat,preview=false){
       const restart=preview||!!playback;
@@ -299,6 +308,39 @@ const Catalog=(()=>{
       }
       c.globalAlpha=1;
     }
+    function buildSpots(row,project){
+      const spots=$('songSpots');
+      spots.replaceChildren();marks.replaceChildren();
+      const hint=document.createElement('small');
+      hint.textContent='选段试听';
+      for(const spot of row.spots){
+        if(spot.beat>=info.length)continue;
+        if(!spots.childElementCount)spots.append(hint);
+        const track=project.tracks[Songbook.spotTrack(project,spot)];
+        const start=clock(info.clock.seconds(spot.beat));
+        const b=document.createElement('button'),tick=document.createElement('span');
+        const voice=track?.color||row.accent;
+        b.style.setProperty('--voice',voice);
+        tick.style.setProperty('--voice',voice);
+        tick.style.left=100*spot.beat/info.length+'%';
+        b.dataset.beat=spot.beat;
+        b.dataset.marker=marks.childElementCount;
+        b.title='从 '+start+' 试听，打开副本时定位到这一段';
+        const name=track?trackName(track):'';
+        const lane=laneLabel[spot.lane];
+        const detail=[name,lane].filter(Boolean).map(part=>'<span>'+esc(part)+'</span>').join('<em> · </em>');
+        b.innerHTML='<time>'+start+'</time><strong>'+esc(spot.title)+'</strong>'+
+          (detail?'<small>'+detail+'</small>':'');
+        // A quiet, reversible visual link. Only a click changes the cue or audio.
+        let hover=false;
+        const highlight=()=>tick.classList.toggle('target',hover || b.matches(':focus-visible'));
+        b.onpointerenter=e=>{hover=e.pointerType!=='touch';highlight();};
+        b.onpointerleave=b.onpointercancel=()=>{hover=false;highlight();};
+        b.onfocus=b.onblur=highlight;
+        b.onclick=()=>jump(spot.beat,true);
+        spots.append(b);marks.append(tick);
+      }
+    }
     function revealSong(){
       const active=list.querySelector('[aria-pressed=true]');
       if(!active || !list.clientWidth || !list.clientHeight)return;
@@ -306,8 +348,12 @@ const Catalog=(()=>{
       const box=list.getBoundingClientRect(),item=active.getBoundingClientRect();
       const dx=(item.left-box.left)*list.offsetWidth/box.width;
       const dy=(item.top-box.top)*list.offsetHeight/box.height;
-      list.scrollLeft+=Math.min(0,dx)+Math.max(0,dx+active.offsetWidth-list.clientWidth);
-      list.scrollTop+=Math.min(0,dy)+Math.max(0,dy+active.offsetHeight-list.clientHeight);
+      const shift=(origin,size,viewport)=>{
+        const inset=bound((viewport-size)/2,0,7);
+        return Math.min(0,origin-inset)+Math.max(0,origin+size+inset-viewport);
+      };
+      list.scrollLeft+=shift(dx,active.offsetWidth,list.clientWidth);
+      list.scrollTop+=shift(dy,active.offsetHeight,list.clientHeight);
     }
     function choose(row){
       stop();loaded=null;entry=row;picked=false;
@@ -325,19 +371,8 @@ const Catalog=(()=>{
         $('songCredit').replaceChildren(...[row.credit,row.style].filter(Boolean).flatMap((text,i)=>i?['　·　',text]:[text]));
         $('songInfo').textContent=[p.tracks.length+' 轨',info.bars+' 小节',formatted(p.bpm)+' BPM',MidiEvents.keyName(p.key)].join('　');
         root.style.setProperty('--song',row.accent);
-        const spots=$('songSpots');
-        spots.replaceChildren();
-        if(row.spots.length){
-          const hint=document.createElement('small');hint.textContent='定位到';spots.append(hint);
-          for(const spot of row.spots){
-            if(spot.beat>=info.length)continue;
-            const b=document.createElement('button');
-            b.textContent=spot.title;b.dataset.beat=spot.beat;
-            b.title='从 '+clock(info.clock.seconds(spot.beat))+' 试听，打开副本时定位到这一段';
-            b.onclick=()=>jump(spot.beat,true);spots.append(b);
-          }
-        }
-        map.setAttribute('aria-valuemax',Math.ceil(info.duration));
+        buildSpots(row,p);
+        map.setAttribute('aria-valuemax',Math.max(1,Math.round(info.duration)));
         message();cursor(cue);markCue();updatePlay();plot();
         if(Motion.enabled())detail.animate([{opacity:.65,transform:'translateY(3px)'},{opacity:1,transform:'none'}],{duration:165,easing:'ease-out'});
       }).catch(err=>{if(live() && ticket===request)message(err.message);});
@@ -377,7 +412,7 @@ const Catalog=(()=>{
     map.onpointermove=e=>{
       const b=point(e),sec=info.clock.seconds(b);
       seek.hidden=false;seek.style.left=100*b/info.length+'%';
-      time.textContent=clock(sec)+' / '+clock(Math.ceil(info.duration));
+      time.textContent=clock(sec)+' / '+durationText();
     };
     map.onpointerleave=()=>{seek.hidden=true;if(!playback)cursor(cue);};
     map.onclick=e=>jump(point(e));

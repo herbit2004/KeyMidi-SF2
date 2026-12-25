@@ -39,11 +39,14 @@ window.workflow=async(report,offline)=>{
   assert(offline===$('reloadSongs').hidden && offline===$('songLink').hidden,'离线控制');
   assert($('songPlot').width>0 && $('songPlot').height>0 && $('songMap').getAttribute('aria-valuemax')>120,'轨道缩略图');
   const number=$$('#songList button').length;
+  await wait(260);await frame();
+  const initialTop=$('songFilter').getBoundingClientRect().top;
   if(!offline){$('reloadSongs').click();await loaded(rows[0].id);}
   const filter=str=>{$('songFilter').value=str;$('songFilter').dispatchEvent(new Event('input'));};
   filter('no song found');await frame();assert($('songDetail').hidden,'空搜索');
   filter('摇摆 Rhythm');await loaded('rhythm');
   assert($$('#songList button').length===1 && $('shuffleSong').disabled,'搜索');
+  assert(Math.abs($('songFilter').getBoundingClientRect().top-initialTop)<.5,'筛选时输入框位置改变');
   filter('');await loaded('rhythm');$('shuffleSong').click();
   await until(()=>!$('songDetail').hidden && $('songTitle').textContent!=='I Got Rhythm','随机换曲');
   assert($$('#songList button').length===number,'全部曲目');
@@ -61,7 +64,16 @@ window.workflow=async(report,offline)=>{
   report('选段与试听 · 停止无残留，原工程、位置、草稿与历史不变');
   $('catalog').click();await loaded(rows[0].id);
   document.querySelector('[data-song=rhythm]').click();await loaded('rhythm');
-  $('songSpots').firstElementChild.nextElementSibling.click();await wait(100);
+  const cue=$('songSpots').querySelector('button'),marker=$('cueMarks').firstElementChild;
+  const at=$('songMap').getAttribute('aria-valuenow');
+  assert(cue.querySelector('time').textContent && cue.querySelector('small').textContent.includes('主奏吉他'),'选段应注明开始时间和乐器');
+  cue.dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse'}));
+  assert(marker.classList.contains('target') && !marker.classList.contains('selected'),'悬停预览线');
+  assert($('songMap').getAttribute('aria-valuenow')===at && $('previewSong').getAttribute('aria-pressed')==='false','悬停不应切换位置或发声');
+  cue.dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}));
+  assert(!marker.classList.contains('target'),'悬停离开仍有预览线');
+  cue.click();await wait(100);
+  assert(marker.classList.contains('selected') && $('previewSong').getAttribute('aria-pressed')==='true','点击应选中并从此处试听');
   if(!offline){
     let link;
     Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{link=value;}}});
@@ -198,12 +210,15 @@ window.workflow=async(report,offline)=>{
   const finalRow=rows.at(-1);
   document.querySelector('[data-song="'+finalRow.id+'"]').click();await loaded(finalRow.id);
   filter(finalRow.title);await loaded(finalRow.id);filter('');await loaded(finalRow.id);
-  for(const size of [1440,850,670,610,444,375,320,1440]){
+  for(const size of [1440,850,758,670,610,495,444,390,375,320,1440]){
     host.width=size;host.style.width=size+'px';await frame();
     const box=$('songList').getBoundingClientRect();
     const item=$('songList').querySelector('[aria-pressed=true]').getBoundingClientRect();
     assert(item.left>=box.left-2 && item.right<=box.right+2 && item.top>=box.top-2 && item.bottom<=box.bottom+2,
       '当前曲目应在列表内可见 '+size+' px');
+    for(const label of $$('#songSpots button :is(strong,small)')){
+      assert(label.scrollWidth<=label.clientWidth+1,'选段标签未完整显示 '+label.textContent+' '+size);
+    }
     for(const name of ['dialog','collection','songDetail','songSpots'])assert($(name).scrollWidth<=$(name).clientWidth+1,name+' 在 '+size+'px 超出宽度');
   }
   $('editSong').click();await frame();

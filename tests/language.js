@@ -282,6 +282,20 @@ window.workflow=async(report,bundled)=>{
     for(const id of rows){
       document.querySelector('#songList [data-song="'+id+'"]').click();
       await until(()=>chosen(id),'Open '+id);await visit('Catalog '+id);
+      if(['clair','dorma','georgia','james'].includes(id)){
+        const host=window.frameElement,old=host.style.width;
+        try{
+          for(const width of [320,390,440,441,491,549,666,758,811,1024]){
+            host.style.width=width+'px';await frame();
+            for(const item of $$('#songSpots button :is(strong,small,small span)')){
+              if(!item.clientWidth)continue;
+              assert(item.scrollWidth<=item.clientWidth+1,
+                id+' cue label at '+width+'px: '+text(item)+' '+item.scrollWidth+' / '+item.clientWidth);
+            }
+            assert($('dialog').scrollWidth<=$('dialog').clientWidth+1,'English catalog overflow '+width);
+          }
+        }finally{host.style.width=old;await frame();}
+      }
     }
     input('songFilter','no song xyz');await visit('No songs');
     assert($('songDetail').hidden,'Empty search retained old song');
