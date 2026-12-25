@@ -36,13 +36,13 @@ window.workflow=async function(report){
   s.change('selection');
   const expected=new Map(),sent=[],gaps=[],loads=[],lead=[],frames=[];
   const play=audio.play.bind(audio),schedule=s.schedule.bind(s);
-  audio.play=(track,pitch,velocity,at,len,playback)=>{
+  audio.play=(track,pitch,velocity,at,len,playback,...rest)=>{
     if(playback){
       const beat=(at-s.anchorTime)*s.speed;
       sent.push([track.patch,beat,pitch]);
       if(beat>.125)lead.push((at-ctx.currentTime)*1000);
     }
-    return play(track,pitch,velocity,at,len,playback);
+    return play(track,pitch,velocity,at,len,playback,...rest);
   };
   let previous=0;
   s.schedule=()=>{

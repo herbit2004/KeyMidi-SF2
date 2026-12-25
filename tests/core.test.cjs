@@ -339,3 +339,87 @@ test('V1.1 预备拍不录音，循环叠录仅从下圈播放，过界长音分
     s.history();assert.equal(s.current.notes.length,0);
   }finally{s.stop();}
 });
+
+test('长音贯穿整曲，64 次跳转只调度交叠与预排窗口内音符',()=>{
+  const {s,sent}=stub();
+  s.p.bpm=138;
+  s.p.tracks=Array.from({length:4},(_,j)=>{
+    const t=Project.track('0:0',j);
+    t.notes=Array.from({length:8000},(_,i)=>({startTime:i*.25,endTime:i*.25+.22,midiNote:55+j,velocity:85}));
+    if(!j)t.notes[0].endTime=2000;
+    return t;
+  });
+  s.commit();
+  const trigger=s.trigger.bind(s);
+  let examined=0;
+  s.trigger=(...args)=>{examined++;trigger(...args);};
+  try{
+    s.start();sent.length=examined=0;
+    for(let i=0;i<64;i++)s.seek(1720+(i*29%230)+.125);
+    assert.equal(sent.length,576);
+    assert.equal(examined,sent.length);
+    assert.equal(s.visibleNotes(s.current,1720,1736).length,66);
+    assert.deepEqual(sent.slice(0,9).map(x=>x.pitch),[55,55,56,57,58,55,56,57,58]);
+    near(sent[0].dur,(2000-1720.125)*60/138);
+    near(sent[5].at,.125*60/138);
+  }finally{s.stop();}
+});
+test('跨越踏板的起拍，精确落点、变速、预备和重复区间各发声一次',()=>{
+  const {s,sent,time}=stub(),t=s.current;
+  t.notes=[{midiNote:60,velocity:100,startTime:0,endTime:.75},
+    {midiNote:62,velocity:100,startTime:1,endTime:1.4},
+    {midiNote:67,velocity:100,startTime:2,endTime:3}];
+  t.events=[{beat:.3,type:'cc',number:64,value:127},{beat:1.5,type:'cc',number:64,value:0}];
+  s.p.tempos=[{beat:1,bpm:60}];s.commit();
+  s.seek(1);s.countIn=1;
+  try{
+    s.start(true);time(3.91);
+    assert.deepEqual(sent.map(n=>n.pitch),[60,62]);
+    for(const x of sent){near(x.at,4);near(x.dur,.5);}
+    s.stop();sent.length=0;
+    s.setRange(1,2);s.start();
+    for(let i=1;i<=110;i++)time(3.91+i/100);
+    assert.deepEqual(sent.map(n=>n.pitch),[60,62,60,62]);
+    near(sent[0].at,3.91);near(sent[3].at,4.91);
+  }finally{s.stop();}
+});
+
+test('旧版双轨工程经分区叠录择优、片段重复和调音后，JSON 可继续编辑，MIDI 只含采用的版本',()=>{
+  const {s,time}=stub(),Clips=require('../js/clips'),takes=require('../js/takes');
+  const raw={tracks:['sampledRhodes','sampledString'].map((instrument,i)=>({
+    instrument,notes:[{midiNote:55+i,startTime:.5,endTime:1.5,velocity:80,played:true}]})),bpm:120,beatsPerMeasure:4};
+  const p=Project.parse(raw);
+  assert.deepEqual(p.tracks.map(t=>t.patch),['0:4','0:48']);
+  p.layers=true;
+  for(const t of p.tracks){
+    t.zone={...Project.baseZone,low:50,high:75};
+    t.clips=[{start:0,end:4,name:'开头'}];
+    t.events=[{type:'bend',value:600,beat:.5},{type:'cc',number:7,value:84,beat:1.5}];
+    t.tone={attack:30,brightness:-3,release:450,resonance:2};
+  }
+  s.load(p);s.setRange(0,4);s.recordMode='passes';s.recordGrid=4;
+  try{
+    s.start(true);
+    for(let i=0;i<2;i++){
+      time(i*2+.26);s.noteOn(i,60+i*2);time(i*2+.74);s.noteOff(i);
+    }
+    s.stop();
+    assert.ok(p.tracks.every(t=>t.takes[0].versions.length===3));
+    takes.choose(p.tracks[0],p.tracks[0].takes[0],1);
+    const map=new Map(p.tracks.map(t=>[t,Clips.row(t,Project.clock(p))]));
+    Clips.apply(map,[...map.values()].flat(),'repeat');
+    const restored=Project.parse(JSON.parse(Project.json(p,'TimGM6mb.sf2')));
+    assert.equal(restored.layers,true);
+    for(const [i,t] of restored.tracks.entries()){
+      assert.equal(t.instrument,raw.tracks[i].instrument);assert.equal(t.tone.brightness,-3);
+      assert.equal(t.clips.length,2);assert.equal(t.events.length,4);
+      assert.equal(t.takes[0].versions[0].notes[0].midiNote,55+i);
+      assert.deepEqual(t.notes.map(n=>[n.midiNote,n.startTime]),[[60+i*2,.5],[60+i*2,4.5]]);
+    }
+    for(const f of [0,1]){
+      const output=Midi.read(Midi.write(restored,f).buffer,'mixed').project;
+      assert.deepEqual(output.tracks.flatMap(t=>t.notes.map(n=>n.midiNote)).sort(),[60,60,62,62]);
+      assert.equal(output.tracks.flatMap(t=>t.events.filter(e=>e.type==='bend')).length,4);
+    }
+  }finally{s.stop();}
+});

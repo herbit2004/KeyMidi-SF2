@@ -3,7 +3,7 @@
 const Arrangement=(()=>{
   const panel=$('clipsPane'),canvas=$('clipCanvas'),ctx=canvas.getContext('2d'),rail=$('tracks');
   const status=$('clipStatus'),scroll=$('clipScroll'),head=$('clipHead');
-  let rows=new Map(),picked=[],clipboard=[],left=0,ppb=40,width=0,height=0,bar=27,lane=64,bottom=0;
+  let indexes=new Map(),rows=new Map(),picked=[],clipboard=[],left=0,ppb=40,width=0,height=0,bar=27,lane=64,bottom=0;
   let end=16,session=null,drag=null,hover=null,manual=false,drawing=0;
   const visible=()=>!panel.hidden && $('stage').hidden;
   const x=beat=>12+(beat-left)*ppb;
@@ -14,6 +14,8 @@ const Arrangement=(()=>{
   const color=(t,opacity)=>t.color+opacity;
   function rebuild(restore=picked){
     rows=new Map(s.p.tracks.map(t=>[t,Clips.row(t,s.clock)]));
+    indexes=new Map();
+    for(const [t,row] of rows)if(row.length>=128)indexes.set(t,MidiEvents.intervals(row,'start','end'));
     session=s.last;
     end=Math.max(s.length,s.p.range?.end||0,8);
     picked=[];
@@ -153,7 +155,8 @@ const Arrangement=(()=>{
       const t=atIndex(i);
       if(t===s.current){c.fillStyle=color(t,'08');c.fillRect(0,y(i),width,lane);}
       c.fillStyle='#ffffff0e';c.fillRect(0,y(i)+lane-1,width,1);
-      for(const u of rows.get(t)||[])paint(u,i,chosen.has(u));
+      const view=indexes.get(t)?.between(left-16/ppb,left+span()+12/ppb) || rows.get(t) || [];
+      for(const u of view)paint(u,i,chosen.has(u));
     }
     if(drag?.shapes)for(const u of drag.shapes)paint(u,u.index,true,true);
     c.restore();cursor();
@@ -268,7 +271,7 @@ const Arrangement=(()=>{
     if(s.recording)return;
     const solo=picked[0],empty=!solo,one=picked.length===1;
     popup(anchor,[
-      ['打开钢琴卷帘',()=>edit(),'双击'],
+      ['打开钢琴卷帘',()=>edit(),'双击'],...compactZoom(anchor),
       ['在播放头分割',split,'',empty],
       ['拼接选中片段',()=>run('join'),'',picked.length<2 || picked.some(u=>u.t!==solo.t)],
       ['循环试听',loop,'⌘ L',empty],
@@ -286,7 +289,8 @@ const Arrangement=(()=>{
     const r=canvas.getBoundingClientRect();
     const px=(e.clientX-r.left)*width/r.width,py=(e.clientY-r.top)*height/r.height;
     const b=beat(px),i=Math.floor((py-bar+rail.scrollTop)/lane),t=atIndex(i);
-    const u=py>=bar && py<bottom && t && rows.get(t)?.find(u=>Clips.inside(u,b));
+    const items=t && (indexes.get(t)?.between(b-1e-8,b+1e-8) || rows.get(t));
+    const u=py>=bar && py<bottom && items?.find(u=>Clips.inside(u,b));
     const pad=u?Math.min(8,Clips.duration(u)*ppb/4):0;
     const edge=!u?'':px-x(u.start)<pad?'start':x(u.end)-px<pad+1?'end':'';
     return {px,py,b,i,t,u,edge};
@@ -343,9 +347,11 @@ const Arrangement=(()=>{
   function finish(e,cancel=false){
     const d=drag;
     if(!d || e && d.id!==e.pointerId)return;
+    if(e && !cancel && e.clientX!=null)move(e);
     drag=null;canvas.style.cursor='default';
     if(!cancel){
-      if(d.data)run(d.op,d.data);
+      if(d.data && d.op==='move' && !d.data.delta && !d.data.offset)select(d.u);
+      else if(d.data)run(d.op,d.data);
       else if(d.u)select(d.u);
       else s.seek(snap(d.b,e));
     }

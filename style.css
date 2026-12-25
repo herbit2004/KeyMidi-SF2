@@ -542,7 +542,7 @@ body.dropTone #tone{position:relative;z-index:20}
 @media(max-width:850px){
   .workspace{position:relative}
   #harmonyPanel{position:absolute;top:0;right:0;bottom:0!important;width:min(345px,100%);max-height:none;
-    border-radius:10px;gap:9px;animation:dock .18s ease-out}
+    border-radius:10px;gap:9px;animation:none}
   #chordMap{height:59px}
 }
 
@@ -1490,4 +1490,77 @@ dialog.library{width:min(692px,96vw);background:#202127}
   .shelfRow{flex-wrap:wrap;justify-content:end;gap:4px;padding:11px 0}
   .shelfRow>div{flex:1 0 100%}
   .shelfRow b{font-size:15px}
+}
+
+/* Automation shares the existing velocity toggle. Adapt to the available
+   editing space when the chord assistant or mixer is docked alongside. */
+#arrange{container:editorSpace / inline-size}
+.laneButtons{flex:none;gap:1px}
+#laneName{max-width:74px;overflow:hidden;text-overflow:ellipsis}
+#laneReading{min-width:5ch;line-height:1;font:500 11px var(--mono);text-align:right}
+#laneMenu{font-size:12px;padding-inline:8px 6px;gap:3px;color:#c8c9d1}
+#laneMenu:hover,#laneMenu[aria-expanded=true]{background:#c1b2ff1a;color:#e3daff}
+#laneMenu i{transition:transform .16s ease-out}
+#laneMenu[aria-expanded=true] i{transform:rotate(180deg)}
+#curveDot{width:8px;height:8px;border-radius:50%;position:absolute;left:-3.5px;top:-4px;
+  border:1.5px solid #f7f7ff;box-shadow:0 0 0 3px #10111690;pointer-events:none}
+#hint{max-width:calc(100% - 8px);white-space:normal;line-height:1.4}
+#menu.curves{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:5px;row-gap:2px;
+  width:min(316px,calc(100vw - 16px));padding:9px;background:#222329;
+  border-radius:16px;max-height:min(75dvh,calc(100dvh - 100px));scrollbar-width:thin;overscroll-behavior:contain
+}
+.curveHeading{display:flex;justify-content:space-between;align-items:center;
+  margin:6px 6px 2px;border-top:1px solid #ffffff12;padding:10px 2px 4px;
+  font-size:11px;color:#a5a6b2;letter-spacing:.04em}
+#menu .curveHeading{grid-column:1/-1}
+.curveHeading:first-child{border:none;margin-top:0;padding-top:3px}
+.curveHeading small{display:flex;align-items:center;gap:5px;color:#b7bac5;font-size:11px}
+.curveHeading small:before,#menu.curves .hasPoints:after{content:'';width:5px;height:5px;border-radius:50%;background:#72e1cc}
+#menu.curves button{padding:0 9px;gap:5px;min-height:32px;justify-content:flex-start;position:relative}
+#menu.curves button span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#menu.curves button small{order:1;color:#a4a5b3;font:10px var(--mono)}
+#menu.curves button[aria-checked=true]{background:#bfafff20;color:#d6c9ff}
+#menu.curves button:is(:hover,:focus-visible){background:#ffffff12}
+#menu.curves .hasPoints:after{margin-left:auto;order:2;flex:none}
+.curveRange{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.curveRange label{margin:0;display:grid;gap:6px;grid-template-columns:1fr;font-size:13px;color:#cecfda}
+.curveRange input{width:100%;max-width:none;font:14px var(--mono);color:#f3f4ff}
+@container editorSpace (width < 872px){
+  .toolbar{gap:5px;padding-inline:11px}
+  .toolbar .rule{margin-inline:2px}
+  .toolbar .zoom{display:none}
+  .toolbar #velocity i{display:none}
+  .toolbar #laneName{max-width:45px}
+}
+@container editorSpace (width < 720px){
+  .toolbar .history,.toolbar .rule{display:none}
+  .toolbar #editNotes span,.toolbar #editNotes i:last-child{display:none}
+  .toolbar #editNotes i:first-child{display:block}
+  .toolbar #tools{gap:3px}
+  .toolbar #tools button{width:28px}
+  .toolbar #velocity,.toolbar #laneMenu{padding-inline:6px}
+}
+@container editorSpace (width < 565px){
+  .toolbar{gap:3px;padding-inline:7px}
+  .toolbar button[data-icon],.toolbar #tools button{width:26px}
+  .toolbar #editNotes,.toolbar #grid{padding-inline:4px}
+  .toolbar #precision,.toolbar #selection,.toolbar #laneReading,#clipTools #clipNotes i,#clipTools #clipMore span{display:none}
+  .toolbar #clipTools{gap:1px}
+}
+@container editorSpace (width < 455px){
+  .toolbar{gap:0;padding-inline:3px}
+  .toolbar #velocity #laneName,.toolbar #laneMenu span,.toolbar #clipMore,.toolbar #clipCycle{display:none}
+  .toolbar #velocity i:first-child{display:block}
+  .toolbar #laneMenu{width:21px;padding:0}
+}
+@media(max-width:700px){
+  .toolbar #laneMenu span,.toolbar #laneReading{display:none}
+  .toolbar #laneMenu{width:22px;padding:0}
+  .toolbar #velocity i:first-child{display:block}
+}
+@media(max-width:379px){.toolbar #laneMenu{width:17px}}
+@media(min-width:379px) and (max-width:445px),(min-width:520px) and (max-width:700px){
+  .toolbar #laneMenu{width:auto;padding-inline:4px;font-size:11px}
+  .toolbar #laneMenu span{display:inline}
 }

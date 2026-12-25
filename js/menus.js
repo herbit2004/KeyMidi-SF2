@@ -17,8 +17,12 @@ function installMenus(){
     quick.hidden=true;
     open='';pin=dragging=false;
   }
+  function hideMenu(){
+    if(!menu.hidden && menu.classList.contains('curves'))$('laneMenu').setAttribute('aria-expanded','false');
+    menu.hidden=true;
+  }
   function close(){
-    hideQuick();hideTones();menu.hidden=true;
+    hideQuick();hideTones();hideMenu();
   }
   function delay(){
     clearTimeout(enter);clearTimeout(leave);
@@ -124,8 +128,22 @@ function installMenus(){
   $('save').onclick=()=>show('save',true);
   $('magnet').oncontextmenu=e=>{e.preventDefault();show('grid',true);};
   document.addEventListener('pointerdown',e=>{
-    if(!menu.contains(e.target)&&!tones.contains(e.target)){hideTones();menu.hidden=true;}
+    if(!menu.contains(e.target)&&!tones.contains(e.target)){
+      hideTones();
+      if(!menu.classList.contains('curves') || !$('laneMenu').contains(e.target))hideMenu();
+    }
     if(!quick.contains(e.target)&&!anchors[open]?.contains(e.target))hideQuick();
+  });
+  menu.addEventListener('keydown',e=>{
+    if(menu.hidden || !menu.classList.contains('curves'))return;
+    if(e.code==='Escape'){
+      e.stopPropagation();close();$('laneMenu').focus();return;
+    }
+    const step={ArrowRight:1,ArrowLeft:-1,ArrowUp:-2,ArrowDown:2}[e.code];
+    if(!step)return;
+    e.stopPropagation();e.preventDefault();
+    const items=[...menu.querySelectorAll('button:enabled')],i=items.indexOf(document.activeElement);
+    items[(i+step+items.length)%items.length]?.focus();
   });
   window.addEventListener('resize',close);
   document.addEventListener('scroll',e=>{

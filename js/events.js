@@ -13,6 +13,44 @@ const MidiEvents=(()=>{
   const last=(list,beat,key)=>list[Math.max(0,upper(list,beat,key)-1)];
   const empty=Object.freeze([]);
   const compare=(a,b)=>a.beat-b.beat;
+  // Intervals must be sorted by start. A small tree of block maxima skips
+  // whole ranges, even if one sustained note spans the entire project.
+  function intervals(items,start='startTime',end='endTime'){
+    const block=32;
+    let base=1;
+    while(base*block<items.length)base*=2;
+    const ends=new Float64Array(base*2);
+    for(let i=0;i<items.length;i++){
+      const index=base+Math.floor(i/block);
+      ends[index]=Math.max(ends[index],items[i][end]);
+    }
+    for(let i=base-1;i;i--)ends[i]=Math.max(ends[i*2],ends[i*2+1]);
+    function first(beat){
+      let a=0,b=items.length;
+      while(a<b){
+        const mid=(a+b)>>>1;
+        if(items[mid][start]<beat)a=mid+1;else b=mid;
+      }
+      return a;
+    }
+    function between(from,to){
+      const result=[];
+      function scan(node,lo,hi){
+        if(lo>=items.length || ends[node]<from || items[lo][start]>to)return;
+        if(node>=base){
+          for(let i=lo;i<hi && i<items.length && items[i][start]<=to;i++){
+            if(items[i][end]>=from)result.push(items[i]);
+          }
+          return;
+        }
+        const mid=(lo+hi)>>>1;
+        scan(node*2,lo,mid);scan(node*2+1,mid,hi);
+      }
+      scan(1,0,block*base);
+      return result;
+    }
+    return {items,first,between};
+  }
   function clock(p){
     const tempos=[{beat:0,bpm:p.bpm,sec:0}],meters=[];
     for(const t of p.tempos||[]){
@@ -164,6 +202,19 @@ const MidiEvents=(()=>{
     }
     return {events,at,extend,expression,pedals:steps.some(x=>x.length)};
   }
+  // The plotted ramp and the saved MIDI messages have the same samples.
+  function ramp(beat,end,a,b,shape='linear'){
+    const steps=Math.min(128,Math.max(1,Math.ceil(Math.abs(end-beat)*16)));
+    const result=[];
+    for(let i=0;i<=steps;i++){
+      const t=i/steps;
+      const amount=shape==='slow'?t*t:shape==='fast'?1-(1-t)**2:shape==='smooth'?t*t*(3-2*t):t;
+      const value=Math.round(a+(b-a)*amount);
+      if(value!==result.at(-1)?.value || i===steps)
+        result.push({beat:i===steps?end:beat+(end-beat)*t,value});
+    }
+    return result;
+  }
   const keyUp=n=>Math.max(n.startTime+1e-9,n.endTime-(n.tail||0));
   function compile(p,update=true){
     const byChannel=new Map(),lanes=new Map(),owners=new Map();
@@ -193,6 +244,6 @@ const MidiEvents=(()=>{
     }
     return {lanes,owners,end};
   }
-  return {upper,compare,clock,normalize,ccNames,label,fromBytes,bytes,state,clone,apply,lane,keyUp,compile};
+  return {upper,intervals,compare,clock,normalize,ccNames,label,fromBytes,bytes,state,clone,apply,lane,ramp,keyUp,compile};
 })();
 if(typeof module!=='undefined')module.exports=MidiEvents;

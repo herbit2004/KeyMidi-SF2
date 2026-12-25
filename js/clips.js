@@ -58,6 +58,48 @@ const Clips=(()=>{
   function snapshot(units){
     return units.map(c=>({...c,mark:null,events:c.events.map(e=>({...e})),notes:c.notes.map(n=>({...n}))}));
   }
+  // A down in one bar may be released in the next. Keep that gesture
+  // intact across adjacent selected bars; otherwise release at the cut.
+  function pedalState(held,e){
+    if(e.type==='cc' && e.number===121)held.clear();
+    else if(pedal(e)){
+      if(isLift(e))held.delete(e.number);
+      else held.set(e.number,e);
+    }
+  }
+  function endingLifts(units){
+    const tracks=new Map(),lifts=new Map();
+    for(const u of units){
+      if(!tracks.has(u.t))tracks.set(u.t,[]);
+      tracks.get(u.t).push(u);
+    }
+    for(const clips of tracks.values()){
+      const held=new Map();
+      clips.sort((a,b)=>a.start-b.start);
+      for(const [i,u] of clips.entries()){
+        for(const e of u.events)pedalState(held,e);
+        if(Math.abs((clips[i+1]?.start??Infinity)-u.end)<=eps)continue;
+        if(held.size)lifts.set(u,Array.from(held.values(),e=>({...e,value:0,beat:u.end})));
+        held.clear();
+      }
+    }
+    return lifts;
+  }
+  function closeSource(t,d){
+    // Cutting just the release must not strand its original attack.
+    const removed=new Map(),held=new Map();
+    for(const u of d.drop)for(const e of u.events)if(isLift(e)||e.type==='cc' && e.number===121)removed.set(e,u.start);
+    if(!removed.size)return;
+    for(const e of t.events){
+      if(!d.remove.has(e)){pedalState(held,e);continue;}
+      if(!removed.has(e))continue;
+      for(const [k,press] of held){
+        if(e.number!==121 && e.number!==k)continue;
+        d.events.push({...press,value:0,beat:removed.get(e)});
+        held.delete(k);
+      }
+    }
+  }
   function crop(u,start,end){
     const notes=[];
     for(const n of u.notes){
@@ -82,8 +124,8 @@ const Clips=(()=>{
     // Carry an existing curve value across the new left edge. Closing an
     // abbreviated pedal avoids sustaining the following clip by accident.
     const all=[...[...carry.values()].map(e=>({...e,beat:start})),...events];
-    for(const e of all)if(pedal(e))held.set(e.number,e);
-    for(const e of held.values())if(e.value>=64)all.push({...e,beat:end,value:0});
+    for(const e of all)pedalState(held,e);
+    for(const e of held.values())all.push({...e,beat:end,value:0});
     return {notes,events:all};
   }
   function apply(rows,units,op,opt={}){
@@ -98,6 +140,7 @@ const Clips=(()=>{
       if(!drafts.has(t))drafts.set(t,{drop:new Set(),notes:[],events:[],add:[],remove:new Set()});
       return drafts.get(t);
     }
+    const lifts=['move','copy','paste','repeat'].includes(op)?endingLifts(selected):new Map();
     const copied=['copy','paste','repeat'].includes(op);
     const preserve=['split','join','rename'].includes(op);
     const indices=new Map(targets.map((t,i)=>[t,i]));
@@ -156,7 +199,7 @@ const Clips=(()=>{
             const by=at-u.start;
             put(destination,at,u.end+by,u.name,{
               notes:u.notes.map(n=>({...n,startTime:Math.max(at,n.startTime+by),endTime:n.endTime+by})),
-              events:u.events.map(e=>({...e,beat:Math.max(at,e.beat+by)}))
+              events:u.events.concat(lifts.get(u)||[]).map(e=>({...e,beat:Math.max(at,e.beat+by)}))
             });
           }
         }
@@ -166,6 +209,7 @@ const Clips=(()=>{
     // Validate every destination before replacing any track arrays.
     const changes=[];
     for(const [t,d] of drafts){
+      if((op==='move'||op==='delete') && d.drop.size)closeSource(t,d);
       const kept=rows.get(t).filter(c=>!d.drop.has(c)),added=new Set(d.add);
       let far=0,inserted=0;
       for(const c of kept.concat(d.add).sort((a,b)=>a.start-b.start)){

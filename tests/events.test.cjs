@@ -107,3 +107,37 @@ test('V1.2 非法控制器、分母和 PPQ 拒绝导入',()=>{
   p.tracks[0].events.pop();p.meters[0].denominator=3;assert.throws(()=>Project.parse(p),/分母/);
   p.meters=[];p.ppq=-1;assert.throws(()=>Project.parse(p),/PPQ/);
 });
+
+test('曲线直线、缓入缓出、逆向手势和精确边界，限制中间事件数',()=>{
+  const sample=(shape,t)=>E.ramp(3,4,0,100,shape).find(e=>e.beat===t).value;
+  assert.equal(sample('linear',3.25),25);
+  assert.equal(sample('smooth',3.25),16);
+  assert.equal(sample('smooth',3.75),84);
+  assert.equal(sample('slow',3.5),25);
+  assert.equal(sample('fast',3.5),75);
+  const long=E.ramp(400,1.1,8191,-8192);
+  assert.equal(long.length,129);assert.deepEqual(long.at(-1),{beat:1.1,value:-8192});
+  assert.deepEqual(E.ramp(0,64,20,20),[{beat:0,value:20},{beat:64,value:20}]);
+});
+test('片段区间索引在相接边界和嵌套长片段上与完整扫描一致',()=>{
+  const items=Array.from({length:2400},(_,i)=>({start:i,end:i%55?i+1:i+900}));
+  const query=E.intervals(items,'start','end');
+  for(const beat of [0,1,1.5,56,620,1299.5,2403,4500]){
+    assert.equal(query.first(beat),Math.min(items.length,Math.ceil(beat)));
+    assert.deepEqual(query.between(beat,beat+12),items.filter(u=>u.start<=beat+12 && u.end>=beat));
+  }
+});
+
+test('随附四秒工程，弯音有返回点，音量渐弱后还原，MIDI 两种格式可重开',()=>{
+  const sample=Project.parse(require('../docs/examples/KeyMidi-Curves.json'));
+  for(const p of [sample,...[0,1].map(format=>Midi.read(Midi.write(sample,format).buffer,'test').project)]){
+    const track=p.tracks[0],lane=E.compile(p).lanes.get(track);
+    assert.equal(track.patch,'0:16');
+    near(Project.clock(p).seconds(track.notes[0].endTime),4);
+    assert.equal(lane.at(2).bend,8191);
+    assert.equal(lane.at(4).bend,0);
+    assert.equal(lane.at(5.5).cc[7],64);
+    assert.equal(lane.at(7).cc[7],0);
+    assert.equal(lane.at(8).cc[7],127);
+  }
+});

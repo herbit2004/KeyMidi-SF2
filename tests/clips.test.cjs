@@ -64,3 +64,38 @@ test('碰撞、无效偏移、超大复制和旧标记重叠时整批操作不�
   assert.throws(()=>Clips.apply(overlaps,overlaps.get(a).slice(0,1),'delete'),/重叠/);
   assert.equal(a.notes.length,32);
 });
+
+function sustained(){
+  const p=Project.create(),a=p.tracks[0],b=Project.track('0:4',1);
+  p.tracks.push(b);
+  a.notes=[{midiNote:60,startTime:3,endTime:3.5,velocity:88}];
+  a.events=[{type:'cc',number:64,beat:3.25,value:127},{type:'cc',number:64,beat:5,value:0}];
+  b.notes=[{startTime:9,endTime:10,midiNote:54,velocity:70},{startTime:12,endTime:14,midiNote:65,velocity:89}];
+  Project.events.compile(p);
+  return {p,a,b,r:inspect(p)};
+}
+test('单独搬动或复制踏板起点不延长目标轨后续内容，整组搬动保留跨界踏板',()=>{
+  for(const op of ['move','copy','paste'])for(const whole of [false,true]){
+    const {p,a,b,r}=sustained(),units=r.get(a).slice(0,whole?2:1);
+    Clips.apply(r,op==='paste'?Clips.snapshot(units):units,op,{offset:1});
+    Project.events.compile(p);
+    assert.deepEqual(b.events.map(e=>e.beat),[3.25,whole?5:4]);
+    assert.deepEqual(b.notes.map(n=>n.endTime),[10,14,whole?5:4]);
+    if(op!=='move')assert.equal(a.notes[0].endTime,5);
+    assert.deepEqual(Project.parse(p).tracks[1].events,b.events);
+  }
+});
+test('移走或删除后半段的抬踏板不会遗留前半段的延音，控制器复位可代替抬起',()=>{
+  for(const op of ['move','delete']){
+    const {p,a,r}=sustained();
+    Clips.apply(r,[r.get(a)[1]],op,{offset:1});
+    Project.events.compile(p);
+    assert.deepEqual(a.events.map(e=>[e.beat,e.value]),[[3.25,127],[4,0]]);
+    assert.equal(a.notes[0].endTime,4);
+  }
+  const {p,a,b}=sustained();
+  a.events[1]={type:'cc',number:121,value:0,beat:3.75};
+  const r=inspect(p);
+  Clips.apply(r,r.get(a),'copy',{offset:1});
+  assert.deepEqual(b.events.map(e=>e.number),[64,121]);
+});

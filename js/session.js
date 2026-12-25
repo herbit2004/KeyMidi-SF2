@@ -62,6 +62,13 @@ class Session {
     if(this.running && this.cycling!==this.loop)this.replan(this.beat);
     this.change('transport');
   }
+  indexTrack(t){
+    const notes=t.notes.slice().sort((a,b)=>a.startTime-b.startTime);
+    const idx=Project.events.intervals(notes);
+    idx.original=t.notes;
+    this.timeline.set(t,idx);
+    return idx;
+  }
   refresh(){
     this.audio.syncMix?.(this.p.tracks);
     this.timing=Project.clock(this.p);
@@ -74,34 +81,16 @@ class Session {
         this.owners.set(n,t);
         this.length=Math.max(this.length,n.endTime);
       }
-      if(t.notes.length<384)continue;
-      // Keep file order unchanged. A running maximum end time includes any
-      // long note starting to the left of the current viewport.
-      const notes=t.notes.slice().sort((a,b)=>a.startTime-b.startTime);
-      const ends=new Float64Array(notes.length);
-      let last=0;
-      for(let i=0;i<notes.length;i++)ends[i]=last=Math.max(last,notes[i].endTime);
-      this.timeline.set(t,{notes,ends,original:t.notes});
+      if(t.notes.length>=384)this.indexTrack(t);
     }
     for (const n of this.selected) if (!this.owners.get(n)?.visible) this.selected.delete(n);
   }
   visibleNotes(t,from,to){
     const idx=this.timeline.get(t);
     if(!idx || idx.original!==t.notes)return t.notes;
-    let lo=0,hi=idx.notes.length;
-    while(lo<hi){
-      const mid=(lo+hi)>>>1;
-      if(idx.ends[mid]<from)lo=mid+1;else hi=mid;
-    }
-    const first=lo;
-    hi=idx.notes.length;
-    while(lo<hi){
-      const mid=(lo+hi)>>>1;
-      if(idx.notes[mid].startTime<=to)lo=mid+1;else hi=mid;
-    }
-    const visible=idx.notes.slice(first,lo);
+    const visible=idx.between(from,to);
     // New recorded notes are appended; they are indexed on record stop.
-    for(let i=idx.notes.length;i<t.notes.length;i++)visible.push(t.notes[i]);
+    for(let i=idx.items.length;i<t.notes.length;i++)visible.push(t.notes[i]);
     return visible;
   }
   audible(t) {return t.visible && !t.mute && t.level>0 && (t.solo || !this.p.tracks.some(x=>x.solo&&x.visible));}
@@ -458,14 +447,13 @@ class Session {
     this.speed=this.map.tempo(start).bpm/60;
     this.cycleSeconds=this.cycling?this.map.seconds(this.endBeat)-this.map.seconds(this.beginBeat):0;
     this.anchorBeat=start;
-    this.queue=[];this.takes=[];
+    this.queues=[];this.takes=[];
     for(const t of this.p.tracks){
-      if(!this.audible(t) || this.capture?.armed.has(t))continue;
-      for(const n of t.notes){
-        if(!n.muted && n.startTime<this.endBeat && n.endTime>this.beginBeat)this.queue.push({n,t});
-      }
+      if(!this.audible(t) || this.capture?.armed.has(t) || !t.notes.length)continue;
+      let idx=this.timeline.get(t);
+      if(!idx || idx.original!==t.notes || idx.items.length!==t.notes.length)idx=this.indexTrack(t);
+      this.queues.push({t,idx,cursor:0});
     }
-    this.queue.sort((a,b)=>a.n.startTime-b.n.startTime);
     this.output?.prepare(this);
     this.resetPass(0,start);
     const meter=this.map.meter(start);
@@ -478,14 +466,22 @@ class Session {
     this.schedule();
   }
   resetPass(pass,beat){
-    this.cursor=0;
+    this.due=[];
+    for(const q of this.queues){
+      q.cursor=q.idx.first(beat);
+      // Carry only notes still held across the seek / loop boundary. Exact
+      // starts are consumed once by the normal look-ahead cursor.
+      if(beat>0)for(const n of q.idx.between(beat,beat)){
+        if(n.startTime<beat && n.endTime>beat)this.due.push({n,t:q.t});
+      }
+    }
     this.iteration=pass;
     this.nextClick=this.map.ceil(beat);
     this.output?.seek(beat,this.endBeat);
   }
   trigger(n,t,base,now){
     if(n.velocity<=0 || n.muted)return;
-    const at=Math.max(now,base+this.map.seconds(Math.max(this.beginBeat,n.startTime)));
+    const at=Math.max(now,this.anchorTime,base+this.map.seconds(Math.max(this.beginBeat,n.startTime)));
     const until=base+this.map.seconds(Math.min(this.endBeat,n.endTime));
     if(at>=until-1e-8)return;
     const from=Math.max(n.startTime,this.beginBeat,this.map.beat(at-base));
@@ -511,7 +507,7 @@ class Session {
     }
     if(horizon<this.anchorTime)return;
     if(!this.recording && !this.cycling && now-this.origin>=this.map.seconds(this.length)){
-      this.running=false;clearInterval(this.timer);this.position=0;this.playing=[];
+      this.running=false;clearInterval(this.timer);this.position=0;this.playing=[];this.queues=[];this.due=[];
       this.output?.stop();
       this.change('transport');return;
     }
@@ -545,11 +541,19 @@ class Session {
         }
         this.nextClick=Math.min(m.until,beat+m.unit);
       }
-      while(this.cursor<this.queue.length){
-        const {n,t}=this.queue[this.cursor];
-        if(Math.max(n.startTime,this.beginBeat)>=limit)break;
-        this.cursor++;
-        this.trigger(n,t,base,now);
+      // Merge just the 110 ms window. Keep track order on simultaneous
+      // starts, including percussion groups and sampler voice stealing.
+      for(const q of this.queues){
+        const notes=q.idx.items;
+        while(q.cursor<notes.length && notes[q.cursor].startTime<limit){
+          const n=notes[q.cursor++];
+          if(!n.muted)this.due.push({n,t:q.t});
+        }
+      }
+      if(this.due.length){
+        this.due.sort((a,b)=>a.n.startTime-b.n.startTime);
+        for(const {n,t} of this.due)this.trigger(n,t,base,now);
+        this.due.length=0;
       }
       if(!this.cycling || base+this.map.seconds(this.endBeat)>=horizon)break;
       this.resetPass(this.iteration+1,this.beginBeat);
@@ -568,7 +572,7 @@ class Session {
     this.running=this.recording=false;
     clearInterval(this.timer);
     this.audio.silence(true);
-    this.playing=[];this.output?.stop();
+    this.playing=[];this.queues=[];this.due=[];this.takes=[];this.output?.stop();
     if(record){
       let results;
       const mode=this.capture?.mode;

@@ -68,8 +68,8 @@ function harmonyUpdate(live,heard){
     $('quickHarmony').textContent=info && ['ambiguous','match'].includes(info.kind)?Harmony.headline(info):'和弦';
     $('lastPitch').textContent=current?.names.join('  ') || '';
     $('harmony').classList.toggle('past',!info);
-    if(!chordPanel.hidden)renderHarmony(cases);
     harmonyState=cases;
+    if(!chordPanel.hidden)renderHarmony(cases);
   },38);
 }
 let harmonyState=[];
@@ -204,9 +204,11 @@ function toast(message,link=null){
   $('toast').hidden=false;
   toastTimer=setTimeout(()=>$('toast').hidden=true,link?12000:3500);
 }
-function popup(anchor,items){
+function popup(anchor,items,decorate){
   flyouts.close();
   menu.replaceChildren();
+  menu.className='';
+  menu.removeAttribute('aria-label');
   for(const item of items){
     if(!item){menu.append(document.createElement('hr'));continue;}
     const [text,action,hint='',disabled=false,submenu=false]=item;
@@ -218,7 +220,9 @@ function popup(anchor,items){
     if(submenu)flyouts.submenu(b);
     menu.append(b);
   }
+  decorate?.(menu);
   menu.hidden=false;
+  menu.scrollTop=0;
   const r=anchor.getBoundingClientRect?.();
   const x=r?r.left:anchor.clientX, y=r?r.bottom+6:anchor.clientY;
   menu.style.left=bound(x,8,innerWidth-menu.offsetWidth-8)+'px';
@@ -603,6 +607,7 @@ function loadProject(project,fx=null,notes=[],documentRef={}){
   storeDraft();
   clearTimeout(harmonyTimer);
   lastHarmony=[];harmonyState=[];lastHarmonyKey='';
+  if(previewChord)previewKeys();
   s.load(project,documentRef);Arrangement.reset();
   if(fx)for(const [key,,,min,max] of dials)if(Number.isFinite(fx[key]))audio.fx[key]=bound(fx[key],min,max);
   if(Number.isFinite(fx?.click))audio.fx.click=bound(fx.click,-60,0);
@@ -751,6 +756,12 @@ function noteTools(el,beat=s.beat){
   ]);
 }
 $('editNotes').onclick=()=>noteTools($('editNotes'));
+function compactZoom(anchor){
+  if($('fit').offsetWidth)return [];
+  return [['时间轴缩放',()=>popup(anchor,[
+    ['放大',()=>$('in').click()],['适应工程范围',()=>$('fit').click()],['缩小',()=>$('out').click()]
+  ]),'−  /  ＋']];
+}
 function editMenu(el,beat=s.beat){
   if(s.recording)return;
   const empty=!s.selected.size;
@@ -760,7 +771,8 @@ function editMenu(el,beat=s.beat){
     return values.size>1?'混合':String([...values][0]);
   };
   popup(el,[
-    ['撤销',()=>s.history(),'⌘ Z',!s.undoList.length],['重做',()=>s.history(true),'⌘ ⇧ Z',!s.redoList.length],null,
+    ['撤销',()=>s.history(),'⌘ Z',!s.undoList.length],['重做',()=>s.history(true),'⌘ ⇧ Z',!s.redoList.length],
+    ...compactZoom(el),null,
     ['剪切',()=>s.copy(true),'⌘ X',empty],['复制',()=>s.copy(),'⌘ C',empty],
     ['粘贴',()=>s.paste(),'⌘ V',!s.clipboard.length],
     ...(s.clipboard.length && Math.abs(s.beat-beat)>.01?[['粘贴到光标处',()=>s.paste(beat),formatted(beat)+' 拍']]:[]),
@@ -792,12 +804,17 @@ function tools(){
   active($('magnet'),s.snap);
   flyouts.sync();
   active($('velocity'),roll.lane);
+  Lanes.sync();
   $('precision').textContent='1/'+s.division+' 拍';
   roll.draw();
 }
 $('actions').onclick=()=>Arrangement.visible()?Arrangement.menuAt($('actions')):editMenu($('actions'));
 for(const key of ['select','hold','pencil','split','erase'])$(key).onclick=()=>{roll.tool=key===roll.tool?'select':key;tools();};
-$('laneMenu').onclick=()=>Lanes.menu($('laneMenu'));
+$('laneMenu').onclick=e=>{
+  if(!menu.hidden && menu.classList.contains('curves'))return flyouts.close();
+  Lanes.menu($('laneMenu'));
+  if(!e.detail && e.isTrusted)menu.querySelector('[aria-checked="true"],button')?.focus();
+};
 $('velocity').oncontextmenu=e=>{e.preventDefault();Lanes.menu($('velocity'));};
 $('velocity').onclick=()=>Motion.lane(roll,()=>{roll.lane=!roll.lane;roll.resize();tools();});
 $('magnet').onclick=()=>{s.snap=!s.snap;tools();};

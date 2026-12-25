@@ -61,4 +61,19 @@ window.workflow=async report=>{
   canvas.dispatchEvent(new MouseEvent('dblclick',{clientX:r.left+12+(canvas.clientWidth-24)/24,clientY:point(1).clientY,bubbles:true}));
   assert(!Arrangement.visible() && s.selected.size===8,'双击卷帘编辑 '+s.selected.size);
   report('片段循环播放 · 演奏模式往返 · 双击回卷帘选择 8 个原音符');
+  const q=Project.create(),a=q.tracks[0];
+  a.notes=[{midiNote:60,startTime:3,endTime:3.5,velocity:80}];
+  a.events=[{type:'cc',number:64,value:127,beat:3.25},{type:'cc',number:64,value:0,beat:5}];
+  q.tracks.push(Project.track('0:4',1,{notes:[
+    {midiNote:65,startTime:9,endTime:10,velocity:80},{midiNote:55,startTime:12,endTime:16,velocity:80}
+  ]}));
+  loadProject(q);await frame();$('clipView').click();await Motion.settled();await frame();
+  // A rapid pointer release can arrive before a pointermove event.
+  fire('down',point(1,0));fire('up',point(1,1));await frame();
+  assert(s.current===q.tracks[1] && s.current.events.at(-1).beat===4 &&
+    s.current.notes[0].endTime===10,'快速跨轨拖放后踏板须在边界松开');
+  s.history();await frame();
+  tap(1,0);tap(5,0,{shiftKey:true});drag(point(1,0),point(1,1));await frame();
+  assert(s.current.events.at(-1).beat===5 && s.current.notes.at(-1).endTime===5,'整组保留实际踏板');
+  report('快速跨轨释放、单段踏板截断与跨小节整组保留');
 };

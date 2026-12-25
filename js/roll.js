@@ -387,12 +387,13 @@ class PianoRoll {
     this.cursor();
   }
   cursor(){
-    const x=this.x(this.s.beat);
+    const beat=this.s.beat,x=this.x(beat);
+    if(this.lane && Lanes.custom())Lanes.follow(this,beat);
     this.head.hidden=x<this.gutter || x>this.w;
     this.head.style.transform='translateX('+x+'px)';
   }
   follow(){
-    if(!this.w || !this.h)return;
+    if(this.suspended || !this.w || !this.h)return;
     const beat=this.s.beat;
     if(beat>this.left+this.visible || beat<this.left) {
       this.left=Math.max(0,beat-this.visible*.12);this.draw();
@@ -425,10 +426,12 @@ class PianoRoll {
     }
   }
   hover(p,hit,info){
-    const n=hit?.n, pitch=p && (n?.midiNote ?? p.pitch);
+    const curve=p && (Lanes.inside(this,p)||this.down?.type==='curve');
+    const n=hit?.n, pitch=p && !curve?(n?.midiNote ?? p.pitch):undefined;
+    if(!curve && this.hotEvent){this.hotEvent=null;this.draw();}
     this.preview.hidden=!(p && !n && !this.down && p.x>=this.gutter);
     if(!this.preview.hidden)this.preview.style.transform='translateX('+p.x+'px)';
-    if(p && !n && !this.s.selected.size){
+    if(p && !curve && !n && !this.s.selected.size){
       const b=p.beat, bar=this.s.clock.locate(b).bar;
       document.getElementById('selection').textContent=Project.noteName(pitch)+' · '+this.s.clock.seconds(b).toFixed(2)+' s · '+formatted(b)+' 拍 · 第 '+bar+' 小节';
     }else if(!p && this.hotPitch!=null)this.s.change('hover');
