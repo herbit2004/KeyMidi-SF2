@@ -168,11 +168,14 @@ class Session {
   snapNotes(duration){
     if(!this.selected.size)return;
     for (const n of this.selected){
-      const len=n.endTime-n.startTime;
       if(duration){
-        const q=this.quantize(len,true);
-        if(q>=this.step)n.endTime=n.startTime+q;
+        const held=Project.events.keyUp(n)-n.startTime,q=this.quantize(held,true);
+        if(q>=this.step && Math.abs(q-held)>1e-9){
+          n.endTime=n.startTime+q;
+          delete n.tail;delete n.choke;
+        }
       }else{
+        const len=n.endTime-n.startTime;
         const q=this.quantize(n.startTime,true);
         if(Math.abs(q-n.startTime)<=this.step*this.sensitivity/100){
           n.startTime=q;n.endTime=q+len;
@@ -275,7 +278,16 @@ class Session {
           }
         }
       }
-      if(e.number===120||e.number===123||e.number===121)this.releaseTrack(t,e.number===120);
+      if(e.number===123){
+        // Held physical keys receive a normal key-up. Do not release
+        // existing damper/sostenuto tails or reset either controller.
+        for(const [id,k] of [...this.live])if(k.track===t && !k.held)this.noteOff(id);
+      }
+      if(e.number===120){
+        for(const [id,k] of this.live)if(k.track===t)this.release(id);
+        this.audio.cutTrack?.(t);
+      }
+      if(e.number===121)this.releaseTrack(t);
     }
     this.change('live');
   }
@@ -488,10 +500,12 @@ class Session {
   trigger(n,t,base,now){
     if(n.velocity<=0 || n.muted)return;
     const at=Math.max(now,this.anchorTime,base+this.map.seconds(Math.max(this.beginBeat,n.startTime)));
-    const until=base+this.map.seconds(Math.min(this.endBeat,n.endTime));
+    const lane=this.automation.lanes.get(t);
+    const end=Math.min(this.endBeat,lane?.soundingEnd(n)??n.endTime);
+    const until=base+this.map.seconds(end);
     if(at>=until-1e-8)return;
     const from=Math.max(n.startTime,this.beginBeat,this.map.beat(at-base));
-    const expression=this.automation.lanes.get(t)?.expression(from,Math.min(this.endBeat,n.endTime),this.map.seconds);
+    const expression=lane?.expression(from,end,this.map.seconds);
     const program=this.resolve(t,expression?.initial);
     const font=this.audio.bankFor(program,t),patch=font?.index.get(program);
     if(!patch)return;

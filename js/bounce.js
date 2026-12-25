@@ -74,9 +74,10 @@ const Bounce=(()=>{
         const at=seconds(n.startTime)-p.offset;
         if(at>=until)break;
         cursor++;
-        const release=Math.min(p.end,n.endTime),len=seconds(release)-p.offset-at;
+        const lane=p.automation.lanes.get(t);
+        const release=Math.min(p.end,lane?.soundingEnd(n)??n.endTime),len=seconds(release)-p.offset-at;
         if(len<=0)continue;
-        const expr=p.automation.lanes.get(t)?.expression(n.startTime,release,seconds);
+        const expr=lane?.expression(n.startTime,release,seconds);
         const program=p.session.resolve(t,expr?.initial);
         const file=engine.bankFor(program,t),preset=file?.index.get(program);
         const matches=preset && file.match(preset,Project.pitch(t,n.midiNote),n.velocity);

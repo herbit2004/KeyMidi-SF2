@@ -73,6 +73,7 @@ const Project = (() => {
     if(!Array.isArray(obj?.tracks)) throw Error('需要包含 tracks 的 KeyMidi 工程');
     const p=create();
     p.title=String(obj.title || title || p.title).slice(0,80);
+    if(obj.midiEnd!=null)p.midiEnd=number(obj.midiEnd,0,1e7,'MIDI 尾拍');
     p.bpm=number(obj.bpm ?? 120, 3.58,6000,'BPM');
     Object.assign(p,events.normalize(obj,number,true));
     p.beatsPerMeasure=number(obj.beatsPerMeasure ?? 4, 0,255,'拍号',true);
@@ -124,6 +125,7 @@ const Project = (() => {
           tr.tone[key]=number(t.tone[key]??0,lo,hi,label,true);
       }
       if(t.midiSource!=null)tr.midiSource=number(t.midiSource,0,65534,'MIDI 原轨号',true);
+      if(t.midiEnd!=null)tr.midiEnd=number(t.midiEnd,0,1e7,'MIDI 轨尾');
       tr.clips=segments(t.clips);
       Object.assign(tr,events.normalize(t,number));
       if (/^#[0-9a-f]{6}$/i.test(t.color)) tr.color=t.color;

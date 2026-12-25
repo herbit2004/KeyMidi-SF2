@@ -21,8 +21,8 @@ class MidiPort {
     const all=session.p.tracks.filter(t=>session.audible(t));
     const tracks=all.filter(t=>!session.capture?.armed.has(t));
     try{
-      this.assignment=Midi.assign(all);
-      this.messages=Midi.messages(tracks,this.assignment).flatMap(t=>t.events);
+      this.assignment=Midi.assign(all,session.p.tracks);
+      this.messages=Midi.messages(tracks,this.assignment,session.p.tracks).flatMap(t=>t.events);
       this.messages.sort((a,b)=>a.beat-b.beat||a.order-b.order);
     }catch(err){
       this.messages=[];this.notify('MIDI 输出 · '+err.message);

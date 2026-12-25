@@ -1378,13 +1378,29 @@ dialog.library{width:min(692px,96vw);background:#202127}
 #bounceProgress{width:100%;height:7px;accent-color:#99e5d3}
 
 /* The arranger shares the instrument rail, transport and time grid. */
-#clipView{min-height:28px;padding:0 6px;font-size:12px;gap:4px;color:#b9bbc6}
-#clipView i svg,#clipTools svg{width:17px;height:17px}
-#clipView.on,#clipNotes{background:#b4a0ff20;color:#c7b7ff}
+#partView,#clipView{min-height:28px;padding:0 6px;font-size:12px;gap:4px;color:#b9bbc6}
+#partView i svg,#clipView i svg,#clipTools svg{width:17px;height:17px}
+#partView.on,#clipView.on,#clipNotes{background:#b4a0ff20;color:#c7b7ff}
 .trackHead{gap:4px}
-@media(max-width:1300px){#clipView span{display:none}#clipView{width:26px;padding:0}}
-@media(max-width:900px){.trackHead #count{display:none}}
-@media(max-width:700px){.trackHead button:is(#add,#clipView,#mix){width:24px}}
+.trackHead :is(#partView,#clipView){transition:color .18s,background .18s}
+.trackHead :is(#mix,#add){width:29px}
+.trackHead{padding-inline:15px 10px}
+@media(max-width:1640px){#clipView span{display:none}#clipView{width:26px;padding:0}}
+@media(max-width:1399px){#partView span{display:none}#partView{width:28px;padding:0}}
+@media(min-width:901px) and (max-width:1020px){
+ .trackHead{padding-inline:10px 6px;gap:2px}
+ .trackHead button:is(#add,#clipView,#mix,#partView){width:26px}
+}
+@media(max-width:900px){
+ .trackHead #count{display:none}
+ .trackHead{padding-inline:10px 7px;gap:2px}
+ .trackHead button:is(#add,#clipView,#mix,#partView){width:25px}
+}
+@media(max-width:700px){
+ .trackHead{padding:0;gap:0}
+ .trackHead button:is(#add,#clipView,#mix,#partView){width:25%;min-height:33px}
+ .trackHead button svg{width:16px}
+}
 .clipsMode #rollPane>:not(#clipsPane){visibility:hidden}
 .clipsMode :is(#tools,#editNotes,.laneButtons,#selection){display:none!important}
 #clipRail{display:none}

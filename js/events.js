@@ -246,12 +246,14 @@ const MidiEvents=(()=>{
   function lane(events){
     // Sparse checkpoints avoid replaying an entire song when seeking or
     // creating a voice, without storing 128 controller values per event.
-    const snapshots=[],steps=[[],[]],st=state();
+    const snapshots=[],steps=[[],[]],cuts=[],releases=[],st=state();
     for(let i=0;i<events.length;i++){
       const e=events[i];
       if(i%32===0)snapshots.push(clone(st));
       apply(st,e);
       if(e.type!=='cc')continue;
+      if(e.number===120)cuts.push(e);
+      if(e.number===123)releases.push(e);
       for(const [j,k] of [64,66].entries()){
         if(e.number!==k && e.number!==121)continue;
         const intervals=steps[j],open=intervals.at(-1)?.end===Infinity;
@@ -274,7 +276,17 @@ const MidiEvents=(()=>{
           release=Math.min(end,interval.end);
         }
       }
+      // CC120 silences even a sustained voice. Unlike CC121 it does not
+      // lift the pedal, so the next attack can still sustain.
+      if(cuts.length)release=Math.min(release,cuts[upper(cuts,n.startTime)]?.beat??Infinity);
       return Math.max(up,release);
+    }
+    // A newly drawn channel-mode message must affect playback without
+    // destroying the underlying key length if the user moves it again.
+    function soundingEnd(n){
+      const off=releases.length?releases[upper(releases,n.startTime)]?.beat:null;
+      const end=off!=null && off<keyUp(n)?extend(n,off,n.endTime):n.endTime;
+      return cuts.length?Math.min(end,cuts[upper(cuts,n.startTime)]?.beat??Infinity):end;
     }
     function expression(from,to,seconds){
       if(!events.length)return;
@@ -283,9 +295,10 @@ const MidiEvents=(()=>{
         const e=events[i];
         changes.push({event:e,offset:seconds(e.beat)-seconds(from)});
       }
-      return {initial,changes};
+      const cut=cuts.length?cuts[upper(cuts,from)]:null;
+      return cut?{initial,changes,cut:seconds(cut.beat)-seconds(from)}:{initial,changes};
     }
-    return {events,at,extend,expression,pedals:steps.some(x=>x.length)};
+    return {events,at,extend,expression,soundingEnd,pedals:steps.some(x=>x.length)};
   }
   // The plotted ramp and the saved MIDI messages have the same samples.
   function ramp(beat,end,a,b,shape='linear'){
@@ -303,15 +316,19 @@ const MidiEvents=(()=>{
   const keyUp=n=>Math.max(n.startTime+1e-9,n.endTime-(n.tail||0));
   function compile(p,update=true){
     const byChannel=new Map(),lanes=new Map(),owners=new Map();
-    let end=0;
+    let end=0,rest=p.midiEnd||0;
     for(const t of p.tracks){
       const key=t.channel??t;
       if(!byChannel.has(key))byChannel.set(key,{events:[],tracks:[]});
       const group=byChannel.get(key);
       group.tracks.push(t);
+      if(t.notes.length || t.events?.length)rest=Math.max(rest,t.midiEnd||0);
       for(const e of t.events||empty){group.events.push(e);owners.set(e,t);end=Math.max(end,e.beat);}
       if(update)for(const n of t.notes)end=Math.max(end,keyUp(n));
     }
+    // A non-zero FF 2F delta can contain the final rests of a loop.
+    // An empty document, including a cleared take, has no playable range.
+    if(end>0)end=Math.max(end,rest);
     for(const group of byChannel.values()){
       const curve=lane(group.events.sort(compare));
       for(const t of group.tracks){

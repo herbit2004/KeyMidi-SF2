@@ -836,6 +836,7 @@ function noteTools(el,beat=s.beat){
   const none=!s.selected.size;
   popup(el,[
     ['音符处理…',()=>Compose.open(),'量化 · 力度 · 琶音'],
+    [roll.parts.on?'返回叠加卷帘':'分轨卷帘',()=>Arrangement.parts(!roll.parts.on),'分行编辑'],
     ['多轨片段视图',()=>Arrangement.open(true),'拖拽与拼接'],
     ['段落与片段…',()=>Sections.open(),'编排'],
     ['鼓组步进…',()=>Drums.open(),s.current.patch.startsWith('128:')?'当前鼓组':'当前音轨'],
@@ -883,6 +884,7 @@ function editMenu(el,beat=s.beat){
     ['改变音色',()=>library('move'),uniform(n=>toneName(s.owners.get(n)?.patch,s.owners.get(n))),empty,true],
     ['音符处理…',()=>Compose.open(),'量化 · 扫弦 · 琶音'],
     ['音符工具',()=>noteTools(el,beat),'剪辑与渐变'],
+    [roll.parts.on?'返回叠加卷帘':'分轨卷帘',()=>Arrangement.parts(!roll.parts.on),'分行编辑'],
     ['多轨片段视图',()=>Arrangement.open(true),'拖拽与拼接'],
     ['段落与片段…',()=>Sections.open(),'编排'],
     ['鼓组步进…',()=>Drums.open(),'当前音轨'],

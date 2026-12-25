@@ -211,12 +211,20 @@ const Arrangement=(()=>{
     if(session!==s.last){drag=null;rebuild();}
     tools();settle();schedule();
   }
+  function parts(on){
+    if(on && !panel.hidden)open(false);
+    roll.parts.open(on);
+    active($('partView'),on);
+    $('partView').title=on?'返回叠加卷帘':'分轨卷帘 · 按音轨分行编辑音符';
+    roll.canvas.setAttribute('aria-label',on?'分轨卷帘，单击选择音轨，双击空白添加音符，滚动左侧小键盘改变音域':'钢琴卷帘，点击时间尺定位，拖动框选，双击空白添加音符');
+  }
   function open(on){
     if(panel.hidden!==on)return;
     if(roll.down)roll.cancel();
     drag=null;
     $('score').classList.toggle('clipsMode',on);
     roll.suspended=on;
+    if(on && roll.parts.on)parts(false);
     panel.hidden=!on;$('clipTools').hidden=!on;
     active($('clipView'),on);
     if(on){
@@ -419,6 +427,7 @@ const Arrangement=(()=>{
   new ResizeObserver(settle).observe(rail);
   scroll.oninput=()=>{left=+scroll.value;manual=true;draw();};
   scroll.onchange=()=>scroll.blur();
+  $('partView').onclick=()=>parts(!roll.parts.on);
   $('clipView').onclick=()=>open(panel.hidden);
   $('clipNotes').onclick=()=>open(false);
   $('clipRepeat').onclick=repeat;
@@ -447,5 +456,5 @@ const Arrangement=(()=>{
     return false;
   }
   function reset(){rail.scrollTop=0;picked=[];clipboard=[];left=0;manual=false;session=null;drag=null;if(visible()){rebuild();measure();}}
-  return {open,visible,follow,sync,key,menuAt,zoom,fit,measure,reset,cancel:()=>finish(null,true)};
+  return {open,parts,visible,follow,sync,key,menuAt,zoom,fit,measure,reset,cancel:()=>finish(null,true)};
 })();

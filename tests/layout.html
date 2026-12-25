@@ -70,6 +70,7 @@ frame.onload=()=>{
     if(requested)return;
     if(frame.contentDocument.querySelectorAll('#tracks>.track').length!==9 && performance.now()<deadline)requestAnimationFrame(initial);
     else{
+      if(params.has('parts'))frame.contentDocument.getElementById('partView').click();
       if(params.has('clips'))frame.contentDocument.getElementById('clipView').click();
       if(params.has('harmony'))frame.contentDocument.getElementById('harmony').click();
       if(params.has('mixer'))frame.contentDocument.getElementById('mix').click();

@@ -10,7 +10,7 @@ const Midi = (() => {
     while ((n>>>=7)) result.unshift(128|(n&127));
     return result;
   };
-  function assign(tracks){
+  function assign(tracks,source=tracks){
     const reserved=new Set(tracks.map(t=>t.channel).filter(ch=>ch!=null));
     const free=Array.from({length:16},(_,i)=>i).filter(i=>i!==9 && !reserved.has(i));
     const result=new Map(),used=new Map(),drums=new Set();
@@ -38,7 +38,7 @@ const Midi = (() => {
       // An imported program-change stream may have several editable parts.
       // Unrelated static instruments, however, cannot own one MIDI channel.
       if(new Set(group.map(t=>t.patch)).size<=1)continue;
-      const changing=group.some(t=>t.events?.some(e=>e.type==='program'));
+      const changing=source.some(t=>t.channel===ch && t.events?.some(e=>e.type==='program'));
       if(!changing || group.some(t=>t.channel==null))throw Error(ch===9?
         '第 10 通道只能同时使用一种鼓组，请先统一鼓组':
         '第 '+(ch+1)+' 通道有多个音色，请在音轨设置中改为自动分配');
@@ -50,9 +50,26 @@ const Midi = (() => {
     if(bank===128 && ch===9)bank=0;
     return [[176|ch,0,bank>>7],[176|ch,32,bank&127],[192|ch,pg]];
   }
-  function messages(tracks,assignments=assign(tracks)){
+  // A hidden part can own all program changes, bends and pedal events
+  // for a shared channel. Forward these once on the first surviving part
+  // for both audible-only SMF export and a physical MIDI output.
+  function sharedEvents(tracks,source){
+    const events=new Map(tracks.map(t=>[t,t.events||[]]));
+    if(source===tracks)return events;
+    const hidden=new Set();
+    for(const t of source)if(t.channel!=null && !events.has(t) && t.events?.length)hidden.add(t.channel);
+    for(const ch of hidden){
+      const rows=tracks.filter(t=>t.channel===ch);
+      if(!rows.length)continue;
+      const all=source.filter(t=>t.channel===ch).flatMap(t=>t.events||[]).sort(Project.events.compare);
+      rows.forEach((t,i)=>events.set(t,i?[]:all));
+    }
+    return events;
+  }
+  function messages(tracks,assignments=assign(tracks),source=tracks){
     const E=Project.events,hasProgram=new Set(),initialized=new Set();
-    for(const t of tracks)if(t.events?.some(e=>e.type==='program' && !e.beat))hasProgram.add(assignments.get(t));
+    const controls=sharedEvents(tracks,source);
+    for(const t of tracks)if(controls.get(t).some(e=>e.type==='program' && !e.beat))hasProgram.add(assignments.get(t));
     return tracks.map(t=>{
       const ch=assignments.get(t),events=[];
       const push=(beat,order,data,extra)=>events.push({beat,order,data,...extra});
@@ -60,14 +77,14 @@ const Midi = (() => {
         for(const data of preset(t.patch,ch))push(0,0,data);
       }
       initialized.add(ch);
-      for(const e of t.events||[])push(e.beat,2,E.bytes(e,ch),{event:e});
+      for(const e of controls.get(t))push(e.beat,2,E.bytes(e,ch),{event:e});
       for(const n of t.notes){
         if(n.muted || n.velocity<=0)continue;
         const key=n.midiNote;
         push(n.startTime,3,[144|ch,key,Math.max(1,Math.round(n.velocity))],{note:n});
         push(E.keyUp(n),1,[128|ch,key,n.release||0],{off:n});
       }
-      return {t,ch,events};
+      return {t,ch,events,midiEnd:t.midiEnd||0};
     });
   }
   // Rejoin *only* the parts split from one source track by Program Change.
@@ -82,6 +99,7 @@ const Midi = (() => {
       const id=t.midiSource!=null && t.channel!=null?t.midiSource+'-'+ch:null;
       if(id!=null && joined.has(id)){
         const previous=joined.get(id);
+        previous.midiEnd=Math.max(previous.midiEnd,row.midiEnd);
         for(const e of row.events)previous.events.push(e);
       }else{
         if(id!=null)joined.set(id,row);
@@ -97,22 +115,15 @@ const Midi = (() => {
     const selected=p.tracks.filter(hasData);
     const solo=p.tracks.some(t=>t.solo && t.visible);
     const included=t=>!audible || t.visible && !t.mute && t.level>0 && (!solo||t.solo);
-    const tracks=selected.filter(included).map(t=>({...t,events:t.events.slice()}));
+    const keep=audible?selected.filter(included):selected;
+    const controls=sharedEvents(keep,selected);
+    const tracks=keep.map(t=>({...t,events:controls.get(t).slice()}));
     if(!tracks.length)throw Error('没有可导出的音符或事件');
     const byChannel=new Map(),warnings=new Set();
     for(const t of tracks){
       const ch=t.channel??t;
       if(!byChannel.has(ch))byChannel.set(ch,[]);
       byChannel.get(ch).push(t);
-    }
-    if(audible)for(const [ch,group] of byChannel){
-      if(typeof ch!=='number')continue;
-      // A muted, split-out part may still own the channel's pedal and PC.
-      const source=selected.filter(t=>t.channel===ch);
-      if(source.length!==group.length){
-        group[0].events=source.flatMap(t=>t.events).sort(Project.events.compare);
-        for(const t of group.slice(1))t.events=[];
-      }
     }
     const bounded=value=>{
       if(value<-.5 || value>127.5)warnings.add('部分控制值已限制在 0–127');
@@ -169,7 +180,7 @@ const Midi = (() => {
     const bytes=[...ascii('MThd'),0,0,0,6,0,format,...be16(format?rows.length+1:1),...be16(ppq)];
     const encode=new TextEncoder();
     const text=(type,name)=>{const b=encode.encode(name);return [255,type,...vlq(b.length),...b];};
-    function chunk(events){
+    function chunk(events,midiEnd=0){
       const data=[];let last=0;
       for(const e of events){
         e.tick=Math.round(e.beat*ppq);
@@ -180,7 +191,7 @@ const Midi = (() => {
         for(const b of e.data)data.push(b);
         last=e.tick;
       }
-      data.push(0,255,47,0);
+      data.push(...vlq(Math.max(0,Math.round(midiEnd*ppq)-last)),255,47,0);
       bytes.push(...ascii('MTrk'),...be32(data.length));
       for(const b of data)bytes.push(b);
     }
@@ -211,14 +222,18 @@ const Midi = (() => {
       conductor.push({beat:0,order:-1,data:[255,89,2,...Project.events.keyBytes(p.key)]});
     }
     for(const m of p.meta||[])conductor.push({beat:m.beat,order:-1,data:[255,m.type,...vlq(m.data.length),...m.data]});
-    if(format)chunk(conductor);
-    for(const {t,events} of rows){
+    let end=p.midiEnd||0;
+    if(format)chunk(conductor,end);
+    for(const {t,events,midiEnd} of rows){
       if(format){
         events.unshift({beat:0,order:-1,data:text(3,t.name||Project.alias(t.patch)?.name||t.instrument)});
-        chunk(events);
-      }else for(const e of events)conductor.push(e);
+        chunk(events,midiEnd);
+      }else{
+        end=Math.max(end,midiEnd);
+        for(const e of events)conductor.push(e);
+      }
     }
-    if(!format)chunk(conductor);
+    if(!format)chunk(conductor,end);
     return Uint8Array.from(bytes);
   }
   function read(buffer,title) {
@@ -239,7 +254,7 @@ const Midi = (() => {
     i=8+h;
     p.title=title;
     p.tracks=[];p.ppq=ppq;p.meta=[];
-    const raw=[],names=[],ends=[],E=Project.events;
+    const raw=[],names=[],ends=[],rests=new Map(),E=Project.events;
     const tempos=new Map(),meters=new Map();
     for(let tr=0;tr<tracks;tr++){
       limit=v.byteLength;
@@ -254,7 +269,8 @@ const Midi = (() => {
       limit=i+length;
       let tick=0, running;
       while(i<limit) {
-        tick+=variable();
+        const delta=variable();
+        tick+=delta;
         let status=byte();
         if(status<128){i--;status=running;}
         check(status>=128);
@@ -280,7 +296,10 @@ const Midi = (() => {
             if(type===89 && !tick)p.key=E.signature(p.meta.at(-1))||p.key;
           }else if(type!==47)warnings.add('部分扩展元数据已跳过');
           i=next;
-          if(type===47) break;
+          if(type===47){
+            if(delta>0)rests.set(tr,beat);
+            break;
+          }
           continue;
         }
         if(status===240 || status===247){warnings.add('已跳过 SysEx 设备专用数据');const len=variable();i+=len;check(i<=limit);running=null;continue;}
@@ -311,6 +330,18 @@ const Midi = (() => {
       const type=status>>4,ch=status&15,c=states[ch],beat=tick/ppq;
       const e=E.fromBytes(status,a,b);
       if(e){
+        // Some sequencers use a channel mode command in place of
+        // individual note-offs. All Notes Off still obeys the pedal.
+        // All Sound Off also cuts already released tails in the lane.
+        if(e.type==='cc' && (a===120 || a===123)){
+          for(let k=0;k<128;k++){
+            const id=ch+'-'+k;
+            const q=down.get(id);
+            if(!q)continue;
+            for(const {n} of q)n.endTime=Math.max(n.startTime+1/ppq,beat);
+            down.delete(id);
+          }
+        }
         E.apply(c,e);
         const id=tr+'-'+ch;
         if(!data.has(id))data.set(id,{tr,ch,events:[]});
@@ -347,6 +378,16 @@ const Midi = (() => {
       t.events=events;
     }
     p.tracks=[...parts.values()].sort((a,b)=>a.tr-b.tr).map(x=>x.t);
+    // Store only genuine trailing silence. An ordinary zero-delta EOT
+    // must not force a fixed length after shortening the last note.
+    let musicEnd=0;
+    for(const t of p.tracks){
+      if(rests.has(t.midiSource))t.midiEnd=rests.get(t.midiSource);
+      musicEnd=Math.max(musicEnd,t.midiEnd||0,t.events.at(-1)?.beat||0);
+      for(const n of t.notes)musicEnd=Math.max(musicEnd,n.endTime);
+    }
+    // Format 1 can carry the loop end solely on its conductor track.
+    for(const beat of rests.values())if(beat>musicEnd)p.midiEnd=Math.max(beat,p.midiEnd||0);
     check(p.tracks.length,'未找到音符');
     return {project:Project.parse(p,title),warnings:[...warnings]};
   }

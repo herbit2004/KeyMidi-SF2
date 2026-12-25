@@ -461,7 +461,13 @@ class Sampler {
       src.onended=()=>{if(!releaseSource)dispose();};
       this.voices.add(voice);
       layers.push(voice);
-      if (duration!=null) voice.stop(at+duration);
+      if(duration!=null){
+        const cut=expression?.cut??Infinity;
+        voice.stop(at+Math.min(duration,cut),cut<=duration+1e-8);
+        // An earlier note can still be in its release when CC120 arrives.
+        // Shorten only its gain tail, preserving the scheduled loop exit.
+        if(cut>duration+1e-8 && at+cut<voice.until)g.setTargetAtTime(0,at+cut,.0015);
+      }
     }
     if(layers.length)this.onSound?.();
     return () => layers.forEach(v=>v.stop());

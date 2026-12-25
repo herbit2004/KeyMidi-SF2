@@ -57,9 +57,10 @@ const Songbook=(()=>{
   }
   function details(project){
     const clock=Project.clock(project);
-    let length=0,notes=0,events=0;
+    let length=project.midiEnd||0,notes=0,events=0;
     for(const t of project.tracks){
       notes+=t.notes.length;events+=t.events.length;
+      length=Math.max(length,t.midiEnd||0);
       for(const n of t.notes)length=Math.max(length,n.endTime);
       for(const e of t.events)length=Math.max(length,e.beat);
     }

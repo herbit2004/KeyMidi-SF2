@@ -7,8 +7,11 @@ function auditionRows(rows,from,to,repeat,progress,ended,curves=s.automation.lan
   const ctx=audio.start(),base=map.seconds(from);
   const length=Math.max(.03,Math.min(map.seconds(to)-base,repeat?3600:maxDuration));
   const events=rows.filter(({n})=>!n.muted && n.velocity>0 && n.startTime>=from && n.startTime<to)
-    .map(({t,n})=>({t,n,at:map.seconds(n.startTime)-base,len:map.seconds(Math.min(n.endTime,to))-map.seconds(n.startTime)}))
-    .filter(e=>e.at<length).sort((a,b)=>a.at-b.at);
+    .map(({t,n})=>{
+      const end=Math.min(curves.get(t)?.soundingEnd(n)??n.endTime,to);
+      return {t,n,end,at:map.seconds(n.startTime)-base,len:map.seconds(end)-map.seconds(n.startTime)};
+    })
+    .filter(e=>e.at<length && e.len>0).sort((a,b)=>a.at-b.at);
   let epoch=ctx.currentTime+.024,next=0,raf,timer,stopped=false,first=epoch;
   const held=new Set();
   function stop(){
@@ -22,10 +25,10 @@ function auditionRows(rows,from,to,repeat,progress,ended,curves=s.automation.lan
     for(const e of held)if(e.until<now)held.delete(e);
     while(!stopped){
       while(next<events.length && epoch+events[next].at<now+.1){
-        const {t,n,at,len}=events[next++],when=epoch+at;
+        const {t,n,at,len,end}=events[next++],when=epoch+at;
         if(when+len<=now)continue;
         const duration=Math.min(len,epoch+length-when);
-        const automation=curves.get(t)?.expression(n.startTime,n.endTime,map.seconds);
+        const automation=curves.get(t)?.expression(n.startTime,end,map.seconds);
         const program=s.resolve(t,automation?.initial);
         const release=audio.play(t,n.midiNote,n.velocity,Math.max(now,when),duration,playback,null,automation,program);
         held.add({release,until:when+duration});

@@ -4,6 +4,7 @@ const icons = {
   collection:'M3 5v14M7 5v14M11 6h4v13h-4zM18 5l3 13',
   shuffle:'M3 6h2c6 0 8 12 14 12h2m-3-3 3 3-3 3M3 18h2c2 0 4-2 5-4m4-5c1-2 3-3 5-3h2m-3-3 3 3-3 3',
   refresh:'M3 10a9 9 0 0 1 15.8-3.9L21 9m0-6v6h-6M21 14a9 9 0 0 1-15.8 3.9L3 15m0 6v-6h6',
+  parts:'M3 3v18M21 12H3M7 6h5m3 2.5h5M7 17h3m3-1h6M9 20h4',
   clips:'M3 4h8v4H3zM14 4h7v4h-7zM6 10h13v4H6zM3 16h8v4H3z',
   join:'M8 5H3v14h5M16 5h5v14h-5M7 12h10m-7-3-3 3 3 3m4-6 3 3-3 3',
   copy:'M8 8h12v12H8zM4 15V4h11M11 14h6m-3-3v6',
