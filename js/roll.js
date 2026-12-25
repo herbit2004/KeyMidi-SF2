@@ -66,6 +66,13 @@ class PianoRoll {
   }
   get height(){return this.h-this.ruler-this.laneHeight;}
   get top(){return this.center+this.height/this.row/2;}
+  get pianoGutter(){return bound(36+(this.w-430)*.2,36,50);}
+  // Ease between the two screen densities instead of dropping eight beats
+  // in one frame as a drawer passes the old 430 px breakpoint.
+  autoScale(span){
+    const beats=bound(8+(this.w-330)*.08,8,16);
+    return bound((this.w-this.gutter-10)/Math.min(beats,span),3,160);
+  }
   get visible(){return (this.w-this.gutter)/this.ppb;}
   get total(){return Math.max(Math.max(this.s.length,this.s.p.range?.end||0)+Project.bar(this.s.p)*2,this.s.beat+4,this.visible*1.2,32);}
   x(beat){return this.gutter+(beat-this.left)*this.ppb;}
@@ -118,9 +125,10 @@ class PianoRoll {
     this.w=this.canvas.clientWidth;
     this.h=this.canvas.clientHeight;
     if(!this.w || !this.h)return;
-    this.gutter=this.parts?.on?this.parts.gutter:this.w<500?36:50;
+    this.gutter=this.parts?.on?this.parts.gutter:this.pianoGutter;
     const width=Math.round(this.w*ratio),height=Math.round(this.h*ratio);
-    if(this.canvas.width!==width)this.canvas.width=width;
+    const sliding=Motion.docking();
+    if((!sliding || !this.canvas.width) && this.canvas.width!==width)this.canvas.width=width;
     // Reuse the current texture through the short rack reveal. Backing
     // pixels are replaced once at rest instead of reallocating every frame.
     if(!this.canvas.height || !$('effects').classList.contains('rackSliding')){
@@ -130,7 +138,12 @@ class PianoRoll {
     this.laneHeight=this.lane?(Lanes.custom()?bound(Math.round(this.h*.24),64,130):bound(Math.round(this.h*.16),36,72)):0;
     // Vertical changes must not reset left to beat zero or reselect a new
     // pitch span while the playhead is following a later section.
-    if(this.auto && (!oldH || !oldW || oldW!==this.w)){
+    if(sliding && oldW && oldH===this.h){
+      // Resizing a side panel cannot change the pitch range. In particular,
+      // do not scan every note of a large imported score every frame.
+      if(this.auto)this.ppb=this.autoScale(this.autoSpan||16);
+      this.draw();
+    }else if(this.auto && (!oldH || !oldW || oldW!==this.w)){
       const anchor=this.left;
       this.fit(false,anchor);
     }else{
@@ -145,7 +158,8 @@ class PianoRoll {
     this.updatePitches();
     const bar=Project.bar(this.s.p);
     const span=Math.max(8,Math.ceil(Math.max(this.s.length,this.s.p.range?.end||0)/bar)*bar || 16);
-    this.ppb=bound((this.w-this.gutter-10)/(full?span:Math.min(this.w<430?8:16,span)),full?.001:3,160);
+    this.autoSpan=span;
+    this.ppb=full?bound((this.w-this.gutter-10)/span,.001,160):this.autoScale(span);
     let lo=127,hi=0;
     for(const t of this.s.p.tracks)if(t.visible && !t.patch.startsWith('128:')) for(const n of t.notes){
       lo=Math.min(lo,n.midiNote);hi=Math.max(hi,n.midiNote);

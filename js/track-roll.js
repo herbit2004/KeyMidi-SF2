@@ -14,9 +14,10 @@ class TrackRoll {
   }
   get gutter(){
     const w=this.roll.w;
-    return w<420?67:w<610?91:w<820?112:130;
+    const ramp=end=>bound((w-end+80)/80,0,1);
+    return 67+24*ramp(460)+21*ramp(650)+18*ramp(860);
   }
-  get keys(){return this.gutter<100?19:27;}
+  get keys(){return bound(19+(this.gutter-91)*.38,19,27);}
   get max(){return Math.max(0,this.total-this.roll.height);}
   get slots(){
     const h=this.roll.height;
@@ -28,7 +29,7 @@ class TrackRoll {
     r.cancel();r.hover();
     const update=()=>{
       this.on=!!on;
-      r.gutter=this.on?this.gutter:r.w<500?36:50;
+      r.gutter=this.on?this.gutter:r.pianoGutter;
       if(this.on && r.w && r.h)this.focus(r.s.current);
       r.draw();
     };

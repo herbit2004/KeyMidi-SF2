@@ -202,10 +202,8 @@ function openHarmony(show){
   if(!show && previewChord)previewKeys();
   $('harmony').setAttribute('aria-expanded',show);
   $('quickHarmony').setAttribute('aria-expanded',show);
-  if(chordPanel.hidden===show)Motion.move('harmony',()=>{chordPanel.hidden=!show;});
-  if(show){
-    renderHarmony(harmonyState);
-  }
+  if(show)renderHarmony(harmonyState);
+  Motion.dock(chordPanel,show);
 }
 $('quickHarmony').onclick=$('harmony').onclick=()=>openHarmony(chordPanel.hidden);
 $('hideHarmony').onclick=()=>openHarmony(false);

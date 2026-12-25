@@ -1039,6 +1039,9 @@ dialog{border-radius:22px}
 }
 #studio #score.departing{background:var(--base)}
 #studio #effects.departing{z-index:1}
+.workspace{position:relative;overflow:clip}
+#studio .dockSliding{display:flex!important}
+#studio .dockSliding[inert]{pointer-events:none!important}
 #studio #effects.rackSliding{display:flex!important;position:relative;pointer-events:none;overflow:hidden}
 #studio .performance.departing{display:block!important}
 #rack i{transition:rotate .3s cubic-bezier(.18,.8,.24,1)}

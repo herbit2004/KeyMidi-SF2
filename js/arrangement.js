@@ -63,7 +63,8 @@ const Arrangement=(()=>{
     const oldWidth=width;
     width=panel.clientWidth;height=panel.clientHeight;
     if(!width || !height)return;
-    if(canvas.width!==Math.round(width*dpr))canvas.width=Math.round(width*dpr);
+    const sliding=Motion.docking();
+    if(!sliding && canvas.width!==Math.round(width*dpr))canvas.width=Math.round(width*dpr);
     if(!canvas.height || !$('effects').classList.contains('rackSliding')){
       if(canvas.height!==Math.round(height*dpr))canvas.height=Math.round(height*dpr);
     }
@@ -71,7 +72,7 @@ const Arrangement=(()=>{
     bar=innerWidth<=445?rail.parentNode.querySelector('.trackHead').offsetHeight:27;
     bottom=Math.min(height-38,bar+rail.clientHeight);
     lane=parseFloat(getComputedStyle(rail.firstElementChild||rail).height)||64;
-    if(!$('effects').classList.contains('rackSliding'))align();
+    if(!sliding && !$('effects').classList.contains('rackSliding'))align();
     if(!manual && (width!==oldWidth || !$('effects').classList.contains('rackSliding')))fit();else draw();
   }
   function fit(){

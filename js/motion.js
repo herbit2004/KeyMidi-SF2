@@ -17,8 +17,8 @@ const Motion=(()=>{
     active.delete(el);
     task.animation.cancel();task.cleanup?.();
   }
-  function run(el,frames,ms,cleanup){
-    const animation=el.animate(frames,{duration:ms,easing:ease,fill:'both'});
+  function run(el,frames,ms,cleanup,easing=ease){
+    const animation=el.animate(frames,{duration:ms,easing,fill:'both'});
     active.set(el,{animation,cleanup});
     animation.onfinish=()=>{if(active.get(el)?.animation===animation)cancel(el);};
   }
@@ -53,26 +53,51 @@ const Motion=(()=>{
       if(roll.suspended)Arrangement.measure();else roll.resize();
     });
   }
+  // Docked panels move the right edge of the real editor. A scale on
+  // #score would also stretch its fixed track rail, notes and hit targets.
+  // A negative trailing margin works both in normal flex flow and on a
+  // right-anchored overlay. Keep the panel mounted until the exit finishes.
+  const docking=()=>!!document.querySelector('.dockSliding');
+  function dock(el,show){
+    if(el.hidden!==show)return;
+    if(!enabled()){finish();el.hidden=!show;return;}
+    const reversing=el.classList.contains('dockSliding');
+    const prior=reversing?getComputedStyle(el):null;
+    const from=prior?parseFloat(prior.marginRight):null;
+    const opacity=prior?+prior.opacity:show?0:1;
+    cancel(el);
+    el.hidden=!show;
+    el.classList.add('dockSliding');el.inert=!show;
+    const css=getComputedStyle(el);
+    const outside=-(parseFloat(css.width)+parseFloat(css.marginLeft));
+    const start=from??(show?outside:0);
+    const at=(x,opacity)=>({marginRight:x+'px',opacity});
+    run(el,[at(start,opacity),at(show?0:outside,show?1:0)],265,()=>{
+      el.classList.remove('dockSliding');el.inert=false;
+      if(docking())return;
+      // Only replace backing pixels once both drawers are at rest.
+      if(roll.suspended)Arrangement.measure();else roll.resize();
+    },'cubic-bezier(.28,.06,.24,1)');
+  }
   function move(kind,change){
     if(!enabled()){finish();change();return;}
     if(kind==='rack')return rack(change);
     if((kind==='expand'||kind==='mode') && active.has($('effects')))cancel($('effects'));
     const selectors={
       mode:['#score','#stage','.controls','.keyBed','#effects','#mixer','#harmonyPanel'],
-      harmony:['#score','#stage','#mixer','#harmonyPanel'],
       expand:['#editor','.performance','#effects'],
       scope:['#scope']
     }[kind];
     const nodes=selectors.map(q=>document.querySelector(q));
     // A transformed ancestor changes the containing block of a fixed exit.
     // Finish only that parent when a different nested panel is interrupted.
-    if(kind==='mode'||kind==='harmony')cancel(document.getElementById('editor'));
+    if(kind==='mode')cancel(document.getElementById('editor'));
     const first=nodes.map(rect);
     nodes.forEach(cancel);
     change();
     const last=nodes.map(rect);
     const time=kind==='mode'?310:kind==='scope'?240:270;
-    const horizontal=kind==='harmony'||kind==='mode';
+    const horizontal=kind==='mode';
     const start=horizontal?'translate(18px,0) scale(.985,1)':'translate(0,-9px) scale(1,.91)';
     const finishAt=horizontal?'translate(-15px,0) scale(.985,1)':'translate(0,-7px) scale(1,.93)';
     const origin={transformOrigin:'0 0'};
@@ -129,5 +154,5 @@ const Motion=(()=>{
   window.addEventListener('resize',finish);
   reduced.addEventListener('change',finish);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)finish();});
-  return {move,lane,switchPlot,finish,settled,settleForEditing,enabled};
+  return {move,dock,docking,lane,switchPlot,finish,settled,settleForEditing,enabled};
 })();

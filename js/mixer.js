@@ -157,7 +157,15 @@ const Mixer=(()=>{
         const button=el.querySelector(name);active(button,on);button.disabled=s.recording;
       }
     }
-    if(changed||rebuild)list.children[s.active]?.scrollIntoView({block:'nearest'});
+    if(changed||rebuild){
+      // The drawer can still be outside the viewport. scrollIntoView would
+      // also scroll the clipped workspace sideways to chase the selected row.
+      const row=list.children[s.active]?.getBoundingClientRect(),box=list.getBoundingClientRect();
+      if(row){
+        if(row.top<box.top)list.scrollTop+=row.top-box.top;
+        else if(row.bottom>box.bottom)list.scrollTop+=row.bottom-box.bottom;
+      }
+    }
     panel.style.setProperty('--track',s.current.color);
     for(const slider of detail.querySelectorAll('input'))showValue(slider,s.current);
     $('mixReset').disabled=$('mixCC').disabled=s.recording;
@@ -165,7 +173,7 @@ const Mixer=(()=>{
   }
   function open(on){
     if(on && !chordPanel.hidden)openHarmony(false);
-    if(panel.hidden===on)Motion.move('harmony',()=>{panel.hidden=!on;});
+    Motion.dock(panel,on);
     $('mix').setAttribute('aria-expanded',on);active($('mix'),on);
     if(on)sync();
     else{
