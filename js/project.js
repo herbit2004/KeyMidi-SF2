@@ -1,6 +1,7 @@
 'use strict';
 
 const Project = (() => {
+  const takes=typeof module!=='undefined'?require('./takes'):TakeBank;
   const events=typeof module!=='undefined'?require('./events'):MidiEvents;
   // Stable KEYS-MIDI ids. Program numbers are zero based, also for drums.
   const library = [
@@ -120,7 +121,7 @@ const Project = (() => {
       tr.clips=segments(t.clips);
       Object.assign(tr,events.normalize(t,number));
       if (/^#[0-9a-f]{6}$/i.test(t.color)) tr.color=t.color;
-      tr.notes=t.notes.map(n=>{
+      const parseNote=n=>{
         const midiNote=number(n.midiNote,0,127,'音高',true);
         const startTime=number(n.startTime,0,1e7,'起拍');
         const endTime=number(n.endTime ?? startTime+.25,startTime,1e7,'结束拍');
@@ -130,7 +131,9 @@ const Project = (() => {
         if(n.release!=null)extras.release=number(n.release,0,127,'抬键力度',true);
         return {midiNote,startTime,...extras,...(n.muted?{muted:true}:{}),endTime:endTime>startTime?endTime:startTime+1/480,
           velocity:number(n.velocity??100,0,127,'力度')};
-      });
+      };
+      tr.notes=t.notes.map(parseNote);
+      if(t.takes!=null)tr.takes=takes.parse(t.takes,number,parseNote,events);
       return tr;
     });
     events.compile(p);

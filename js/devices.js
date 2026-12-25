@@ -18,7 +18,7 @@ class MidiPort {
   }
   prepare(session){
     this.stop();this.failed=false;
-    const tracks=session.p.tracks.filter(t=>session.audible(t));
+    const tracks=session.p.tracks.filter(t=>session.audible(t) && !session.capture?.armed.has(t));
     try{
       this.assignment=Midi.assign(tracks);
       this.messages=Midi.messages(tracks,this.assignment).flatMap(t=>t.events);

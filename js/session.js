@@ -1,6 +1,7 @@
 'use strict';
 
 // Beat positions always refer to quarter notes, even for a non-quarter meter.
+const RecordingData=typeof module!=='undefined'?require('./takes'):TakeBank;
 class Session {
   constructor(audio, change, notify) {
     this.audio=audio;
@@ -20,6 +21,9 @@ class Session {
     this.running=false;
     this.loop=false;
     this.countIn=0;
+    this.recordMode='overdub';
+    this.recordGrid='follow';this.recordStrength=100;
+    this.capture=null;
     this.metronome=false;
     this.position=0;
     this.snap=false;
@@ -146,6 +150,7 @@ class Session {
   }
   load(p){
     this.stop();
+    this.recordMode='overdub';this.capture=null;
     this.allOff();
     this.p=p;this.controls.clear();
     this.loop=!!p.range;
@@ -249,12 +254,15 @@ class Session {
   }
   writeEvent(t,e,at=this.beat){
     if(!this.recording || this.counting)return;
-    const beat=bound(at,this.beginBeat,this.endBeat);
+    const closing=e.type==='cc' && [64,66,67].includes(e.number) && e.value<64;
+    const beat=bound(at,this.beginBeat,this.endBeat-(this.capture&&!closing?1/480:0));
+    const pass=this.passAt(this.audio.ctx.currentTime);
     const last=t.events.at(-1);
-    if(last && last.type===e.type && last.number===e.number && last.beat===beat && e.type!=='program'){
+    if(last && (!this.capture || this.capture.seen.get(last)===pass) && last.type===e.type && last.number===e.number && last.beat===beat && e.type!=='program'){
       last.value=e.value;return;
     }
-    t.events.push({...e,beat});
+    const entry={...e,beat};
+    t.events.push(entry);RecordingData.add(this.capture,t,pass,entry,'events');
     this.length=Math.max(this.length,beat);
   }
   control(t,e,write=true){
@@ -304,20 +312,18 @@ class Session {
     this.live.set(id,k);
     if(this.recording && !this.counting){
       k.pass=this.passAt(this.audio.ctx.currentTime);
-      const at=bound(this.quantize(start),this.beginBeat,this.endBeat-1/480);
+      const at=bound(RecordingData.position(this,start),this.beginBeat,this.endBeat-1/480);
       k.record={midiNote:pitch,startTime:at,endTime:at+1/480,velocity};
       track.visible=true;
-      track.notes.push(k.record);
+      track.notes.push(k.record);RecordingData.add(this.capture,track,k.pass,k.record,'notes');
     }
     this.change('live');
   }
   closeTake(k,end){
     const n=k.record;
     n.endTime=Math.max(n.startTime+1/480,end);
-    if(this.cycling){
-      n.endTime=Math.min(this.endBeat,n.endTime);
-      this.takes.push({n,t:k.track,pass:k.pass+1});
-    }
+    if(this.cycling || this.capture)n.endTime=Math.min(this.endBeat,n.endTime);
+    if(this.cycling && !this.capture)this.takes.push({n,t:k.track,pass:k.pass+1});
     if(k.keyUp!=null && k.keyUp<n.endTime)n.tail=n.endTime-k.keyUp;
     this.length=Math.max(this.length,n.endTime);
   }
@@ -330,6 +336,7 @@ class Session {
     k.record={midiNote:k.pitch,velocity:k.velocity,startTime:this.beginBeat,endTime:this.beginBeat+1/480};
     if(k.keyUp!=null)k.keyUp=this.beginBeat+1/480;
     k.track.notes.push(k.record);
+    RecordingData.add(this.capture,k.track,k.pass,k.record,'notes');
   }
   release(id){
     const k=this.live.get(id);
@@ -337,7 +344,7 @@ class Session {
     k.off();this.output?.liveOff(k.outputId??id);
     if(k.record){
       this.extendTake(k);
-      this.closeTake(k,Math.max(k.record.startTime+1/64,this.quantize(this.beat)));
+      this.closeTake(k,Math.max(k.record.startTime+1/64,RecordingData.position(this,this.beat)));
     }
     this.live.delete(id);
     this.change('live');
@@ -354,7 +361,7 @@ class Session {
     if(!k)return;
     if(k.record){
       this.extendTake(k);
-      k.keyUp=Math.max(k.record.startTime+1/480,this.quantize(this.beat));
+      k.keyUp=Math.max(k.record.startTime+1/480,RecordingData.position(this,this.beat));
       if(velocity)k.record.release=velocity;
     }
     if(this.damped(k.track)||k.captured){
@@ -396,6 +403,9 @@ class Session {
     if(!this.audio.font)return this.notify('请先加载音色库');
     if(!record && !this.length && !this.p.range)return this.notify('请先录制或添加音符');
     if(!record && this.position>=this.length)this.position=0;
+    try{this.capture=record?RecordingData.begin(this):null;}
+    catch(err){this.notify(err.message);return;}
+    if(this.capture)this.position=this.capture.start;
     this.audio.start();
     this.recording=record;
     this.running=true;
@@ -407,9 +417,9 @@ class Session {
   replan(start,count=0){
     this.map=this.timing=Project.clock(this.p);
     const range=this.p.range;
-    this.cycling=this.loop && (!this.recording || !!range);
-    this.beginBeat=this.cycling && range?range.start:0;
-    this.endBeat=this.cycling?(range?.end ?? (this.map.ceil(this.length,true)||this.map.meters[0].bar)):Infinity;
+    this.cycling=this.capture?this.capture.mode==='passes':this.loop && (!this.recording || !!range);
+    this.beginBeat=this.capture?.start ?? (this.cycling && range?range.start:0);
+    this.endBeat=this.capture?.end ?? (this.cycling?(range?.end ?? (this.map.ceil(this.length,true)||this.map.meters[0].bar)):Infinity);
     if(this.cycling && (start<this.beginBeat || start>=this.endBeat))start=this.beginBeat;
     this.audio.silence(true);
     this.playing=[];
@@ -418,7 +428,7 @@ class Session {
     this.anchorBeat=start;
     this.queue=[];this.takes=[];
     for(const t of this.p.tracks){
-      if(!this.audible(t))continue;
+      if(!this.audible(t) || this.capture?.armed.has(t))continue;
       for(const n of t.notes){
         if(!n.muted && n.startTime<this.endBeat && n.endTime>this.beginBeat)this.queue.push({n,t});
       }
@@ -474,6 +484,11 @@ class Session {
       this.change('transport');return;
     }
     const pass=this.passAt(now);
+    if(this.capture && (this.cycling?pass>=128:now>=this.origin+this.map.seconds(this.endBeat))){
+      this.stop(false);
+      if(pass>=128)this.notify('已保存 128 遍循环录音');
+      return;
+    }
     if(this.iteration<pass)this.resetPass(pass,this.beginBeat);
     if(this.recording && this.cycling){
       for(const k of this.live.values())this.extendTake(k);
@@ -517,12 +532,23 @@ class Session {
   stop(reset=true){
     const record=this.recording;
     if(record)this.allOff();
-    this.position=reset?0:this.beat;
+    this.position=reset?0:Math.min(this.beat,this.capture?.end??Infinity);
     this.running=this.recording=false;
     clearInterval(this.timer);
     this.audio.silence(true);
     this.playing=[];this.output?.stop();
-    if(record){for(const t of this.p.tracks)t.events.sort(Project.events.compare);this.commit();}
+    if(record){
+      let results;
+      const mode=this.capture?.mode;
+      if(this.capture){
+        results=RecordingData.finish(this.capture);
+        this.capture=null;
+        this.recordMode='overdub';
+      }
+      for(const t of this.p.tracks)t.events.sort(Project.events.compare);
+      this.commit();
+      if(results)this.onTakes?.(results,mode);
+    }
     this.change('transport');
   }
 }

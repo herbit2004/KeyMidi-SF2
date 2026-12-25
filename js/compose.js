@@ -2,10 +2,10 @@
 
 // Shared by the note and drum editors. A small lookahead keeps previews local,
 // interruptible, and separate from recording, song position and MIDI Output.
-function auditionRows(rows,from,to,repeat,progress,ended){
+function auditionRows(rows,from,to,repeat,progress,ended,curves=s.automation.lanes,maxDuration=16){
   if(s.running)s.stop(false);
   const map=s.clock,ctx=audio.start(),base=map.seconds(from);
-  const length=Math.max(.03,Math.min(map.seconds(to)-base,repeat?3600:16));
+  const length=Math.max(.03,Math.min(map.seconds(to)-base,repeat?3600:maxDuration));
   const events=rows.filter(({n})=>!n.muted && n.velocity>0 && n.startTime>=from && n.startTime<to)
     .map(({t,n})=>({t,n,at:map.seconds(n.startTime)-base,len:map.seconds(Math.min(n.endTime,to))-map.seconds(n.startTime)}))
     .filter(e=>e.at<length).sort((a,b)=>a.at-b.at);
@@ -25,7 +25,7 @@ function auditionRows(rows,from,to,repeat,progress,ended){
         const {t,n,at,len}=events[next++],when=epoch+at;
         if(when+len<=now)continue;
         const duration=Math.min(len,epoch+length-when);
-        const automation=s.automation.lanes.get(t)?.expression(n.startTime,n.endTime,map.seconds);
+        const automation=curves.get(t)?.expression(n.startTime,n.endTime,map.seconds);
         const program=s.resolve(t,automation?.initial);
         const release=audio.play(t,n.midiNote,n.velocity,Math.max(now,when),duration,false,null,automation,program);
         held.add({release,until:when+duration});

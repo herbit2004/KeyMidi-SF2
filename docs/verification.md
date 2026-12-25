@@ -130,3 +130,8 @@ python3 tools/serve.py
 
 - [网页交互](http://127.0.0.1:8765/tests/workflow.html?arrange) 与[内嵌版](http://127.0.0.1:8765/tests/workflow.html?arrange&package) 检查跨轨拖动和撤销、双侧裁剪、分割及拼接、双轨重复、碰撞取消、JSON 回读、循环播放、演奏模式切换与卷帘联动。
 - [标准尺寸](http://127.0.0.1:8765/tests/layout.html?clips) 和[断点](http://127.0.0.1:8765/tests/layout.html?clips&edges) 覆盖 38 组尺寸。单元测试另覆盖变拍、旧标记冲突、踏板在边界处松开、长音、静音和抬键力度。
+
+## v1.8 录音
+
+- [网页](http://127.0.0.1:8765/tests/workflow.html?takes) 与[内嵌版](http://127.0.0.1:8765/tests/workflow.html?takes&package) 用浏览器音频时钟和模拟输入检查 A–B 自动停止、1/4 拍量化、两遍试听与选择、撤销、JSON 重新打开并采用原录音。
+- Node 测试另覆盖预备拍、50% 量化、空录、单录控制器、区间边界、跨圈长音与非法数据。未接入实体 MIDI 设备。

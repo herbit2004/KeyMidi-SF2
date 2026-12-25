@@ -274,7 +274,7 @@ function updateHead(){
     $('countdown').textContent=remaining?'预备  '+remaining:'';
   }
   const b=s.beat,map=s.clock,posInfo=map.locate(Math.round(b*s.p.ppq)/s.p.ppq);
-  Arrangement.follow(b);
+  Arrangement.follow(b);RecordUI.badge();
   const pos=pad(posInfo.bar,3)+'.'+pad(posInfo.part)+'.'+pad(posInfo.tick,3);
   const meter=map.meter(b),tempo=map.tempo(b);
   const bpm=+tempo.bpm.toFixed(3);
@@ -358,7 +358,7 @@ function render(){
     buttonIcon($('play'),s.running?'pause':'play',s.running?'暂停  Enter':'播放  Enter');
     active($('play'),s.running&&!s.recording);
     active($('record'),s.recording);active($('loop'),s.loop);active($('click'),s.metronome);
-    $('record').title=s.recording?'结束录制':'录制';
+    RecordUI.sync();
     $('studio').classList.toggle('recording',s.recording);
     for(const id of ['loop','take','editNotes','home','meter','bpm','add','tone','bank','actions','open','new'])$(id).disabled=s.recording;
     $('home').disabled=s.recording;
@@ -584,7 +584,7 @@ function queueDraft(){
   draftTimer=setTimeout(storeDraft,550);
 }
 function storeDraft(){
-  if(s.recording || savedDraft || (!s.owners.size && !s.p.tracks.some(t=>t.events.length) && !s.p.markers.length && !s.p.tempos.length && !s.p.meters.length))return;
+  if(s.recording || savedDraft || (!s.owners.size && !s.p.tracks.some(t=>t.events.length||t.takes?.length||t.clips.length) && !s.p.markers.length && !s.p.tempos.length && !s.p.meters.length))return;
   if(roll.down){queueDraft();return;}
   try{localStorage.setItem('keymidi.sf2.draft',projectData(true));savedDraft=true;}
   catch {toast('无法保留本地草稿，请手动保存 JSON');}
@@ -691,6 +691,8 @@ function loopMenu(el){
   if(s.recording)return;
   const r=s.p.range;
   popup(el,[
+    ['录音设置…',RecordUI.settings,RecordUI.modes[s.recordMode]],
+    ['录音版本…',()=>RecordUI.review(),'试听与择优',!s.p.tracks.some(t=>t.takes?.length)],null,
     [s.loop?'关闭循环':'开启循环',()=>$('loop').click(),r?'A–B':'整曲'],
     ['循环选区',loopSelection,'⌘ L',!s.selected.size],
     ['设置循环区间',()=>{
@@ -708,7 +710,8 @@ function loopMenu(el){
   ]);
 }
 $('take').onclick=()=>loopMenu($('take'));
-$('record').oncontextmenu=$('loop').oncontextmenu=e=>{e.preventDefault();loopMenu(e);};
+$('record').oncontextmenu=e=>{e.preventDefault();RecordUI.settings();};
+$('loop').oncontextmenu=e=>{e.preventDefault();loopMenu(e);};
 function duplicate(){
   Edits.duplicate(s);
   const r=Edits.bounds(s.selected);

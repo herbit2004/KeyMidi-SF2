@@ -1377,3 +1377,31 @@ dialog.library{width:min(692px,96vw);background:#202127}
 @media(max-width:700px){#clipNotes i,#clipMore span{display:none}#clipMore i svg{width:18px}#clipFooter{padding:0 9px}}
 @media(max-width:540px){#clipMore,#clipCycle{display:none}}
 @media(max-width:445px){.clipsMode #tracks{margin-top:0}}
+
+/* Recording passes live in the transport, outside the keyboard hit area. */
+#record,#take{position:relative}
+#record[data-mode]:not([data-mode=""]):after{position:absolute;right:-2px;top:-4px;content:attr(data-mode);color:#ffb5b5;font-size:10px;background:#421e2b;border-radius:5px;padding:1px 2px}
+#take.hasTakes:after{content:'';position:absolute;right:1px;bottom:4px;background:var(--aqua);width:4px;height:4px;border-radius:50%}
+#takeCounter{position:absolute;z-index:9;left:50%;translate:-50% 0;top:8px;pointer-events:none;border-radius:18px;background:#461e2c;color:#ffc4d0;padding:5px 14px;font-size:13px}
+#recordModes{padding:3px;background:#15161b;border-radius:12px;gap:3px}
+#recordModes button{flex:1;padding:0 4px;font-size:13px}
+#recordModes .on{background:#393644;color:#e0d5ff}
+#recordHelp,#recTip,#takeBrowser p{font-size:13px;color:#bcc0cf;line-height:1.65;min-height:42px}
+#recordBounds{gap:12px}
+#recordBounds label{flex:1;min-width:0;font-size:12px;display:grid;gap:6px}
+#recordBounds input{max-width:100%;width:100%}
+#recAmount input{flex:1}
+#recPercent{min-width:4ch;font:13px var(--mono)}
+#recordForm select{max-width:66%;font-size:13px}
+#takeGroup{width:100%;font-size:13px}
+#takeList{max-height:41dvh;overflow:auto;padding-right:4px}
+#takeList .row{gap:4px;margin-block:4px}
+#takeList .row button:first-child{padding:0;width:32px}
+#takeList .row button:last-child{flex:1;min-width:0;min-height:43px;padding:0 10px}
+#takeList b{font-size:13px;overflow:hidden;text-overflow:ellipsis}
+#takeList button.on small{color:#cbc6e2}
+#takeInfo{color:#c6c0e0;max-width:42%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:440px){
+  #recordForm .buttons button{padding:0 6px;font-size:12px}
+  #takeList button:last-child small:first-of-type:not(:last-child){display:none}
+}
