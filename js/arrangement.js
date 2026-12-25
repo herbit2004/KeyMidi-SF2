@@ -169,9 +169,9 @@ const Arrangement=(()=>{
     head.hidden=px<0||px>width;
     head.style.transform='translateX('+px+'px)';
   }
-  function follow(b){
+  function follow(b,seek=false){
     if(!visible())return;
-    if(s.running && !drag && (b<left || b>left+span())){
+    if((s.running || seek) && !drag && (b<left || b>left+span())){
       left=Math.max(0,b-span()*.12);
       if(s.recording)end=Math.max(end,b+span());
       schedule();

@@ -41,12 +41,13 @@ class Session {
   get step(){return 1/this.division;}
   get beat(){return this.running ? this.clockBeat(this.audio.ctx.currentTime) : this.position;}
   get clock(){return this.running?this.map:this.timing;}
+  get key(){return this.clock.signature(this.beat).key;}
   get counting(){return this.recording && this.audio.ctx.currentTime<this.anchorTime;}
   passAt(time){
     return this.cycling?Math.max(0,Math.floor((time-this.origin-this.map.seconds(this.beginBeat)+1e-8)/this.cycleSeconds)):0;
   }
   clockBeat(time){
-    if(time<this.anchorTime)return this.anchorBeat;
+    if(time<=this.anchorTime)return this.anchorBeat;
     const sec=time-this.origin-this.passAt(time)*this.cycleSeconds;
     return Math.max(0,this.map.beat(sec));
   }

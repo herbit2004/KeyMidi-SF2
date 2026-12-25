@@ -52,7 +52,7 @@ function disposeModal(root,cleanup){
 }
 
 const Compose=(()=>{
-  const keyName=key=>key.endsWith('m')?key.slice(0,-1)+' 小调':key+' 大调';
+  const keyName=MidiEvents.keyName;
   const keyList=()=>[...$('keyChoice').options].map(o=>[o.value,o.textContent]);
   function open(op='quantize'){
     if(s.recording || roll.down)return;
@@ -73,7 +73,7 @@ const Compose=(()=>{
       cleanup:['整理重叠',[],'同轨同音高的重复音合为一枚，保留较大力度和较长时值。相邻音的抬键时间截到下一次起音。'],
       reverse:['时间反转',[],'按所选音符的时间范围左右翻转，保留每个音符的时长。'],
       mirror:['音高镜像',[['pivot','中心音',0,127,Math.round((lo+hi)/2)]],'围绕中心音上下翻转，超出的部分限制到 MIDI 音域。'],
-      scale:['对齐调内音',[['key','参考调性',keyList(),s.p.key],['direction','等距时',[[1,'向上'],[-1,'向下']],1]],'将调外音移到相邻调内音。跳过鼓组并保留工程调性。']
+      scale:['对齐调内音',[['key','参考调性',keyList(),s.key],['direction','等距时',[[1,'向上'],[-1,'向下']],1]],'将调外音移到相邻调内音。跳过鼓组并保留工程调性。']
     };
     modal('音符处理','<div class="row" id="opHead"><select id="operation" aria-label="处理方式"></select><div class="spacer"></div>'+
       '<small id="opSource"></small></div><div id="opPlot"><canvas aria-label="原始与处理后音符预览"></canvas><i hidden></i></div>'+
@@ -177,12 +177,11 @@ const Compose=(()=>{
       ['高亮调内音',()=>roll.setPitchView('highlight',!roll.highlight),roll.highlight?'✓':''],
       ['画笔和拖动吸附调内音',()=>roll.setPitchView('scaleLock',!roll.scaleLock),roll.scaleLock?'✓':'Alt 暂停'],
       ['只看已用音高',()=>roll.setPitchView('fold',!roll.fold),roll.fold?'✓':''],
-      ['对齐调内音…',()=>open('scale'),keyName(s.p.key)],
-      ['工程调性…',()=>{
-        ask('工程调性','<label>选择调性<select name="key">'+keyList().map(([v,name])=>'<option value="'+esc(v)+'" '+(v===s.p.key?'selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label>','应用',data=>{
-          s.p.key=data.get('key');s.commit();roll.setPitchView('highlight',true);
-        });
-      },keyName(s.p.key)]
+      ['对齐调内音…',()=>open('scale'),keyName(s.key)],
+      ['工程调性…',()=>Lanes.edit('signature',s.p,{},applied=>{
+        if(applied)roll.setPitchView('highlight',true);
+      }),keyName(s.p.key)],
+      ['插入调号…',()=>Lanes.edit('signature',null,{beat:s.beat}),'播放头']
     ]);
   }
   return {open,pitchMenu};

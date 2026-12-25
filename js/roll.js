@@ -105,9 +105,9 @@ class PianoRoll {
       this.row=bound(this.height/pitches.length,6,32);
     }else if(this.fullRows){Object.assign(this,this.fullRows);}
   }
-  inputPitch(raw,alt,direction=1){
+  inputPitch(raw,alt,direction=1,beat=this.s.beat){
     if(!this.scaleLock || alt || this.pitches || this.s.current.patch.startsWith('128:'))return raw;
-    return Creative.snapPitch(raw,this.s.p.key,direction);
+    return Creative.snapPitch(raw,this.s.clock.signature(beat).key,direction);
   }
   resize(){
     const ratio=Math.min(devicePixelRatio||1,2);
@@ -215,20 +215,32 @@ class PianoRoll {
     };
     c.save();
     c.beginPath();c.rect(0,r,w,this.height);c.clip();
-    const scale=this.highlight && !s.current.patch.startsWith('128:')?Creative.scale(s.p.key):null;
+    const ranges=[];
+    if(this.highlight && !s.current.patch.startsWith('128:')){
+      const keys=s.clock.keys;
+      for(let j=Math.max(0,Project.events.upper(keys,this.left)-1);j<keys.length;j++){
+        const left=Math.max(g,Math.round(this.x(keys[j].beat)));
+        if(left>=w)break;
+        const right=j+1<keys.length?Math.min(w,Math.round(this.x(keys[j+1].beat))):w;
+        if(right>left)ranges.push({scale:Creative.scale(keys[j].key),left,right});
+      }
+    }
+    const current=ranges.length?Creative.scale(s.key):null;
     for(let i=Math.min(count-1,Math.ceil(this.top));i>=Math.max(0,this.top-2*half-1);i--){
       const pitch=this.pitches?this.pitches[i]:i;
       const y=Math.floor(this.y(pitch)),end=Math.floor(this.ruler+(this.top-i+.5)*row);
       const black=[1,3,6,8,10].includes(pitch%12), natural=pitch%12===0;
       const hot=this.hotPitch===pitch, sounding=this.playKeys.has(pitch);
       c.fillStyle=black?'#101114':'#141518';c.fillRect(g,y,w,end-y);
-      if(scale && scale.pcs.has(pitch%12)){
-        c.fillStyle=scale.root===pitch%12?'#b295ff22':'#a5baff0c';c.fillRect(g,y,w,end-y);
-        c.fillStyle=scale.root===pitch%12?'#c3b4ff':'#9086bf';c.fillRect(0,y,3,end-y);
+      for(const {scale,left,right} of ranges)if(scale.pcs.has(pitch%12)){
+        c.fillStyle=scale.root===pitch%12?'#b295ff22':'#a5baff0c';c.fillRect(left,y,right-left,end-y);
       }
       if(hot || sounding){c.fillStyle=hot?'#60dbff14':'#66eaca0f';c.fillRect(g,y,w,end-y);}
       c.fillStyle=hot||sounding?'#b9eddf':black?'#191a1f':'#212228';
       c.fillRect(0,y,g-1,end-y-1);
+      if(current?.pcs.has(pitch%12)){
+        c.fillStyle=current.root===pitch%12?'#c3b4ff':'#9086bf';c.fillRect(0,y,3,end-y);
+      }
       if(natural)line(g,end-1,w,end-1,'#2a2b31');
       if(natural || hot || sounding || (row>12 && (this.pitches || !black))) {
         c.font=(natural?'600 ':'')+bound(Math.floor(row*.77),9,12)+'px ui-monospace, monospace';
@@ -491,7 +503,7 @@ class PianoRoll {
   }
   add(p,hold=false){
     const s=this.s, start=s.quantize(p.beat);
-    const n={startTime:start,endTime:start+(hold?1/480:s.step),midiNote:this.inputPitch(p.pitch,p.alt),velocity:s.velocity};
+    const n={startTime:start,endTime:start+(hold?1/480:s.step),midiNote:this.inputPitch(p.pitch,p.alt,1,start),velocity:s.velocity};
     s.current.visible=true;s.current.notes.push(n);s.selected=new Set([n]);
     return n;
   }
@@ -699,8 +711,11 @@ class PianoRoll {
       }
       const ref=d.ref.startTime;
       let dt=Math.abs(p.x-a.x)>2?snap(ref+p.beat-a.beat)-ref:0, dp=p.pitch-a.pitch;
-      if(dp && !this.pitches)dp=this.inputPitch(d.ref.midiNote+dp,e.altKey,Math.sign(dp))-d.ref.midiNote;
       for(const [,v] of d.saved){dt=Math.max(dt,-v.startTime);dp=bound(dp,-v.midiNote,127-v.midiNote);}
+      if(dp && !this.pitches){
+        dp=this.inputPitch(d.ref.midiNote+dp,e.altKey,Math.sign(dp),ref+dt)-d.ref.midiNote;
+        for(const [,v] of d.saved)dp=bound(dp,-v.midiNote,127-v.midiNote);
+      }
       for(const [n,v] of d.saved){
         n.startTime=v.startTime+dt;n.endTime=v.endTime+dt;n.midiNote=v.midiNote+dp;
       }

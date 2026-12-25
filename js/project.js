@@ -93,12 +93,15 @@ const Project = (() => {
     Object.assign(p,events.normalize(obj,number,true));
     p.beatsPerMeasure=number(obj.beatsPerMeasure ?? 4, 0,255,'拍号',true);
     p.denominator=[1,2,4,8,16,32,64,128].includes(obj.denominator)?obj.denominator:4;
-    if (/^[A-G][#b]?m?$/.test(obj.key)) p.key=obj.key;
+    if(typeof obj.key==='string' && /^[A-G][#b]?m?$/.test(obj.key))p.key=obj.key;
     p.font=String(obj.font || '');
     if(Array.isArray(obj.meta))p.meta=obj.meta.map(e=>{
       if(![1,2,4,5,89].includes(e.type)||!Array.isArray(e.data)||e.data.length>8192)throw Error('扩展元数据有误');
       return {beat:number(e.beat,0,1e7,'元数据位置'),type:e.type,data:e.data.map(v=>number(v,0,255,'元数据',true))};
     });
+    // Legacy imports can carry an initial FF 59 event and a placeholder C.
+    // The last valid signature at beat zero is the one MIDI export preserves.
+    for(const m of p.meta||[])if(m.beat===0)p.key=events.signature(m)||p.key;
     const segments=values=>{
       if(values==null)return [];
       if(!Array.isArray(values))throw Error('片段列表有误');

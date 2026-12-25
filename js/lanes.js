@@ -94,25 +94,35 @@ const Lanes=(()=>{
   }
   function markers(r){
     const p=r.s.p;
-    if(!p.tempos.length && !p.meters.length && !p.markers.length)return;
+    const keys=r.s.clock.keys;
+    if(!p.tempos.length && !p.meters.length && !p.markers.length && keys.length===1)return;
     const c=r.ctx;
     c.save();c.beginPath();c.rect(r.gutter,r.band,r.w-r.gutter,r.ruler-r.band);c.clip();
     c.textAlign='left';c.font='10px ui-monospace,monospace';
-    for(const a of [p.tempos,p.meters,p.markers]){
-      let right=0;
+    // A tempo, meter and key change often coincide at a new section.
+    // Compose one label per tick, then clip it to the available space.
+    const points=new Map();
+    for(const a of [p.markers,keys,p.meters,p.tempos]){
       for(let i=E.upper(a,r.left-1e-8);i<a.length;i++){
         const pt=a[i],x=r.x(pt.beat);
         if(x>r.w)break;
-        if(x<right)continue;
-        c.fillStyle=pt.bpm?'#c1afff':pt.text!=null?'#f2ca86':'#6be6cd';
-        const text=pt.bpm?formatted(pt.bpm)+' bpm':pt.text!=null?pt.text:pt.beatsPerMeasure+'/'+pt.denominator;
-        const width=Math.min(120,c.measureText(text).width+8);
-        c.fillRect(x,r.ruler-3,3,3);
-        if(r.ppb>=26){
-          c.fillStyle='#1d1f29';c.fillRect(x+21,r.band+2,width,20);
-          c.fillStyle='#cdccd8';c.fillText(text,x+25,r.band+12,113);right=x+24+width;
+        if(pt.key && !pt.beat && keys.length===1)continue;
+        const text=pt.bpm?formatted(pt.bpm)+' bpm':pt.key??pt.text??(pt.beatsPerMeasure+'/'+pt.denominator);
+        let item=points.get(pt.beat);
+        if(!item){
+          item={x,parts:[],color:pt.bpm?'#c1afff':pt.text!=null?'#f2ca86':'#6be6cd'};
+          points.set(pt.beat,item);
         }
+        if(item.parts.length<4)item.parts.push(text);
       }
+    }
+    let right=0;
+    for(const {x,color,parts} of [...points.values()].sort((a,b)=>a.x-b.x)){
+      c.fillStyle=color;c.fillRect(x,r.ruler-3,3,3);
+      if(r.ppb<26 || x<right)continue;
+      const text=parts.join(' · '),width=Math.min(143,c.measureText(text).width+8);
+      c.fillStyle='#1d1f29';c.fillRect(x+21,r.band+2,width,20);
+      c.fillStyle='#cdccd8';c.fillText(text,x+25,r.band+12,width-8);right=x+24+width;
     }
     c.restore();
   }
@@ -364,9 +374,14 @@ const Lanes=(()=>{
     if(s.recording)return toast('请先结束录制');
     const e=item||defaults;
     const atStart=item===s.p;
-    const title={tempo:'速度变化',meter:'拍号',note:'音符',marker:'段落标记',poly:'复音触后',cc:'控制器'}[type]||E.label({type});
+    const title={tempo:'速度变化',meter:'拍号',signature:'调号',note:'音符',marker:'段落标记',poly:'复音触后',cc:'控制器'}[type]||E.label({type});
     let body=atStart?'<p>工程起点</p>':number('at','位置 · 从第 0 拍开始',formatted(e.beat??e.startTime??s.beat));
-    if(type==='meter'){
+    if(type==='signature'){
+      const key=atStart?s.p.key:E.signature(e)||s.clock.signature(e.beat??s.beat).key;
+      const choices=tonalities.includes(key)?tonalities:[key,...tonalities];
+      body+='<label>调性<select name="key">'+choices.map(k=>'<option value="'+k+'" '+(k===key?'selected':'')+'>'+E.keyName(k)+'</option>').join('')+'</select></label>'+
+        '<p>和弦建议和调内音高亮会跟随调号。已有音符保持原来的音高。</p>';
+    }else if(type==='meter'){
       body+=number('num','每小节拍数',e.beatsPerMeasure??s.clock.meter(s.beat).beatsPerMeasure,atStart?0:1,255,1)+
         '<label>拍长<select name="den">'+[1,2,4,8,16,32,64,128].map(x=>'<option value="'+x+'" '+(x===(e.denominator??s.clock.meter(s.beat).denominator)?'selected':'')+'>1/'+x+'</option>').join('')+'</select></label>';
     }else if(type==='tempo')body+=number('bpm','BPM',e.bpm??s.clock.tempo(s.beat).bpm,3.58,6000);
@@ -385,6 +400,8 @@ const Lanes=(()=>{
         Object.assign(n,{startTime:beat,endTime:beat+val('len'),midiNote:val('key'),velocity:val('vel'),release:val('release')});
         if(!item)s.current.notes.push(n);
         s.selected=new Set([n]);
+      }else if(type==='signature'){
+        E.setKey(s.p,data.get('key'),beat,item);
       }else if(type==='marker'){
         const m=item||{type:6};
         Object.assign(m,{text:data.get('text').trim(),beat});
@@ -398,20 +415,21 @@ const Lanes=(()=>{
         insert(point,type,t,false);
       }
       s.commit();
-      if(back)back();
+      if(back)back(true);
     });
-    if(back)$('cancel').onclick=back;
+    if(back)$('cancel').onclick=()=>{dialog.close();back(false);};
   }
   function editMeter(b){edit('meter',activeTime('meter',b));}
   function list(view='events',page=0,filter=''){
     if(s.recording)return toast('请先结束录制');
-    const tabs={events:'通道事件',time:'速度与拍号',notes:'音符',marker:'标记'};
-    const options=view==='time'?['tempo','meter']:view==='notes'?['note']:view==='marker'?['marker']:types.slice(1,6);
-    const names={cc:'控制器 CC',poly:'复音触后',note:'音符',marker:'标记'};
+    const tabs={events:'通道事件',time:'速度、拍号与调号',notes:'音符',marker:'标记'};
+    const options=view==='time'?['tempo','meter','signature']:view==='notes'?['note']:view==='marker'?['marker']:types.slice(1,6);
+    const names={cc:'控制器 CC',poly:'复音触后',note:'音符',marker:'标记',signature:'调号'};
     let rows=[];
     const add=(item,type,beat=item.beat)=>rows.push({item,type,beat});
     if(view==='time'){
-      for(const type of options){add(s.p,type,0);for(const e of array(type))add(e,type);}
+      for(const type of ['tempo','meter']){add(s.p,type,0);for(const e of array(type))add(e,type);}
+      for(const k of s.clock.keys)add(k.event||s.p,'signature',k.beat);
     }else if(view==='notes')for(const n of s.current.notes)add(n,'note',n.startTime);
     else if(view==='marker')for(const m of s.p.markers)add(m,'marker');
     else for(const e of s.automation.lanes.get(s.current)?.events||[])if(!filter||e.type===filter)add(e,e.type);
@@ -424,6 +442,7 @@ const Lanes=(()=>{
       switch(type){
         case 'meter':return '拍号　'+(e.beatsPerMeasure?e.beatsPerMeasure+'/'+e.denominator:'自由');
         case 'tempo':return '速度　'+formatted(e.bpm)+' BPM';
+        case 'signature':return '调号　'+E.keyName(e===s.p?s.p.key:E.signature(e));
         case 'marker':return e.text;
         case 'note':return Project.noteName(e.midiNote)+'　'+formatted(E.keyUp(e)-e.startTime)+' 拍　力度 '+e.velocity+(e.tail?'　延音 +'+formatted(e.tail):'');
         default:return E.label(e)+'　'+e.value;
@@ -448,14 +467,15 @@ const Lanes=(()=>{
     $$('.eventList [data-index]').forEach(row=>{
       const {item,type,beat}=shown[+row.dataset.index];
       row.querySelector('[data-go]').onclick=()=>{
-        dialog.close();s.seek(beat);roll.follow();
+        dialog.close();Sections.locate(beat);
         if(type==='note'){s.selected=new Set([item]);roll.focusTrack(s.current);s.change('selection');}
-        else if(!['marker'].includes(type))select(type,item.number);
+        else if(type!=='marker' && type!=='signature')select(type,item.number);
       };
       row.querySelector('[data-edit]').onclick=()=>edit(type,item,{},back);
       row.querySelector('[data-delete]').onclick=()=>{
         if(type==='note')s.current.notes=s.current.notes.filter(n=>n!==item);
         else if(type==='marker')s.p.markers=s.p.markers.filter(n=>n!==item);
+        else if(type==='signature')s.p.meta=s.p.meta.filter(e=>e!==item);
         else remove(item,type);
         s.commit();back();
       };

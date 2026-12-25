@@ -8,6 +8,10 @@ window.addEventListener('load',()=>{
 window.workflow=async function(report,bundled=false){
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const assert=(v,m)=>{if(!v)throw Error(m);};
+  let blurredAt=-Infinity;
+  window.addEventListener('blur',()=>{blurredAt=performance.now();});
+  const heldState=()=>JSON.stringify({running:s.running,beat:s.beat,live:s.live.size,pedals:s.pedals.size,
+    source:$('chordSource').textContent,blurAgo:Math.round(performance.now()-blurredAt),visible:!document.hidden});
   const near=(x,y,d=.001)=>assert(Math.abs(x-y)<d,x+' != '+y);
   // Isolate this test from recovery drafts and computer speakers.
   const drafts=new Map();
@@ -324,7 +328,7 @@ window.workflow=async function(report,bundled=false){
   s.selected.add(selectedNote);
   for(const mode of ['performView','arrangeView']){
     $(mode).click();await Motion.settled();
-    assert(audio.ctx===originalEngine && audio.font===originalBank && s.running && s.beat>viewTime && s.live.size===3 && energy().every(v=>v>0),'切换视图时保持引擎及延音');
+    assert(audio.ctx===originalEngine && audio.font===originalBank && s.running && s.beat>viewTime && s.live.size===3 && energy().every(v=>v>0),'切换视图时保持引擎及延音 '+mode+' '+heldState()+' '+energy());
     assert(s.snapshot().data===originalData && s.selected.has(selectedNote) && railRow===$('tracks').children[s.active],'视图保留原工程、选区及音轨节点');
     assert(colors().every(n=>n>10),'视图切换中双路波形可分辨');
   }
@@ -604,7 +608,7 @@ window.workflow=async function(report,bundled=false){
   hw(0x92,60,92);hw(0x92,64,78);hw(0x92,67,84);hw(0xb2,64,127);
   hw(0x82,60,0);hw(0x92,64,0);hw(0x82,67,0);
   await wait(125);
-  assert(s.live.size===3 && $('chordSource').textContent.includes('含延音'),'MIDI 延音');
+  assert(s.live.size===3 && $('chordSource').textContent.includes('含延音'),'MIDI 延音 '+heldState());
   hw(0xb2,64,0);
   window.dispatchEvent(new Event('pagehide'));
   const recovered=Project.parse(JSON.parse(getDraft()));

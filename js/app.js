@@ -41,19 +41,19 @@ $('wave').onkeydown=e=>{if(e.code==='Enter'){e.stopPropagation();$('wave').click
 const chordPanel=$('harmonyPanel');
 const keyChoice=$('keyChoice');
 let lastHarmony=[], lastHarmonyKey='', harmonyTimer, chordVoicings=[];
-for(const tonic of ['C','Db','D','Eb','E','F','F#','G','Ab','A','Bb','B']){
-  for(const minor of [false,true])keyChoice.add(new Option(tonic+(minor?' 小调':' 大调'),tonic+(minor?'m':'')));
-}
+const tonalities=MidiEvents.signatures.flat().sort((a,b)=>
+  Creative.scale(a).root-Creative.scale(b).root || a.endsWith('m')-b.endsWith('m'));
+for(const k of tonalities)keyChoice.add(new Option(MidiEvents.keyName(k),k));
 function harmonyUpdate(live,heard){
   // Never scan an arbitrarily large marquee selection in the audio path.
   const selection=s.selected.size<=128?s.selected:[];
   const src=Harmony.sources(live,heard,selection,s.owners);
-  const key=[s.p.key,src.down,src.held,src.play,src.sel,src.disjoint].join('|');
+  const key=[s.key,src.down,src.held,src.play,src.sel,src.disjoint].join('|');
   if(key===lastHarmonyKey)return;
   lastHarmonyKey=key;
   clearTimeout(harmonyTimer);
   harmonyTimer=setTimeout(()=>{
-    const cases=Harmony.analyze(src,s.p.key);
+    const cases=Harmony.analyze(src,s.key);
     const info=cases[0];
     if(info && info.items.length)lastHarmony=cases;
     const previous=lastHarmony[0];
@@ -89,14 +89,14 @@ function chordLabel(label,notes){
 function drawChordMap(info){
   const pitches=previewChord?.pitches.map(n=>n%12) || info?.names.map(n=>Tonal.Note.chroma(n)) || [];
   const map=$('chordMap');
-  const notes=previewChord?.pitches.map(n=>Harmony.midiName(n,s.p.key)) || info?.names || [];
+  const notes=previewChord?.pitches.map(n=>Harmony.midiName(n,s.key)) || info?.names || [];
   const preview=$('chordPreview');
   preview.hidden=!previewChord;
   preview.innerHTML=previewChord?chordLabel('预览 '+previewChord.name,notes):'';
   map.classList.toggle('playback',!previewChord && info?.label==='回放');
   map.classList.toggle('suggested',!!previewChord);
   for(const [i,key] of [...map.children].entries()){
-    const note=notes[pitches.indexOf(i)] || Harmony.midiName(60+i,s.p.key);
+    const note=notes[pitches.indexOf(i)] || Harmony.midiName(60+i,s.key);
     const label=note.replace(/-?\d+$/,'');
     if(key.textContent!==label)key.textContent=label;
     key.classList.toggle('inChord',pitches.includes(i));
@@ -141,9 +141,11 @@ function renderHarmony(current){
   others.hidden=shown.length<2;
   others.innerHTML=shown.slice(1).map(v=>'<div class="row"><span>'+esc(source(v))+'</span><b>'+
     esc(Harmony.headline(v))+'</b><small>'+esc(v.names.join(' '))+'</small></div>').join('');
-  if(![...keyChoice.options].some(o=>o.value===s.p.key))keyChoice.add(new Option(s.p.key,s.p.key));
-  keyChoice.value=s.p.key;
-  const {contextual,options:suggestions}=Harmony.optionsFor(s.p.key,shown[0]);
+  const k=s.key;
+  if(![...keyChoice.options].some(o=>o.value===k))keyChoice.add(new Option(MidiEvents.keyName(k),k));
+  keyChoice.value=k;
+  keyChoice.title=s.clock.keys.length>1?'修改播放头所在段的调号':'修改工程调性';
+  const {contextual,options:suggestions}=Harmony.optionsFor(k,shown[0]);
   if(chordVoicings.map(v=>v.name).join()!==suggestions.map(v=>v.name).join()){
     if(previewChord)previewKeys();
     chordVoicings=suggestions;
@@ -206,8 +208,8 @@ function openHarmony(show){
 $('quickHarmony').onclick=$('harmony').onclick=()=>openHarmony(chordPanel.hidden);
 $('hideHarmony').onclick=()=>openHarmony(false);
 keyChoice.onchange=()=>{
-  if(s.recording){keyChoice.value=s.p.key;return toast('录制结束后可切换调性');}
-  s.p.key=keyChoice.value;
+  if(s.recording){keyChoice.value=s.key;return toast('录制结束后可切换调性');}
+  MidiEvents.setKey(s.p,keyChoice.value,s.clock.signature(s.beat).beat);
   keyChoice.blur();s.commit();
   renderHarmony(harmonyState);
 };
@@ -292,6 +294,58 @@ function invalidate(kind){
     else requestAnimationFrame(render);
   }
 }
+const sectionJump=$('sectionJump'),sectionName=$('sectionName');
+const sectionProgress=sectionJump.querySelector('.sectionProgress i');
+let passages=[],presentSection,progressStep=-1;
+function updateSection(beat){
+  if(!passages.length)return;
+  const c=passages[Project.events.upper(passages,beat,'start')-1];
+  const current=c && beat<c.end?c:null;
+  if(current!==presentSection){
+    presentSection=current;
+    const name=current?.name || '段落';
+    sectionName.textContent=name;
+    sectionJump.title=current?'跳到段落 · '+name:'跳到段落';
+    sectionJump.setAttribute('aria-label',sectionJump.title);
+    if(!menu.hidden && menu.classList.contains('passages')){
+      menu.querySelector('[aria-current]')?.removeAttribute('aria-current');
+      menu.children[passages.indexOf(current)]?.setAttribute('aria-current','location');
+    }
+  }
+  const progress=current?Math.floor(100*(beat-current.start)/(current.end-current.start)):0;
+  if(progress!==progressStep){
+    progressStep=progress;
+    sectionProgress.style.transform='scaleX('+progress/100+')';
+  }
+}
+function jumpMenu(anchor){
+  if(!passages.length || s.recording || roll.down)return;
+  const items=passages.map(c=>{
+    const seconds=Math.round(s.clock.seconds(c.start));
+    return [c.name,()=>Sections.locate(c.start),'第 '+s.clock.locate(c.start).bar+' 小节　'+Math.floor(seconds/60)+':'+pad(seconds%60)];
+  });
+  popup(anchor,items,el=>{
+    el.className='passages';
+    el.setAttribute('aria-label','跳到段落');
+    for(const [i,row] of [...el.children].entries())row.title=passages[i].name;
+    if(anchor===sectionJump)sectionJump.setAttribute('aria-expanded','true');
+    const current=el.children[passages.indexOf(presentSection)];
+    if(current)current.setAttribute('aria-current','location');
+  });
+  const selected=menu.querySelector('[aria-current]');
+  if(selected && menu.scrollHeight>menu.clientHeight)menu.scrollTop=selected.offsetTop-menu.clientHeight/2+selected.offsetHeight/2;
+}
+sectionJump.onclick=()=>{
+  if(!menu.hidden && menu.classList.contains('passages'))return flyouts.close();
+  jumpMenu(sectionJump);
+};
+sectionJump.onkeydown=e=>{
+  if(!['Enter','Space','ArrowDown'].includes(e.code))return;
+  e.preventDefault();e.stopPropagation();
+  if(e.repeat)return;
+  jumpMenu(sectionJump);
+  if(!menu.hidden)(menu.querySelector('[aria-current]')||menu.querySelector('button'))?.focus();
+};
 function updateHead(){
   const remaining=s.counting?Math.ceil((s.anchorTime-audio.ctx.currentTime)/s.countStep):0;
   if(remaining!==updateHead.last){
@@ -300,7 +354,7 @@ function updateHead(){
     $('countdown').textContent=remaining?'预备  '+remaining:'';
   }
   const b=s.beat,map=s.clock,posInfo=map.locate(Math.round(b*s.p.ppq)/s.p.ppq);
-  Arrangement.follow(b);RecordUI.badge();
+  Arrangement.follow(b);RecordUI.badge();updateSection(b);
   const pos=pad(posInfo.bar,3)+'.'+pad(posInfo.part)+'.'+pad(posInfo.tick,3);
   const meter=map.meter(b),tempo=map.tempo(b);
   const bpm=+tempo.bpm.toFixed(3);
@@ -354,6 +408,10 @@ function render(){
   const velocity=dirty.has('velocity');
   if(full){
     $('title').textContent=s.p.title;
+    $('project').title=s.p.title+' · 工程名称和选项';
+    passages=Sections.passages(s.p,s.length);
+    presentSection=undefined;
+    sectionJump.hidden=!passages.length;
     document.title=s.p.title+' · KeyMidi SF2';
     $('count').textContent=s.p.tracks.length;
     $('undo').disabled=!s.undoList.length;
@@ -386,7 +444,7 @@ function render(){
     active($('record'),s.recording);active($('loop'),s.loop);active($('click'),s.metronome);
     RecordUI.sync();
     $('studio').classList.toggle('recording',s.recording);
-    for(const id of ['loop','take','editNotes','home','meter','bpm','add','tone','bank','actions','open','new'])$(id).disabled=s.recording;
+    for(const id of ['loop','take','editNotes','home','meter','bpm','add','tone','bank','actions','open','new','sectionJump'])$(id).disabled=s.recording;
     $('home').disabled=s.recording;
     $('undo').disabled=s.recording || !s.undoList.length;
     $('redo').disabled=s.recording || !s.redoList.length;
@@ -418,7 +476,7 @@ function refreshLights(force=false){
   const live=[...s.live.values()], time=audio.ctx?.currentTime ?? 0;
   const heard=s.playing.filter(e=>e.at<=time && e.until>time);
   const liveSet=new Set(live.map(k=>k.pitch)), playSet=new Set(heard.map(e=>e.n.midiNote));
-  const light=heard.map(e=>e.at).join()+'|'+live.map(k=>k.pitch+'-'+k.track.patch+(k.held?'*':'')).join()+'/'+heard.map(e=>e.n.midiNote+'-'+e.t.patch).join()+'/'+s.pedals.size;
+  const light=s.key+'|'+heard.map(e=>e.at).join()+'|'+live.map(k=>k.pitch+'-'+k.track.patch+(k.held?'*':'')).join()+'/'+heard.map(e=>e.n.midiNote+'-'+e.t.patch).join()+'/'+s.pedals.size;
   if(force || light!==lastKeys){
     harmonyUpdate(live,heard);
     if(!$('stage').hidden)Stage.update(live,heard);
@@ -695,6 +753,12 @@ document.addEventListener('drop',e=>{
   }
 });
 $('new').onclick=()=>loadProject(Project.create());
+function openExample(project){
+  loadProject(project);
+  // Listening to a built-in score should never replace the last draft.
+  // Normal autosave resumes on the first edit, with a fresh document ID.
+  clearTimeout(draftTimer);savedDraft=true;
+}
 $('project').onclick=()=>{
   if(s.recording)return toast('请先结束录制');
   const draft=getDraft();
@@ -705,7 +769,8 @@ $('project').onclick=()=>{
     ['本地工程库…',()=>LocalProjects.open(),'工程与历史'],
     ['保存本地版本…',()=>LocalProjects.saveDialog()],
     ['新建工程',$('new').onclick],['打开本地草稿',()=>LocalProjects.recover(true),'',!draft && !LocalProjects.available],
-    ['打开和弦练习',()=>loadProject(Project.create(true))],
+    ['打开和弦练习',()=>openExample(Project.create(true))],
+    ...(passages.length?[['跳到段落…',()=>jumpMenu($('project')),presentSection?.name]]:[]),
     ['分区与音色…',()=>Layers.open(),'键盘'],
     ['段落与片段…',()=>Sections.open()],
     ['使用说明与快捷键',()=>$('help').click()],
@@ -760,7 +825,7 @@ function noteTools(el,beat=s.beat){
     ['多轨片段视图',()=>Arrangement.open(true),'拖拽与拼接'],
     ['段落与片段…',()=>Sections.open(),'编排'],
     ['鼓组步进…',()=>Drums.open(),s.current.patch.startsWith('128:')?'当前鼓组':'当前音轨'],
-    ['调性与音高折叠',()=>Compose.pitchMenu(el),s.p.key+(roll.fold?' · 折叠':'')],null,
+    ['调性与音高折叠',()=>Compose.pitchMenu(el),s.key+(roll.fold?' · 折叠':'')],null,
     ['连续复制',duplicate,'⌘ D',none],
     ['从此处切割',()=>Edits.split(s,beat),formatted(beat)+' 拍',none],
     ['合并同音高',()=>Edits.glue(s),'',s.selected.size<2],
@@ -809,7 +874,7 @@ function editMenu(el,beat=s.beat){
     ['鼓组步进…',()=>Drums.open(),'当前音轨'],
     ['控制曲线',()=>Lanes.menu(el),'CC · 弯音'],
     ['MIDI 事件列表',()=>Lanes.list(),'当前通道'],
-    ['变速与变拍',()=>Lanes.list('time'),'工程'],
+    ['速度、拍号与调号',()=>Lanes.list('time'),'工程'],
     ['移至当前轨',()=>s.toTrack(s.current),'',empty],
     ['全选可见音符',()=>s.selectAll(),'⌘ A']
   ]);
@@ -1153,7 +1218,6 @@ makeDials();
 tools();
 keyboard();
 const stockReady=initBank();
-
 // A click on a colored badge still toggles visibility. Moving a few pixels
 // starts a ghost gesture without stealing a click or editing the original data.
 function startTrackDrag(e,track,el){

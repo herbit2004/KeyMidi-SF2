@@ -11,7 +11,7 @@ const params=new URLSearchParams(location.search);
 const bundled=params.has('package');
 const timing=params.has('timing');
 const motion=params.has('motion');
-const script=['arrange','takes','layers','projects','studio','harmony-ui'].find(name=>params.has(name)) || (timing?'timing':motion?'motion':params.has('bounce')?'bounce':'workflow');
+const script=['arrange','takes','layers','projects','studio','harmony-ui','navigation'].find(name=>params.has(name)) || (timing?'timing':motion?'motion':params.has('bounce')?'bounce':'workflow');
 fetch(bundled?'../local/KeyMidi-SF2.html':'../index.html').then(r=>r.text()).then(html=>{
   // Substitute local test instrumentation only in this disposable document.
   const root=new URL('../',location.href).href;
@@ -28,6 +28,9 @@ window.loaded=()=>{
   result.textContent='准备就绪';go.disabled=false;
   go.onclick=async()=>{
     go.disabled=true;result.textContent='检查中';
+    // Move focus into the editor before testing holds. Focus loss is an
+    // intentional all-notes-off, exercised independently in navigation.js.
+    frame.contentWindow.focus();
     try{await frame.contentWindow.workflow(report,bundled);result.textContent='PASS · 浏览器操作回归'+(bundled?' · 内嵌版':'');}
     catch(e){result.textContent='FAIL · '+e.message;report(e.stack);}
   };

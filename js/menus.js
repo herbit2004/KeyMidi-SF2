@@ -19,6 +19,7 @@ function installMenus(){
   }
   function hideMenu(){
     if(!menu.hidden && menu.classList.contains('curves'))$('laneMenu').setAttribute('aria-expanded','false');
+    if(!menu.hidden && menu.classList.contains('passages'))$('sectionJump').setAttribute('aria-expanded','false');
     menu.hidden=true;
   }
   function close(){
@@ -96,7 +97,7 @@ function installMenus(){
       action(quick,'吸附所选起点',()=>s.snapNotes(false)).id='alignStart';
       action(quick,'吸附所选时长',()=>s.snapNotes(true)).id='alignDuration';
       action(quick,'量化与摇摆…',()=>{close();Compose.open();});
-      action(quick,'调性与音高折叠',()=>{close();Compose.pitchMenu($('grid'));},s.p.key);
+      action(quick,'调性与音高折叠',()=>{close();Compose.pitchMenu($('grid'));},s.key);
     }else{
       action(quick,'保存本地版本…',()=>{close();LocalProjects.saveDialog();},'本机');
       action(quick,'本地工程库…',()=>{close();LocalProjects.open();},'历史');
@@ -130,16 +131,19 @@ function installMenus(){
   document.addEventListener('pointerdown',e=>{
     if(!menu.contains(e.target)&&!tones.contains(e.target)){
       hideTones();
-      if(!menu.classList.contains('curves') || !$('laneMenu').contains(e.target))hideMenu();
+      if(!(menu.classList.contains('curves') && $('laneMenu').contains(e.target)) &&
+         !(menu.classList.contains('passages') && $('sectionJump').contains(e.target)))hideMenu();
     }
     if(!quick.contains(e.target)&&!anchors[open]?.contains(e.target))hideQuick();
   });
   menu.addEventListener('keydown',e=>{
-    if(menu.hidden || !menu.classList.contains('curves'))return;
+    const sections=menu.classList.contains('passages');
+    if(menu.hidden || !(sections || menu.classList.contains('curves')))return;
     if(e.code==='Escape'){
-      e.stopPropagation();close();$('laneMenu').focus();return;
+      const target=sections?($('sectionJump').getClientRects().length?'sectionJump':'project'):'laneMenu';
+      e.stopPropagation();close();$(target).focus();return;
     }
-    const step={ArrowRight:1,ArrowLeft:-1,ArrowUp:-2,ArrowDown:2}[e.code];
+    const step={ArrowRight:1,ArrowLeft:-1,ArrowUp:sections?-1:-2,ArrowDown:sections?1:2}[e.code];
     if(!step)return;
     e.stopPropagation();e.preventDefault();
     const items=[...menu.querySelectorAll('button:enabled')],i=items.indexOf(document.activeElement);

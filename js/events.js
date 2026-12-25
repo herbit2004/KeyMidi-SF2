@@ -13,6 +13,43 @@ const MidiEvents=(()=>{
   const last=(list,beat,key)=>list[Math.max(0,upper(list,beat,key)-1)];
   const empty=Object.freeze([]);
   const compare=(a,b)=>a.beat-b.beat;
+  // SMF FF 59 02 sf mi. The count of fifths is a *signed* byte.
+  const signatures=[
+    'Cb Gb Db Ab Eb Bb F C G D A E B F# C#'.split(' '),
+    'Abm Ebm Bbm Fm Cm Gm Dm Am Em Bm F#m C#m G#m D#m A#m'.split(' ')
+  ];
+  const keyName=k=>k.endsWith('m')?k.slice(0,-1)+' 小调':k+' 大调';
+  function signature(meta){
+    if(meta.type!==89 || meta.data?.length!==2)return;
+    const [sf,mi]=meta.data;
+    return signatures[mi]?.[(sf>127?sf-256:sf)+7];
+  }
+  function keyBytes(key){
+    const minor=Number(key.endsWith('m')),row=signatures[minor];
+    let index=row.indexOf(key);
+    // Older JSON could contain e.g. Db minor (eight flats).
+    // Use a representable enharmonic spelling in the exported MIDI only.
+    if(index<0){
+      const pitch=k=>('C D EF G A B'.indexOf(k[0])+12+(k[1]==='#'?1:k[1]==='b'?-1:0))%12;
+      index=row.findIndex(k=>pitch(k)===pitch(key));
+    }
+    return [(index-7)&255,minor];
+  }
+  function setKey(p,key,beat=0,old=null){
+    const data=keyBytes(key);
+    if(beat===0)p.key=key;
+    // Keep explicit C-major and all unknown metadata on round-trip.
+    // Changing a point never rewrites later signatures or pitches.
+    if(beat || p.meta){
+      let replaced=false;
+      const meta=(p.meta||[]).filter(e=>{
+        if(e.beat===beat && signature(e)){replaced=true;return false;}
+        return e!==old;
+      });
+      if(beat || replaced)meta.push({beat,type:89,data});
+      p.meta=meta.sort(compare);
+    }
+  }
   // Intervals must be sorted by start. A small tree of block maxima skips
   // whole ranges, even if one sustained note spans the entire project.
   function intervals(items,start='startTime',end='endTime'){
@@ -53,6 +90,12 @@ const MidiEvents=(()=>{
   }
   function clock(p){
     const tempos=[{beat:0,bpm:p.bpm,sec:0}],meters=[];
+    const keys=[{beat:0,key:p.key||'C'}];
+    for(const event of p.meta||[]){
+      const key=signature(event);
+      if(key && event.beat>0)keys.push({beat:event.beat,key,event});
+    }
+    keys.sort(compare);
     for(const t of p.tempos||[]){
       const prev=tempos.at(-1);
       tempos.push({...t,sec:prev.sec+(t.beat-prev.beat)*60/prev.bpm});
@@ -75,7 +118,7 @@ const MidiEvents=(()=>{
       const m=meter(b),d=byBar?m.bar:m.unit;
       return Math.min(m.until,m.beat+Math.ceil((b-m.beat)/d-1e-8)*d);
     }
-    return {tempos,meters,tempo,meter,seconds,beat,locate,ceil};
+    return {tempos,meters,keys,tempo,meter,signature:b=>last(keys,b),seconds,beat,locate,ceil};
   }
   function normalize(obj,number,initial=false){
     const list=(values,fn)=>{
@@ -244,6 +287,7 @@ const MidiEvents=(()=>{
     }
     return {lanes,owners,end};
   }
-  return {upper,intervals,compare,clock,normalize,ccNames,label,fromBytes,bytes,state,clone,apply,lane,ramp,keyUp,compile};
+  return {upper,intervals,compare,clock,signatures,signature,keyBytes,keyName,setKey,
+    normalize,ccNames,label,fromBytes,bytes,state,clone,apply,lane,ramp,keyUp,compile};
 })();
 if(typeof module!=='undefined')module.exports=MidiEvents;

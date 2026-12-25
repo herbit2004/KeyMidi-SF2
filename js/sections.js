@@ -61,16 +61,47 @@ const Sections=(()=>{
     if(!s.p.sections?.length && !s.current.clips?.length)return;
     c.save();c.beginPath();c.rect(r.gutter,0,r.w-r.gutter,r.band);c.clip();
     c.font='10px system-ui';c.textAlign='left';
+    const labelled=new Set();
     for(const t of [null,s.current]){
       for(const a of list(s.p,t)){
         const x=r.x(a.start),x2=r.x(a.end);
         if(x>r.w || x2<=r.gutter)continue;
         c.fillStyle=t?t.color:'#b8adff';
         c.fillRect(x,t?0:r.band-2,x2-x,2);
-        if(!(s.p.range || r.down?.range) && x2-x>44)c.fillText(a.name,x+5,r.band/2,x2-x-10);
+        if(!(s.p.range || r.down?.range) && x2-x>44 && !labelled.has(a.start)){
+          c.fillText(a.name,x+5,r.band/2,x2-x-10);
+          labelled.add(a.start);
+        }
       }
     }
     c.restore();
+  }
+  // Navigation is a read-only projection. Keep MIDI markers available even
+  // after adding a first native section. A cue or a lyric is not a section.
+  function passages(p,length){
+    const byBeat=new Map();
+    for(const m of p.markers||[]){
+      if(m.type!==6 || !m.text.trim() || byBeat.has(m.beat))continue;
+      byBeat.set(m.beat,{name:m.text,start:m.beat});
+    }
+    for(const c of p.sections||[])byBeat.set(c.start,{...c});
+    const entries=[...byBeat.values()].sort((a,b)=>a.start-b.start);
+    for(let i=0;i<entries.length;i++){
+      const c=entries[i],next=entries[i+1]?.start;
+      c.end=Math.min(c.end??next??Math.max(length,c.start),next??Infinity);
+    }
+    return entries;
+  }
+  function locate(beat){
+    if(s.recording || roll.down)return;
+    const range=s.p.range;
+    if(s.loop && range && (beat<range.start || beat>=range.end)){
+      s.loop=false;
+      toast('已暂停区间循环，保留 A–B 范围');
+    }
+    s.seek(beat);
+    roll.auto=false;roll.left=Math.max(0,beat-.4);roll.draw();
+    Arrangement.follow(beat,true);
   }
   function open(focus=null,focusTrack=null){
     if(s.recording||roll.down)return;
@@ -165,7 +196,7 @@ const Sections=(()=>{
     };
     function jump(c,track){
       dialog.close();if(track)s.choose(p.tracks.indexOf(track));
-      s.seek(c.start);roll.auto=false;roll.left=Math.max(0,c.start-.4);roll.draw();
+      locate(c.start);
     }
     $('clipSeek').onclick=withClip(jump);
     $('clipLoop').onclick=withClip((c,track)=>{s.setRange(c.start,c.end);jump(c,track);if(!s.running)s.start();});
@@ -187,6 +218,6 @@ const Sections=(()=>{
     update();
     shelf.querySelector('.on')?.scrollIntoView({block:'nearest',inline:'center'});
   }
-  return {open,transfer,draw,inside,count};
+  return {open,transfer,draw,inside,count,passages,locate};
 })();
 if(typeof module!=='undefined')module.exports=Sections;

@@ -87,6 +87,23 @@ const Midi = (() => {
       conductor.push({beat:m.beat,order:-1,data:[255,88,4,m.beatsPerMeasure||4,Math.log2(m.denominator),24,8]});
     }
     for(const m of p.markers||[])conductor.push({beat:m.beat,order:-1,data:text(m.type||6,m.text)});
+    // Standard MIDI has cue points but no section spans. Derive the names
+    // at export so moving or renaming a section cannot leave a stale marker.
+    if(p.sections?.length){
+      const markerKey=(beat,name)=>Math.round(beat*ppq)+'/'+name;
+      const written=new Set((p.markers||[]).filter(m=>m.type!==7).map(m=>markerKey(m.beat,m.text)));
+      for(const {start,name} of p.sections){
+        const key=markerKey(start,name);
+        if(!name || written.has(key))continue;
+        conductor.push({beat:start,order:-1,data:text(6,name)});
+        written.add(key);
+      }
+    }
+    // Preserve raw imported signatures, including later changes. A new
+    // editor score can carry its home key without manufacturing raw meta.
+    if(p.key && p.key!=='C' && !p.meta?.some(m=>m.beat===0 && Project.events.signature(m))){
+      conductor.push({beat:0,order:-1,data:[255,89,2,...Project.events.keyBytes(p.key)]});
+    }
     for(const m of p.meta||[])conductor.push({beat:m.beat,order:-1,data:[255,m.type,...vlq(m.data.length),...m.data]});
     if(format)chunk(conductor);
     for(const {t,events} of messages(tracks)){
@@ -148,6 +165,7 @@ const Midi = (() => {
           }else if(type===6 || type===7)p.markers.push({beat,type,text:text(Math.min(1024,len))});
           else if([1,2,4,5,89].includes(type) && len<=8192){
             p.meta.push({type,beat,data:[...new Uint8Array(buffer,i,len)]});
+            if(type===89 && !tick)p.key=E.signature(p.meta.at(-1))||p.key;
           }else if(type!==47)warnings.add('部分扩展元数据已跳过');
           i=next;
           if(type===47) break;

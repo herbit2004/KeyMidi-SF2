@@ -609,6 +609,27 @@ header{
 .identity .rule{margin-inline:6px;background:#ffffff20}
 #project{font-weight:500;color:#ced0d7;min-width:0;flex:0 1 auto;padding-inline:4px}
 #title{max-width:12vw}
+#sectionJump{position:relative;justify-content:space-between;gap:3px;width:89px;padding:0 8px;color:#adabbc;font:500 12px system-ui}
+#sectionName,#menu.passages button span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#sectionJump svg{width:14px;height:14px}
+#sectionJump:is(:hover,[aria-expanded=true]){color:#e0d9ff;background:#bca6ff12}
+.sectionProgress{position:absolute;height:2px;bottom:2px;inset-inline:8px;overflow:hidden;border-radius:2px;background:#ffffff16}
+.sectionProgress i{display:block;width:100%;height:100%;background:#bba7ff;transform:scaleX(0);transform-origin:left}
+#menu.passages{width:min(264px,95vw)}
+#menu.passages button{min-height:36px;gap:10px}
+#menu.passages button small{flex:none;font:11px var(--mono);color:#a1a1b3}
+#menu.passages button[aria-current]{background:#bca6ff1a;color:#d9cdff}
+#menu.passages button[aria-current] small{color:#c3b7e7}
+#menu.passages button:is(:hover,:focus-visible){background:#ffffff14}
+@media(max-width:700px),(min-width:901px) and (max-width:1279px){
+  #sectionJump{display:none}
+}
+@media(min-width:1280px) and (max-width:1410px){
+  .identity:has(#sectionJump:not([hidden])){gap:5px}
+  .identity:has(#sectionJump:not([hidden])) .rule{margin-inline:2px}
+  .identity:has(#sectionJump:not([hidden])) #project{gap:4px}
+  #sectionJump{width:84px;padding-inline:6px}
+}
 .fileActions{justify-content:flex-end;gap:8px}
 #new,#open span,#save i:first-child{display:none}
 #open,#help{background:none;color:#c0c3ce;padding:0;width:35px;border:0}

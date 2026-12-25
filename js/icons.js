@@ -32,6 +32,8 @@ const icons = {
   guitar:'M14.5 7 19 2l3 3-5 4.5m-1 0q2 4-2 5-2 0-2 3-1 7-8 2-5-6 2-8 2 0 3-3 1-3 5-1l2 2Zm-6 4 6-6M6 15l3 3',
   strings:'M20 3 9 14m2-7c2-2 8 3 6 6-3-1-4 1-3 3-1 5-5 8-10 3s-2-9 3-10c2 1 4 0 4-2ZM7 13l4 4M15 20l6-6',
   drums:'M2 10c0-4 20-4 20 0s-20 4-20 0Zm0 0v7c0 4 20 4 20 0v-7M4 2l8 7M20 2l-5 7M4 12l4 7 4-6 4 6 4-7',
+  sax:'M3 5l3-2q4-2 5 3l2 9a1.6 1.6 0 0 0 3-.5q0-3-2-5l8-2q-2 3-2 8a5.6 5.6 0 0 1-11 1L7 5M6 9h3m-2 4h3m-2 4h2',
+  mallets:'M2 12v9m5-10v9m5-9v8m5-9v8m5-9v8M2 14l20-3M5 3l4 4m-6-5a1.5 1.5 0 1 0 3 1 1.5 1.5 0 1 0-3-1Zm12 5 4-4m0-1a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0Z',
   note:'M8 17V6l12-3v11M8 17a3.5 3 0 1 1-7 0 3.5 3 0 0 1 7 0Zm12-3a3.5 3 0 1 1-7 0 3.5 3 0 0 1 7 0Z',
   reset:'M4 4v6h6M4 10a8 8 0 1 1 1 7',
   pedal:'M3 17h18v3H3ZM4 13l12-9q3-2 4 1l1 2-12 6Z',
@@ -50,5 +52,8 @@ function icon(name) {
 }
 function patchIcon(patch) {
   const [bank,n]=patch.split(':').map(Number);
-  return bank===128 ? 'drums' : n<8 ? 'piano' : n>=24 && n<40 ? 'guitar' : n>=40 && n<52 ? 'strings' : 'note';
+  if(bank===128)return 'drums';
+  if(n>=11 && n<=13)return 'mallets';
+  if(n>=64 && n<=67)return 'sax';
+  return n<8 ? 'piano' : n>=24 && n<40 ? 'guitar' : n>=40 && n<52 ? 'strings' : 'note';
 }
