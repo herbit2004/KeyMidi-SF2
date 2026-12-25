@@ -470,6 +470,7 @@ function trackMenu(el,i){
   popup(el,[
     ['更换音色',()=>library('change',i)],
     ['混音台',()=>{s.choose(i);Mixer.open(true);}],
+    ['鼓组步进…',()=>Drums.open(track)],
     ['MIDI 事件',()=>{s.choose(i);Lanes.list();},track.channel==null?'自动':'CH '+(track.channel+1)],
     ['名称、音量和通道',()=>{
       ask('音轨设置','<label>名称<input name="name" maxlength="64" value="'+esc(track.name)+'" placeholder="'+esc(toneName(track.patch,track))+'"></label>'+
@@ -638,6 +639,7 @@ $('project').onclick=()=>{
       try{const raw=JSON.parse(draft);loadProject(Project.parse(raw),raw.fx);}catch(err){toast(err.message);}
     },'',!draft],
     ['打开和弦练习',()=>loadProject(Project.create(true))],
+    ['段落与片段…',()=>Sections.open()],
     ['使用说明与快捷键',()=>$('help').click()],
     null,['保存工程 JSON',()=>download(),'⌘ S'],['导出 MIDI',()=>download(true)]
   ]);
@@ -665,7 +667,8 @@ function loopMenu(el){
         s.setRange(a,b);
       });
     },r?formatted(r.start)+'–'+formatted(r.end):'拖动上尺'],
-    ['清除区间',()=>s.setRange(null),'双击上尺',!r],null,
+    ['清除区间',()=>s.setRange(null),'双击上尺',!r],
+    ['段落与片段…',()=>Sections.open(),r?'A–B':'编排'],null,
     ...[0,1,2].map(n=>[n?'预备 '+n+' 小节':'直接录制',()=>{
       s.countIn=n;$('take').dataset.bars=n||'';toast(n?'录制前预备 '+n+' 小节':'已关闭预备拍');
     },s.countIn===n?'✓':''])
@@ -681,6 +684,10 @@ function duplicate(){
 function noteTools(el,beat=s.beat){
   const none=!s.selected.size;
   popup(el,[
+    ['音符处理…',()=>Compose.open(),'量化 · 力度 · 琶音'],
+    ['段落与片段…',()=>Sections.open(),'编排'],
+    ['鼓组步进…',()=>Drums.open(),s.current.patch.startsWith('128:')?'当前鼓组':'当前音轨'],
+    ['调性与音高折叠',()=>Compose.pitchMenu(el),s.p.key+(roll.fold?' · 折叠':'')],null,
     ['连续复制',duplicate,'⌘ D',none],
     ['从此处切割',()=>Edits.split(s,beat),formatted(beat)+' 拍',none],
     ['合并同音高',()=>Edits.glue(s),'',s.selected.size<2],
@@ -715,7 +722,10 @@ function editMenu(el,beat=s.beat){
     ['设置力度',()=>ask('音符力度','<label>力度 (0–127)<input type="number" min="0" max="127" name="vel" required value="'+
       s.selected.values().next().value.velocity+'"></label>','应用',data=>s.setVelocity(+data.get('vel'))),uniform(n=>n.velocity),empty],
     ['改变音色',()=>library('move'),uniform(n=>toneName(s.owners.get(n)?.patch,s.owners.get(n))),empty,true],
+    ['音符处理…',()=>Compose.open(),'量化 · 扫弦 · 琶音'],
     ['音符工具',()=>noteTools(el,beat),'剪辑与渐变'],
+    ['段落与片段…',()=>Sections.open(),'编排'],
+    ['鼓组步进…',()=>Drums.open(),'当前音轨'],
     ['控制曲线',()=>Lanes.menu(el),'CC · 弯音'],
     ['MIDI 事件列表',()=>Lanes.list(),'当前通道'],
     ['变速与变拍',()=>Lanes.list('time'),'工程'],

@@ -48,11 +48,11 @@ const Project = (() => {
   const pitch=(t,n)=>n+(t.transpose||0);
   function track(patch,index,extra={}) {
     return {instrument:alias(patch)?.id ?? 'sf2:'+patch, patch, name:'', notes:[], color:colorFor(patch,index),
-      mute:false, solo:false, visible:true, ...mixDefaults, channel:null, events:[], ...extra};
+      mute:false, solo:false, visible:true, ...mixDefaults, channel:null, events:[], clips:[], ...extra};
   }
   function create(demo=false) {
     const p={title:demo?'和弦练习':'未命名工程', bpm:demo?96:120, beatsPerMeasure:4, denominator:4, key:'C',
-      ppq:480,tempos:[],meters:[],markers:[],tracks:[track('0:0',0)]};
+      ppq:480,tempos:[],meters:[],markers:[],sections:[],tracks:[track('0:0',0)]};
     if (!demo) return p;
     // Four editable chord-voicing exercises. No prerecorded song.
     p.tracks.push(track('0:33',1),track('0:48',2),track('128:0',3));
@@ -89,6 +89,16 @@ const Project = (() => {
       if(![1,2,4,5,89].includes(e.type)||!Array.isArray(e.data)||e.data.length>8192)throw Error('扩展元数据有误');
       return {beat:number(e.beat,0,1e7,'元数据位置'),type:e.type,data:e.data.map(v=>number(v,0,255,'元数据',true))};
     });
+    const segments=values=>{
+      if(values==null)return [];
+      if(!Array.isArray(values))throw Error('片段列表有误');
+      return values.map(item=>{
+        const start=number(item.start,0,1e7,'片段起点');
+        const end=number(item.end,start+1/480,1e7,'片段终点');
+        return {start,end,name:String(item.name||'片段').slice(0,56)};
+      });
+    };
+    p.sections=segments(obj.sections);
     if(obj.range){
       const start=number(obj.range.start,0,1e7,'循环起点'),end=number(obj.range.end,start,1e7,'循环终点');
       if(end-start>=1/16)p.range={start,end};
@@ -107,6 +117,7 @@ const Project = (() => {
         tr.fontId=t.fontId;
         tr.fontName=String(t.fontName||'').slice(0,255);
       }
+      tr.clips=segments(t.clips);
       Object.assign(tr,events.normalize(t,number));
       if (/^#[0-9a-f]{6}$/i.test(t.color)) tr.color=t.color;
       tr.notes=t.notes.map(n=>{

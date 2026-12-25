@@ -39,6 +39,8 @@ class PianoRoll {
     this.left=0;
     this.center=60;
     this.row=14;
+    this.highlight=false;this.scaleLock=false;this.fold=false;
+    this.pitches=null;this.pitchIndex=null;
     this.ppb=60;
     this.ruler=40;this.band=14;
     this.gutter=50;
@@ -66,7 +68,47 @@ class PianoRoll {
   get visible(){return (this.w-this.gutter)/this.ppb;}
   get total(){return Math.max(Math.max(this.s.length,this.s.p.range?.end||0)+Project.bar(this.s.p)*2,this.s.beat+4,this.visible*1.2,32);}
   x(beat){return this.gutter+(beat-this.left)*this.ppb;}
-  y(pitch){return this.ruler+(this.top-pitch-.5)*this.row;}
+  get pitchCount(){return this.pitches?.length||128;}
+  y(pitch){
+    const idx=this.pitchIndex?this.pitchIndex[pitch]:pitch;
+    return idx<0?-1e4:this.ruler+(this.top-idx-.5)*this.row;
+  }
+  setPitchView(name,value){
+    if(this.down)this.cancel();
+    Motion.lane(this,()=>{
+      if(name==='fold'){
+        this.fold=value;this.rowsFor=null;this.updatePitches();
+        $('grid').classList.toggle('fold',value);
+      }else{
+        this[name]=value;
+        if(name==='scaleLock' && value)this.highlight=true;
+      }
+      $('grid').title=(this.fold?'已折叠音高 · ':'')+(this.scaleLock?'调内吸附 · ':'')+'网格与量化';
+      $('grid').classList.toggle('tonal',this.scaleLock||this.highlight);
+      this.draw();
+    });
+  }
+  updatePitches(){
+    if(this.down || this.rowsFor===this.s.timeline)return;
+    this.rowsFor=this.s.timeline;
+    if(!this.fold && !this.pitches)return;
+    const used=new Set();
+    if(this.fold)for(const [n,t] of this.s.owners)if(t.visible)used.add(n.midiNote);
+    const pitches=used.size?[...used].sort((a,b)=>a-b):null;
+    if(pitches?.join()===this.pitches?.join())return;
+    if(!this.pitches)this.fullRows={center:this.center,row:this.row};
+    this.pitches=pitches;this.pitchIndex=null;
+    if(pitches){
+      this.pitchIndex=new Int16Array(128).fill(-1);
+      pitches.forEach((n,i)=>this.pitchIndex[n]=i);
+      this.center=(pitches.length-1)/2;
+      this.row=bound(this.height/pitches.length,6,32);
+    }else if(this.fullRows){Object.assign(this,this.fullRows);}
+  }
+  inputPitch(raw,alt,direction=1){
+    if(!this.scaleLock || alt || this.pitches || this.s.current.patch.startsWith('128:'))return raw;
+    return Creative.snapPitch(raw,this.s.p.key,direction);
+  }
   resize(){
     const ratio=Math.min(devicePixelRatio||1,2);
     this.w=this.canvas.clientWidth;
@@ -83,6 +125,7 @@ class PianoRoll {
   fit(full=false){
     if(!this.w||!this.h){this.auto=true;return;}
     this.left=0;
+    this.updatePitches();
     const bar=Project.bar(this.s.p);
     const span=Math.max(8,Math.ceil(Math.max(this.s.length,this.s.p.range?.end||0)/bar)*bar || 16);
     this.ppb=bound((this.w-this.gutter-10)/(full?span:Math.min(this.w<430?8:16,span)),full?.001:3,160);
@@ -96,16 +139,22 @@ class PianoRoll {
       for (const [n,t] of this.s.owners) if(t.visible){allLow=Math.min(allLow,n.midiNote);allHigh=Math.max(allHigh,n.midiNote);}
       if(full || lo>hi || this.height/(allHigh-allLow+3)>=6.7){lo=allLow;hi=allHigh;}
     }
+    if(this.pitches){
+      this.center=(this.pitchCount-1)/2;
+      this.row=bound(this.height/this.pitchCount,full?1:6,32);
+      this.draw();return;
+    }
     if(lo>hi){lo=52;hi=71;}
     this.center=(hi+lo)/2;
     this.row=bound(this.height/(hi-lo+3),full?Math.min(5,this.height/128):6.5,20);
     this.draw();
   }
   focusTrack(t){
+    this.updatePitches();
     const values=t.notes.map(n=>n.midiNote).sort((a,b)=>a-b);
     const pitch=values.length?values[values.length>>1]:t.patch.startsWith('128:')?42:60;
     if(this.y(pitch)<this.ruler || this.y(pitch)>this.h-this.laneHeight-this.row) {
-      this.center=pitch;
+      if(!this.pitches || this.pitchIndex[pitch]>=0)this.center=this.pitches?this.pitchIndex[pitch]:pitch;
       this.auto=false;
     }
     this.draw();
@@ -133,7 +182,7 @@ class PianoRoll {
       box.setPointerCapture(e.pointerId);
       if(e.target===box) {
         const f=(pos-(vertical?r.top:r.left))/length;
-        if(vertical)this.center=127-f*128;
+        if(vertical)this.center=this.pitchCount-1-f*this.pitchCount;
         else this.left=this.total*f-this.visible/2;
         this.draw();
       }
@@ -143,19 +192,21 @@ class PianoRoll {
     box.onpointermove=e=>{
       if(!start)return;
       const delta=((vertical?e.clientY:e.clientX)-start.pos)/start.length;
-      if(vertical)this.center=start.center-delta*128;
+      if(vertical)this.center=start.center-delta*this.pitchCount;
       else this.left=start.left+delta*start.total;
       this.draw();
     };
     box.onpointerup=box.onpointercancel=()=>start=null;
   }
   draw(){
+    this.updatePitches();
     const {s,ctx:c,w,h,row,gutter:g,ruler:r}=this;
     if(!w || !h)return;
     const bottom=h-this.laneHeight;
     this.left=bound(this.left,0,Math.max(0,this.total-this.visible));
     const half=this.height/row/2;
-    this.center=bound(this.center,half-.5,127.5-half);
+    const count=this.pitchCount;
+    this.center=half*2>=count?(count-1)/2:bound(this.center,half-.5,count-.5-half);
     c.fillStyle='#18191d';c.fillRect(0,0,w,h);
     c.textAlign='center';c.textBaseline='middle';
     const line=(x,y,xx,yy,color)=>{
@@ -163,16 +214,22 @@ class PianoRoll {
     };
     c.save();
     c.beginPath();c.rect(0,r,w,this.height);c.clip();
-    for(let pitch=Math.min(127,Math.ceil(this.top));pitch>=Math.max(0,this.top-2*half-1);pitch--){
-      const y=Math.floor(this.y(pitch)), end=Math.floor(this.y(pitch-1));
+    const scale=this.highlight && !s.current.patch.startsWith('128:')?Creative.scale(s.p.key):null;
+    for(let i=Math.min(count-1,Math.ceil(this.top));i>=Math.max(0,this.top-2*half-1);i--){
+      const pitch=this.pitches?this.pitches[i]:i;
+      const y=Math.floor(this.y(pitch)),end=Math.floor(this.ruler+(this.top-i+.5)*row);
       const black=[1,3,6,8,10].includes(pitch%12), natural=pitch%12===0;
       const hot=this.hotPitch===pitch, sounding=this.playKeys.has(pitch);
       c.fillStyle=black?'#101114':'#141518';c.fillRect(g,y,w,end-y);
+      if(scale && scale.pcs.has(pitch%12)){
+        c.fillStyle=scale.root===pitch%12?'#b295ff22':'#a5baff0c';c.fillRect(g,y,w,end-y);
+        c.fillStyle=scale.root===pitch%12?'#c3b4ff':'#9086bf';c.fillRect(0,y,3,end-y);
+      }
       if(hot || sounding){c.fillStyle=hot?'#60dbff14':'#66eaca0f';c.fillRect(g,y,w,end-y);}
       c.fillStyle=hot||sounding?'#b9eddf':black?'#191a1f':'#212228';
       c.fillRect(0,y,g-1,end-y-1);
       if(natural)line(g,end-1,w,end-1,'#2a2b31');
-      if(natural || hot || sounding || (row>14 && !black)) {
+      if(natural || hot || sounding || (row>12 && (this.pitches || !black))) {
         c.font=(natural?'600 ':'')+bound(Math.floor(row*.77),9,12)+'px ui-monospace, monospace';
         c.fillStyle=hot||sounding?'#11232b':natural?'#f2f5fa':'#aeb4be';
         c.fillText(Project.noteName(pitch),g/2,(y+end)/2);
@@ -228,6 +285,7 @@ class PianoRoll {
     }else{
       for(let x=g;x<w;x+=6)line(x,7,x+2,8,'#34353e');
     }
+    Sections.draw(this);
     Lanes.markers(this);
     if(this.lane && !Lanes.custom()){
       line(0,bottom,w,bottom,'#434751');
@@ -316,7 +374,7 @@ class PianoRoll {
     this.vert.style.top=r+'px';this.vert.style.bottom=this.laneHeight+'px';
     const xBar=this.horiz.firstElementChild.style,yBar=this.vert.firstElementChild.style;
     xBar.width=100*this.visible/this.total+'%';xBar.left=100*this.left/this.total+'%';
-    yBar.height=100*half/64+'%';yBar.top=100*(127.5-this.top)/128+'%';
+    yBar.height=Math.min(100,200*half/count)+'%';yBar.top=Math.max(0,100*(count-.5-this.top)/count)+'%';
     this.cursor();
   }
   cursor(){
@@ -334,8 +392,10 @@ class PianoRoll {
   point(e){
     const rect=this.canvas.getBoundingClientRect();
     const x=(e.clientX-rect.left)*this.w/rect.width,y=(e.clientY-rect.top)*this.h/rect.height;
+    const raw=Math.round(this.top-(y-this.ruler)/this.row);
+    const idx=bound(raw,0,this.pitchCount-1);
     return {x,y,beat:Math.max(0,this.left+(x-this.gutter)/this.ppb),
-      pitch:bound(Math.round(this.top-(y-this.ruler)/this.row),0,127)};
+      pitch:this.pitches?this.pitches[idx]:idx,blank:!!this.pitches && idx!==raw,alt:e.altKey};
   }
   hit(p){
     if(p.y>=this.h-this.laneHeight && this.lane){
@@ -419,7 +479,7 @@ class PianoRoll {
   }
   add(p,hold=false){
     const s=this.s, start=s.quantize(p.beat);
-    const n={startTime:start,endTime:start+(hold?1/480:s.step),midiNote:p.pitch,velocity:s.velocity};
+    const n={startTime:start,endTime:start+(hold?1/480:s.step),midiNote:this.inputPitch(p.pitch,p.alt),velocity:s.velocity};
     s.current.visible=true;s.current.notes.push(n);s.selected=new Set([n]);
     return n;
   }
@@ -427,7 +487,7 @@ class PianoRoll {
     const p=this.point(e);
     if(Lanes.inside(this,p))return;
     if(!this.s.recording && p.y<this.band && this.s.p.range){this.s.setRange(null);this.draw();return;}
-    if(!this.s.recording && this.tool==='select' && !this.hit(p) && p.x>this.gutter && p.y>this.ruler && p.y<this.h-this.laneHeight){
+    if(!this.s.recording && !p.blank && this.tool==='select' && !this.hit(p) && p.x>this.gutter && p.y>this.ruler && p.y<this.h-this.laneHeight){
       const n=this.add(p);
       this.s.audio.play(this.s.current,n.midiNote,n.velocity,undefined,.24);
       this.s.commit();
@@ -493,6 +553,7 @@ class PianoRoll {
       }
       return;
     }
+    if(p.blank && (p.x<this.gutter || ['hold','pencil'].includes(this.tool))){this.down=null;return;}
     if(p.x<this.gutter){
       if(extend){Edits.pitches(s,p.pitch);return;}
       d.type='key';s.noteOn('roll-key',p.pitch);return;
@@ -512,10 +573,10 @@ class PianoRoll {
     }
     if(!hit && this.tool==='hold' && !extend){
       d.type='hold';d.time=performance.now();d.wasVisible=s.current.visible;
-      d.n=this.add(p,true);d.off=s.audio.play(s.current,p.pitch,s.velocity);
+      d.n=this.add(p,true);d.off=s.audio.play(s.current,d.n.midiNote,s.velocity);
       this.holdFrame(d);
     }else if(!hit && this.tool==='pencil' && !extend){
-      d.type='add';d.n=this.add(p);d.off=s.audio.play(s.current,p.pitch,s.velocity);
+      d.type='add';d.n=this.add(p);d.off=s.audio.play(s.current,d.n.midiNote,s.velocity);
     }else if(hit){
       const {n,t}=hit;
       const wasSelected=s.selected.has(n);
@@ -626,6 +687,7 @@ class PianoRoll {
       }
       const ref=d.ref.startTime;
       let dt=Math.abs(p.x-a.x)>2?snap(ref+p.beat-a.beat)-ref:0, dp=p.pitch-a.pitch;
+      if(dp && !this.pitches)dp=this.inputPitch(d.ref.midiNote+dp,e.altKey,Math.sign(dp))-d.ref.midiNote;
       for(const [,v] of d.saved){dt=Math.max(dt,-v.startTime);dp=bound(dp,-v.midiNote,127-v.midiNote);}
       for(const [n,v] of d.saved){
         n.startTime=v.startTime+dt;n.endTime=v.endTime+dt;n.midiNote=v.midiNote+dp;

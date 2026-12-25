@@ -91,6 +91,8 @@ function installMenus(){
       quick.append(document.createElement('hr'));
       action(quick,'吸附所选起点',()=>s.snapNotes(false)).id='alignStart';
       action(quick,'吸附所选时长',()=>s.snapNotes(true)).id='alignDuration';
+      action(quick,'量化与摇摆…',()=>{close();Compose.open();});
+      action(quick,'调性与音高折叠',()=>{close();Compose.pitchMenu($('grid'));},s.p.key);
     }else{
       action(quick,'保存工程 JSON',()=>{close();download();},'⌘ S');
       action(quick,'导出 MIDI',()=>{close();download(true);},'.mid');

@@ -1182,3 +1182,96 @@ dialog.library{width:min(692px,96vw);background:#202127}
   #mixList{min-height:82px}
   #mixDetail>.row{margin:2px 0 4px}
 }
+
+/* Detached edit preview shares a single modal with the existing workflows. */
+#grid.tonal{color:#c4b3ff}
+#grid.fold{box-shadow:inset 0 -2px #80dfc5}
+#opHead{gap:10px}
+#operation{background:none;color:#c9bdff;border:0;font:650 18px system-ui;padding-inline:0;max-width:62%}
+#opSource,#opLegend{font:11px var(--mono);color:#b8bbc8}
+#opSource{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#opPlot{height:clamp(100px,21vh,205px);background:#17181e;border-radius:9px;position:relative;margin:12px 0 7px;overflow:hidden}
+#opPlot canvas{display:block;width:100%;height:100%}
+#opPlot i{position:absolute;inset-block:0;width:1px;background:#fff2aa}
+#opFields{display:grid;grid-template-columns:1fr 1fr;gap:8px 20px;margin:16px 0}
+#opFields label{display:flex;min-width:0;align-items:center;gap:12px;justify-content:space-between;font-size:12px;min-height:34px}
+#opFields input{flex:1;min-width:40px;margin:0;padding:0;border:none;accent-color:#c5b8ff;cursor:ew-resize}
+#opFields output{font:11px var(--mono);text-align:right;min-width:40px;color:#d7d1ff}
+#opFields label:only-child{grid-column:1/-1}
+#opFields select{max-width:65%;min-height:30px;padding-block:3px}
+#opNote{font-size:12px;color:#b7b8c4;min-height:22px}
+#opNote.warn{color:#ff9a9a}
+.transformEditor #opPlay{color:#cbbfff;padding-inline:6px}
+.transformEditor .buttons button{white-space:nowrap}
+@media(max-width:610px){
+  #opFields{grid-template-columns:1fr;gap:2px}
+  .transformEditor .buttons{gap:4px}
+  .transformEditor .buttons button{padding-inline:8px;font-size:12px}
+}
+
+.stepEditor.wide{width:min(96vw,898px)}
+.stepTools{gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.stepTools button,.stepTools select{font-size:12px}
+#stepBar{font:12px var(--mono)}
+#stepBack,#stepNext{font-size:22px;width:26px;min-height:30px}
+#stepBank{max-width:30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#drumGrid{max-height:clamp(130px,48dvh,550px);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.steps{--name:140px;display:grid;gap:3px;align-items:stretch}
+.steps>b,.steps>small{font:10px var(--mono);text-align:center;color:#9395a2;position:sticky;top:0;background:#212228;line-height:28px;z-index:2}
+.steps>b{text-align:left;left:0;z-index:3;padding-left:5px}
+.steps>small.strong{color:#ddddeb}
+.steps .rowSound{padding-inline:5px;position:sticky;left:0;z-index:1;justify-content:flex-start;background:#212228;gap:6px;min-height:32px;border-radius:5px}
+.rowSound small{font:10px var(--mono);color:var(--kit)}
+.rowSound span{font:12px system-ui;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.steps .rowSound:hover{background:#303138}
+.stepCell{min-height:32px;min-width:0;border-radius:5px;background:#ffffff09;padding:0;touch-action:none;isolation:isolate}
+.stepCell.strong{background:#ffffff17}
+.stepCell:before{display:block;content:'';border-radius:4px;width:100%;height:100%;background:var(--kit);opacity:0;transform:scale(.7);transition:opacity .1s,transform .13s}
+.stepCell.hit:before{opacity:var(--vel);transform:scale(1)}
+.stepCell:hover{background:#ffffff23}
+.stepCell.now{box-shadow:inset 0 0 0 1.5px #fff9;background:#ffffff12}
+.steps small.now{color:#fff;background:#ffffff1f}
+.stepFoot{min-height:32px;gap:10px;justify-content:space-between;margin:9px 0}
+.stepFoot button{font-size:11px;white-space:nowrap}
+#stepReadout{font:11px/1.55 system-ui}
+#stepPlay{color:#cbbfff}
+@media(max-width:600px){
+  .steps{--name:94px}
+  #stepBank,.stepTools .spacer{display:none}
+  .stepTools{gap:3px}
+  .stepTools button,.stepTools select{font-size:11px;padding:4px}
+  .stepEditor .buttons button{padding-inline:8px;font-size:12px}
+}
+
+#sectionShelf{display:flex;align-items:stretch;gap:4px;overflow:auto;scrollbar-width:thin;margin-bottom:14px}
+#sectionShelf button{display:grid;gap:3px;flex:none;justify-items:start;min-height:40px;max-width:190px;font-size:13px;padding:7px 11px;overflow:hidden;background:#ffffff08}
+#sectionShelf button.on{background:#c4b7ff22;color:#cabfff}
+#sectionShelf small{font-size:10px}
+#sectionLine{height:58px;margin-bottom:15px;position:relative;background:#17181e;border-radius:7px;overflow:hidden;touch-action:none;cursor:crosshair}
+#sectionLine>*{display:flex;align-items:center;position:absolute;height:21px;padding:0 4px;overflow:hidden;border-radius:4px;top:6px;cursor:grab;font:10px var(--mono);color:#d7cfff;background:#ae9dff42;white-space:nowrap;user-select:none}
+#sectionLine b{top:31px;color:#97efdb;background:#68e2b332}
+#sectionLine:active>*{cursor:grabbing}
+.sectionForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px}
+.sectionForm label{display:grid;grid-template-columns:54px 1fr;align-items:center;gap:4px;font-size:12px;color:#cbccd6}
+.sectionForm :is(input,select){font:13px system-ui;width:100%;min-width:0;height:33px}
+.clipTools{gap:4px;flex-wrap:wrap;margin:13px 0}
+.clipTools button{font-size:12px;padding:0 9px}
+.sectionEditor hr{margin:13px 0}
+.sectionEditor .buttons{margin-top:10px}
+#clipInfo{font:12px var(--mono);color:#b1e8d4}
+#clipInfo.warn{color:#ff9696}
+.copyCC{display:flex;align-items:center;gap:5px;font-size:12px;margin:13px 0 7px;cursor:pointer}
+.copyCC input{width:15px;height:15px;accent-color:#b9aaff}
+.clipHelp{font-size:12px}
+@media(max-width:550px){
+  .sectionForm{gap:6px 10px}
+  .sectionForm label{grid-template-columns:1fr}
+  .clipTools button,.sectionEditor .buttons button{font-size:11px;padding-inline:7px}
+  .sectionEditor .buttons{gap:3px}
+  #clipInfo{font-size:10px}
+}
+#stepBrush{display:none}
+@media(any-pointer:coarse){
+  #stepBrush{display:inline-flex}
+  #drumGrid:not(.painting) .stepCell{touch-action:pan-x pan-y}
+}
