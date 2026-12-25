@@ -73,7 +73,7 @@ function harmonyUpdate(live,heard){
   },38);
 }
 let harmonyState=[];
-let previewChord=null;
+let previewChord=null,previewReset;
 for(const [i,offset] of [0,1,1,2,2,3,4,4,5,5,6,6].entries()){
   const dark=[1,3,6,8,10].includes(i);
   const key=document.createElement('span');
@@ -82,15 +82,17 @@ for(const [i,offset] of [0,1,1,2,2,3,4,4,5,5,6,6].entries()){
   key.textContent=Project.noteName(60+i).replace('4','');
   $('chordMap').append(key);
 }
+function chordLabel(label,notes){
+  return '<span>'+esc(label)+'</span><strong>'+esc(notes.join('  '))+'</strong>'+
+    (notes.length>1?'<small>● 最低音</small>':'');
+}
 function drawChordMap(info){
   const pitches=previewChord?.pitches.map(n=>n%12) || info?.names.map(n=>Tonal.Note.chroma(n)) || [];
   const map=$('chordMap');
-  const caption=$('chordCaption');
   const notes=previewChord?.pitches.map(n=>Harmony.midiName(n,s.p.key)) || info?.names || [];
-  caption.hidden=!notes.length;
-  caption.innerHTML='<span>'+esc(previewChord?'预览 '+previewChord.name:info?.kind==='note'?'音高':'组成音')+'</span>'+
-    '<strong>'+esc(notes.join('  '))+'</strong>'+(notes.length>1?'<small>● 最低音</small>':'');
-  map.hidden=!notes.length;
+  const preview=$('chordPreview');
+  preview.hidden=!previewChord;
+  preview.innerHTML=previewChord?chordLabel('预览 '+previewChord.name,notes):'';
   map.classList.toggle('playback',!previewChord && info?.label==='回放');
   map.classList.toggle('suggested',!!previewChord);
   for(const [i,key] of [...map.children].entries()){
@@ -102,6 +104,8 @@ function drawChordMap(info){
   }
 }
 function previewKeys(voicing=null){
+  if(previewReset){clearTimeout(previewReset);previewReset=null;}
+  if(previewChord===voicing)return;
   previewChord=voicing;
   const preview=voicing?Harmony.inputNotes(voicing,s.current):[];
   for(const key of $('keyboard').children)key.classList.toggle('suggested',preview.includes(+key.dataset.pitch));
@@ -115,9 +119,11 @@ function renderHarmony(current){
   const origin=$('chordOrigin');
   origin.textContent=info?source(info):'';
   chordPanel.classList.toggle('fromPlayback',info?.label==='回放');
+  $('chordNotes').innerHTML=info?.names.length?chordLabel(info.kind==='note'?'音高':'组成音',info.names):
+    '<span>键位预览</span><small>可试听下方和弦</small>';
   drawChordMap(info);
   if(!info){
-    details.innerHTML='<p>同时弹几个音，或在卷帘里选中音符。<br>这里会显示和弦名称与组成音。</p>';
+    details.innerHTML='<p>同时弹奏或选中几个音符，即可识别和弦。</p>';
   }else if(info.kind==='match'){
     const [main,...rest]=info.items;
     const more=rest.length?'<details><summary>其他解读</summary><span>'+esc(rest.map(i=>i.symbol).join('、'))+'</span></details>':'';
@@ -141,31 +147,47 @@ function renderHarmony(current){
   if(chordVoicings.map(v=>v.name).join()!==suggestions.map(v=>v.name).join()){
     if(previewChord)previewKeys();
     chordVoicings=suggestions;
-    $('suggestions').replaceChildren();
-    for(const voicing of suggestions){
-      const group=document.createElement('div');
-      group.innerHTML='<button title="试听">'+icon('speaker')+' '+esc(voicing.name)+'</button><button title="在播放头插入 '+esc(voicing.name)+'">'+icon('plus')+'插入</button>';
+    const list=$('suggestions');
+    // A newly inserted chord changes the next suggestions under a stationary
+    // pointer. Keep the targets alive so this doesn't preview another chord.
+    while(list.childElementCount>suggestions.length)list.lastElementChild.remove();
+    for(const [i,voicing] of suggestions.entries()){
+      let group=list.children[i];
+      if(!group){
+        group=document.createElement('div');
+        group.innerHTML='<button>'+icon('speaker')+'<span></span></button><button>'+icon('plus')+'插入</button>';
+        list.append(group);
+      }
       const [preview,insert]=group.children;
-      group.onpointerenter=e=>{if(e.pointerType==='mouse')previewKeys(voicing);};
-      group.onpointerleave=()=>previewKeys();
-      group.onfocusin=()=>previewKeys(voicing);
-      group.onfocusout=e=>{if(!group.contains(e.relatedTarget))previewKeys();};
+      preview.lastElementChild.textContent=voicing.name;
+      insert.title='在播放头插入 '+voicing.name;
+      // Layout can emit leave/enter with a stationary mouse. Only an actual
+      // move (or explicit focus) should cover the current notes with a preview.
+      group.onpointermove=e=>{if(e.pointerType==='mouse' && !e.buttons)previewKeys(voicing);};
+      group.onpointerleave=group.onpointercancel=()=>{if(previewChord===voicing)previewKeys();};
+      preview.onfocus=insert.onfocus=()=>previewKeys(voicing);
+      preview.onblur=insert.onblur=e=>{if(previewChord===voicing && !group.contains(e.relatedTarget))previewKeys();};
       preview.setAttribute('aria-label','试听 '+voicing.name);
       insert.setAttribute('aria-label','插入 '+voicing.name);
       preview.title='试听 '+voicing.name+' · '+voicing.pitches.map(Project.noteName).join(' ');
-      preview.onclick=()=>{
+      preview.onclick=e=>{
+        const duration=.65;
+        previewKeys(voicing);
+        // A tap may already have sent pointerleave before the click arrives.
+        if(e.pointerType==='touch' || e.pointerType==='pen' || (!e.pointerType && matchMedia('(hover:none)').matches)){
+          previewReset=setTimeout(()=>previewKeys(),duration*1000);
+        }
         const t=s.current.patch.startsWith('128:')?{patch:'0:0'}:s.current;
-        for(const pitch of Harmony.inputNotes(voicing,t))audio.play(t,pitch,s.velocity,undefined,.65);
+        for(const pitch of Harmony.inputNotes(voicing,t))audio.play(t,pitch,s.velocity,undefined,duration);
       };
       insert.onclick=()=>{
-        if(s.running || s.current.patch.startsWith('128:'))return toast('请暂停并选择旋律音轨');
         if(previewChord)previewKeys();
+        if(s.running || s.current.patch.startsWith('128:'))return toast('请暂停并选择旋律音轨');
         const at=s.quantize(s.beat);
         const notes=Harmony.inputNotes(voicing,s.current).map(midiNote=>({midiNote,startTime:at,endTime:at+Number($('chordLength').value)*s.clock.meter(at).unit,velocity:s.velocity}));
         s.current.visible=true;s.current.notes.push(...notes);s.selected=new Set(notes);
         s.commit();roll.focusTrack(s.current);s.seek(notes[0].endTime);
       };
-      $('suggestions').append(group);
     }
   }
   $('suggestNote').textContent=contextual?'可接在 '+shown[0].items[0].symbol+' 之后':'仅列出调内常用和弦';
@@ -1054,7 +1076,7 @@ document.addEventListener('keyup',e=>{
   if(e.code==='Space')s.sustain('space',false);
   else s.noteOff(e.code);
 });
-window.addEventListener('blur',()=>{pointerKeys.clear();s.allOff();});
+window.addEventListener('blur',()=>{pointerKeys.clear();previewKeys();s.allOff();});
 window.addEventListener('pagehide',()=>{roll.cancel();s.stop(false);s.allOff();storeDraft();});
 const dials=[
   ['delay','延迟时间','echoControls',.01,1.2,.01,'s'],

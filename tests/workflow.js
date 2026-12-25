@@ -358,6 +358,7 @@ window.workflow=async function(report,bundled=false){
   assert($('chordSource').textContent.includes('上次'),'结束演奏标记');
   const firstSuggestion=$('suggestions').querySelector('div');
   firstSuggestion.dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse'}));
+  firstSuggestion.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse'}));
   assert($$('#keyboard .suggested').length===3 && $$('#chordMap .inChord').length===3,'建议键位预览');
   assert($('chordCaption').textContent.includes('预览'),'区分预览键位与识别结果');
   firstSuggestion.dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}));
