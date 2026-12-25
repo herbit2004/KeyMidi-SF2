@@ -2,7 +2,7 @@
 
 // A SoundFont owns one immutable PCM store. A region only points into that store.
 class SoundFont {
-  constructor(buffer, filename = 'SoundFont') {
+  constructor(buffer, filename = 'SoundFont', onProgress) {
     const v = new DataView(buffer);
     const check = (ok, what) => { if (!ok) throw Error('SF2 文件不完整或不支持 · ' + what); };
     const u16 = i => v.getUint16(i, true), i16 = i => v.getInt16(i, true), u32 = i => v.getUint32(i, true);
@@ -64,7 +64,9 @@ class SoundFont {
     this.presets = [];
     this.index = new Map();
     let count = 0;
+    let processed=0;
     for (const patch of patches) {
+      if(onProgress && ++processed%Math.max(1,Math.ceil(patches.length/32))===0)onProgress(processed,patches.length);
       const regions = [];
       for (const p of patch.list) {
         const instrument = instruments[p[41] & 65535];

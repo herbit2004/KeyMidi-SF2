@@ -987,3 +987,23 @@ header{
   }
 }
 @media(prefers-reduced-motion:reduce){dialog::backdrop{transition:none!important}}
+
+/* Resource progress occupies the space of the bank label, including on
+   narrow screens. Small local files can finish before the next repaint. */
+#bank[aria-busy=true] :is(#fontTitle,#fontInfo),.stageTitle:has(.bankLoad:not([hidden])) #stageBank{display:none}
+.bankLoad{display:grid;gap:6px;min-width:0;font:12px system-ui,sans-serif;color:#dedfeb}
+.bankLoad span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bankLoad progress{appearance:none;display:block;width:100%;min-width:0;height:4px;overflow:hidden;
+  border:none;background:#ffffff1c;color:var(--aqua);accent-color:var(--aqua);border-radius:3px}
+.bankLoad progress::-webkit-progress-bar{background:transparent}
+.bankLoad progress::-webkit-progress-value{background:var(--aqua);border-radius:3px;transition:width .12s linear}
+.bankLoad progress::-moz-progress-bar{background:var(--aqua)}
+.bankLoad progress:indeterminate{background:linear-gradient(90deg,transparent,var(--cyan),transparent) 0 0/50% 100% no-repeat,#ffffff12;
+  animation:bankRead 1s ease-in-out infinite alternate}
+@keyframes bankRead{from{background-position:0 0}to{background-position:100% 0}}
+.stageTitle .bankLoad{min-width:135px;margin-bottom:11px}
+#dialog .bankLoad{margin:8px 0}
+@media(max-width:700px){
+  #bank .bankLoad{font-size:10px;gap:4px}
+  #bank .bankLoad span{white-space:normal;line-height:1.1}
+}

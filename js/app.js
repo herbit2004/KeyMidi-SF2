@@ -483,14 +483,12 @@ function trackMenu(el,i){
 // A loaded bank shadows matching Bank/Program pairs, leaving other tracks playable.
 const stock='TimGM6mb.sf2';
 async function initBank(){
+  const progress=BankLoader.start(stock);
   try {
     let buffer;
     if($('inlineBank')){
       const encoded=$('inlineBank').textContent.trim();
-      const raw=atob(encoded);
-      const bytes=new Uint8Array(raw.length);
-      for(let i=0;i<bytes.length;i++)bytes[i]=raw.charCodeAt(i);
-      buffer=bytes.buffer;
+      buffer=await BankLoader.unpack(encoded,progress);
       $('inlineBank').remove();
     }else if(location.protocol==='file:'){
       const launch=document.createElement('script');
@@ -503,14 +501,15 @@ async function initBank(){
     }else{
       const response=await fetch('assets/'+stock);
       if(!response.ok)throw Error('未找到内置 SF2');
-      buffer=await response.arrayBuffer();
+      const size=response.headers.get('content-encoding')?0:Number(response.headers.get('content-length'));
+      buffer=await BankLoader.read(response,progress,size||5969788);
     }
-    audio.builtin=new SoundFont(buffer,stock);
+    audio.builtin=await BankLoader.parse(buffer,progress);
     audio.font=customFont || audio.builtin;
   }catch(err){
     console.warn('内置音色库加载失败',err);
     toast('未加载内置库，可打开离线版或手动选择 .sf2 文件');
-  }
+  }finally{progress.end();}
   ready=true;
   invalidate('init');
 }
@@ -530,6 +529,7 @@ function library(mode='play',index=s.active){
     font.samples.length+' 个采样 · '+(font.low?'24':'16')+' bit</p></div><div class="spacer"></div>'+
     (customFont && audio.builtin?'<button id="defaultFont">恢复内置</button>':'')+
     '<button id="loadSF" class="outlined">'+icon('open')+' 载入 SF2</button></div>'+
+    '<div class="bankLoad" hidden role="status"><span></span><progress aria-label="音色读取进度" max="100"></progress></div>'+
     '<div class="find">'+icon('search')+'<input id="query" placeholder="搜索乐器、旧音色名或 Bank:Program" autocomplete="off"></div>'+
     '<div id="groups" class="row"><button data-group="legacy">原版乐器</button><button data-group="all">全部</button>'+
     '<button data-group="drums">鼓组</button><span class="spacer"></span><select id="banks" aria-label="筛选 Bank"></select><small id="hits"></small></div>'+
@@ -652,9 +652,17 @@ async function importFile(file,opts=null){
   const ext=file.name.split('.').pop().toLowerCase(), title=file.name.replace(/\.[^.]*$/,'');
   try{
     if(ext==='sf2'){
-      const bank=new SoundFont(await file.arrayBuffer(),file.name);
-      switchBank(bank);
-      library(opts?.mode,opts?.index);
+      const progress=BankLoader.start(file.name);
+      try{
+        const bytes=await BankLoader.read(file,progress);
+        if(!progress.current())return;
+        const bank=await BankLoader.parse(bytes,progress);
+        if(!progress.current())return;
+        switchBank(bank);
+        library(opts?.mode,opts?.index);
+      }catch(err){
+        if(progress.current())throw err;
+      }finally{progress.end();}
     }else if(ext==='json'){
       const raw=JSON.parse(await file.text());
       loadProject(Project.parse(raw,title),raw.fx);

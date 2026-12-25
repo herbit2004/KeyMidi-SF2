@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#15161e">
-<meta name="version" content="1.1.2">
+<meta name="version" content="1.1.3">
 <title>KeyMidi SF2 · 多轨钢琴</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%23161719'/%3E%3Cpath stroke='%2349dcfa' stroke-linecap='round' stroke-width='4' d='M8 15v10m8-17v24m8-21v18m8-13v8'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=1.1.2">
+<link rel="stylesheet" href="style.css?v=1.1.3">
 </head>
 <body>
 <main id="studio">
@@ -15,7 +15,7 @@
     <div class="row identity">
       <div class="brand">
       <svg class="mark" aria-hidden="true" viewBox="0 0 36 36"><path fill="#b3a0ff" d="M1 5h9v26H1z"/><path fill="#b3a0ff" d="M13 5h9v13h-9z"/><path fill="#64edd1" d="M25 5h10L25 18z"/><path fill="#81afff" d="M13 21h13l9 10H13z"/></svg>
-      <h1>KeyMidi</h1><span title="KeyMidi SF2 1.1.2">SF2</span>
+      <h1>KeyMidi</h1><span title="KeyMidi SF2 1.1.3">SF2</span>
     </div>
       <div class="rule"></div>
       <button id="project" title="工程名称和选项"><span id="title"></span><i data-icon="down"></i></button>
@@ -55,8 +55,10 @@
         <div class="trackHead"><span>音轨</span><output id="count"></output><span class="spacer"></span>
           <button id="add" data-icon="plus" title="添加音轨"></button></div>
         <div id="tracks"></div>
-        <button id="bank" title="选择音色或加载本地 SF2">
-          <i data-icon="bank"></i><span><b id="fontTitle">读取音色中…</b><small id="fontInfo">SoundFont 2</small></span><i data-icon="down"></i>
+        <button id="bank" aria-busy="true" title="选择音色或加载本地 SF2">
+          <i data-icon="bank"></i><span><b id="fontTitle">读取音色中…</b><small id="fontInfo">SoundFont 2</small>
+            <span class="bankLoad" id="bankLoad" role="status"><span>读取音色中…</span><progress aria-label="音色读取进度" max="100"></progress></span>
+          </span><i data-icon="down"></i>
         </button>
       </aside>
       <div id="arrange">
@@ -102,6 +104,7 @@
       </div>
       <div id="stage" hidden>
         <div class="stageTitle"><div><small id="stageBank"></small>
+          <span class="bankLoad" hidden role="status"><span></span><progress aria-label="音色读取进度" max="100"></progress></span>
           <button id="stageInstrument" title="切换音色"><span></span><i data-icon="down"></i></button>
         </div><output id="stageNote"></output></div>
         <div id="ribbon" role="group" aria-label="滑奏区，左右改变音高，越向上力度越大"></div>
@@ -168,21 +171,22 @@
 <div id="toast" role="status" hidden></div>
 <input type="file" hidden accept=".mid,.midi,.json,.sf2" id="file">
 <input type="file" hidden accept=".sf2" id="fontFile">
-<script src="js/sf2.js?v=1.1.2"></script>
-<script src="js/audio.js?v=1.1.2"></script>
-<script src="js/project.js?v=1.1.2"></script>
-<script src="js/midi.js?v=1.1.2"></script>
-<script src="js/icons.js?v=1.1.2"></script>
-<script src="js/session.js?v=1.1.2"></script>
-<script src="js/edits.js?v=1.1.2"></script>
-<script src="js/roll.js?v=1.1.2"></script>
+<script src="js/sf2.js?v=1.1.3"></script>
+<script src="js/bank-loader.js?v=1.1.3"></script>
+<script src="js/audio.js?v=1.1.3"></script>
+<script src="js/project.js?v=1.1.3"></script>
+<script src="js/midi.js?v=1.1.3"></script>
+<script src="js/icons.js?v=1.1.3"></script>
+<script src="js/session.js?v=1.1.3"></script>
+<script src="js/edits.js?v=1.1.3"></script>
+<script src="js/roll.js?v=1.1.3"></script>
 <script src="assets/tonal.min.js"></script>
-<script src="js/harmony.js?v=1.1.2"></script>
-<script src="js/scope.js?v=1.1.2"></script>
-<script src="js/menus.js?v=1.1.2"></script>
-<script src="js/motion.js?v=1.1.2"></script>
-<script src="js/app.js?v=1.1.2"></script>
-<script src="js/studio.js?v=1.1.2"></script>
-<script src="js/guide.js?v=1.1.2"></script>
+<script src="js/harmony.js?v=1.1.3"></script>
+<script src="js/scope.js?v=1.1.3"></script>
+<script src="js/menus.js?v=1.1.3"></script>
+<script src="js/motion.js?v=1.1.3"></script>
+<script src="js/app.js?v=1.1.3"></script>
+<script src="js/studio.js?v=1.1.3"></script>
+<script src="js/guide.js?v=1.1.3"></script>
 </body>
 </html>
