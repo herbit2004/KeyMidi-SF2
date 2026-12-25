@@ -38,9 +38,17 @@ const Project = (() => {
   const colors = ['#62c8ff','#68e2b3','#ffb476','#bc9cff','#f084a4','#c9df6b','#ff8b7f','#f2d166'];
   const noteName = n => ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][n%12]+(Math.floor(n/12)-1);
   const colorFor=(patch,index=0)=>alias(patch)?.color ?? colors[index%colors.length];
+  // These values belong to the local sampler. They do not overwrite MIDI CCs.
+  const mix={
+    level:['音量',0,2,1,'%',100],pan:['声像',-1,1,0,'',100],
+    transpose:['移调',-36,36,0,' 半音',1],detune:['微调',-100,100,0,' 音分',1],
+    echoSend:['延迟',0,1,0,'%',100],roomSend:['混响',0,1,0,'%',100],chorusSend:['合唱',0,1,0,'%',100]
+  };
+  const mixDefaults=Object.fromEntries(Object.entries(mix).map(([k,d])=>[k,d[3]]));
+  const pitch=(t,n)=>n+(t.transpose||0);
   function track(patch,index,extra={}) {
     return {instrument:alias(patch)?.id ?? 'sf2:'+patch, patch, name:'', notes:[], color:colorFor(patch,index),
-      mute:false, solo:false, visible:true, level:1, channel:null, events:[], ...extra};
+      mute:false, solo:false, visible:true, ...mixDefaults, channel:null, events:[], ...extra};
   }
   function create(demo=false) {
     const p={title:demo?'和弦练习':'未命名工程', bpm:demo?96:120, beatsPerMeasure:4, denominator:4, key:'C',
@@ -90,8 +98,15 @@ const Project = (() => {
       const id=t.instrument;
       const patch=t.patch ?? legacy.get(id)?.patch ?? (id==='percussion'?'128:0':'0:0');
       if (typeof patch!=='string' || !/^\d{1,5}:\d{1,5}$/.test(patch)) throw Error('音色编号错误');
-      const tr=track(patch,i,{instrument:id,name:String(t.name || '').slice(0,64),level:number(t.level??1,0,2,'音量'),
+      const tr=track(patch,i,{instrument:id,name:String(t.name || '').slice(0,64),
         visible:t.visible!==false, mute:!!t.mute,solo:!!t.solo});
+      for(const [k,[label,lo,hi,def,,factor]] of Object.entries(mix))
+        tr[k]=number(t[k]??def,lo,hi,label,factor===1);
+      if(t.fontId){
+        if(typeof t.fontId!=='string'|| !/^[a-zA-Z0-9._:-]{1,100}$/.test(t.fontId))throw Error('音色库标识有误');
+        tr.fontId=t.fontId;
+        tr.fontName=String(t.fontName||'').slice(0,255);
+      }
       Object.assign(tr,events.normalize(t,number));
       if (/^#[0-9a-f]{6}$/i.test(t.color)) tr.color=t.color;
       tr.notes=t.notes.map(n=>{
@@ -117,6 +132,6 @@ const Project = (() => {
   const unit=p=>4/p.denominator;
   const bar=p=>(p.beatsPerMeasure||4)*unit(p);
   const clock=events.clock;
-  return {clock,events,library,alias,legacy,keys,colors,colorFor,noteName,create,track,parse,json,unit,bar};
+  return {clock,events,mix,mixDefaults,pitch,library,alias,legacy,keys,colors,colorFor,noteName,create,track,parse,json,unit,bar};
 })();
 if(typeof module!=='undefined') module.exports=Project;

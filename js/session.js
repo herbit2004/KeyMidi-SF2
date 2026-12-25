@@ -57,6 +57,7 @@ class Session {
     this.change('transport');
   }
   refresh(){
+    this.audio.syncMix?.(this.p.tracks);
     this.timing=Project.clock(this.p);
     this.automation=Project.events.compile(this.p);
     this.length=this.automation.end;
@@ -200,8 +201,8 @@ class Session {
     const offset=this.quantize(at)-start;
     this.selected.clear();
     for(const {track,note} of this.clipboard){
-      let target=this.p.tracks.includes(track)?track:this.p.tracks.find(t=>t.patch===track.patch);
-      if(!target){target=Project.track(track.patch,this.p.tracks.length);this.p.tracks.push(target);}
+      let target=this.p.tracks.includes(track)?track:this.p.tracks.find(t=>t.patch===track.patch && t.fontId===track.fontId);
+      if(!target){target=Project.track(track.patch,this.p.tracks.length,{fontId:track.fontId,fontName:track.fontName});this.p.tracks.push(target);}
       const n={...note,startTime:note.startTime+offset,endTime:note.endTime+offset};
       target.visible=true;
       target.notes.push(n);
@@ -287,7 +288,7 @@ class Session {
     const state=this.controls.get(track),program=this.resolve(track,state);
     const font=this.audio.bankFor(program,track), patch=font?.index.get(program);
     if(!patch){this.notify('请选择可用的 SF2 音色');return;}
-    const regions=font.match(patch,pitch,velocity);
+    const regions=font.match(patch,Project.pitch(track,pitch),velocity);
     if(!regions.length){this.notify('该音色未覆盖此音高或力度');return;}
     for (const [other,k] of this.live) {
       if(k.held && k.track===track && k.pitch===pitch){
@@ -450,7 +451,7 @@ class Session {
     const program=this.resolve(t,expression?.initial);
     const font=this.audio.bankFor(program,t),patch=font?.index.get(program);
     if(!patch)return;
-    const regions=font.match(patch,n.midiNote,n.velocity);
+    const regions=font.match(patch,Project.pitch(t,n.midiNote),n.velocity);
     if(!regions.length)return;
     this.audio.play(t,n.midiNote,n.velocity,at,until-at,true,regions,expression,program);
     this.playing.push({n,t,at,until});

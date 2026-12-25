@@ -1,5 +1,7 @@
 'use strict';
 const icons = {
+  favorite:'m12 3 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5L2.6 9.8l6.5-.9Z',
+  mixer:'M5 3v3m0 5v10M12 3v10m0 5v3M19 3v5m0 5v8M3 6h4v5H3zM10 13h4v5h-4zM17 8h4v5h-4z',
   split:'M8 8 21 20M8 16 21 4M9 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0Zm0 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
   edit:'M3 5h7v3H3zM12 10h9v3h-9zM5 16h11v3H5z',
   hold:'M5.5 9a6.5 6.5 0 0 1 13 0v6a6.5 6.5 0 0 1-13 0ZM12 3v7M6 10h12',

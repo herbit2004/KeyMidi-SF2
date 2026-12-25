@@ -1,7 +1,7 @@
 'use strict';
 // A minimal in-memory SoundFont for exercising the parts of the reader that
 // the bundled GM set does not cover. The two plain test tones are generated here.
-function layerFixture(){
+function layerFixture({tones=[200,400]}={}){
   const ascii=s=>Array.from(s,c=>c.charCodeAt(0));
   const fixed=(s,n)=>ascii(s.padEnd(n,'\0').slice(0,n));
   const word=n=>[n&255,(n>>8)&255];
@@ -14,7 +14,7 @@ function layerFixture(){
   const hi=[],lo=[];
   const header=(name,offset)=>[...fixed(name,20),...dword(offset),...dword(offset+length),
     ...dword(offset+40),...dword(offset+length-40),...dword(16000),60,0,...row(0,1)];
-  for(const hz of [200,400]){
+  for(const hz of tones){
     for(let i=0;i<stride;i++){
       const v=i<length?Math.round(Math.sin(2*Math.PI*hz*i/16000)*1234567):0;
       hi.push(...word(v>>8));lo.push(v&255);

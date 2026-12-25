@@ -51,6 +51,8 @@ window.workflow=async report=>{
     await sequence(['rack','rack','rack','rack'],'#editor');
     await sequence(['performView','arrangeView','performView','arrangeView'],'.keyBed');
     await sequence(['harmony','hideHarmony','harmony','hideHarmony'],'#score');
+    await sequence(['mix','closeMix','mix','closeMix'],'#score');
+    await sequence(['mix','harmony','mix','closeMix'],'#score');
     await sequence(['expand','expand'],'#editor');
     await sequence(['waveSize','waveSize'],'#scope');
     await sequence(['velocity','velocity','velocity','velocity'],'#editor');

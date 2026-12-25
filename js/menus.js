@@ -139,20 +139,29 @@ function installMenus(){
       if(Math.max(rect.left,innerWidth-rect.right)<213)return;
       tones.replaceChildren();
       action(tones,'全部音色与试听',()=>{close();library('move');},'SF2').className='moreTones';
-      const used=new Set([...s.selected].map(n=>s.owners.get(n)?.patch));
-      const ids=new Set([...s.p.tracks,...Project.library].map(t=>t.patch));
-      for(const id of ids){
-        if(!patchFor(id))continue;
-        const b=action(tones,toneName(id),()=>{
+      const key=t=>[fontFor(t.patch,t)?.id,t.patch].join('/');
+      const used=new Set([...s.selected].map(n=>key(s.owners.get(n))));
+      const options=new Map();
+      for(const t of s.p.tracks)if(!options.has(key(t)))options.set(key(t),t);
+      for(const lib of Project.library){
+        const t={patch:lib.patch,fontId:'builtin'};
+        if(!options.has(key(t)))options.set(key(t),t);
+      }
+      for(const [identifier,t] of options){
+        const id=t.patch, f=fontFor(id,t);
+        if(!f || needsBank(t))continue;
+        const b=action(tones,toneName(id,t),()=>{
           close();
           if(!s.selected.size || s.recording)return;
-          let target=s.p.tracks.find(t=>t.patch===id);
-          if(!target){target=Project.track(id,s.p.tracks.length);s.p.tracks.push(target);}
+          let target=t;
+          if(!target.notes){
+            target=Project.track(id,s.p.tracks.length);bindBank(target,f);s.p.tracks.push(target);
+          }
           s.toTrack(target);
           roll.focusTrack(target);
           requestAnimationFrame(()=>$('tracks').children[s.active]?.scrollIntoView({block:'nearest'}));
-        },used.has(id)?'✓':id);
-        b.role='menuitem';b.dataset.patch=id;b.title=patchFor(id).name;
+        },used.has(identifier)?'✓':id);
+        b.role='menuitem';b.dataset.patch=id;b.title=f.filename+' · '+patchFor(id,t).name;
       }
       tones.hidden=false;
       tones.style.left=(rect.right+tones.offsetWidth+7<=innerWidth?rect.right+4:rect.left-tones.offsetWidth-4)+'px';

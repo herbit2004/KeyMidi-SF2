@@ -30,9 +30,9 @@ const Motion=(()=>{
   function move(kind,change){
     if(!enabled()){finish();change();return;}
     const selectors={
-      mode:['#score','#stage','.controls','.keyBed','#harmonyPanel'],
+      mode:['#score','#stage','.controls','.keyBed','#mixer','#harmonyPanel'],
       rack:['#editor','#effects'],
-      harmony:['#score','#stage','#harmonyPanel'],
+      harmony:['#score','#stage','#mixer','#harmonyPanel'],
       expand:['#editor','.performance','#effects'],
       scope:['#scope']
     }[kind];
@@ -55,7 +55,7 @@ const Motion=(()=>{
         if(Math.abs(a.w-b.w)+Math.abs(a.h-b.h)+Math.abs(a.x-b.x)+Math.abs(a.y-b.y)<.25 && a.opacity===1)return;
         run(el,[{...origin,transform:delta(a,b),opacity:a.opacity},{...origin,transform:still,opacity:1}],time);
       }else if(a){
-        const exiting=el.id==='harmonyPanel'||el.id==='stage'?'translate(20px,0) scale(.99,1)':finishAt;
+        const exiting=el.id==='harmonyPanel'||el.id==='mixer'||el.id==='stage'?'translate(20px,0) scale(.99,1)':finishAt;
         for(const k of ['x','y','w','h'])el.style.setProperty('--exit-'+k,a[k]+'px');
         el.classList.add('departing');el.inert=true;
         run(el,[{...origin,transform:still,opacity:a.opacity},{...origin,transform:exiting,opacity:0}],Math.round(time*.71),()=>{

@@ -16,15 +16,13 @@ const audio=new Sampler();
 const s=new Session(audio,invalidate,toast);
 const prefs={oct:0,tr:0,map:0};
 const keyOffset=()=>prefs.oct*12+prefs.tr;
-const fontFor=patch=>audio.bankFor(patch);
-const patchFor=patch=>fontFor(patch)?.index.get(patch);
-const toneName=patch=>{
-  const preset=patchFor(patch);
-  const name=fontFor(patch)===audio.builtin && Project.alias(patch)?.name;
-  return name || preset?.name || '未匹配 · '+patch;
-};
-const trackName=t=>t.name || toneName(t.patch);
-let drawPending=false, pending=new Set(), toastTimer, draftTimer, customFont=null;
+const fontFor=(patch,t=s.current)=>audio.bankFor(patch,t);
+const patchFor=(patch,t=s.current)=>fontFor(patch,t)?.index.get(patch);
+const presetName=(font,patch)=>(font===audio.builtin && Project.alias(patch)?.name)||font?.index.get(patch)?.name||'未匹配 · '+patch;
+const toneName=(patch,t=s.current)=>presetName(fontFor(patch,t),patch);
+const trackName=t=>t.name || toneName(t.patch,t);
+const needsBank=t=>t.fontId && !audio.banks.has(t.fontId);
+let drawPending=false, pending=new Set(), toastTimer, draftTimer;
 let hoverPitch, hoverTrack, lastKeys='', lastBar='', lastTime='', lastPlay='';
 let showSeconds=false;
 let ready=false, savedDraft=true;
@@ -153,6 +151,7 @@ function renderHarmony(current){
   $('suggestNote').textContent=(contextual?'按所选调性和根音推荐':'仅列出所选调性的常用和弦')+' · 点击试听，＋ 插入';
 }
 function openHarmony(show){
+  if(show && !$('mixer').hidden)Mixer.open(false);
   if(!show && previewChord)previewKeys();
   $('harmony').setAttribute('aria-expanded',show);
   $('quickHarmony').setAttribute('aria-expanded',show);
@@ -276,12 +275,12 @@ function showSelection(){
     for(const note of s.selected){
       start=Math.min(start,note.startTime);end=Math.max(end,note.endTime);
       low=Math.min(low,note.velocity);high=Math.max(high,note.velocity);
-      if(patch!==s.owners.get(note)?.patch)patch=null;
+      if(patch!==s.owners.get(note)?.patch || s.owners.get(note)?.fontId!==s.owners.get(n)?.fontId)patch=null;
     }
     const seconds=b=>s.clock.seconds(b).toFixed(2);
     info=(s.selected.size===1?Project.noteName(n.midiNote):'已选 '+s.selected.size+' 个音符')+
       '  ·  力度 '+(low===high?low:low+'–'+high)+'  ·  '+formatted(start)+' → '+formatted(end)+' 拍  ·  '+
-      seconds(start)+' → '+seconds(end)+' s  ·  '+(patch?toneName(patch):patch===null?'多种音色':trackName(s.current));
+      seconds(start)+' → '+seconds(end)+' s  ·  '+(patch?toneName(patch,s.owners.get(n)):patch===null?'多种音色':trackName(s.current));
   }
   else if(s.recording)info='录制中 · '+trackName(s.current)+' · '+info;
   else info=trackName(s.current)+'  ·  '+info;
@@ -302,14 +301,16 @@ function render(){
     $('count').textContent=s.p.tracks.length;
     $('undo').disabled=!s.undoList.length;
     $('redo').disabled=!s.redoList.length;
-    $('fontTitle').textContent=audio.font?.filename || '打开音色库';
-    $('fontInfo').textContent=audio.font?audio.font.presets.length+' 个预设 · SF2 '+audio.font.version:'选择 .sf2 文件';
+    const currentBank=fontFor(s.current.patch) || audio.font, missing=needsBank(s.current);
+    $('fontTitle').textContent=missing?'重连 · '+s.current.fontName:currentBank?.filename || '打开音色库';
+    $('fontTitle').classList.toggle('unlinked',!!missing);
+    $('fontInfo').textContent=currentBank?currentBank.presets.length+' 个预设 · SF2 '+currentBank.version:'选择 .sf2 文件';
     $('instrument').textContent=toneName(s.current.patch);
     $('tone').firstElementChild.innerHTML=icon(patchIcon(s.current.patch));
     $('tone').style.setProperty('--tone',s.current.color);
     $('patchName').textContent=patchFor(s.current.patch)?.name || '—';
-    const fallback=audio.font!==fontFor(s.current.patch) && !!patchFor(s.current.patch);
-    $('patchNo').textContent=(fallback?'内置 · ':'')+'BANK '+pad(+s.current.patch.split(':')[0],3)+'   PATCH '+pad(+s.current.patch.split(':')[1],3);
+    const fallback=(audio.font!==currentBank || missing) && currentBank===audio.builtin && !!patchFor(s.current.patch);
+    $('patchNo').textContent=(missing?'待重连 · ':'')+(fallback?'内置 · ':'')+'BANK '+pad(+s.current.patch.split(':')[0],3)+'   PATCH '+pad(+s.current.patch.split(':')[1],3);
     $('patchName').title=fontFor(s.current.patch)?.filename || '未找到音色';
     refreshKeyRanges();
     renderTracks();
@@ -319,6 +320,7 @@ function render(){
     $('undo').disabled=!s.undoList.length;
     $('redo').disabled=!s.redoList.length;
   }
+  if(full || transport || velocity)Mixer.sync();
   if(full || transport){
     buttonIcon($('play'),s.running?'pause':'play',s.running?'暂停  Enter':'播放  Enter');
     active($('play'),s.running&&!s.recording);
@@ -422,8 +424,9 @@ function renderTracks(){
     el.dataset.index=i;
     el.className='track'+(t===s.current?' current':'')+(t.visible?'':' invisible');
     el.style.setProperty('--track',t.color);
+    el.classList.toggle('unlinked',!!needsBank(t));
     el.innerHTML='<button class="trackIcon" data-track="visible" aria-label="点击显隐 · 右键仅显示此轨 · 拖至键盘选用">'+icon(patchIcon(t.patch))+'</button><div class="trackDetails">'+
-      '<button class="trackName" title="'+esc(toneName(t.patch))+' · 选择本轨，再点更换整轨音色">'+esc(trackName(t))+'</button>'+
+      '<button class="trackName" title="'+esc(toneName(t.patch,t))+' · 选择本轨，再点更换整轨音色">'+esc(trackName(t))+'</button>'+
       '<div class="row"><button data-track="mute" title="静音">M</button><button data-track="solo" title="独奏">S</button>'+
       '<button data-track="visible" aria-label="显示 / 隐藏音符">'+icon(t.visible?'eye':'hide')+'</button></div></div>'+
       '<button data-track="more" class="more" title="音轨选项">'+icon('more')+'</button>';
@@ -466,9 +469,10 @@ function trackMenu(el,i){
   const track=s.p.tracks[i];
   popup(el,[
     ['更换音色',()=>library('change',i)],
+    ['混音台',()=>{s.choose(i);Mixer.open(true);}],
     ['MIDI 事件',()=>{s.choose(i);Lanes.list();},track.channel==null?'自动':'CH '+(track.channel+1)],
     ['名称、音量和通道',()=>{
-      ask('音轨设置','<label>名称<input name="name" maxlength="64" value="'+esc(track.name)+'" placeholder="'+esc(toneName(track.patch))+'"></label>'+
+      ask('音轨设置','<label>名称<input name="name" maxlength="64" value="'+esc(track.name)+'" placeholder="'+esc(toneName(track.patch,track))+'"></label>'+
         '<label>音量 (%)<input name="level" type="number" min="0" max="200" value="'+Math.round(track.level*100)+'"></label>'+
         '<label>MIDI 通道<select name="channel">'+channelOptions(track.channel)+'</select></label>'+
         '<label>音轨颜色<input name="color" type="color" value="'+track.color+'"></label>','应用',data=>{
@@ -497,7 +501,7 @@ function trackMenu(el,i){
   ]);
 }
 
-// A loaded bank shadows matching Bank/Program pairs, leaving other tracks playable.
+// A first user import may finish before the bundled bank does.
 const stock='TimGM6mb.sf2';
 async function initBank(){
   const progress=BankLoader.start(stock);
@@ -522,7 +526,9 @@ async function initBank(){
       buffer=await BankLoader.read(response,progress,size||5969788);
     }
     audio.builtin=await BankLoader.parse(buffer,progress);
-    audio.font=customFont || audio.builtin;
+    audio.builtin.id='builtin';
+    audio.banks.set('builtin',audio.builtin);
+    audio.font??=audio.builtin;
   }catch(err){
     console.warn('内置音色库加载失败',err);
     toast('未加载内置库，可打开离线版或手动选择 .sf2 文件');
@@ -530,112 +536,13 @@ async function initBank(){
   ready=true;
   invalidate('init');
 }
-function switchBank(bank){
-  if(!bank)return;
-  s.stop(false);s.allOff();audio.silence();
-  customFont=bank===audio.builtin?null:bank;
-  audio.font=bank;
-  invalidate('init');
-}
-function library(mode='play',index=s.active){
-  if(s.recording)return;
-  if(!audio.font){$('fontFile').click();return;}
-  const font=audio.font, target=s.p.tracks[index];
-  modal(mode==='add'?'添加音轨':mode==='move'?'为选中音符更换音色':mode==='change'?'更换整轨音色':'选择演奏音色',
-    '<div class="bankLine"><div><b>'+esc(font.filename)+'</b><p>SF2 '+esc(font.version)+' · '+font.presets.length+' 个预设 · '+
-    font.samples.length+' 个采样 · '+(font.low?'24':'16')+' bit</p></div><div class="spacer"></div>'+
-    (customFont && audio.builtin?'<button id="defaultFont">恢复内置</button>':'')+
-    '<button id="loadSF" class="outlined">'+icon('open')+' 载入 SF2</button></div>'+
-    '<div class="bankLoad" hidden role="status"><span></span><progress aria-label="音色读取进度" max="100"></progress></div>'+
-    '<div class="find">'+icon('search')+'<input id="query" placeholder="搜索乐器、旧音色名或 Bank:Program" autocomplete="off"></div>'+
-    '<div id="groups" class="row"><button data-group="legacy">原版乐器</button><button data-group="all">全部</button>'+
-    '<button data-group="drums">鼓组</button><span class="spacer"></span><select id="banks" aria-label="筛选 Bank"></select><small id="hits"></small></div>'+
-    '<div id="presets"></div><div class="footnote" id="regionInfo"></div>',true);
-  if($('defaultFont'))$('defaultFont').onclick=()=>{switchBank(audio.builtin);library(mode,index);};
-  $('loadSF').onclick=()=>{pendingLibrary={mode,index};$('fontFile').click();};
-  const legacy=Project.library.filter(x=>font.index.has(x.patch)).map(x=>font.index.get(x.patch));
-  let group=customFont || !legacy.includes(font.index.get(target.patch))?'all':'legacy';
-  const banks=$('banks');
-  banks.add(new Option('所有 Bank',''));
-  for(const bank of new Set(font.presets.map(p=>p.bank)))banks.add(new Option('Bank '+pad(bank,3),String(bank)));
-  banks.hidden=banks.length<3;
-  banks.onchange=()=>{group='all';renderList();banks.blur();};
-  $('groups').querySelector('[data-group=legacy]').disabled=!legacy.length;
-  $('groups').querySelector('[data-group=drums]').disabled=!font.presets.some(p=>p.bank===128);
-  function describe(p){
-    let min=127,max=0;
-    for(const r of p.regions){min=Math.min(min,r.lo);max=Math.max(max,r.hi);}
-    const layers=new Set(p.regions.map(r=>r.soft+'–'+r.hard));
-    $('regionInfo').textContent=p.name+' · '+p.regions.length+' 个分区 · '+Project.noteName(min)+'–'+Project.noteName(max)+
-      ' · 力度 '+[...layers].slice(0,4).join(' / ')+(layers.size>4?' …':'');
-  }
-  function renderList(){
-    const q=$('query').value.trim().toLowerCase();
-    const list=(q?font.presets:group==='legacy'?legacy:group==='drums'?font.presets.filter(p=>p.bank===128):font.presets).filter(p=>{
-      if(banks.value && p.bank!==Number(banks.value))return false;
-      if(/^\d+:\d+$/.test(q))return q.split(':').map(Number).join(':')===p.key;
-      const i=Project.alias(p.key);
-      return [p.name,p.key,pad(p.bank,3)+':'+pad(p.program,3),i?.name,i?.old,i?.id].join(' ').toLowerCase().includes(q);
-    });
-    for(const b of $$('#groups button'))active(b,!q && b.dataset.group===group);
-    $('hits').textContent=list.length+' 个预设';
-    const box=$('presets');
-    box.replaceChildren();
-    for(const p of list){
-      const alias=Project.alias(p.key);
-      const el=document.createElement('div');
-      el.className='preset'+(target.patch===p.key && ['change','play'].includes(mode)?' chosen':'');
-      if(alias && !customFont)el.style.setProperty('--badge',alias.color);
-      el.innerHTML='<button class="pick"><small>'+pad(p.bank,3)+':'+pad(p.program,3)+'</small><span>'+
-        esc(toneName(p.key))+'</span>'+(alias && !customFont?'<em>'+esc(p.name)+'</em>':'')+
-        (el.classList.contains('chosen')?icon('check'):'')+'</button><button class="audition" title="试听 '+esc(p.name)+'">'+icon('speaker')+'</button>';
-      el.onpointerenter=()=>describe(p);
-      el.querySelector('.audition').onclick=()=>{
-        describe(p);
-        const pitch=p.bank===128?36:60;
-        const r=font.match(p,pitch,s.velocity)[0] || p.regions[0];
-        audio.play({patch:p.key},bound(pitch,r.lo,r.hi),bound(s.velocity,r.soft,r.hard),undefined,.68);
-      };
-      el.querySelector('.pick').onclick=()=>{
-        dialog.close();
-        const existing=s.p.tracks.find(t=>t.patch===p.key);
-        if(mode==='play' && existing){
-          s.choose(s.p.tracks.indexOf(existing));existing.visible=true;
-        }else if(mode==='change' || (mode==='play' && !target.notes.length)){
-          s.allOff();
-          if(target.color===Project.colorFor(target.patch,index))target.color=Project.colorFor(p.key,index);
-          if(target.patch!==p.key)s.overrideProgram(target);
-          target.patch=p.key;
-          target.instrument=alias?.id || 'sf2:'+p.key;
-          target.name='';
-          s.active=index;
-          s.selected.clear();
-        }else{
-          let t=mode==='move' && s.p.tracks.find(t=>t.patch===p.key);
-          if(!t){t=Project.track(p.key,s.p.tracks.length);s.p.tracks.push(t);}
-          if(mode==='move')s.toTrack(t);
-          else {s.active=s.p.tracks.length-1;s.selected.clear();}
-        }
-        s.commit();
-        roll.focusTrack(s.current);
-        requestAnimationFrame(()=>$('tracks').children[s.active]?.scrollIntoView({block:'nearest'}));
-      };
-      box.append(el);
-    }
-    if(!list.length)box.textContent='没有匹配的预设';
-    const selected=box.querySelector('.chosen');
-    if(selected)box.scrollTop=selected.offsetTop-50;
-    $('regionInfo').textContent=customFont?'外部库优先。缺少的同编号预设使用内置库。':mode==='play'?
-      '点击喇叭试听。优先切到同音色的轨道，保留已有录音。':'点击喇叭试听，点击乐器名选用。编号从 0 开始。';
-  }
-  $('query').oninput=renderList;
-  for (const b of $$('#groups button'))b.onclick=()=>{group=b.dataset.group;banks.value='';$('query').value='';renderList();};
-  renderList();
-  if(matchMedia('(pointer:fine)').matches)$('query').focus();
-}
 let pendingLibrary=null;
 function projectData(compact=false){
-  return Project.json(s.p,audio.font?.filename,audio.fx,compact?0:2);
+  const tracks=s.p.tracks.map(t=>{
+    const bank=fontFor(t.patch,t);
+    return t.fontId || !bank? t : {...t,fontId:bank.id,fontName:bank.filename};
+  });
+  return Project.json({...s.p,tracks},audio.builtin?.filename || audio.font?.filename,audio.fx,compact?0:2);
 }
 function queueDraft(){
   savedDraft=false;
@@ -660,8 +567,16 @@ function loadProject(project,fx=null,notes=[]){
   if(Number.isFinite(fx?.click))audio.fx.click=bound(fx.click,-60,0);
   audio.update();updateDials();
   roll.fit();
-  if(project.font && project.font!==audio.font?.filename)notes.push('原音色库为 '+project.font+'，可载入同一 SF2');
-  const missing=project.tracks.filter(t=>!patchFor(t.patch));
+  if(project.font && project.font!==stock && project.tracks.some(t=>!t.fontId)){
+    const original=[...audio.banks.values()].filter(f=>f.filename===project.font);
+    if(original.length===1){
+      for(const t of project.tracks)if(!t.fontId && original[0].index.has(t.patch))bindBank(t,original[0]);
+      s.last=s.snapshot();
+    }else notes.push('原音色库为 '+project.font+'，请载入并匹配');
+  }
+  const lost=project.tracks.filter(needsBank);
+  if(lost.length)notes.push(lost.length+' 轨待重连 · 拖入原音色库，或点音色名称重选');
+  const missing=project.tracks.filter(t=>!patchFor(t.patch,t) && !needsBank(t));
   if(missing.length)notes.push(missing.length+' 轨缺少音色，请重新选择');
   toast(notes.length?notes.join(' · '):'已打开 '+project.title+' · '+s.owners.size+' 个音符');
 }
@@ -670,17 +585,7 @@ async function importFile(file,opts=null){
   const ext=file.name.split('.').pop().toLowerCase(), title=file.name.replace(/\.[^.]*$/,'');
   try{
     if(ext==='sf2'){
-      const progress=BankLoader.start(file.name);
-      try{
-        const bytes=await BankLoader.read(file,progress);
-        if(!progress.current())return;
-        const bank=await BankLoader.parse(bytes,progress);
-        if(!progress.current())return;
-        switchBank(bank);
-        library(opts?.mode,opts?.index);
-      }catch(err){
-        if(progress.current())throw err;
-      }finally{progress.end();}
+      return await importBanks([file],opts);
     }else if(ext==='json'){
       const raw=JSON.parse(await file.text());
       loadProject(Project.parse(raw,title),raw.fx);
@@ -706,8 +611,8 @@ function download(midi=false,format=1){
   }catch(err){toast(err.message);}
 }
 $('open').onclick=()=>$('file').click();
-$('file').onchange=e=>{importFile(e.target.files[0]);e.target.value='';};
-$('fontFile').onchange=e=>{importFile(e.target.files[0],pendingLibrary);pendingLibrary=null;e.target.value='';};
+$('file').onchange=e=>{importFiles([...e.target.files]);e.target.value='';};
+$('fontFile').onchange=e=>{importFiles([...e.target.files],pendingLibrary);pendingLibrary=null;e.target.value='';};
 $('fontFile').oncancel=()=>pendingLibrary=null;
 document.addEventListener('dragover',e=>{
   if(e.dataTransfer.types.includes('Files')){e.preventDefault();document.body.classList.add('dropping');}
@@ -718,7 +623,7 @@ document.addEventListener('drop',e=>{
   if(e.dataTransfer.files.length){
     e.preventDefault();
     if(dialog.open)dialog.close();
-    importFile(e.dataTransfer.files[0]);
+    importFiles([...e.dataTransfer.files]);
   }
 });
 $('new').onclick=()=>loadProject(Project.create());
@@ -809,7 +714,7 @@ function editMenu(el,beat=s.beat){
     ['删除',()=>s.remove(),'Delete',empty],null,
     ['设置力度',()=>ask('音符力度','<label>力度 (0–127)<input type="number" min="0" max="127" name="vel" required value="'+
       s.selected.values().next().value.velocity+'"></label>','应用',data=>s.setVelocity(+data.get('vel'))),uniform(n=>n.velocity),empty],
-    ['改变音色',()=>library('move'),uniform(n=>toneName(s.owners.get(n)?.patch)),empty,true],
+    ['改变音色',()=>library('move'),uniform(n=>toneName(s.owners.get(n)?.patch,s.owners.get(n))),empty,true],
     ['音符工具',()=>noteTools(el,beat),'剪辑与渐变'],
     ['控制曲线',()=>Lanes.menu(el),'CC · 弯音'],
     ['MIDI 事件列表',()=>Lanes.list(),'当前通道'],
@@ -915,7 +820,7 @@ function refreshKeyRanges(){
   const patch=s.current.patch,bank=fontFor(patch),preset=patchFor(patch);
   for(const el of $('keyboard').children){
     const pitch=+el.dataset.pitch;
-    const usable=preset && bank.match(preset,pitch,s.velocity).length;
+    const usable=preset && bank.match(preset,Project.pitch(s.current,pitch),s.velocity).length;
     el.classList.toggle('outside',!!preset && !usable);
     el.classList.remove('related');
     el.style.setProperty('--tone',s.current.color);
@@ -924,23 +829,23 @@ function refreshKeyRanges(){
 }
 function describeKey(note,element=null){
   const pitch=note?.pitch ?? note?.midiNote;
-  const patch=note?.track?.patch || s.current.patch,bank=fontFor(patch),preset=patchFor(patch);
+  const t=note?.track || s.owners.get(note) || s.current,patch=t.patch,bank=fontFor(patch,t),preset=patchFor(patch,t);
   const label=$('zoneInfo'),hint=$('keyHint');
   if(!preset || pitch==null){
     label.textContent=preset?preset.regions.length+' 个分区 · '+(bank.low?'24':'16')+' bit':'';
     label.title='';
     return;
   }
-  const regions=bank.match(preset,pitch,note.velocity || s.velocity);
+  const regions=bank.match(preset,Project.pitch(t,pitch),note.velocity || s.velocity);
   const samples=[...new Set(regions.map(r=>r.sample.name).filter(Boolean))];
   const partial=regions.length>1?' · '+regions.length+' 层':'';
-  const name=Project.noteName(pitch);
+  const name=Project.noteName(pitch)+(t.transpose?' → '+Project.noteName(Project.pitch(t,pitch)):'');
   const caption=name+' · '+(regions.length?samples[0]||preset.name:'无采样')+partial;
   label.textContent=caption;label.title=samples.join(' / ');
   if(!element)return;
   const first=regions[0];
   for(const el of $('keyboard').children){
-    const p=+el.dataset.pitch;
+    const p=Project.pitch(t,+el.dataset.pitch);
     el.classList.toggle('related',!!first && p>=first.lo && p<=first.hi);
   }
   hint.textContent=caption;
@@ -1023,7 +928,8 @@ document.addEventListener('keydown',e=>{
     return;
   }
   if(code==='Escape'){
-    if(!chordPanel.hidden)openHarmony(false);
+    if(!$('mixer').hidden)Mixer.open(false);
+    else if(!chordPanel.hidden)openHarmony(false);
     else if($('scope').classList.contains('large'))resizeScope(false);
     else if(document.body.classList.contains('expanded'))$('expand').click();
     else if(!$('effects').hidden)$('rack').click();
@@ -1199,7 +1105,7 @@ function startTrackDrag(e,track,el){
     }else if(zone==='play'){
       s.choose(s.p.tracks.indexOf(track));
       roll.focusTrack(track);
-      toast('演奏音色 · '+toneName(track.patch));
+      toast('演奏音色 · '+toneName(track.patch,track));
     }else roll.draw();
   }
   for(const name of ['pointerup','pointercancel','blur'])window.addEventListener(name,done);

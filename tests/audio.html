@@ -101,6 +101,34 @@ async function main(){
   assert(rms(a,1800,5800)>rms(b,1800,5800)*8 && rms(b,8500,12600)>rms(a,8500,12600)*8,'左右声像变化');
   assert(rms(b,16500,20100)<.0001,'表情归零');
   log('RPN 12 半音 · 弯音前后 '+before.toFixed(2)+' → '+after.toFixed(2)+' Hz · CC10 左右声像和 CC11 归零通过');
+  const dual=async(track,second=false,pitch=60,velocity=64)=>{
+    const ctx=new OfflineAudioContext(2,Math.floor(sr*.85),sr);
+    const sampler=new Sampler(()=>ctx);sampler.font=bank;sampler.fx.room=0;sampler.fx.echo=0;sampler.fx.volume=.12;
+    sampler.banks.set('one',bank);sampler.banks.set('two',new SoundFont(layerFixture({tones:[300,600]})));
+    sampler.play(Project.track('0:4',0,{fontId:'one',...track}),pitch,velocity,0,.27,true);
+    if(second)sampler.play(Project.track('0:4',1,{fontId:'two',pan:1}),60,64,0,.27,true);
+    const result=await ctx.startRendering();
+    return [result.getChannelData(0),result.getChannelData(1)];
+  };
+  const [left,right]=await dual({pan:-1},true);
+  const lf=frequency(left,sr,200),rf=frequency(right,sr,300);
+  assert(Math.abs(lf-200)<4 && Math.abs(rf-300)<4,'同号异库分轨隔离 '+lf+' / '+rf);
+  // The soft layer ends at 64. Moving C4 to C5 is silent. At velocity
+  // 65, moving C3 to C4 enters the hard layer (52–72) and must sound.
+  const [outside]=await dual({transpose:12});
+  assert(rms(outside)===0,'越界时应静音');
+  const [tuned]=await dual({transpose:12,detune:100},false,48,65);
+  assert(rms(tuned)>1e-5,'移入强奏分区时未触发');
+  const tf=frequency(tuned,sr,424);
+  assert(Math.abs(tf-424)<6,'跨区移调与微调 '+tf);
+  const [dry]=await dual({}),[half]=await dual({level:.5});
+  assert(Math.abs(rms(half)/rms(dry)-.5)<.001,'独立音量');
+  for(const k of ['echoSend','roomSend','chorusSend']){
+    const [wet]=await dual({[k]:.75});
+    const diff=Math.max(...wet.map((x,i)=>Math.abs(x-dry[i])));
+    assert(diff>1e-4,'独立效果 '+k);
+  }
+  log('同号分轨 左 '+lf.toFixed(2)+' / 右 '+rf.toFixed(2)+' Hz · 移调微调 '+tf.toFixed(2)+' Hz · 推子与独立效果通过');
   summary.textContent='PASS · '+results.length+' 个预设非静音';
 }
 main().catch(e=>{summary.textContent='FAIL · '+e.message;log(e.stack);});

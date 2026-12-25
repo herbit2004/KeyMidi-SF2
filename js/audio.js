@@ -58,7 +58,7 @@ function modulation(ctx,src,filter,region,key,at) {
 
 // A separate gain stage keeps CC7/11 independent of the SF2 volume envelope.
 // Bend multiplies playbackRate so program LFOs and envelopes can own detune.
-function expressiveVoice(ctx,src,pan,node,filter,region,track,key,at,expression,live){
+function expressiveVoice(ctx,src,pan,node,filter,region,getReturn,key,at,expression,live){
   if(!expression && !live)return {output:node};
   const gain=ctx.createGain(),rate=src.playbackRate.value,cutoff=filter?.frequency.value;
   node.connect(gain);
@@ -86,12 +86,11 @@ function expressiveVoice(ctx,src,pan,node,filter,region,track,key,at,expression,
       set(filter.frequency,bound(cutoff*2**(((cc[74]??64)-64)/16),22,ctx.sampleRate*.48));
       set(filter.Q,bound(((region.resonance||0)/10-3)+((cc[71]??64)-64)/5,-3,20));
     }
-    for(const [ccNo,name] of [[91,'roomSend'],[93,'chorusSend']]){
-      if(!track[name])continue;
+    for(const ccNo of [91,93]){
       let send=ccNo===91?room:chorus;
       if(!send && cc[ccNo]){
         send=ctx.createGain();send.gain.value=0;
-        gain.connect(send).connect(track[name]);
+        gain.connect(send).connect(getReturn(ccNo));
         if(ccNo===91)room=send;else chorus=send;
       }
       set(send?.gain,(cc[ccNo]||0)/127);
@@ -115,10 +114,107 @@ class Sampler {
   constructor(createContext=()=>new AudioContext({latencyHint:'interactive'})) {
     this.createContext=createContext;
     this.voices = new Set();
+    this.banks=new Map();
+    this.mixers=new Map();
     this.fx = {volume:.72, delay:.22, feedback:.24, echo:0, decay:1.55, pre:.012, room:.12, click:-22};
   }
-  bankFor(patch) {
-    return this.font?.index.has(patch) ? this.font : this.builtin;
+  bankFor(patch,track) {
+    // Loading a new file must not silently change a different instrument.
+    // Unbound GM tracks use the bundled set. A pinned missing bank can
+    // temporarily use that same GM patch, never an unrelated user's file.
+    const chosen=track?.fontId?this.banks.get(track.fontId):
+      track && this.builtin?.index.has(patch)?this.builtin:this.font;
+    if(chosen?.index.has(patch))return chosen;
+    if(this.builtin?.index.has(patch))return this.builtin;
+  }
+  dropBank(bank){
+    if(!bank || this.builtin===bank)return;
+    this.banks.delete(bank.id);
+    if(this.font===bank)this.font=this.builtin || this.banks.values().next().value;
+    bank.cache.clear();bank.bytes=0;
+  }
+  // Two independent dry paths feed the live/playback analysers. Only
+  // tracks actually heard get a strip, and sends are made on first use.
+  mixFor(t){
+    let strip=this.mixers.get(t);
+    if(!strip){
+      strip={dry:[],sends:new Map(),midi:new Map()};
+      this.mixers.set(t,strip);
+    }
+    return strip;
+  }
+  route(t,output){
+    const c=this.ctx,pan=c.createStereoPanner(),level=c.createGain();
+    pan.pan.value=t.pan??0;level.gain.value=t.level??1;
+    pan.connect(level).connect(output);
+    return {pan,level};
+  }
+  inputFor(t,playback){
+    const index=Number(playback);
+    if(!t.notes && !t.pan && t.level==null && !t.roomSend && !t.echoSend && !t.chorusSend)return this.buses[index];
+    const strip=this.mixFor(t);
+    if(!strip.dry[index]){
+      const route=strip.dry[index]=this.route(t,this.buses[index]);
+      for(const send of strip.sends.values())route.level.connect(send);
+      if(strip.meter)route.level.connect(strip.meter);
+      this.applyMix(t,true);
+    }
+    return strip.dry[index].pan;
+  }
+  midiSend(t,cc){
+    const strip=this.mixFor(t);
+    if(!strip.midi.has(cc))strip.midi.set(cc,this.route(t,this.enableSend(cc)));
+    return strip.midi.get(cc).pan;
+  }
+  applyMix(t,init=false){
+    const strip=this.mixers.get(t);
+    if(!strip)return;
+    const c=this.ctx;
+    // No scheduling work when another unrelated track was edited.
+    if(!init && strip.last && Object.keys(strip.last).every(k=>strip.last[k]===t[k]))return;
+    strip.last={pan:t.pan,level:t.level,echoSend:t.echoSend,roomSend:t.roomSend,chorusSend:t.chorusSend};
+    const set=(param,value)=>{
+      if(init)param.value=value;
+      else param.setTargetAtTime(value,c.currentTime,.008);
+    };
+    if(!init)for(const r of [...strip.dry,...strip.midi.values()]){
+      if(!r)continue;
+      set(r.pan.pan,t.pan??0);set(r.level.gain,t.level??1);
+    }
+    for(const [name,id] of [['roomSend',91],['chorusSend',93],['echoSend',94]]){
+      let send=strip.sends.get(name);
+      if(!send && t[name]){
+        send=c.createGain();send.gain.value=0;
+        send.connect(this.enableSend(id));
+        strip.sends.set(name,send);
+        for(const route of strip.dry)route?.level.connect(send);
+      }
+      if(send)set(send.gain,t[name]||0);
+    }
+  }
+  meter(t,enabled){
+    const strip=this.mixers.get(t);
+    if(!strip)return;
+    if(enabled && !strip.meter){
+      strip.meter=this.ctx.createAnalyser();strip.meter.fftSize=512;
+      for(const route of strip.dry)route?.level.connect(strip.meter);
+    }else if(!enabled && strip.meter){
+      for(const route of strip.dry)route?.level.disconnect(strip.meter);
+      strip.meter=null;
+    }
+    return strip.meter;
+  }
+  syncMix(tracks){
+    if(!this.mixers.size)return;
+    const keep=new Set(tracks);
+    for(const [t,strip] of this.mixers){
+      if(keep.has(t)){this.applyMix(t);continue;}
+      for(const r of [...strip.dry,...strip.midi.values()]){
+        r?.level.disconnect();r?.pan.disconnect();
+      }
+      for(const send of strip.sends.values())send.disconnect();
+      this.mixers.delete(t);
+    }
   }
   start() {
     if (!this.ctx) {
@@ -167,7 +263,12 @@ class Sampler {
       if(initial)param.value=value;
       else param.setTargetAtTime(value,c.currentTime,.012);
     }
-    if (f.room>0 && this.decay !== f.decay) {
+    if(this.returns.roomSend)this.returns.roomSend.delayTime.setTargetAtTime(f.pre,c.currentTime,.012);
+    if(this.returns.echoSend){
+      this.returns.echoSend.delayTime.setTargetAtTime(f.delay,c.currentTime,.012);
+      this.returns.echoFeedback.gain.setTargetAtTime(f.feedback,c.currentTime,.012);
+    }
+    if ((f.room>0 || this.returns.roomSend) && this.decay !== f.decay) {
       this.decay=f.decay;
       const ir=c.createBuffer(2,Math.round(c.sampleRate*f.decay),c.sampleRate);
       for (let k=0;k<2;k++) {
@@ -175,22 +276,25 @@ class Sampler {
         for (let i=0;i<a.length;i++) a[i]=(Math.random()*2-1)*(1-i/a.length)**3;
       }
       this.reverb.buffer=ir;
+      if(this.returns.roomConvolver)this.returns.roomConvolver.buffer=ir;
     }
   }
   enableSend(cc){
     if(!this.ctx)return;
     const ctx=this.ctx,r=this.returns;
     if(cc===91 && !r.roomSend){
-      r.roomSend=ctx.createConvolver();
-      let ir=this.reverb.buffer;
-      if(!ir){
-        ir=ctx.createBuffer(2,ctx.sampleRate,ctx.sampleRate);
-        for(let k=0;k<2;k++){
-          const data=ir.getChannelData(k);
-          for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*(1-i/data.length)**3;
-        }
-      }
-      r.roomSend.buffer=ir;r.roomSend.connect(this.master);
+      r.roomSend=ctx.createDelay();
+      r.roomSend.delayTime.value=this.fx.pre;
+      r.roomConvolver=ctx.createConvolver();
+      if(!this.reverb.buffer)this.update();
+      r.roomConvolver.buffer=this.reverb.buffer;
+      r.roomSend.connect(r.roomConvolver).connect(this.master);
+    }
+    if(cc===94 && !r.echoSend){
+      r.echoSend=ctx.createDelay(2);r.echoSend.delayTime.value=this.fx.delay;
+      r.echoFeedback=ctx.createGain();r.echoFeedback.gain.value=this.fx.feedback;
+      r.echoSend.connect(r.echoFeedback).connect(r.echoSend);
+      r.echoSend.connect(this.master);
     }
     if(cc===93 && !r.chorusSend){
       r.chorusSend=ctx.createGain();
@@ -200,6 +304,7 @@ class Sampler {
       lfo.connect(depth).connect(delay.delayTime);lfo.start();
       r.chorusSend.connect(delay).connect(this.master);
     }
+    return cc===91?r.roomSend:cc===93?r.chorusSend:r.echoSend;
   }
   control(track,state,e){
     if(e.type==='cc' && e.value>0 && (e.number===91||e.number===93))this.enableSend(e.number);
@@ -224,12 +329,12 @@ class Sampler {
   play(track, pitch, velocity, when, duration, playback=false, matched, expression, program=track.patch) {
     const c=this.start();
     const font=this.bankFor(program,track), preset=font?.index.get(program);
-    if(expression)for(const k of [91,93]){
-      if(expression.initial.cc[k] || expression.changes.some(c=>c.event.type==='cc' && c.event.number===k))this.enableSend(k);
-    }
+    pitch+=track.transpose||0;
     if (!preset || velocity<=0 || track.level===0) return () => {};
     const at=Math.max(c.currentTime,when ?? 0);
     const regions=matched ?? font.match(preset,pitch,velocity);
+    if(!regions.length)return ()=>{};
+    const input=this.inputFor(track,playback);
     const groups=new Set(regions.map(r=>r.group).filter(Boolean));
     for (const v of this.voices) if (v.track===track && groups.has(v.group)) v.stop(at,true);
     const layers=[];
@@ -243,7 +348,7 @@ class Sampler {
       const vel=r.fixedVel >= 0 ? r.fixedVel : velocity;
       const src=c.createBufferSource(), amp=c.createGain(), pan=c.createStereoPanner();
       src.buffer=font.buffer(c,r);
-      src.playbackRate.value=bound(2**(((key-r.root)*r.scale+r.tune)/1200)*r.sample.rate/src.buffer.sampleRate, .001, 512);
+      src.playbackRate.value=bound(2**(((key-r.root)*r.scale+r.tune+(track.detune||0))/1200)*r.sample.rate/src.buffer.sampleRate, .001, 512);
       if (r.mode & 1) {
         src.loop=true;
         src.loopStart=(r.ls-r.start)/src.buffer.sampleRate;
@@ -260,9 +365,9 @@ class Sampler {
       if(mod.tremolo)node=node.connect(mod.tremolo);
       pan.pan.value=bound(r.pan,-1,1);
       node.connect(amp).connect(pan);
-      const controls=expressiveVoice(c,src,pan,pan,filter,r,this.returns,pitch,at,expression,!playback);
-      controls.output.connect(this.buses[Number(playback)]);
-      const peak=bound(r.gain*(vel/127)**1.6*(track.level ?? 1),.000001,2);
+      const controls=expressiveVoice(c,src,pan,pan,filter,r,cc=>this.midiSend(track,cc),pitch-(track.transpose||0),at,expression,!playback);
+      controls.output.connect(input);
+      const peak=bound(r.gain*(vel/127)**1.6,.000001,2);
       const t0=at+seconds(r.delay), t1=t0+seconds(r.attack), t2=t1+seconds(r.hold+r.keyHold*(60-key));
       const decay=seconds(r.decay+r.keyDecay*(60-key));
       const sustain=Math.max(.00001,r.sustain);
