@@ -102,7 +102,11 @@ function selectPreset(mode,index,font,p){
   }else if(mode==='change' || (mode==='play' && !target.notes.length && !target.events.length)){
     s.allOff();
     if(target.color===Project.colorFor(target.patch,index))target.color=Project.colorFor(p.key,index);
-    if(target.patch!==p.key)s.overrideProgram(target);
+    if(target.patch!==p.key){
+      s.overrideProgram(target);
+      if(target.patch.startsWith('128:')!==p.key.startsWith('128:'))target.channel=null;
+      delete target.midiSource;
+    }
     target.patch=p.key;bindBank(target,font);
     target.instrument=Project.alias(p.key)?.id || 'sf2:'+p.key;
     target.visible=true;

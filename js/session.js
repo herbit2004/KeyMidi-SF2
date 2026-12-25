@@ -279,9 +279,14 @@ class Session {
     }
     this.change('live');
   }
-  resolve(t,state){
+  program(t,state){
     if(state?.program==null)return t.patch;
-    return (t.channel===9 || t.patch.startsWith('128:')?128:state.bank)+':'+state.program;
+    const drums=t.channel===9 || (t.channel==null && t.patch.startsWith('128:'));
+    return (drums?128:state.bank)+':'+state.program;
+  }
+  resolve(t,state){
+    const patch=this.program(t,state);
+    return this.audio.localPatch?.(patch,t)??patch;
   }
   layerTargets(pitch,velocity=this.velocity){
     const layers=Project.keyLayers(this.p);
@@ -318,7 +323,7 @@ class Session {
     const start=this.beat;
     const off=this.audio.play(track,pitch,velocity,undefined,undefined,false,regions,
       state?{initial:state,changes:[]}:undefined,program);
-    this.output?.liveOn(id,track,pitch,velocity,program,layered?this.layerTargets():undefined);
+    this.output?.liveOn(id,track,pitch,velocity,this.program(track,state),layered?this.layerTargets():undefined);
     const k={track,pitch,soundingPitch:Project.pitch(track,pitch),velocity,off,held:false};
     this.live.set(id,k);
     if(this.recording && !this.counting){
@@ -477,7 +482,7 @@ class Session {
       }
     }
     this.iteration=pass;
-    this.nextClick=this.map.ceil(beat);
+    this.nextClick=this.map.clickAt(beat);
     this.output?.seek(beat,this.endBeat);
   }
   trigger(n,t,base,now){
@@ -534,13 +539,13 @@ class Session {
       const base=this.origin+this.iteration*this.cycleSeconds;
       const limit=Math.min(this.endBeat,this.map.beat(horizon-base));
       this.output?.schedule(limit,base,this.map,now);
-      if(this.map.seconds(this.nextClick)+base<now-.05)this.nextClick=this.map.ceil(this.map.beat(now-base));
+      if(this.map.seconds(this.nextClick)+base<now-.05)this.nextClick=this.map.clickAt(this.map.beat(now-base));
       while(this.nextClick<limit-1e-8){
         const beat=this.nextClick,m=this.map.meter(beat);
         if(this.metronome && (this.recording || this.cycling || beat<this.length)){
-          this.audio.tick(Math.max(now,base+this.map.seconds(beat)),this.map.locate(beat).part===1);
+          this.audio.tick(Math.max(now,base+this.map.seconds(beat)),Math.abs(beat-this.map.locate(beat).start)<1e-7);
         }
-        this.nextClick=Math.min(m.until,beat+m.unit);
+        this.nextClick=Math.min(m.until,this.map.locate(beat).start+m.bar,beat+m.click);
       }
       // Merge just the 110 ms window. Keep track order on simultaneous
       // starts, including percussion groups and sampler voice stealing.

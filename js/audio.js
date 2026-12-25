@@ -139,6 +139,13 @@ class Sampler {
     this.mixers=new Map();
     this.fx = {volume:.72, delay:.22, feedback:.24, echo:0, decay:1.55, pre:.012, room:.12, click:-22};
   }
+  localPatch(patch,track){
+    // Imported GM/GS/XG variations may not exist in a small starter bank.
+    // A monitoring fallback must never rewrite the original CC/PC stream.
+    if(track?.midiSource==null || track.fontId || this.bankFor(patch,track))return patch;
+    const gm=track.channel===9?'128:0':'0:'+patch.split(':')[1];
+    return this.builtin?.index.has(gm)?gm:patch;
+  }
   bankFor(patch,track) {
     // Loading a new file must not silently change a different instrument.
     // Unbound GM tracks use the bundled set. A pinned missing bank can

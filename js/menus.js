@@ -103,6 +103,7 @@ function installMenus(){
       action(quick,'本地工程库…',()=>{close();LocalProjects.open();},'历史');
       action(quick,'保存工程 JSON',()=>{close();download();},'⌘ S');
       action(quick,'导出 MIDI',()=>{close();download(true);},'.mid');
+      action(quick,'MIDI 导出设置…',()=>{close();midiExport();},'通道');
       action(quick,'导出单轨 MIDI',()=>{close();download(true,0);},'格式 0');
       action(quick,'导出音频…',()=>{close();Bounce.open();},'WAV · ZIP');
     }
@@ -199,4 +200,59 @@ function installMenus(){
     button.onkeydown=e=>{if(e.code==='ArrowRight'){e.stopPropagation();showTones();tones.firstElementChild?.focus();}};
   }
   return {close,sync,submenu,visible:()=>!quick.hidden || !menu.hidden || !tones.hidden};
+}
+
+function midiExport(){
+  if(s.recording)return toast('请先结束录制');
+  modal('导出标准 MIDI',`<form id="smfExport">
+    <div class="smfOptions">
+      <label>文件格式<select id="smfType"><option value="1">格式 1 · 分轨</option><option value="0">格式 0 · 合并</option></select></label>
+      <label>范围<select id="smfScope"><option value="all">所有音轨</option><option value="heard">仅可听音轨</option></select></label>
+      <label>混音<select id="smfMix"><option value="raw">保留原始事件</option><option value="mix">写入推子与移调</option></select></label>
+    </div>
+    <p id="smfHint"></p>
+    <div class="smfHead"><strong id="smfSummary"></strong><label>编号起点<select id="smfBase" aria-label="乐器编号起点"><option value="0">0–127</option><option value="1">1–128</option></select></label></div>
+    <div class="smfScroll"><table><thead><tr><th>音轨</th><th>通道</th><th title="CC 0 / CC 32">Bank 键值</th><th>Program</th></tr></thead><tbody id="smfParts"></tbody></table></div>
+    <p id="smfStatus" role="status"></p>
+    <div class="buttons"><button id="smfCancel" type="button">取消</button><button class="primary" id="smfSave">导出 .mid</button></div>
+  </form>`,true);
+  const form=$('smfExport');
+  $('smfCancel').onclick=()=>dialog.close();
+  let data;
+  function review(){
+    const mix=$('smfMix').value==='mix',audible=$('smfScope').value==='heard';
+    $('smfHint').textContent=(mix?'把移调写进音高，音量、声像、混响和合唱近似写入 CC 7 / 10 / 91 / 93。':
+      '保留原音高、弯音和控制器，忽略混音台的附加调节。')+'MIDI 不含采样和本机效果链。';
+    $('smfStatus').textContent='';$('smfParts').replaceChildren();
+    $('smfSummary').textContent='';$('smfSave').disabled=true;
+    data=null;
+    try{
+      data=Midi.exchange(s.p,{mix,audible});
+      const base=+$('smfBase').value,raw=+$('smfType').value===0;
+      const {channels,project,warnings}=data;
+      const count=new Set(channels.values()).size;
+      $('smfSummary').textContent=(raw?'合并为 1 轨':project.tracks.length+' 个声部')+' · '+count+' 通道 · '+project.ppq+' PPQ';
+      const frag=document.createDocumentFragment();
+      for(const [t,ch] of channels){
+        const el=document.createElement('tr');
+        const [msb,lsb,pg]=Midi.preset(t.patch,ch);
+        const switches=t.events.filter(e=>e.type==='program' && e.beat>0).length;
+        el.innerHTML='<td><i></i><span>'+esc(trackName(t))+'</span></td><td>'+(ch+1)+(ch===9?' 鼓':'')+'</td><td>'+msb[2]+' / '+lsb[2]+'</td><td>'+
+          (pg[1]+base)+(switches?' <small>另有 '+switches+' 次切换</small>':'')+'</td>';
+        el.querySelector('i').style.background=t.color;
+        el.title=trackName(t)+' · '+toneName(t.patch,t)+' · 原始编号 '+pg[1];
+        frag.append(el);
+      }
+      $('smfParts').append(frag);
+      $('smfStatus').textContent=[...warnings,'Bank 显示 MSB / LSB。编号起点只影响查看。'].join('。');
+      $('smfSave').disabled=false;
+    }catch(err){$('smfStatus').textContent=err.message;}
+  }
+  form.onchange=review;review();
+  form.onsubmit=e=>{
+    e.preventDefault();
+    if(!data)return;
+    const format=+$('smfType').value;
+    dialog.close();download(true,format,data.project);
+  };
 }

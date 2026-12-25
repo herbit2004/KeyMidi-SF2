@@ -41,14 +41,14 @@ class MidiPort {
       if(m.note || m.off)continue;
       if(!chasing.has(ch))chasing.set(ch,Project.events.state());
       const ev=Project.events.fromBytes(...d);
-      if(ev && !(kind===11 && d[1]>=120))Project.events.apply(chasing.get(ch),ev);
+      if(ev && !(kind===11 && d[1]>=120 && d[1]!==121))Project.events.apply(chasing.get(ch),ev);
     }
     for(const [ch,st] of chasing){
       if(st.program!=null)this.initial.push(...Midi.preset(st.bank+':'+st.program,ch));
       for(const [num,val] of Object.entries(st.cc)){
         if(val!=null && ![6,38,96,97,98,99,100,101].includes(+num))this.initial.push([176|ch,+num,val]);
       }
-      if(st.range!==2)this.initial.push(...[[101,0],[100,0],[6,Math.floor(st.range)],[38,Math.round(st.range%1*100)],[101,127],[100,127]].map(d=>[176|ch,...d]));
+      for(const [num,val] of Project.events.resumeParameters(st))this.initial.push([176|ch,num,val]);
       this.initial.push(Project.events.bytes({type:'bend',value:st.bend},ch),[208|ch,st.pressure]);
       for(const [note,v] of Object.entries(st.poly))this.initial.push([160|ch,+note,v]);
     }

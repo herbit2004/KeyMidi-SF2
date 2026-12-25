@@ -17,10 +17,11 @@ const demoLink=new URLSearchParams(location.search).get('demo');
 const s=new Session(audio,invalidate,toast,Rhythm.create(Project));
 const prefs={oct:0,tr:0,map:0};
 const keyOffset=()=>prefs.oct*12+prefs.tr;
-const fontFor=(patch,t=s.current)=>audio.bankFor(patch,t);
-const patchFor=(patch,t=s.current)=>fontFor(patch,t)?.index.get(patch);
+const monitorPatch=(patch,t=s.current)=>audio.localPatch(patch,t);
+const fontFor=(patch,t=s.current)=>audio.bankFor(monitorPatch(patch,t),t);
+const patchFor=(patch,t=s.current)=>fontFor(patch,t)?.index.get(monitorPatch(patch,t));
 const presetName=(font,patch)=>(font===audio.builtin && Project.alias(patch)?.name)||font?.index.get(patch)?.name||'未匹配 · '+patch;
-const toneName=(patch,t=s.current)=>presetName(fontFor(patch,t),patch);
+const toneName=(patch,t=s.current)=>presetName(fontFor(patch,t),monitorPatch(patch,t));
 const trackName=t=>t.name || toneName(t.patch,t);
 const needsBank=t=>t.fontId && !audio.banks.has(t.fontId);
 let drawPending=false, pending=new Set(), toastTimer, draftTimer;
@@ -433,7 +434,8 @@ function render(){
     $('tone').style.setProperty('--tone',s.current.color);
     $('patchName').textContent=patchFor(s.current.patch)?.name || '—';
     const fallback=(audio.font!==currentBank || missing) && currentBank===audio.builtin && !!patchFor(s.current.patch);
-    $('patchNo').textContent=(missing?'待重连 · ':'')+(fallback?'内置 · ':'')+'BANK '+pad(+s.current.patch.split(':')[0],3)+'   PATCH '+pad(+s.current.patch.split(':')[1],3);
+    const substitute=monitorPatch(s.current.patch)!==s.current.patch;
+    $('patchNo').textContent=substitute?'GM 代奏 · 原 '+s.current.patch:(missing?'待重连 · ':'')+(fallback?'内置 · ':'')+'BANK '+pad(+s.current.patch.split(':')[0],3)+'   PATCH '+pad(+s.current.patch.split(':')[1],3);
     $('patchName').title=fontFor(s.current.patch)?.filename || '未找到音色';
     refreshKeyRanges();
     renderTracks();
@@ -611,7 +613,7 @@ function trackMenu(el,i){
     ['选中此轨音符',()=>{track.visible=true;s.choose(i);s.selected=new Set(track.notes);s.commit();}],
     ['复制音轨',()=>{
       const clone=structuredClone(track);
-      clone.channel=null;
+      clone.channel=null;delete clone.midiSource;
       if(track.channel!=null)clone.events=structuredClone(s.automation.lanes.get(track).events);
       s.p.tracks.splice(i+1,0,clone);s.active=i+1;s.selected.clear();s.commit();
     }],null,
@@ -667,7 +669,7 @@ let pendingLibrary=null;
 function projectData(compact=false){
   const tracks=s.p.tracks.map(t=>{
     const bank=fontFor(t.patch,t);
-    return t.fontId || !bank? t : {...t,fontId:bank.id,fontName:bank.filename};
+    return t.fontId || !bank || t.midiSource!=null && bank===audio.builtin? t : {...t,fontId:bank.id,fontName:bank.filename};
   });
   return Project.json({...s.p,tracks},audio.builtin?.filename || audio.font?.filename,audio.fx,compact?0:2);
 }
@@ -710,6 +712,8 @@ function loadProject(project,fx=null,notes=[],documentRef={}){
   }
   const lost=project.tracks.filter(needsBank);
   if(lost.length)notes.push(lost.length+' 轨待重连 · 拖入原音色库，或点音色名称重选');
+  const gm=project.tracks.filter(t=>monitorPatch(t.patch,t)!==t.patch);
+  if(gm.length)notes.push(gm.length+' 轨缺少变体，暂用 GM 代奏 · 保留原 MIDI 编号');
   const missing=project.tracks.filter(t=>!patchFor(t.patch,t) && !needsBank(t));
   if(missing.length)notes.push(missing.length+' 轨缺少音色，请重新选择');
   toast(notes.length?notes.join(' · '):'已打开 '+project.title+' · '+s.owners.size+' 个音符');
@@ -733,13 +737,13 @@ async function importFile(file,opts=null){
     else toast(message);
   }
 }
-function download(midi=false,format=1){
+function download(midi=false,format=1,project=s.p){
   if(s.recording)s.stop(false);
   try{
-    const blob=new Blob([midi?Midi.write(s.p,format):projectData()],{type:midi?'audio/midi':'application/json'});
+    const blob=new Blob([midi?Midi.write(project,format):projectData()],{type:midi?'audio/midi':'application/json'});
     const a=document.createElement('a');
     a.href=URL.createObjectURL(blob);
-    a.download=s.p.title.replace(/[\\/:*?"<>|]/g,'_')+(midi?'.mid':'.json');
+    a.download=project.title.replace(/[\\/:*?"<>|]/g,'_')+(midi?'.mid':'.json');
     a.click();
     setTimeout(()=>URL.revokeObjectURL(a.href),60000);
   }catch(err){toast(err.message);}
@@ -783,7 +787,7 @@ $('project').onclick=()=>{
     ['分区与音色…',()=>Layers.open(),'键盘'],
     ['段落与片段…',()=>Sections.open()],
     ['使用说明与快捷键',()=>$('help').click()],
-    null,['保存工程 JSON',()=>download(),'⌘ S'],['导出 MIDI',()=>download(true)],['导出音频…',()=>Bounce.open(),'WAV · ZIP']
+    null,['保存工程 JSON',()=>download(),'⌘ S'],['MIDI 导出设置…',()=>midiExport(),'编号 · 通道'],['导出音频…',()=>Bounce.open(),'WAV · ZIP']
   ]);
 };
 $('add').onclick=()=>library('add');

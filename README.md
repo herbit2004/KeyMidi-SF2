@@ -1,6 +1,6 @@
 # KeyMidi SF2
 
-[打开在线钢琴](https://herbit2004.github.io/KeyMidi-SF2/) · [乐队示范](https://herbit2004.github.io/KeyMidi-SF2/?demo=rhythm) · [吉他独奏与弯音](https://herbit2004.github.io/KeyMidi-SF2/?demo=solo) · [常用交互](#常用交互) · [离线使用](#保存与开发)
+[打开在线钢琴](https://herbit2004.github.io/KeyMidi-SF2/) · [乐队示范](https://herbit2004.github.io/KeyMidi-SF2/?demo=rhythm) · [吉他独奏与弯音](https://herbit2004.github.io/KeyMidi-SF2/?demo=solo) · [常用交互](#常用交互) · [离线使用](#保存与开发) · [交付目标](docs/goals.md) · [MIDI 交换检查表](docs/capabilities.md)
 
 一台在浏览器里运行的多轨钢琴。打开 SF2 就能弹奏、录制、在钢琴卷帘上改音并保存工程。音色解析、合成、波形和和弦分析均在本机完成。无需账号、API 密钥、CDN 或软件包安装。
 
@@ -25,6 +25,12 @@
 | 第 103 小节 · 2:17 | 主题再现，三支管乐合奏 | 右键 BPM 看最后几小节怎样放慢收尾 |
 
 全曲约 3 分 02 秒，降 B 大调，136 小节。旋律根据 [George Gershwin 1930 年版原谱](THIRD_PARTY.md#i-got-rhythm)核对。九个声部由[谱面代码](js/rhythm.js)一次生成普通工程数据，使用内置 TimGM6mb 合成。工程 JSON 保留混音和分段。标准 MIDI 可带走音符、控制事件、速度、调号和段落标记，实际音色随播放器而异。
+
+## 标准 MIDI 交换
+
+从「保存 → MIDI 导出设置」检查原始 Program、Bank 的 MSB / LSB 和通道。支持编号从 0 或 1 开始显示。快速导出保留原音高和事件，设置中可选择只导出可听音轨、将混音台推子与移调写入 MIDI。操作方法和边界见[交换检查表](docs/capabilities.md)。
+
+选择弯音后再次打开「曲线 → 弯音范围」，输入起始拍与半音数。范围用标准 RPN 0 表示。导入的缺失音色变体会优先用 GM 代奏，保留原始音色编号。已用 macOS 自带的标准 MIDI 读写接口核对两个格式，见[验证记录](docs/verification.md)。
 
 ## 段落导航和转调
 

@@ -1596,3 +1596,26 @@ dialog.library{width:min(692px,96vw);background:#202127}
   .toolbar #laneMenu{width:auto;padding-inline:4px;font-size:11px}
   .toolbar #laneMenu span{display:inline}
 }
+
+/* Verify program and channel assignments without changing the score. */
+.smfOptions{display:grid;grid-template-columns:1fr 1fr 1.23fr;gap:12px}
+#smfExport .smfOptions label{display:grid;gap:7px;font-size:12px;color:#b8becb;min-width:0}
+#smfExport select{min-width:0;width:100%;font-size:13px}
+#smfExport p{font-size:12px;line-height:1.65;color:#a8aebb;margin:12px 0}
+.smfHead,.smfHead label{display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:12px}
+.smfHead{margin:18px 0 8px}.smfHead strong{font-weight:520;color:#e5e8ef}
+#smfExport .smfHead label{margin:0;font-size:12px;white-space:nowrap;color:#b2bac9}
+#smfExport .smfHead select{width:auto}
+.smfScroll{max-height:34dvh;overflow:auto;background:#181a20;border-radius:12px;overscroll-behavior:contain}
+.smfScroll table{width:100%;min-width:336px;border-spacing:0;table-layout:fixed;font:12px var(--mono)}
+.smfScroll th,.smfScroll td{text-align:left;padding:9px 8px;vertical-align:middle}
+.smfScroll th{position:sticky;top:0;font:12px system-ui;background:#282b33;color:#aab1c1}
+.smfScroll th:first-child{width:33%}.smfScroll th:nth-child(2){width:16%}
+.smfScroll td:first-child{font:13px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.smfScroll td:first-child i{display:inline-block;width:7px;height:7px;margin:0 8px 2px 4px;border-radius:50%}
+.smfScroll td small{font-size:10px;color:#b8becb}
+.smfScroll tbody tr:hover{background:#34394355}
+@media(max-width:540px){
+  .smfOptions{grid-template-columns:1fr 1fr;gap:6px 12px}.smfOptions label:last-child{grid-column:1/-1}
+  #smfExport .smfHead{flex-wrap:wrap;gap:4px}
+}

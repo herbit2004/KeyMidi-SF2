@@ -88,6 +88,16 @@ const MidiEvents=(()=>{
     }
     return {items,first,between};
   }
+  // FF 58 also carries clocks per metronome tick and notated 32nds per
+  // quarter. Keep uncommon values on the meter that owns them.
+  const defaultClocks=m=>Math.max(1,Math.round(96/(m.denominator||4)));
+  const timingBytes=m=>[m.clickClocks??defaultClocks(m),m.notated32??8];
+  function meterOptions(m,number){
+    const extra={};
+    if(m.clickClocks!=null && m.clickClocks!==defaultClocks(m))extra.clickClocks=number(m.clickClocks,0,255,'节拍器时钟',true);
+    if(m.notated32!=null && m.notated32!==8)extra.notated32=number(m.notated32,0,255,'记谱单位',true);
+    return extra;
+  }
   function clock(p){
     const tempos=[{beat:0,bpm:p.bpm,sec:0}],meters=[];
     const keys=[{beat:0,key:p.key||'C'}];
@@ -100,11 +110,11 @@ const MidiEvents=(()=>{
       const prev=tempos.at(-1);
       tempos.push({...t,sec:prev.sec+(t.beat-prev.beat)*60/prev.bpm});
     }
-    for(const m of [{beat:0,beatsPerMeasure:p.beatsPerMeasure,denominator:p.denominator},...p.meters||[]]){
+    for(const m of [{beat:0,beatsPerMeasure:p.beatsPerMeasure,denominator:p.denominator,clickClocks:p.clickClocks},...p.meters||[]]){
       const prev=meters.at(-1),unit=4/m.denominator;
       const first=prev?prev.first+Math.ceil((m.beat-prev.beat)/prev.bar-1e-8):1;
       if(prev)prev.until=m.beat;
-      meters.push({...m,unit,first,bar:(m.beatsPerMeasure||4)*unit,until:Infinity});
+      meters.push({...m,unit,first,click:m.clickClocks?m.clickClocks/24:unit,bar:(m.beatsPerMeasure||4)*unit,until:Infinity});
     }
     const tempo=b=>last(tempos,b),meter=b=>last(meters,b);
     function seconds(beat){const t=tempo(beat);return t.sec+(beat-t.beat)*60/t.bpm;}
@@ -118,7 +128,11 @@ const MidiEvents=(()=>{
       const m=meter(b),d=byBar?m.bar:m.unit;
       return Math.min(m.until,m.beat+Math.ceil((b-m.beat)/d-1e-8)*d);
     }
-    return {tempos,meters,keys,tempo,meter,signature:b=>last(keys,b),seconds,beat,locate,ceil};
+    function clickAt(b){
+      const m=meter(b),start=locate(b).start;
+      return Math.min(m.until,start+m.bar,start+Math.ceil((b-start)/m.click-1e-8)*m.click);
+    }
+    return {tempos,meters,keys,tempo,meter,clickAt,signature:b=>last(keys,b),seconds,beat,locate,ceil};
   }
   function normalize(obj,number,initial=false){
     const list=(values,fn)=>{
@@ -128,11 +142,12 @@ const MidiEvents=(()=>{
     if(initial){
       const unique=entries=>[...new Map(entries.filter(e=>e.beat>0).map(e=>[e.beat,e])).values()];
       return {
+        ...meterOptions(obj,number),
         ppq:number(obj.ppq??480,1,32767,'PPQ',true),
         tempos:unique(list(obj.tempos,e=>({bpm:number(e.bpm,3.58,6000,'变速')}))),
         meters:unique(list(obj.meters,e=>{
           if(![1,2,4,8,16,32,64,128].includes(e.denominator))throw Error('变拍分母错误');
-          return {beatsPerMeasure:number(e.beatsPerMeasure,1,255,'变拍',true),denominator:e.denominator};
+          return {beatsPerMeasure:number(e.beatsPerMeasure,1,255,'变拍',true),denominator:e.denominator,...meterOptions(e,number)};
         })),
         markers:list(obj.markers,e=>({text:String(e.text??'').slice(0,256),type:e.type===7?7:6}))
       };
@@ -179,11 +194,12 @@ const MidiEvents=(()=>{
     if(type==='cc'){
       if(k===121){
         const {0:msb,32:lsb,7:volume,10:pan}=st.cc;
-        st.cc={0:msb,32:lsb,7:volume,10:pan};st.bend=st.pressure=0;st.poly={};
+        st.cc={0:msb,32:lsb,7:volume,10:pan};st.bend=st.pressure=0;st.poly={};delete st.selector;
         return st;
       }
       st.cc[k]=v;
-      if(k===98||k===99)st.cc[100]=st.cc[101]=127;
+      if(k===98||k===99){st.cc[100]=st.cc[101]=127;st.selector='nrpn';}
+      if(k===100||k===101)st.selector='rpn';
       if(st.cc[101]===0 && st.cc[100]===1 && (k===6 || k===38)){
         const v14=Math.round(st.fine*8192/100+8192);
         st.fine=((k===6?v*128+(v14&127):(v14&16256)+v)-8192)*100/8192;
@@ -199,6 +215,32 @@ const MidiEvents=(()=>{
       st.program=v;st.bank=(st.cc[0]||0)*128+(st.cc[32]||0);
     }else st[type]=v;
     return st;
+  }
+  // RPN data entry affects the last selected parameter. Restore it after
+  // inserting a pitch sensitivity so later data-only CCs keep their meaning.
+  function selector(st){
+    const [hi,lo]=st.selector==='nrpn'?[99,98]:[101,100];
+    return [[hi,st.cc[hi]??127],[lo,st.cc[lo]??127]];
+  }
+  const parameter=(id,msb,lsb)=>[[101,0],[100,id],[6,msb],...(lsb==null?[]:[[38,lsb]])];
+  function rangeEvents(beat,value,st=state()){
+    const cents=Math.max(0,Math.min(12799,Math.round(value*100)));
+    return [...parameter(0,Math.floor(cents/100),cents%100),...selector(st)]
+      .map(([number,value])=>({type:'cc',beat,number,value}));
+  }
+  function resumeParameters(st){
+    const data=[];
+    if(st.range!==2){
+      const amount=Math.round(st.range*100);
+      data.push(...parameter(0,Math.floor(amount/100),amount%100));
+    }
+    if(st.fine){
+      const amount=Math.round(st.fine*8192/100+8192);
+      data.push(...parameter(1,amount>>7,amount&127));
+    }
+    if(st.coarse)data.push(...parameter(2,st.coarse+64));
+    if(data.length || st.selector)data.push(...selector(st));
+    return data;
   }
   function clone(st){return {...st,cc:{...st.cc},poly:{...st.poly}};}
   function lane(events){
@@ -287,7 +329,7 @@ const MidiEvents=(()=>{
     }
     return {lanes,owners,end};
   }
-  return {upper,intervals,compare,clock,signatures,signature,keyBytes,keyName,setKey,
-    normalize,ccNames,label,fromBytes,bytes,state,clone,apply,lane,ramp,keyUp,compile};
+  return {upper,intervals,compare,clock,timingBytes,signatures,signature,keyBytes,keyName,setKey,
+    normalize,ccNames,label,fromBytes,bytes,state,rangeEvents,resumeParameters,clone,apply,lane,ramp,keyUp,compile};
 })();
 if(typeof module!=='undefined')module.exports=MidiEvents;

@@ -48,6 +48,7 @@ const Lanes=(()=>{
       const at=s.beat;
       group(short(chosen)+' · 第 '+formatted(at)+' 拍');
       entries.push(['精确渐变…',()=>precise(at)]);
+      if(chosen.type==='bend')entries.push(['弯音范围…',()=>bendRange(at),spanAt(at)]);
       entries.push(isTime()?['编辑速度…',()=>edit('tempo',activeTime('tempo',at))]:[resetName(),()=>resetAt(at),String(initial())]);
     }
     group(s.current.channel==null?'当前音轨':'通道 '+(s.current.channel+1),'有数据');
@@ -285,7 +286,10 @@ const Lanes=(()=>{
     const events=timeType(type)?array(type):track.events;
     if(timeType(type) && e.beat===0){
       if(type==='tempo')s.p.bpm=e.bpm;
-      else{s.p.beatsPerMeasure=e.beatsPerMeasure;s.p.denominator=e.denominator;}
+      else{
+        s.p.beatsPerMeasure=e.beatsPerMeasure;s.p.denominator=e.denominator;
+        for(const k of ['clickClocks','notated32'])if(e[k]!=null)s.p[k]=e[k];else delete s.p[k];
+      }
       return;
     }
     if(replace||timeType(type)){
@@ -346,6 +350,33 @@ const Lanes=(()=>{
     }
     fields.from.oninput=fields.to.oninput=validate;validate();
   }
+  const spanAt=beat=>'±'+formatted(s.automation.lanes.get(s.current).at(beat).range)+' 半音';
+  function bendRange(at=s.beat){
+    if(s.recording)return toast('请先结束录制');
+    const lane=s.automation.lanes.get(s.current);
+    // Default to the real MIDI tick, preserving high-PPQ positions.
+    const point=Math.round(at*s.p.ppq)/s.p.ppq;
+    ask('弯音范围',number('at','起始拍 · 0 为曲首',point)+
+      number('span','上下各多少半音',+lane.at(point).range.toFixed(2),0,127.99,.01)+
+      '<p>从此处生效，直至下一次范围变化。写入标准 RPN 0，保留原弯音曲线。'+
+      (s.current.channel==null?'':'同一通道的各轨共用。')+'</p>','应用',form=>{
+        const beat=+form.get('at'),value=+form.get('span'),state=lane.at(beat);
+        if(Math.abs(state.range-value)<.0001)return;
+        // Append to the last same-tick owner, even on a shared channel.
+        const index=E.upper(lane.events,beat),last=lane.events[index-1];
+        const track=last?.beat===beat?owner(last):s.current;
+        const at=E.upper(track.events,beat);
+        const msgs=E.rangeEvents(beat,value,state);
+        const recent=track.events.slice(Math.max(0,at-6),at);
+        // Reopen and change a range without piling up duplicate RPN groups.
+        const replace=recent.length===6 && recent.every((e,i)=>e.beat===beat && e.type==='cc' &&
+          e.number===msgs[i].number && (i===2||i===3||e.value===msgs[i].value));
+        track.events.splice(replace?at-6:at,replace?6:0,...msgs);
+        s.commit();toast('弯音范围 · '+spanAt(beat));
+      });
+    const fields=$('ask').elements;
+    fields.at.onchange=()=>{fields.span.value=+lane.at(+fields.at.value).range.toFixed(2);};
+  }
   function resetAt(beat,original){
     if(s.recording)return toast('请先结束录制');
     apply({original,proposed:[{...chosen,beat,value:initial()}]});
@@ -363,6 +394,7 @@ const Lanes=(()=>{
     popup(evt,[
       ...(canRamp()?[['精确渐变…',()=>precise(beat,value),short(chosen)]]:[]),
       ...(canRamp() && !isTime()?[[resetName(),()=>resetAt(beat,value),String(initial())]]:[]),
+      ...(chosen.type==='bend'?[['弯音范围…',()=>bendRange(beat),spanAt(beat)]]:[]),
       [value?'编辑事件':'添加事件',()=>edit(chosen.type,value,at(r,p))],
       ['删除事件',()=>{remove(value);s.commit();},'',!value],
       ['选择曲线',()=>menu(evt),short(chosen)],
@@ -410,7 +442,8 @@ const Lanes=(()=>{
       }else{
         const t=item?owner(item):s.current;
         if(item && !atStart)remove(item,type);
-        const point=type==='meter'?{beat,beatsPerMeasure:val('num'),denominator:val('den')}:
+        const point=type==='meter'?{beat,beatsPerMeasure:val('num'),denominator:val('den'),
+          ...(e.denominator===val('den')?{clickClocks:e.clickClocks,notated32:e.notated32}:{})}:
           type==='tempo'?{beat,bpm:val('bpm')}:{type,beat,value:val('value'),...(data.has('number')?{number:val('number')}:{})};
         insert(point,type,t,false);
       }
@@ -481,5 +514,5 @@ const Lanes=(()=>{
       };
     });
   }
-  return {menu,select,sync,follow,custom,inside,activeTime,markers,draw,hover,context,begin,move,end,wheel,list,editMeter,edit};
+  return {menu,select,sync,follow,custom,inside,activeTime,markers,draw,hover,context,begin,move,end,wheel,list,editMeter,edit,bendRange};
 })();
