@@ -43,7 +43,7 @@ const Harmony=(()=>{
     for(const e of playing)if(pitched(e.t))play.push(e.n.midiNote);
     let first=0,last=Infinity;
     for(const n of selected){
-      if(!pitched(owners.get(n)) || n.velocity===0)continue;
+      if(!pitched(owners.get(n)) || n.muted || n.velocity===0)continue;
       first=Math.max(first,n.startTime);
       last=Math.min(last,n.endTime);
       sel.push(n.midiNote);

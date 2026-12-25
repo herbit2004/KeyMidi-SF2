@@ -75,6 +75,10 @@ const Project = (() => {
     p.denominator=[1,2,4,8,16,32].includes(obj.denominator)?obj.denominator:4;
     if (/^[A-G][#b]?m?$/.test(obj.key)) p.key=obj.key;
     p.font=String(obj.font || '');
+    if(obj.range){
+      const start=number(obj.range.start,0,1e7,'循环起点'),end=number(obj.range.end,start,1e7,'循环终点');
+      if(end-start>=1/16)p.range={start,end};
+    }
     if(obj.tracks.length) p.tracks=obj.tracks.map((t,i)=>{
       if(!Array.isArray(t.notes) || typeof t.instrument!=='string') throw Error('第 '+(i+1)+' 轨格式错误');
       const id=t.instrument;
@@ -87,7 +91,7 @@ const Project = (() => {
         const midiNote=number(n.midiNote,0,127,'音高',true);
         const startTime=number(n.startTime,0,1e7,'起拍');
         const endTime=number(n.endTime ?? startTime+.25,startTime,1e7,'结束拍');
-        return {midiNote,startTime,endTime:endTime>startTime?endTime:startTime+1/480,
+        return {midiNote,startTime,...(n.muted?{muted:true}:{}),endTime:endTime>startTime?endTime:startTime+1/480,
           velocity:number(n.velocity??100,0,127,'力度')};
       });
       return tr;
@@ -100,6 +104,10 @@ const Project = (() => {
   }
   const unit=p=>4/p.denominator;
   const bar=p=>(p.beatsPerMeasure||4)*unit(p);
-  return {library,alias,legacy,keys,colors,colorFor,noteName,create,track,parse,json,unit,bar};
+  function clock(p){
+    const speed=p.bpm/60;
+    return {seconds:b=>b/speed,beat:s=>s*speed};
+  }
+  return {clock,library,alias,legacy,keys,colors,colorFor,noteName,create,track,parse,json,unit,bar};
 })();
 if(typeof module!=='undefined') module.exports=Project;

@@ -292,3 +292,48 @@ test('外部音色键区及力度空洞不加入发声列表',()=>{
     s.noteOn('inside',48,64);assert.equal(s.live.size,1);
   }finally{s.stop();s.allOff();}
 });
+
+const Edits=require('../js/edits');
+test('V1.1 剪刀、合并、静音、渐变、多次复制和单步撤销',()=>{
+  const {s}=stub();
+  s.current.notes.push({midiNote:60,velocity:110,startTime:0,endTime:2});
+  s.commit();s.selectAll();Edits.split(s,.5);
+  assert.deepEqual(comparable(s.current),[[60,0,.5,110],[60,.5,2,110]]);
+  Edits.glue(s);assert.equal(s.current.notes.length,1);
+  Edits.duplicate(s);Edits.duplicate(s);Edits.pitches(s);
+  Edits.ramp(s.selected,4,110,0,10,2);
+  assert.deepEqual(s.current.notes.map(n=>n.velocity),[10,85,110]);
+  s.commit();Edits.mute(s);
+  assert.throws(()=>Midi.write(s.p),/没有可导出/);
+  assert.ok(Project.parse(JSON.parse(Project.json(s.p))).tracks[0].notes.every(n=>n.muted));
+  s.history();assert.equal(s.current.notes.some(n=>n.muted),false);
+});
+test('V1.1 A–B 截断跨界音，区外不发声，每圈重新定位并保留重音',()=>{
+  const {s,sent,ticks,time}=stub();
+  s.current.notes.push(...[[55,0,.5],[60,.5,1.5],[64,2,4],[67,3,4]].map(([midiNote,startTime,endTime])=>({midiNote,startTime,endTime,velocity:75})));
+  s.commit();s.setRange(1,3);s.metronome=true;
+  assert.deepEqual(Project.parse(JSON.parse(Project.json(s.p))).range,{start:1,end:3});
+  try{
+    s.start();for(let i=1;i<=210;i++)time(i/100);
+    near(s.beat,1.2);
+    assert.deepEqual(sent.map(x=>[x.pitch,x.at,x.dur]),[[60,0,.25],[64,.5,.5],[60,1,.25],[64,1.5,.5],[60,2,.25]]);
+    assert.deepEqual(ticks.map(x=>x.time),[0,.5,1,1.5,2]);
+  }finally{s.stop();}
+});
+test('V1.1 预备拍不录音，循环叠录仅从下圈播放，过界长音分段，整次可撤销',()=>{
+  const {s,sent,ticks,time}=stub();
+  s.countIn=1;s.setRange(2,4);
+  try{
+    s.start(true);time(.1);s.noteOn('a',66);time(.2);s.noteOff('a');
+    for(let i=21;i<=200;i++)time(i/100);
+    assert.deepEqual(ticks.map(x=>x.time),[0,.5,1,1.5]);
+    assert.equal(s.current.notes.length,0);
+    time(2.1);s.noteOn('b',60);time(2.3);s.noteOff('b');
+    assert.equal(sent.filter(e=>e.playback).length,0);
+    time(2.8);s.noteOn('z',64);time(3.03);time(3.2);s.noteOff('z');
+    const playback=sent.filter(e=>e.playback);assert.equal(playback.length,1);near(playback[0].at,3.1);
+    s.stop();assert.equal(s.current.notes.length,3);
+    near(s.current.notes[1].endTime,4);near(s.current.notes[2].startTime,2);
+    s.history();assert.equal(s.current.notes.length,0);
+  }finally{s.stop();}
+});

@@ -28,7 +28,7 @@ def build():
     for name, file in [("bankLicense", "GPL-2.0.txt"), ("tonalLicense", "Tonal-LICENSE.txt")]:
         embedded += '\n<template id="' + name + '">' + escape(read("assets/" + file)) + "</template>"
     source = read("index.html")
-    source = source.replace('<link rel="stylesheet" href="style.css">', "<style>\n" + read("style.css") + "\n</style>")
+    source = re.sub(r'<link rel="stylesheet" href="style\.css[^"]*">', lambda _: "<style>\n" + read("style.css") + "\n</style>", source)
     source = re.sub(r'<script src="([^"]+)"></script>', inline, source)
     source = source.replace("<body>", "<body>\n" + embedded)
     # The bank and any future </script> inside code must survive HTML parsing.

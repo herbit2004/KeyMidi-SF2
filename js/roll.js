@@ -39,7 +39,7 @@ class PianoRoll {
     this.center=60;
     this.row=14;
     this.ppb=60;
-    this.ruler=28;
+    this.ruler=40;this.band=14;
     this.gutter=50;
     this.notes=[];
     this.auto=true;
@@ -63,7 +63,7 @@ class PianoRoll {
   get height(){return this.h-this.ruler-this.laneHeight;}
   get top(){return this.center+this.height/this.row/2;}
   get visible(){return (this.w-this.gutter)/this.ppb;}
-  get total(){return Math.max(this.s.length+Project.bar(this.s.p)*2,this.s.beat+4,this.visible*1.2,32);}
+  get total(){return Math.max(Math.max(this.s.length,this.s.p.range?.end||0)+Project.bar(this.s.p)*2,this.s.beat+4,this.visible*1.2,32);}
   x(beat){return this.gutter+(beat-this.left)*this.ppb;}
   y(pitch){return this.ruler+(this.top-pitch-.5)*this.row;}
   resize(){
@@ -82,7 +82,7 @@ class PianoRoll {
   fit(full=false){
     this.left=0;
     const bar=Project.bar(this.s.p);
-    const span=Math.max(8,Math.ceil(this.s.length/bar)*bar || 16);
+    const span=Math.max(8,Math.ceil(Math.max(this.s.length,this.s.p.range?.end||0)/bar)*bar || 16);
     this.ppb=bound((this.w-this.gutter-10)/(full?span:Math.min(this.w<430?8:16,span)),full?.001:3,160);
     let lo=127,hi=0;
     for(const t of this.s.p.tracks)if(t.visible && !t.patch.startsWith('128:')) for(const n of t.notes){
@@ -154,7 +154,7 @@ class PianoRoll {
     this.left=bound(this.left,0,Math.max(0,this.total-this.visible));
     const half=this.height/row/2;
     this.center=bound(this.center,half-.5,127.5-half);
-    c.fillStyle='#181b20';c.fillRect(0,0,w,h);
+    c.fillStyle='#191a22';c.fillRect(0,0,w,h);
     c.textAlign='center';c.textBaseline='middle';
     const line=(x,y,xx,yy,color)=>{
       c.fillStyle=color;c.fillRect(Math.floor(x),Math.floor(y),Math.max(1,xx-x),Math.max(1,yy-y));
@@ -165,9 +165,9 @@ class PianoRoll {
       const y=Math.floor(this.y(pitch)), end=Math.floor(this.y(pitch-1));
       const black=[1,3,6,8,10].includes(pitch%12), natural=pitch%12===0;
       const hot=this.hotPitch===pitch, sounding=this.playKeys.has(pitch);
-      c.fillStyle=black?'#171a1f':'#1e2127';c.fillRect(g,y,w,end-y);
+      c.fillStyle=black?'#111219':'#181a23';c.fillRect(g,y,w,end-y);
       if(hot || sounding){c.fillStyle=hot?'#60dbff14':'#66eaca0f';c.fillRect(g,y,w,end-y);}
-      c.fillStyle=hot||sounding?'#6ce5ff':black?'#1c1e22':'#33373f';
+      c.fillStyle=hot||sounding?'#6ce5ff':black?'#171820':'#292b37';
       c.fillRect(0,y,g-1,end-y-1);
       if(natural)line(g,end-1,w,end-1,'#383c45');
       if(natural || hot || sounding || (row>14 && !black)) {
@@ -177,8 +177,8 @@ class PianoRoll {
       }
     }
     c.restore();
-    c.fillStyle='#26292f';c.fillRect(0,0,w,r-1);
-    c.fillStyle='#191c21';c.fillRect(0,bottom,w,h-bottom);
+    c.fillStyle='#20222c';c.fillRect(0,0,w,r-1);
+    c.fillStyle='#15161e';c.fillRect(0,bottom,w,h-bottom);
     const unit=Project.unit(s.p), bar=Project.bar(s.p);
     let minor=s.snap?s.step:.25;
     while(minor*this.ppb<8) minor*=2;
@@ -191,15 +191,31 @@ class PianoRoll {
       line(x,r-4,x,h,'#ffffff10');
       if(unit*this.ppb>50 && k%(s.p.beatsPerMeasure||4)){
         c.fillStyle='#8d96a3';c.font='10px ui-monospace,monospace';
-        c.fillText(k%(s.p.beatsPerMeasure||4)+1,x+8,r/2);
+        c.fillText(k%(s.p.beatsPerMeasure||4)+1,x+8,(r+this.band)/2);
       }
     });
     lines(bar,(x,k)=>{
-      line(x,r-7,x,h,'#52565f');
+      line(x,r-7,x,h,'#494c5e');
       c.fillStyle='#edf0f6';c.font='bold 12px ui-monospace,monospace';
-      if(k%Math.max(1,Math.ceil(34/(bar*this.ppb)))===0)c.fillText(k+1,x+12,r/2);
+      if(k%Math.max(1,Math.ceil(34/(bar*this.ppb)))===0)c.fillText(k+1,x+12,(r+this.band)/2);
     });
-    c.fillStyle='#a5aebc';c.font='10px ui-monospace,monospace';c.fillText('BAR',g/2,r/2);
+    c.fillStyle='#a5aebc';c.font='10px ui-monospace,monospace';c.fillText('BAR',g/2,(r+this.band)/2);
+    c.fillStyle='#14151c';c.fillRect(0,0,w,this.band);
+    c.font='bold 9px ui-monospace,monospace';c.fillStyle='#8c91a7';c.fillText('A–B',g/2,this.band/2);
+    const range=this.down?.range || s.p.range;
+    if(range){
+      const a=this.x(range.start),b=this.x(range.end),active=s.loop || this.down?.range;
+      c.save();c.beginPath();c.rect(g,0,w-g,h);c.clip();
+      c.fillStyle=active?'#a494ff0d':'#ffffff04';c.fillRect(a,this.band,b-a,h);
+      c.fillStyle=active?'#bcadff':'#5e6377';c.fillRect(a,0,b-a,this.band);
+      for(const x of [a,b])line(x,this.band,x,h,active?'#b7a6ff75':'#ffffff24');
+      c.fillStyle='#1a1928';c.textAlign='center';
+      if(b-a>24){c.fillText('A',a+8,7);c.fillText('B',b-8,7);}
+      if(b-a>138)c.fillText(formatted(range.end-range.start)+' 拍',(a+b)/2,7);
+      c.restore();
+    }else{
+      for(let x=g;x<w;x+=6)line(x,7,x+2,8,'#444756');
+    }
     if(this.lane){
       line(0,bottom,w,bottom,'#434751');
       c.fillStyle='#9da5b2';c.fillText('127',g/2,bottom+11);c.fillText('0',g/2,h-11);
@@ -227,19 +243,20 @@ class PianoRoll {
         if(y+row<r || y>bottom)continue;
         this.notes.push({x,y,width,n,t});
         c.beginPath();c.roundRect(x+.8,y+.7,width,Math.max(2,row-1.4),Math.min(row/4,3));
-        const intensity=Math.min(1,n.velocity/100);
+        const intensity=n.muted?.08:Math.min(1,n.velocity/100);
         c.globalAlpha=dim*(this.down?.type==='hold' && n===this.down.n ? .6 : intensity);
         c.fillStyle=t.color;c.fill();
         c.globalAlpha=dim;
-        if(this.hotTrack===t){
-          if(entries.length<512){c.shadowBlur=7;c.shadowColor=t.color;}
-          c.lineWidth=2;c.strokeStyle=t.color;c.stroke();
-          c.shadowBlur=0;
-        }
+        if(this.hotTrack===t){c.lineWidth=2;c.strokeStyle=t.color;c.stroke();}
         if(this.hotNote===n && !s.selected.size){c.fillStyle='#ffffff32';c.fill();}
         c.lineWidth=chosen?1.5:1;
         c.strokeStyle=chosen?'#ffd352':this.hotNote===n?'#ffffffcc':t.color+'74';
         c.stroke();
+        if(this.playNotes?.has(n)){
+          c.fillStyle='#ffffff55';c.fill();
+          c.strokeStyle='#effaff';c.lineWidth=1.25;c.stroke();
+        }
+        if(n.muted)line(x,y+row/2,x+width,y+row/2+1,'#f6f6fc99');
         if(chosen && s.selected.size===1 && width>=10){
           c.fillStyle='#ffd352';
           c.fillRect(x-1,y-1,4,4);c.fillRect(x+width-1,y-1,4,4);
@@ -260,7 +277,15 @@ class PianoRoll {
       c.fillStyle=s.selected.has(n)?'#ffd352':t.color;
       c.globalAlpha=.68;c.fillRect(x-1.5,y,3,h-y-3);
       c.globalAlpha=1;c.beginPath();c.arc(x,y,this.hotNote===n?4:3,0,Math.PI*2);c.fill();
+      if(this.playNotes?.has(n)){c.fillStyle='#fff';c.fill();}
       if(this.hotNote===n){c.strokeStyle='#fff';c.lineWidth=1;c.stroke();}
+    }
+    if(this.down?.type==='ramp'){
+      const {point:a,now:b,curve}=this.down;
+      c.save();c.beginPath();c.rect(g,bottom,w-g,h-bottom);c.clip();
+      c.beginPath();c.moveTo(a.x,a.y);
+      for(let k=1;k<=40;k++)c.lineTo(a.x+(b.x-a.x)*k/40,a.y+(b.y-a.y)*(k/40)**curve);
+      c.strokeStyle='#fff1b7';c.lineWidth=1.5;c.stroke();c.restore();
     }
     if(this.down?.type==='box'){
       const {point:a,now:b}=this.down;
@@ -334,8 +359,9 @@ class PianoRoll {
   }
   context(e){
     e.preventDefault();
-    if(this.s.recording)return;
+    if(this.s.recording || this.down)return;
     const p=this.point(e), h=this.hit(p);
+    if(p.y<this.ruler)return loopMenu(e);
     if(h && !this.s.selected.has(h.n)){
       this.s.selected=new Set([h.n]);this.s.choose(this.s.p.tracks.indexOf(h.t),false);
     }
@@ -375,6 +401,7 @@ class PianoRoll {
   }
   double(e){
     const p=this.point(e);
+    if(!this.s.recording && p.y<this.band && this.s.p.range){this.s.setRange(null);this.draw();return;}
     if(!this.s.recording && this.tool==='select' && !this.hit(p) && p.x>this.gutter && p.y>this.ruler && p.y<this.h-this.laneHeight){
       const n=this.add(p);
       this.s.audio.play(this.s.current,n.midiNote,n.velocity,undefined,.24);
@@ -398,6 +425,13 @@ class PianoRoll {
     this.hover(d.point,{n:d.n,t:this.s.current},this.info(d.n));
     d.frame=requestAnimationFrame(()=>this.holdFrame(d));
   }
+  bandHit(p){
+    const range=this.s.p.range;
+    if(!range)return 'new';
+    const a=this.x(range.start),b=this.x(range.end);
+    if(Math.min(Math.abs(p.x-a),Math.abs(p.x-b))<=7)return Math.abs(p.x-a)<Math.abs(p.x-b)?'a':'b';
+    return p.x>a && p.x<b?'move':'new';
+  }
   begin(e){
     if(e.button!==0 || this.down)return;
     const s=this.s, p=this.point(e), hit=this.hit(p);
@@ -407,11 +441,21 @@ class PianoRoll {
       previous:new Set(s.selected),active:s.active};
     this.preview.hidden=true;
     const extend=e.shiftKey || e.metaKey || e.ctrlKey;
+    if(p.y<this.ruler && (p.y<this.band || e.shiftKey)){
+      d.type='range';d.startRange=s.p.range;d.edge=e.shiftKey?'new':this.bandHit(p);
+      if(p.x<this.gutter){this.down=null;loopMenu(e);}
+      return;
+    }
     if(p.y<this.ruler){
       d.type='seek';s.seek(s.quantize(p.beat));return;
     }
     if(p.y>=this.h-this.laneHeight){
       const stem=hit;
+      if((!stem || e.shiftKey) && p.x>=this.gutter){
+        d.type='ramp';d.curve=1;
+        d.targets=s.selected.size?[...s.selected]:s.visibleNotes(s.current,this.left,this.left+this.visible);
+        d.saved=d.targets.map(n=>[n,{velocity:n.velocity}]);return;
+      }
       if(stem){
         d.type='velocity';d.n=stem.n;
         if(!s.selected.has(d.n))s.selected=new Set([d.n]);
@@ -421,7 +465,15 @@ class PianoRoll {
       return;
     }
     if(p.x<this.gutter){
+      if(extend){Edits.pitches(s,p.pitch);return;}
       d.type='key';s.noteOn('roll-key',p.pitch);return;
+    }
+    if(this.tool==='split'){
+      if(hit){
+        if(!s.selected.has(hit.n))s.selected=new Set([hit.n]);
+        Edits.split(s,e.altKey?p.beat:s.quantize(p.beat));
+      }
+      return;
     }
     if(this.tool==='erase'){
       d.type='erase';
@@ -438,15 +490,16 @@ class PianoRoll {
     }else if(hit){
       const {n,t}=hit;
       const wasSelected=s.selected.has(n);
-      if(extend){
+      const copy=e.altKey && e.shiftKey;
+      if(extend && !copy){
         if(wasSelected)s.selected.delete(n);else s.selected.add(n);
         s.change('selection');return;
       }
-      if(!wasSelected && !extend)s.selected.clear();
+      if(!wasSelected)s.selected.clear();
       d.deselect=wasSelected && !extend;
       s.selected.add(n);
       s.choose(s.p.tracks.indexOf(t),false);
-      d.type=this.edge(hit,p.x);
+      d.copy=copy;d.type=copy?'move':this.edge(hit,p.x);
       d.n=n;
       d.ref={...n};
       d.saved=[...s.selected].map(note=>[note,{...note}]);
@@ -462,12 +515,17 @@ class PianoRoll {
     const p=this.point(e), d=this.down, s=this.s, h=this.hit(p);
     if(!d){
       const piano=p.x<this.gutter || p.y<this.ruler, lane=p.y>=this.h-this.laneHeight;
+      if(p.y<this.band){
+        const edge=this.bandHit(p);
+        this.canvas.style.cursor=edge==='new'?'crosshair':edge==='move'?'grab':'ew-resize';
+        return this.hover(p,null,'拖动划定循环 · 双击清除');
+      }
       if(lane){
         this.canvas.style.cursor=h?'ns-resize':'default';
-        return h?this.hover(p,h,Project.noteName(h.n.midiNote)+' · 力度 '+h.n.velocity):this.hover();
+        return h?this.hover(p,h,Project.noteName(h.n.midiNote)+' · 力度 '+h.n.velocity):this.hover(p,null,'拖出力度渐变 · Alt 弯曲');
       }
       const edge=h && this.edge(h,p.x);
-      this.canvas.style.cursor=piano?'pointer':lane?'ns-resize':this.tool==='erase'?'crosshair':h?
+      this.canvas.style.cursor=piano?'pointer':this.tool==='split'?'crosshair':lane?'ns-resize':this.tool==='erase'?'crosshair':h?
         (edge==='left'?'w-resize':edge==='right'?'e-resize':'move'):this.tool!=='select'?'crosshair':'default';
       if(p.y<this.ruler)return this.hover();
       this.hover(p,h,h?this.info(h.n):this.tool==='pencil'||this.tool==='hold'?Project.noteName(p.pitch)+' · '+(+p.beat.toFixed(2))+' 拍':null);
@@ -486,6 +544,27 @@ class PianoRoll {
       s.current.visible=d.wasVisible;
       d.n=null;d.type='box';d.saved=new Set();
       this.hover();
+    }
+    if(d.type==='range'){
+      if(!d.dragged)return;
+      const b=snap(p.beat),r=d.startRange;
+      if(d.edge==='a')d.range={start:bound(b,0,r.end-1/16),end:r.end};
+      else if(d.edge==='b')d.range={start:r.start,end:Math.max(b,r.start+1/16)};
+      else if(d.edge==='move'){
+        const start=Math.max(0,snap(r.start+p.beat-a.beat));
+        d.range={start,end:start+r.end-r.start};
+      }else{
+        const start=Math.min(snap(a.beat),b),end=Math.max(snap(a.beat),b);
+        d.range={start,end:Math.max(start+1/16,end)};
+      }
+      this.draw();return;
+    }
+    if(d.type==='ramp' && d.dragged){
+      const val=y=>bound((this.h-4-y)*127/(this.laneHeight-10),0,127);
+      for(const [n,v] of d.saved)n.velocity=v.velocity;
+      d.curve=e.altKey?2:1;
+      Edits.ramp(d.targets,a.beat,val(a.y),p.beat,val(p.y),d.curve);
+      this.hover(p,null,'力度 '+Math.round(val(a.y))+' → '+Math.round(val(p.y)));
     }
     if(d.type==='seek'){s.seek(s.quantize(p.beat));return;}
     if(d.type==='key' && p.pitch!==d.point.pitch){s.noteOff('roll-key');s.noteOn('roll-key',p.pitch);d.point=p;}
@@ -507,6 +586,13 @@ class PianoRoll {
       stretchSelection(d.saved,d.ref,left,snap((left?d.ref.startTime:d.ref.endTime)+p.beat-a.beat));
     }
     if(d.type==='move' && d.dragged){
+      if(d.copy && !d.cloned){
+        d.cloned=true;
+        const index=[...s.selected].indexOf(d.n);
+        d.before=s.p.tracks.map(t=>[t,t.notes.slice()]);
+        Edits.clone(s);
+        d.n=[...s.selected][index];d.saved=[...s.selected].map(n=>[n,{...n}]);
+      }
       const ref=d.ref.startTime;
       let dt=Math.abs(p.x-a.x)>2?snap(ref+p.beat-a.beat)-ref:0, dp=p.pitch-a.pitch;
       for(const [,v] of d.saved){dt=Math.max(dt,-v.startTime);dp=bound(dp,-v.midiNote,127-v.midiNote);}
@@ -553,7 +639,8 @@ class PianoRoll {
       s.selected=d.saved;
       s.seek(s.quantize(d.point.beat));
     }
-    if(d.type==='velocity')s.commit('',true);
+    if(d.type==='range' && d.range)s.setRange(d.range.start,d.range.end);
+    else if(d.type==='velocity' || d.type==='ramp')s.commit('',true);
     else if(['hold','add','erase'].includes(d.type) || d.dragged && d.n)s.commit();
     else s.change('selection');
     this.hover();

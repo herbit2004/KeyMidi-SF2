@@ -11,7 +11,7 @@ const Midi = (() => {
     return result;
   };
   function write(p) {
-    const tracks=p.tracks.filter(t=>t.notes.some(n=>n.velocity>0));
+    const tracks=p.tracks.filter(t=>t.notes.some(n=>!n.muted && n.velocity>0));
     if (!tracks.length) throw Error('没有可导出的音符');
     const channels=new Map(), drums=new Set();
     const bytes=[...ascii('MThd'),0,0,0,6,0,1,...be16(tracks.length+1),1,224];
@@ -40,7 +40,7 @@ const Midi = (() => {
       const data=[0,255,3,...vlq(name.length),...name,0,176|ch,0,bank>>7,0,176|ch,32,bank&127,0,192|ch,pg];
       const events=[];
       for(const n of t.notes) {
-        if (n.velocity<=0) continue;
+        if (n.muted || n.velocity<=0) continue;
         const tick=Math.round(n.startTime*480);
         events.push([tick,144|ch,n.midiNote,Math.max(1,Math.round(n.velocity))],
           [Math.max(tick+1,Math.round(n.endTime*480)),128|ch,n.midiNote,0]);

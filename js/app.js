@@ -61,7 +61,11 @@ function harmonyUpdate(live,heard){
     const current=info||previous;
     $('chordSource').textContent=current?((!info?'上次 · ':'')+current.label+
       (current.kind==='ambiguous'?'候选':current.kind==='partial'?'缺音':current.kind==='match'?'和弦':'')):'和弦识别';
-    $('chordName').textContent=Harmony.headline(current);
+    const symbol=Harmony.headline(current);
+    if($('chordName').textContent!==symbol && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+      $('chordName').animate([{transform:'translateY(4px)',opacity:.45},{transform:'none',opacity:1}],{duration:170,easing:'ease-out'});
+    }
+    $('chordName').textContent=symbol;
     $('quickHarmony').textContent=info && ['ambiguous','match'].includes(info.kind)?Harmony.headline(info):'和弦';
     $('lastPitch').textContent=current?.names.join('  ') || '';
     $('harmony').classList.toggle('past',!info);
@@ -233,6 +237,12 @@ function invalidate(kind){
   }
 }
 function updateHead(){
+  const remaining=s.counting?Math.ceil((s.anchorTime-audio.ctx.currentTime)/s.countStep):0;
+  if(remaining!==updateHead.last){
+    updateHead.last=remaining;
+    $('countdown').hidden=!remaining;
+    $('countdown').textContent=remaining?'预备  '+remaining:'';
+  }
   const b=s.beat, ticks=Math.round(b*480);
   const bar=Project.bar(s.p), unit=Project.unit(s.p);
   const pos=pad(Math.floor(ticks/(bar*480))+1,3)+'.'+pad(Math.floor(ticks%(bar*480)/(unit*480))+1)+'.'+pad(ticks%(unit*480),3);
@@ -303,13 +313,13 @@ function render(){
     active($('record'),s.recording);active($('loop'),s.loop);active($('click'),s.metronome);
     $('record').title=s.recording?'结束录制':'录制';
     $('studio').classList.toggle('recording',s.recording);
-    for(const id of ['loop','home','meter','bpm','add','tone','bank','actions','open','new'])$(id).disabled=s.recording;
+    for(const id of ['loop','take','editNotes','home','meter','bpm','add','tone','bank','actions','open','new'])$(id).disabled=s.recording;
     $('home').disabled=s.recording;
     $('undo').disabled=s.recording || !s.undoList.length;
     $('redo').disabled=s.recording || !s.redoList.length;
   }
   if(full || velocity || dirty.has('selection') || dirty.has('live') || dirty.has('hover') || transport)showSelection();
-  if(full || velocity || dirty.has('selection') || dirty.has('tools'))roll.draw();
+  if(full || velocity || dirty.has('selection') || dirty.has('tools') || transport)roll.draw();
   if(transport && !s.running)roll.follow();
   flyouts.sync();
   refreshLights(true);
@@ -335,7 +345,7 @@ function refreshLights(force=false){
   const live=[...s.live.values()], time=audio.ctx?.currentTime ?? 0;
   const heard=s.playing.filter(e=>e.at<=time && e.until>time);
   const liveSet=new Set(live.map(k=>k.pitch)), playSet=new Set(heard.map(e=>e.n.midiNote));
-  const light=live.map(k=>k.pitch+'-'+k.track.patch+(k.held?'*':'')).join()+'/'+heard.map(e=>e.n.midiNote+'-'+e.t.patch).join()+'/'+s.pedals.size;
+  const light=heard.map(e=>e.at).join()+'|'+live.map(k=>k.pitch+'-'+k.track.patch+(k.held?'*':'')).join()+'/'+heard.map(e=>e.n.midiNote+'-'+e.t.patch).join()+'/'+s.pedals.size;
   if(force || light!==lastKeys)harmonyUpdate(live,heard);
   if(light!==lastKeys){
     lastKeys=light;
@@ -347,6 +357,7 @@ function refreshLights(force=false){
       el.classList.toggle('held',live.some(k=>k.pitch===n && k.held));
     }
     active($('pedal'),s.pedals.size);
+    roll.playNotes=new Set(heard.map(e=>e.n));
     roll.playKeys=new Set([...liveSet,...playSet]);
     roll.draw();
   }
@@ -696,6 +707,59 @@ $('project').onclick=()=>{
 $('add').onclick=()=>library('add');
 $('bank').onclick=$('tone').onclick=()=>library();
 
+function loopSelection(){
+  const r=Edits.bounds(s.selected);
+  if(!r || s.recording)return;
+  s.setRange(r.start,r.end);
+  if(!s.running)s.start();
+  else s.seek(r.start);
+}
+function loopMenu(el){
+  if(s.recording)return;
+  const r=s.p.range;
+  popup(el,[
+    [s.loop?'关闭循环':'开启循环',()=>$('loop').click(),r?'A–B':'整曲'],
+    ['循环选区',loopSelection,'⌘ L',!s.selected.size],
+    ['设置循环区间',()=>{
+      ask('循环区间','<label>起点（拍）<input type="number" step="any" min="0" name="a" value="'+formatted(r?.start??s.beat)+'" required></label><label>终点（拍）<input type="number" step="any" min="0" name="b" value="'+formatted(r?.end??(s.beat+Project.bar(s.p)))+'" required></label><p>从第 0 拍开始计数。开启区间循环后录制可逐圈叠加。</p>','应用',data=>{
+        const a=+data.get('a'),b=+data.get('b');
+        if(b-a<1/16 || b>1e7)return toast('终点应比起点至少晚 1/16 拍');
+        s.setRange(a,b);
+      });
+    },r?formatted(r.start)+'–'+formatted(r.end):'拖动上尺'],
+    ['清除区间',()=>s.setRange(null),'双击上尺',!r],null,
+    ...[0,1,2].map(n=>[n?'预备 '+n+' 小节':'直接录制',()=>{
+      s.countIn=n;$('take').dataset.bars=n||'';toast(n?'录制前预备 '+n+' 小节':'已关闭预备拍');
+    },s.countIn===n?'✓':''])
+  ]);
+}
+$('take').onclick=()=>loopMenu($('take'));
+$('record').oncontextmenu=$('loop').oncontextmenu=e=>{e.preventDefault();loopMenu(e);};
+function duplicate(){
+  Edits.duplicate(s);
+  const r=Edits.bounds(s.selected);
+  if(r && r.end>roll.left+roll.visible){roll.auto=false;roll.left=Math.max(0,r.end-roll.visible*.9);roll.draw();}
+}
+function noteTools(el,beat=s.beat){
+  const none=!s.selected.size;
+  popup(el,[
+    ['连续复制',duplicate,'⌘ D',none],
+    ['从此处切割',()=>Edits.split(s,beat),formatted(beat)+' 拍',none],
+    ['合并同音高',()=>Edits.glue(s),'',s.selected.size<2],
+    ['静音 / 恢复音符',()=>Edits.mute(s),'',none],
+    ['选中同音高',()=>Edits.pitches(s),'',none],null,
+    ['循环选区',loopSelection,'⌘ L',none],
+    ['力度渐变',()=>{
+      const notes=[...s.selected].sort((a,b)=>a.startTime-b.startTime);
+      if(notes[0].startTime===notes.at(-1).startTime)return toast('请选不同起点的音符');
+      ask('力度渐变','<label>开始力度<input name="a" type="number" min="0" max="127" value="'+Math.round(notes[0].velocity)+'" required></label><label>结束力度<input name="b" type="number" min="0" max="127" value="'+Math.round(notes.at(-1).velocity)+'" required></label><label>形状<select name="curve"><option value="1">直线</option><option value="2">先慢后快</option><option value=".5">先快后慢</option></select></label><p>也可以在力度区按住 Shift 直接拖出渐变。</p>','应用',f=>{
+        Edits.ramp(notes,notes[0].startTime,+f.get('a'),notes.at(-1).startTime,+f.get('b'),+f.get('curve'));
+        s.commit('',true);
+      });
+    },'⇧ 拖动',s.selected.size<2]
+  ]);
+}
+$('editNotes').onclick=()=>noteTools($('editNotes'));
 function editMenu(el,beat=s.beat){
   if(s.recording)return;
   const empty=!s.selected.size;
@@ -713,6 +777,7 @@ function editMenu(el,beat=s.beat){
     ['设置力度',()=>ask('音符力度','<label>力度 (0–127)<input type="number" min="0" max="127" name="vel" required value="'+
       s.selected.values().next().value.velocity+'"></label>','应用',data=>s.setVelocity(+data.get('vel'))),uniform(n=>n.velocity),empty],
     ['改变音色',()=>library('move'),uniform(n=>toneName(s.owners.get(n)?.patch)),empty,true],
+    ['音符工具',()=>noteTools(el,beat),'剪辑与渐变'],
     ['移至当前轨',()=>s.toTrack(s.current),'',empty],
     ['全选可见音符',()=>s.selectAll(),'⌘ A']
   ]);
@@ -724,7 +789,7 @@ function placeTool(){
 }
 new ResizeObserver(placeTool).observe($('tools'));
 function tools(){
-  for(const key of ['select','hold','pencil','erase'])active($(key),roll.tool===key);
+  for(const key of ['select','hold','pencil','split','erase'])active($(key),roll.tool===key);
   placeTool();
   active($('magnet'),s.snap);
   flyouts.sync();
@@ -733,7 +798,7 @@ function tools(){
   roll.draw();
 }
 $('actions').onclick=()=>editMenu($('actions'));
-for(const key of ['select','hold','pencil','erase'])$(key).onclick=()=>{roll.tool=key===roll.tool?'select':key;tools();};
+for(const key of ['select','hold','pencil','split','erase'])$(key).onclick=()=>{roll.tool=key===roll.tool?'select':key;tools();};
 $('velocity').onclick=()=>{roll.lane=!roll.lane;roll.resize();tools();};
 $('magnet').onclick=()=>{s.snap=!s.snap;tools();};
 $('meter').onclick=()=>ask('拍号','<label>每小节拍数<input name="num" type="number" value="'+s.p.beatsPerMeasure+
@@ -913,7 +978,7 @@ document.addEventListener('keydown',e=>{
   if(roll.down && (command || code.startsWith('Arrow') || ['Delete','Enter','Home'].includes(code)))return;
   if(command){
     const actions={
-      KeyA:()=>s.selectAll(),KeyC:()=>s.copy(),KeyX:()=>s.copy(true),KeyV:()=>s.paste(),
+      KeyD:duplicate,KeyL:loopSelection,KeyA:()=>s.selectAll(),KeyC:()=>s.copy(),KeyX:()=>s.copy(true),KeyV:()=>s.paste(),
       KeyZ:()=>s.history(e.shiftKey),KeyY:()=>s.history(true),KeyS:()=>download(),KeyO:()=>$('open').click()
     };
     if(actions[code]){e.preventDefault();if(!s.recording && !e.repeat)actions[code]();}
@@ -997,7 +1062,7 @@ let tailUpdate;
 function updateDials(){
   for(const [id,,,min,max,,unit] of dials){
     const v=audio.fx[id],b=$('knob-'+id);
-    b.style.setProperty('--angle',((v-min)/(max-min)*276)+'deg');
+    b.style.setProperty('--value',(v-min)/(max-min));
     b.setAttribute('aria-valuenow',v);
     b.parentNode.querySelector('output').textContent=(unit==='%'?Math.round(v*100):unit==='ms'?Math.round(v*1000):v.toFixed(2))+unit;
   }
@@ -1026,7 +1091,7 @@ function makeDials(){
       queueDraft();
     }
     let drag, moved=false;
-    b.title='选中后滚轮调节，拖动调整，Shift 微调，双击重置';
+    b.title='垂直或水平拖动 · 选中后滚轮调整 · Shift 微调 · 双击重置';
     b.onpointerdown=e=>{
       b.focus();b.setPointerCapture(e.pointerId);
       moved=false;

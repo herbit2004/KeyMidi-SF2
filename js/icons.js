@@ -1,5 +1,7 @@
 'use strict';
 const icons = {
+  split:'M8 8 21 20M8 16 21 4M9 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0Zm0 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
+  edit:'M3 5h7v3H3zM12 10h9v3h-9zM5 16h11v3H5z',
   hold:'M5.5 9a6.5 6.5 0 0 1 13 0v6a6.5 6.5 0 0 1-13 0ZM12 3v7M6 10h12',
   undo:'M8 5 3 10l5 5M4 10h10a6 6 0 0 1 0 12h-3',
   redo:'m16 5 5 5-5 5m4-5H10a6 6 0 0 0 0 12h3',

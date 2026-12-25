@@ -1,0 +1,83 @@
+'use strict';
+
+// All bulk edits operate on notes by identity. Leaving a tool or undoing
+// once returns to the state before the entire gesture, across all tracks.
+const Edits = (()=>{
+  const tick=1/480;
+  function bounds(notes){
+    let start=Infinity,end=-Infinity;
+    for(const n of notes){start=Math.min(start,n.startTime);end=Math.max(end,n.endTime);}
+    return start<end?{start,end}:null;
+  }
+  function clone(s,delta=0){
+    const copies=new Set();
+    for(const n of s.selected){
+      const k={...n,startTime:n.startTime+delta,endTime:n.endTime+delta};
+      s.owners.get(n).notes.push(k);copies.add(k);
+    }
+    s.selected=copies;
+  }
+  function duplicate(s){
+    const r=bounds(s.selected);
+    if(!r)return;
+    clone(s,r.end-r.start);
+    s.commit();
+  }
+  function split(s,beat){
+    let changed=false;
+    for(const n of [...s.selected]){
+      if(n.startTime+tick>beat || n.endTime-tick<beat)continue;
+      const other={...n,startTime:beat};
+      n.endTime=beat;
+      s.owners.get(n).notes.push(other);
+      s.selected.add(other);changed=true;
+    }
+    if(changed)s.commit();else s.notify('请将播放头或剪刀放在音符内部');
+  }
+  function groups(s,byPitch=true){
+    const sorted=new Map();
+    for(const n of s.selected){
+      const t=s.owners.get(n);
+      if(!sorted.has(t))sorted.set(t,new Map());
+      const map=sorted.get(t), key=byPitch?n.midiNote:0;
+      if(!map.has(key))map.set(key,[]);
+      map.get(key).push(n);
+    }
+    return [...sorted.values()].flatMap(map=>[...map.values()].map(ns=>ns.sort((a,b)=>a.startTime-b.startTime)));
+  }
+  function glue(s){
+    const remove=new Set();
+    for(const notes of groups(s)){
+      const first=notes[0];
+      for(const n of notes.slice(1)){
+        first.endTime=Math.max(first.endTime,n.endTime);
+        remove.add(n);s.selected.delete(n);
+      }
+    }
+    if(!remove.size)return s.notify('请选择同一轨道上的同音高音符');
+    for(const t of s.p.tracks)t.notes=t.notes.filter(n=>!remove.has(n));
+    s.commit();
+  }
+  function mute(s){
+    const muted=[...s.selected].some(n=>!n.muted);
+    for(const n of s.selected)if(muted)n.muted=true;else delete n.muted;
+    s.commit();
+  }
+  function pitches(s,pitch){
+    const pitches=pitch==null?new Set([...s.selected].map(n=>n.midiNote)):new Set([pitch]);
+    const tracks=pitch==null?new Set([...s.selected].map(n=>s.owners.get(n))):[s.current];
+    s.selected=new Set();
+    for(const t of tracks)for(const n of t.notes)if(pitches.has(n.midiNote))s.selected.add(n);
+    s.change('selection');
+  }
+  function ramp(notes,x1,y1,x2,y2,curve=1){
+    if(x1===x2)return;
+    for(const n of notes){
+      const u=(n.startTime-x1)/(x2-x1);
+      if(u<-.000001 || u>1.000001)continue;
+      n.velocity=bound(Math.round(y1+(y2-y1)*Math.max(0,u)**curve),0,127);
+    }
+  }
+  return {bounds,clone,duplicate,split,groups,glue,mute,pitches,ramp};
+})();
+if(typeof module!=='undefined')module.exports=Edits;
