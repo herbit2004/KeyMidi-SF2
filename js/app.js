@@ -85,9 +85,18 @@ for(const [i,offset] of [0,1,1,2,2,3,4,4,5,5,6,6].entries()){
 function drawChordMap(info){
   const pitches=previewChord?.pitches.map(n=>n%12) || info?.names.map(n=>Tonal.Note.chroma(n)) || [];
   const map=$('chordMap');
+  const caption=$('chordCaption');
+  const notes=previewChord?.pitches.map(n=>Harmony.midiName(n,s.p.key)) || info?.names || [];
+  caption.hidden=!notes.length;
+  caption.innerHTML='<span>'+esc(previewChord?'预览 '+previewChord.name:info?.kind==='note'?'音高':'组成音')+'</span>'+
+    '<strong>'+esc(notes.join('  '))+'</strong>'+(notes.length>1?'<small>● 最低音</small>':'');
+  map.hidden=!notes.length;
   map.classList.toggle('playback',!previewChord && info?.label==='回放');
   map.classList.toggle('suggested',!!previewChord);
   for(const [i,key] of [...map.children].entries()){
+    const note=notes[pitches.indexOf(i)] || Harmony.midiName(60+i,s.p.key);
+    const label=note.replace(/-?\d+$/,'');
+    if(key.textContent!==label)key.textContent=label;
     key.classList.toggle('inChord',pitches.includes(i));
     key.classList.toggle('lowest',pitches[0]===i);
   }
@@ -100,27 +109,32 @@ function previewKeys(voicing=null){
 }
 function renderHarmony(current){
   const shown=current.length?current:lastHarmony;
-  const descriptions={partial:'音不全，保留其他可能',ambiguous:'候选',disjoint:'所选音符没有共同的发声时段',
-    match:'',note:'单音',unknown:'未找到可靠匹配'};
-  const details=$('chordDetails');
-  drawChordMap(shown[0]);
-  details.replaceChildren();
-  if(!shown.length)details.textContent='同时弹奏或选中几个音符。鼓组不参与和弦识别。';
-  for(const info of shown){
-    const row=document.createElement('div');
-    const ordinary=info.kind==='match';
-    const primary=info.items[0];
-    const symbols=ordinary?[primary.symbol]:info.items.map(i=>i.symbol);
-    row.innerHTML='<small>'+esc((current.length?'':'上次 · ')+info.label+'   '+info.names.join('  '))+'</small><div>'+
-      esc([descriptions[info.kind],symbols.join('  ·  ')].filter(Boolean).join(' · '))+'</div>';
-    if(ordinary){
-      const detail=document.createElement('small');
-      detail.textContent=Harmony.description(primary);
-      if(info.items.length>1)detail.textContent+=' · 另可作 '+info.items.slice(1).map(i=>i.symbol).join('、');
-      row.append(detail);
-    }
-    details.append(row);
+  const info=shown[0],details=$('chordDetails'),others=$('otherSources');
+  const source=v=>(current.length?'':'上次')+v.label;
+  const state={partial:'音不全',ambiguous:'可能的和弦',disjoint:'没有同时发声',unknown:'暂时无法确定',note:'单音'};
+  const origin=$('chordOrigin');
+  origin.textContent=info?source(info):'';
+  chordPanel.classList.toggle('fromPlayback',info?.label==='回放');
+  drawChordMap(info);
+  if(!info){
+    details.innerHTML='<p>同时弹几个音，或在卷帘里选中音符。<br>这里会显示和弦名称与组成音。</p>';
+  }else if(info.kind==='match'){
+    const [main,...rest]=info.items;
+    const more=rest.length?'<details><summary>其他解读</summary><span>'+esc(rest.map(i=>i.symbol).join('、'))+'</span></details>':'';
+    const keep=details.querySelector('details[open]') && details.dataset.symbol===main.symbol;
+    details.innerHTML='<strong>'+esc(main.symbol)+'</strong><div>'+esc(Harmony.description(main))+more+'</div>';
+    details.dataset.symbol=main.symbol;
+    if(keep && more)details.querySelector('details').open=true;
+  }else{
+    const options=info.items.map(i=>i.symbol).join(' 或 ');
+    const label=info.kind==='note'?info.names[0]:state[info.kind];
+    const hint=options?(info.kind==='partial'?'可能是 ':'')+options:
+      info.kind==='disjoint'?'请选择时间有重叠的音符':info.kind==='note'?'单音':info.kind==='partial'?'再加一个音试试':'可调整音符再试';
+    details.innerHTML='<div class="uncertain"><b>'+esc(label)+'</b><span>'+esc(hint)+'</span></div>';
   }
+  others.hidden=shown.length<2;
+  others.innerHTML=shown.slice(1).map(v=>'<div class="row"><span>'+esc(source(v))+'</span><b>'+
+    esc(Harmony.headline(v))+'</b><small>'+esc(v.names.join(' '))+'</small></div>').join('');
   if(![...keyChoice.options].some(o=>o.value===s.p.key))keyChoice.add(new Option(s.p.key,s.p.key));
   keyChoice.value=s.p.key;
   const {contextual,options:suggestions}=Harmony.optionsFor(s.p.key,shown[0]);
@@ -130,10 +144,14 @@ function renderHarmony(current){
     $('suggestions').replaceChildren();
     for(const voicing of suggestions){
       const group=document.createElement('div');
-      group.innerHTML='<button title="试听">'+icon('speaker')+' '+esc(voicing.name)+'</button><button title="在播放头插入 '+esc(voicing.name)+'">'+icon('plus')+'</button>';
+      group.innerHTML='<button title="试听">'+icon('speaker')+' '+esc(voicing.name)+'</button><button title="在播放头插入 '+esc(voicing.name)+'">'+icon('plus')+'插入</button>';
       const [preview,insert]=group.children;
       group.onpointerenter=e=>{if(e.pointerType==='mouse')previewKeys(voicing);};
       group.onpointerleave=()=>previewKeys();
+      group.onfocusin=()=>previewKeys(voicing);
+      group.onfocusout=e=>{if(!group.contains(e.relatedTarget))previewKeys();};
+      preview.setAttribute('aria-label','试听 '+voicing.name);
+      insert.setAttribute('aria-label','插入 '+voicing.name);
       preview.title='试听 '+voicing.name+' · '+voicing.pitches.map(Project.noteName).join(' ');
       preview.onclick=()=>{
         const t=s.current.patch.startsWith('128:')?{patch:'0:0'}:s.current;
@@ -141,6 +159,7 @@ function renderHarmony(current){
       };
       insert.onclick=()=>{
         if(s.running || s.current.patch.startsWith('128:'))return toast('请暂停并选择旋律音轨');
+        if(previewChord)previewKeys();
         const at=s.quantize(s.beat);
         const notes=Harmony.inputNotes(voicing,s.current).map(midiNote=>({midiNote,startTime:at,endTime:at+Number($('chordLength').value)*s.clock.meter(at).unit,velocity:s.velocity}));
         s.current.visible=true;s.current.notes.push(...notes);s.selected=new Set(notes);
@@ -149,7 +168,8 @@ function renderHarmony(current){
       $('suggestions').append(group);
     }
   }
-  $('suggestNote').textContent=(contextual?'按所选调性和根音推荐':'仅列出所选调性的常用和弦')+' · 点击试听，＋ 插入';
+  $('suggestNote').textContent=contextual?'可接在 '+shown[0].items[0].symbol+' 之后':'仅列出调内常用和弦';
+
 }
 function openHarmony(show){
   if(show && !$('mixer').hidden)Mixer.open(false);

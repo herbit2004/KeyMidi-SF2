@@ -315,7 +315,8 @@ window.workflow=async function(report,bundled=false){
   assert(both.every(n=>n>10),'叠加颜色 '+both);
   assert($('chordName').textContent==='C/E','转位 '+$('chordName').textContent);
   $('harmony').click();
-  assert($('chordDetails').textContent.includes('Cm') && $('chordDetails').textContent.includes('C/E'),'演奏与回放分开');
+  assert($('otherSources').textContent.includes('Cm') && $('chordDetails').textContent.includes('C/E'),'演奏与回放分开');
+  assert($('chordOrigin').textContent==='演奏' && $('chordCaption').textContent.includes('E4') && $('chordDetails').textContent.includes('第一转位'),'和弦来源、低音及转位');
   s.sustain('test',true);s.noteOff('g');
   await Motion.settled();
   const viewTime=s.beat,originalData=s.snapshot().data,originalEngine=audio.ctx,originalBank=audio.font;
@@ -334,6 +335,7 @@ window.workflow=async function(report,bundled=false){
   assert(harmonyState[0].kind==='partial' && $('chordName').textContent==='音不全','缺音提示');
   s.noteOn('g',67);s.noteOn('a',57);await wait(120);
   assert(harmonyState[0].kind==='ambiguous' && $('chordName').textContent.includes(' · '),'不唯一标签');
+  assert($('chordDetails').textContent.includes('可能的和弦') && $('chordDetails').textContent.includes('Am7') && $('chordDetails').textContent.includes('C6'),'候选并列显示');
   assert($('suggestNote').textContent.includes('仅列出'),'歧义建议');
   report('和弦助手 · 演奏 C/E 与回放 Cm 分开 · 延音 / 缺音 / Am7 和 C6 双候选');
   $('wave').click();await wait(380);
@@ -357,6 +359,7 @@ window.workflow=async function(report,bundled=false){
   const firstSuggestion=$('suggestions').querySelector('div');
   firstSuggestion.dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse'}));
   assert($$('#keyboard .suggested').length===3 && $$('#chordMap .inChord').length===3,'建议键位预览');
+  assert($('chordCaption').textContent.includes('预览'),'区分预览键位与识别结果');
   firstSuggestion.dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}));
   assert(!$$('#keyboard .suggested').length,'离开还原');
   firstSuggestion.firstElementChild.click();
