@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh"><meta charset="utf-8"><title>KeyMidi 布局检查</title>
+<style>body{margin:0;font:13px system-ui;color:white;background:#111}iframe{border:none;display:block}button{padding:5px}pre{white-space:pre-wrap;max-width:95vw}</style>
+<div id="sizes"></div>
+<pre id="readout"></pre>
+<iframe id="test" allow="autoplay"></iframe>
+<script>
+const frame=document.getElementById('test'),log=document.getElementById('readout'),buttons=document.getElementById('sizes');
+const targets=[[320,680],[390,844],[540,860],[768,1024],[844,390],[852,700],[965,710],[1005,800],[1172,730],[1280,720],[1440,900],[1600,960],[1910,1100]];
+function size(w,h){
+  frame.width=w;frame.height=h;
+}
+function measure(){
+  const doc=frame.contentDocument,r=(el)=>el.getBoundingClientRect(),issues=[];
+  if(!doc?.getElementById('studio'))return;
+  for(const name of ['#studio','header','.toolbar','.controls','.workspace','#effects','#monitor','#scope','.track','#keyboard']){
+    const el=doc.querySelector(name);
+    if(el.scrollWidth>el.clientWidth+1)issues.push(name+' overflow '+(el.scrollWidth-el.clientWidth));
+    for(const child of el.children){
+      if(r(child).width>0 && (r(child).right>r(el).right+2 || r(child).left<r(el).left-2))issues.push(name+' ← '+(child.id||child.className));
+    }
+  }
+  const rect=r(doc.querySelector('#roll'));
+  return frame.width+'×'+frame.height+' · 卷帘 '+Math.round(rect.width)+'×'+Math.round(rect.height)+' · 高度 '+doc.body.scrollHeight+' · '+(issues.join(', ')||'OK');
+}
+let requested=false;
+const btn=(text,action)=>{const b=document.createElement('button');b.textContent=text;b.onclick=()=>{requested=true;action();};buttons.append(b);};
+for(const [w,h] of targets)btn(w+'×'+h,()=>{size(w,h);setTimeout(()=>log.textContent=measure(),150);});
+btn('全部检查',async()=>{
+  log.textContent='';
+  for(const a of targets){
+    size(...a);await new Promise(resolve=>setTimeout(resolve,110));
+    log.textContent+=measure()+'\n';
+  }
+  log.textContent+='检查结束';
+});
+size(1440,900);
+frame.onload=()=>setTimeout(()=>{if(!requested)log.textContent=measure();},160);
+frame.src=location.search==='?offline'?'../local/KeyMidi-SF2.html':'../index.html';
+</script></html>

@@ -1,0 +1,10 @@
+.DS_Store
+local/
+*.sf2
+*.sf3
+*.wav
+*.mid
+*.midi
+__pycache__/
+*.pyc
+!assets/TimGM6mb.sf2

@@ -1,0 +1,71 @@
+# 旧工程兼容与 SF2 映射
+
+依据 [旧版 instruments.json](https://github.com/herbit2004/KEYS-MIDI/blob/52fbdb881eb20a3fc0fca92042761addb70bd43b/instruments.json) 中的乐器 ID 匹配。旧配置里的 17 个采样器、5 个合成器在演奏面板中都有入口。钢琴、吉他等变体按用途分配到 TimGM6mb 的不同预设，声音会随新库改变。编号均从 0 开始。
+
+| 旧名称 | 原 instrument | 原 MIDI Program | 新入口 | Bank:Program | SF2 名称 | 分区数 |
+|---|---|---:|---|---|---|---:|
+| 采样钢琴 | `sampledPiano` | 0 | 三角钢琴 | `0:0` | Piano 1 | 33 |
+| 采样老钢琴 | `sampledOldPiano` | 0 | 老式钢琴 | `0:3` | Honky Tonk | 54 |
+| 采样Rhodes | `sampledRhodes` | 4 | Rhodes电钢琴 | `0:4` | E.Piano 1 | 18 |
+| 采样DX7 | `sampledYamahaDX7` | 16 | DX7电钢琴 | `0:5` | E.Piano 2 | 6 |
+| 采样吉他 | `sampledGuitar` | 24 | 钢弦吉他 | `0:25` | Steel Guitar | 9 |
+| 采样吉他2 | `sampledGuitar2` | 24 | 爵士吉他 | `0:26` | Jazz Guitar | 13 |
+| 采样闷音电吉他 | `sampledMutedGuitar` | 25 | 闷音吉他 | `0:28` | Guitar Mutes | 8 |
+| 采样尼龙吉他 | `sampledNylonGuitar` | 25 | 尼龙吉他 | `0:24` | Nylon Guitar | 11 |
+| 采样清音电吉他 | `sampledCleanElectricGuitar` | 27 | 清音电吉他 | `0:27` | Clean Guitar | 7 |
+| 采样贝斯 | `sampledBass` | 32 | 指弹贝斯 | `0:33` | Fingered Bass | 5 |
+| 采样弦乐 | `sampledString` | 48 | 弦乐合奏 | `0:48` | Strings CLP | 18 |
+| 采样小号 | `sampledTrumpet` | 56 | 小号 | `0:56` | SoloTrumpet | 7 |
+| 采样单簧管 | `sampledClarinet` | 71 | 单簧管 | `0:71` | Clarinet | 9 |
+| 采样木琴 | `sampledXylophone` | 13 | 木琴 | `0:13` | Xylophone | 12 |
+| 采样竖琴 | `sampledHarp` | 46 | 竖琴 | `0:46` | Harp LP | 4 |
+| 采样萨克斯风 | `sampledSacphone` | 66 | 次中音萨克斯 | `0:66` | Tenor Sax (TB) v2.3 | 7 |
+| 采样打击乐 | `sampledPercussion` | 0 | 标准鼓组 | `128:0` | Standard | 62 |
+| 合成钢琴 | `piano` | 0 | 明亮钢琴 | `0:1` | Piano 2 | 27 |
+| 合成吉他 | `guitar` | 24 | 泛音吉他 | `0:31` | Guitar Harmonics | 8 |
+| 合成电吉他 | `electricGuitar` | 27 | 过载电吉他 | `0:29` | Overdrive Guitar | 15 |
+| 合成贝斯 | `acousticBass` | 32 | 原声贝斯 | `0:32` | Acoustic Bass | 5 |
+| 合成低音提琴 | `uprightBass` | 43 | 低音提琴 | `0:43` | Contrabass | 5 |
+
+### 还原边界
+
+- [旧音色配置](https://github.com/herbit2004/KEYS-MIDI/blob/52fbdb881eb20a3fc0fca92042761addb70bd43b/instruments.json) 中，17 个采样乐器合计 288 个音高条目，包括 47 个打击乐条目。另有 5 个合成器。新项目使用内置 SF2 的 PCM 采样和生成参数，保留旧 ID 与键位。原来各乐器的单音 WAV、合成器音色及效果链没有随项目分发。
+- 保留了旧版 `sampledSacphone` 的拼法。旧配置有多组吉他共用导出编号，DX7 的编号为 16。新项目按实际预设选取不同吉他，把 DX7 对应到第二种电钢琴。鼓组使用 Bank 128，MIDI 第 10 通道。
+- 老式钢琴、DX7 和合成器等名称表示旧版入口。乐器会使用表中实际的采样，不能保证听感与旧库相同。音符颜色沿用原乐器的色相，深色提高明度。显式指定的音轨颜色优先。
+- 旧版两个键位表各有 41 键。未移调时范围为 MIDI 36 至 76，即 C2 到 E5。映射一的 Z 和映射二的 R 为 C4。八度偏移 ±3，半音偏移 ±11。键位依据 [KeyMapper.js](https://github.com/herbit2004/KEYS-MIDI/blob/52fbdb881eb20a3fc0fca92042761addb70bd43b/js/KeyMapper.js)。
+
+## 工程 JSON
+
+依据[旧版录制与编辑代码](https://github.com/herbit2004/KEYS-MIDI/blob/52fbdb881eb20a3fc0fca92042761addb70bd43b/js/MidiEditor.js)核对字段。以下最小旧格式可以直接导入。
+
+```json
+{
+  "tracks": [{
+    "instrument": "sampledRhodes",
+    "notes": [
+      {"midiNote": 60, "startTime": 1.25, "endTime": 2.0, "velocity": 80, "played": false}
+    ]
+  }],
+  "bpm": 120,
+  "beatsPerMeasure": 4
+}
+```
+
+- 起止位置都以四分音符为一拍，换成秒时乘以 `60 / bpm`。示例中的音在 0.625 秒开始，1 秒结束。新项目保存时添加 ISO 时间戳，并把播放时的临时标志 `played` 重置为 false。旧版未写完的空结束时间按四分之一拍补全。结束早于开始时拒绝导入，零时长按一个 480 PPQN 的 tick 补足。
+- 新增工程字段包括 `title`、`denominator`、`key`、`font` 及 `fx`。音轨可额外包含 `patch`、`name`、`level`、`visible`、`mute`、`solo` 和 `color`。解析时显式 `patch` 优先，再按旧 ID 查表。找不到旧 ID 时默认选用钢琴。旧版之外的音色另用 `sf2:Bank:Program` 标记。
+- 新预设和新字段无法保证由旧程序识别。工程保留 0–127 力度。普通滚轮以 5 为步长，沿用旧版 0–100 区间。Shift 加滚轮、力度条和数值框可编辑至 127。高于 100 的音符有额外亮条。力度 0 的音符保存在 JSON 里，回放及 MIDI 导出时忽略。
+- 载入自选 SF2 会替代所有同 Bank/Program 的音色，缺失编号可回退到内置库。预设存在但当前音高或力度不在任何分区时，该音保留且不发声。JSON 只存音色库文件名和预设编号。需自行保留原 SF2，打开工程时重新选择它。
+
+## MIDI 文件
+
+延续[旧版导出器](https://github.com/herbit2004/KEYS-MIDI/blob/52fbdb881eb20a3fc0fca92042761addb70bd43b/js/MidiExporter.js)的 480 PPQN 和鼓通道约定。
+
+- 可读标准格式 0 / 1，支持 PPQN、运行状态、Bank Select、Program Change、速度、拍号、音符、同音重按和 CC64。踏板会延长对应音符的时长。声道、预设变化拆成对应音轨。
+- 写出格式 1，独立速度轨加有声内容轨。时间对齐 480 PPQN，极短音符保留至少一个 tick。最多使用 15 种旋律预设和 1 种鼓组，多出的音色需保留为工程。通道映射无法涵盖的 Bank/Program 会明确提示。
+- 每个工程只使用首个速度及拍号。自由拍导出按 4/4 处理。暂不支持格式 2、SMPTE 时间、完整速度图、弯音或连续控制器自动化。MIDI 不包含音频采样、效果器及视图状态，其他播放器也可能选择不同音色。要恢复工作状态请优先保存 JSON。
+
+## SF2 引擎
+
+- 支持未压缩的 RIFF sfbk 2.x、16 位 smpl 和可选的 24 位 sm24。解析预设、乐器、分区、键位和力度交集、分层、采样点偏移、根音、调音、声像、循环、力度、音量及调制包络、滤波、部分 LFO 与互斥组。自带库为 2.01、16 位、520 个采样，Bank 0 含 128 个预设，Bank 128 含 8 个鼓组。
+- 音色库二进制一次读入，按触键解析相应区域的 PCM 缓冲。每个库设置约 64 MiB 解码缓存目标，单个过大的采样可超过目标。浏览器最多同时保留 144 个发声层，复杂的多层音色占用多层。
+- 当前读取器不实现完整 SF2 调制矩阵和所有合成器扩展。SF3 压缩音色、外部 ROM 不在支持范围。使用 Web Audio 的滤波、包络、延迟和混响，输出可能与其他播放器有差异。

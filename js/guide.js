@@ -1,0 +1,45 @@
+'use strict';
+
+function license(id,path){
+  const template=$(id);
+  if(template)return '<details class="license"><summary>许可全文</summary><pre>'+esc(template.content.textContent)+'</pre></details>';
+  return '<a href="'+path+'" target="_blank" rel="noopener">许可全文</a>';
+}
+
+$('help').onclick=()=>modal('演奏与编辑',`
+  <div class="guide">
+    <h3>第一次试琴</h3>
+    <p>从和弦练习开始，按 <kbd>Enter</kbd> 播放或暂停。映射一按 <kbd>Z</kbd> <kbd>C</kbd> <kbd>B</kbd> 试弹 C 大三和弦。按住空格延音，点击「延音」锁定。点「释放」立即停音。</p>
+    <p>点「新建」或从工程名的菜单新建空白工程。选择演奏音色，点红圆录制，点方块结束并归位。原有音轨会同步回放，选用新音色时保留已有录音。左侧轨名再点一次可换整轨音色。</p>
+    <details open><summary>琴键与音轨</summary>
+      <p>按住鼠标或手指滑过键盘可连续演奏。键上的短线标出同一采样分区。映射一的中央 C 在 Z，映射二在 R。无选区时，↑ ↓ 调八度，← → 调半音。用 MIDI 按钮可接入支持 Web MIDI 的设备。</p>
+      <p>悬停轨道突出显示音符。点击图标或眼睛可隐藏并静音，右键只显示这轨，再次右键全部显示。拖入列表调顺序，拖出编辑区切换演奏音色。M 单独静音，S 独奏。</p>
+    </details>
+    <details><summary>拖动、框选与力度</summary>
+      <p>双击空白或用画笔添加。鼠标输入工具按住多久就写多长，移出半行改为框选。点击已选音符取消单选，按住 Ctrl、⌘ 或 Shift 加选或减选。按下拖动的那枚音符是移动基准，拖左右边缘按比例拉伸选区。Esc 取消拖动。</p>
+      <p>光标停在已选音符上滚轮调力度，每格 5，范围 0 到 100。越轻越透明，零力度静音。Shift 加滚轮可到 127，也能拖下方力度条或用右键菜单输入数值、切换音色。</p>
+      <p>有选区时 ↑ ↓ 移半音，← → 移四分之一拍，按 Shift 改成半拍。Delete 删除。⌘ 或 Ctrl 搭配 A、C、X、V、Z、Y 分别全选、复制、剪切、粘贴、撤销、重做。</p>
+    </details>
+    <details><summary>时间轴、网格与效果器</summary>
+      <p>单击空白或拖动时间尺定位，Home 回到开头。滚轮上下浏览，Shift 滚轮横移，Ctrl 或 ⌘ 加滚轮围绕鼠标缩放时间，再加 Shift 缩放音高。</p>
+      <p>点磁铁开关吸附，悬停或点旁边的拍数调精度和灵敏度。50% 对齐最近网格，按 Alt 拖动临时忽略吸附。悬停或右击节拍器调音量。速度、拍号和演奏力度都能用滚轮改。</p>
+      <p>点击选中旋钮后可用滚轮调节，也可直接拖动。按 Shift 微调，双击复位。</p>
+    </details>
+    <details><summary>波形与和弦</summary>
+      <p>紫色是演奏和试听，青色是工程回放。点图例只切换波形显示，点击波形放大并沿曲线查看采样值。图中显示混响和主音量前的信号。</p>
+      <p>点底部和弦区查看按键、含延音、回放或选区的各自候选。鼓组不参与分析。选择调性后点和弦试听，点 ＋ 在当前播放头插入。建议使用本机音符和调性规则，不连接外部服务。</p>
+    </details>
+    <details><summary>文件、草稿与兼容性</summary>
+      <p>支持拖入旧版 KeyMidi JSON、标准 MIDI 或未压缩 SF2。保存工程 JSON 保留音轨、速度、效果和预设编号。从工程名菜单可以打开本机最近一次草稿。请另行保留自选 SF2，打开工程时再载入相同文件。</p>
+      <p>外部库会替代所有同编号音色，缺失项优先用内置库补足。MIDI 只携带音符与编号，其他播放器的实际音色可能不同。变速或变拍文件以首个速度和拍号处理。</p>
+    </details>
+    <details><summary>音色、开源组件与许可</summary>
+      <p>TimGM6mb.sf2 · © 2004 Tim Brechbill，© 2010 David Bolton · GPL-2.0-only ·
+      <a href="https://packages.debian.org/trixie/timgm6mb-soundfont" target="_blank" rel="noopener">Debian</a></p>
+      ${license('bankLicense','assets/GPL-2.0.txt')}
+      <p>Tonal.js 6.20.1 · © 2015 danigb · MIT ·
+      <a href="https://github.com/tonaljs/tonal" target="_blank" rel="noopener">GitHub</a></p>
+      ${license('tonalLicense','assets/Tonal-LICENSE.txt')}
+    </details>
+  </div>
+`,true);

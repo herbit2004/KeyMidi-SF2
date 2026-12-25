@@ -1,0 +1,28 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>KeyMidi 操作回归</title>
+<style>
+body{font:14px system-ui;color:#eef6ff;background:#101215}pre{white-space:pre-wrap}button{padding:10px}iframe{width:1280px;height:840px;border:0;transform-origin:0 0;transform:scale(.4)}
+</style>
+<h2 id="result">载入中</h2><button disabled id="go">执行本地交互检查</button><pre id="log"></pre>
+<iframe id="subject" allow="autoplay"></iframe>
+<script>
+const frame=document.getElementById('subject'), result=document.getElementById('result'), go=document.getElementById('go');
+const report=text=>document.getElementById('log').textContent+=text+'\n';
+const bundled=location.search==='?package';
+const timing=location.search==='?timing';
+fetch(bundled?'../local/KeyMidi-SF2.html':'../index.html').then(r=>r.text()).then(html=>{
+  // Substitute local test instrumentation only in this disposable document.
+  const root=new URL('../',location.href).href;
+  frame.srcdoc=html.replace('<head>','<head><base href="'+root+'">')
+    .replaceAll('src="js/','src="'+root+'js/').replaceAll('src="assets/','src="'+root+'assets/')
+    .replace('href="style.css"','href="'+root+'style.css"')
+    .replace('</body>','<script src="'+root+'tests/sf2-fixture.js"><\/script><script src="'+root+'tests/'+(timing?'timing':'workflow')+'.js"><\/script></body>');
+});
+window.loaded=()=>{
+  result.textContent='准备就绪';go.disabled=false;
+  go.onclick=async()=>{
+    go.disabled=true;result.textContent='检查中';
+    try{await frame.contentWindow.workflow(report,bundled);result.textContent='PASS · 浏览器操作回归'+(bundled?' · 内嵌版':'');}
+    catch(e){result.textContent='FAIL · '+e.message;report(e.stack);}
+  };
+};
+</script></html>

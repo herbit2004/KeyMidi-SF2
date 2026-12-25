@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1b1d20">
+<title>KeyMidi SF2 · 多轨钢琴</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%23161719'/%3E%3Cpath stroke='%2349dcfa' stroke-linecap='round' stroke-width='4' d='M8 15v10m8-17v24m8-21v18m8-13v8'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="studio">
+  <header>
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 34 32" aria-hidden="true"><path d="M3 12v9M10 4v24M17 9v14M24 6v20M31 13v7" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>
+      <h1>KeyMidi</h1><span>SF2</span>
+    </div>
+    <div class="rule"></div>
+    <button id="project" title="工程名称和选项"><span id="title"></span><i data-icon="down"></i></button>
+    <div class="row history">
+      <button id="undo" title="撤销  ⌘ Z" data-icon="undo"></button>
+      <button id="redo" title="重做  ⌘ ⇧ Z" data-icon="redo"></button>
+    </div>
+    <div class="spacer"></div>
+    <div class="scopeSlot"><div id="scope" class="scope">
+      <div class="sources">
+        <button id="liveTrace" aria-pressed="true" title="显示或隐藏演奏波形">演奏</button>
+        <button id="playTrace" aria-pressed="true" title="显示或隐藏回放波形">回放</button>
+      </div>
+      <canvas id="wave" aria-label="演奏与回放波形" title="点击展开波形" tabindex="0" role="button"></canvas>
+      <output id="waveReadout" hidden></output>
+      <button id="waveSize" title="展开波形" data-icon="expand"></button>
+    </div></div>
+    <div class="spacer"></div>
+    <button id="new" title="新建空白工程"><i data-icon="plus"></i><span>新建</span></button>
+    <button id="open" class="outlined" title="导入 JSON、MIDI 或 SF2"><i data-icon="open"></i><span>导入</span></button>
+    <button id="save" class="primary" title="保存工程或导出 MIDI"><i data-icon="save"></i><span>保存</span><i data-icon="down"></i></button>
+    <button id="help" title="使用说明和快捷键" data-icon="help"></button>
+  </header>
+  <section id="editor" aria-label="MIDI 编辑器">
+    <div class="toolbar">
+      <div class="row transport">
+        <button id="home" title="回到开头  Home" data-icon="home"></button>
+        <button id="stop" title="停止并归位" data-icon="stop"></button>
+        <button id="play" title="播放 / 暂停  Enter" data-icon="play"></button>
+        <button id="record" title="录制 / 完成录制" data-icon="record"></button>
+        <button id="loop" title="循环回放" data-icon="loop"></button>
+      </div>
+      <div class="lcd row">
+        <output title="小节 · 拍 · tick" id="position">001.01.000</output>
+        <label title="速度 20–300 BPM"><input id="bpm" type="number" min="20" max="300" step="any" aria-label="速度 BPM" value="96"><small>BPM</small></label>
+        <button id="meter" title="每小节拍数与拍号">4/4</button>
+      </div>
+      <button id="click" data-icon="click" title="节拍器 · 悬停或右键调音量"></button>
+      <div class="spacer"></div>
+      <div id="tools" class="seg row" aria-label="编辑工具">
+        <button id="select" data-icon="select" title="选择 / 框选 · 双击空白添加"></button>
+        <button id="hold" data-icon="hold" title="鼠标输入 · 按住计时，移开框选"></button>
+        <button id="pencil" data-icon="pencil" title="画笔 · 点击或拖出音符"></button>
+        <button id="erase" data-icon="erase" title="橡皮 · 删除音符"></button>
+      </div>
+      <div class="row grid-controls">
+        <button id="magnet" data-icon="magnet" title="网格吸附 · 悬停调节"></button>
+        <button id="grid" title="网格、吸附和量化"><span id="precision">1/16</span><i data-icon="down"></i></button>
+      </div>
+      <div class="rule"></div>
+      <div class="row zoom">
+        <button id="out" title="缩小时间轴" data-icon="minus"></button>
+        <button id="fit" title="适应工程范围" data-icon="fit"></button>
+        <button id="in" title="放大时间轴" data-icon="plus"></button>
+      </div>
+      <button id="expand" title="全屏编辑  Esc 退出" data-icon="expand"></button>
+    </div>
+
+    <div class="workspace">
+      <aside>
+        <div class="trackHead"><span>音轨</span><output id="count"></output><span class="spacer"></span>
+          <button id="add" data-icon="plus" title="添加音轨"></button></div>
+        <div id="tracks"></div>
+        <button id="bank" title="选择音色或加载本地 SF2">
+          <i data-icon="bank"></i><span><b id="fontTitle">读取音色中…</b><small id="fontInfo">SoundFont 2</small></span><i data-icon="down"></i>
+        </button>
+      </aside>
+      <div id="rollPane">
+        <canvas id="roll" aria-label="钢琴卷帘，点击时间尺定位，拖动框选，双击空白添加音符"></canvas>
+        <div id="preview" hidden></div><div id="head"></div>
+        <div id="hint" hidden></div>
+        <div id="horizontal"><div></div></div>
+        <div id="vertical"><div></div></div>
+      </div>
+      <aside id="harmonyPanel" hidden aria-label="和弦助手">
+        <div class="row"><b>和弦助手</b><span class="spacer"></span><button id="hideHarmony" title="关闭和弦助手" data-icon="close"></button></div>
+        <div id="chordMap" aria-hidden="true"></div>
+        <div id="chordDetails"></div>
+        <div class="row keyRow"><label for="keyChoice">调内建议</label><select id="keyChoice"></select><span class="spacer"></span>
+          <select id="chordLength" title="插入时长"><option value="1">1 拍</option><option value="2">2 拍</option><option value="4">4 拍</option></select></div>
+        <div id="suggestions"></div>
+        <small id="suggestNote"></small>
+      </aside>
+    </div>
+    <div class="status">
+      <button id="velocity" title="显示或隐藏力度编辑区"><i data-icon="velocity"></i>力度<i data-icon="down"></i></button>
+      <span id="clock"></span><span class="spacer"></span><span id="selection"></span>
+      <button id="quickHarmony" aria-expanded="false" title="和弦助手">和弦</button>
+      <button id="actions" data-icon="more" title="编辑菜单"></button>
+    </div>
+  </section>
+
+  <section class="performance" aria-label="演奏键盘">
+    <div class="controls">
+      <button id="tone" title="选择演奏音色，保留已有录音"><i data-icon="piano"></i><span id="instrument"></span><i data-icon="down"></i></button>
+      <div class="step row"><button data-step="oct,-1" title="降低八度 ↓" data-icon="minus"></button><span>OCT <b id="oct">0</b></span><button data-step="oct,1" title="升高八度 ↑" data-icon="plus"></button></div>
+      <div class="step row"><button data-step="tr,-1" title="降低半音 ←" data-icon="minus"></button><span>TR <b id="tr">0</b></span><button data-step="tr,1" title="升高半音 →" data-icon="plus"></button></div>
+      <button id="reset" data-icon="reset" title="重置八度和半音"></button>
+      <div class="spacer"></div>
+      <label class="vel">力度 <input id="strength" aria-label="演奏力度" type="number" min="1" max="127" value="100"></label>
+      <button id="pedal" title="按住空格延音，点击锁定"><i data-icon="pedal"></i>延音<kbd>Space</kbd></button>
+      <button id="mapping" title="切换电脑键盘映射"><i data-icon="keyboard"></i><span>映射一</span><i data-icon="down"></i></button>
+      <button id="keyWidth" title="放大琴键，可用下方滑块移动键区" aria-pressed="false">宽键</button>
+      <button id="midi" title="连接 MIDI 输入设备"><i data-icon="midi"></i>MIDI</button>
+      <button id="panic" title="释放全部按键和声音  Esc"><i data-icon="panic"></i><span>释放</span></button>
+    </div>
+    <div class="keyBed"><div id="keyboard" role="group" aria-label="虚拟钢琴"></div></div>
+    <div id="keyHint" hidden></div>
+    <input id="keyView" aria-label="横向移动琴键" type="range" min="0" max="100" value="60">
+  </section>
+  <section id="effects" aria-label="效果和主音量">
+    <div class="dialGroup" id="echoControls"></div>
+    <div id="monitor">
+      <div class="readout"><small id="patchNo"></small><strong id="patchName"></strong><small id="zoneInfo"></small></div>
+      <button id="harmony" title="和弦候选与调内建议" aria-expanded="false">
+        <span><small id="chordSource">和弦识别</small><b id="chordName">—</b><small id="lastPitch"></small></span><i data-icon="up"></i>
+      </button>
+    </div>
+    <div class="dialGroup" id="roomControls"></div>
+    <div class="dialGroup" id="volumeControls"></div>
+  </section>
+</main>
+<div id="menu" role="menu" hidden></div>
+<div id="quick" hidden></div>
+<div id="toneMenu" role="menu" hidden></div>
+<div id="trackHint" role="tooltip" hidden><strong></strong><small></small></div>
+<dialog id="dialog"></dialog>
+<div id="toast" role="status" hidden></div>
+<input type="file" hidden accept=".mid,.midi,.json,.sf2" id="file">
+<input type="file" hidden accept=".sf2" id="fontFile">
+<script src="js/sf2.js?v=2"></script>
+<script src="js/audio.js?v=2"></script>
+<script src="js/project.js"></script>
+<script src="js/midi.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/session.js"></script>
+<script src="js/roll.js"></script>
+<script src="assets/tonal.min.js"></script>
+<script src="js/harmony.js"></script>
+<script src="js/scope.js"></script>
+<script src="js/menus.js"></script>
+<script src="js/app.js"></script>
+<script src="js/guide.js"></script>
+</body>
+</html>

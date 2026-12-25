@@ -1,0 +1,562 @@
+'use strict';
+
+// Use the original geometry for every drag frame. A note in the middle of
+// a selection can act as the handle without accumulating rounding errors.
+function stretchSelection(saved,reference,left,beat){
+  let first=Infinity,last=0,shortest=Infinity;
+  for(const [,n] of saved){
+    first=Math.min(first,n.startTime);
+    last=Math.max(last,n.endTime);
+    shortest=Math.min(shortest,n.endTime-n.startTime);
+  }
+  const anchor=left?last:first;
+  const edge=left?reference.startTime:reference.endTime;
+  if(anchor===edge || !shortest)return;
+  const ratio=bound((beat-anchor)/(edge-anchor),Math.min(1,(1/480)/shortest),
+    left?last/(last-first):Infinity);
+  for(const [n,start] of saved){
+    n.startTime=Math.max(0,anchor+(start.startTime-anchor)*ratio);
+    n.endTime=anchor+(start.endTime-anchor)*ratio;
+  }
+}
+if(typeof module!=='undefined')module.exports=stretchSelection;
+
+class PianoRoll {
+  constructor(canvas,session,onHover,onMenu){
+    this.canvas=canvas;
+    this.ctx=canvas.getContext('2d');
+    this.s=session;
+    this.onHover=onHover;
+    this.onMenu=onMenu;
+    this.head=document.getElementById('head');
+    this.preview=document.getElementById('preview');
+    this.hint=document.getElementById('hint');
+    this.horiz=document.getElementById('horizontal');
+    this.vert=document.getElementById('vertical');
+    this.tool='select';
+    this.lane=true;
+    this.left=0;
+    this.center=60;
+    this.row=14;
+    this.ppb=60;
+    this.ruler=28;
+    this.gutter=50;
+    this.notes=[];
+    this.auto=true;
+    this.down=null;
+    this.playKeys=new Set();
+    canvas.onpointerdown=e=>this.begin(e);
+    canvas.onpointermove=e=>this.move(e);
+    canvas.onpointerup=e=>this.end(e);
+    canvas.onpointercancel=e=>this.end(e,true);
+    canvas.onlostpointercapture=e=>this.end(e,true);
+    window.addEventListener('blur',()=>this.cancel());
+    canvas.onpointerleave=()=>{ if(!this.down)this.hover(); };
+    canvas.ondblclick=e=>this.double(e);
+    canvas.oncontextmenu=e=>this.context(e);
+    canvas.addEventListener('wheel',e=>this.wheel(e),{passive:false});
+    this.scrollbar(this.horiz,false);
+    this.scrollbar(this.vert,true);
+    new ResizeObserver(()=>this.resize()).observe(canvas);
+    this.resize();
+  }
+  get height(){return this.h-this.ruler-this.laneHeight;}
+  get top(){return this.center+this.height/this.row/2;}
+  get visible(){return (this.w-this.gutter)/this.ppb;}
+  get total(){return Math.max(this.s.length+Project.bar(this.s.p)*2,this.s.beat+4,this.visible*1.2,32);}
+  x(beat){return this.gutter+(beat-this.left)*this.ppb;}
+  y(pitch){return this.ruler+(this.top-pitch-.5)*this.row;}
+  resize(){
+    const ratio=Math.min(devicePixelRatio||1,2);
+    this.w=this.canvas.clientWidth;
+    this.h=this.canvas.clientHeight;
+    if(!this.w || !this.h)return;
+    this.gutter=this.w<500?36:50;
+    this.canvas.width=this.w*ratio;
+    this.canvas.height=this.h*ratio;
+    this.ctx.setTransform(ratio,0,0,ratio,0,0);
+    this.laneHeight=this.lane?bound(Math.round(this.h*.16),36,72):0;
+    if(this.auto)this.fit();
+    else this.draw();
+  }
+  fit(full=false){
+    this.left=0;
+    const bar=Project.bar(this.s.p);
+    const span=Math.max(8,Math.ceil(this.s.length/bar)*bar || 16);
+    this.ppb=bound((this.w-this.gutter-10)/(full?span:Math.min(this.w<430?8:16,span)),full?.001:3,160);
+    let lo=127,hi=0;
+    for(const t of this.s.p.tracks)if(t.visible && !t.patch.startsWith('128:')) for(const n of t.notes){
+      lo=Math.min(lo,n.midiNote);hi=Math.max(hi,n.midiNote);
+    }
+    this.auto=!full;
+    if(this.s.owners.size){
+      let allLow=127,allHigh=0;
+      for (const [n,t] of this.s.owners) if(t.visible){allLow=Math.min(allLow,n.midiNote);allHigh=Math.max(allHigh,n.midiNote);}
+      if(full || lo>hi || this.height/(allHigh-allLow+3)>=6.7){lo=allLow;hi=allHigh;}
+    }
+    if(lo>hi){lo=52;hi=71;}
+    this.center=(hi+lo)/2;
+    this.row=bound(this.height/(hi-lo+3),full?Math.min(5,this.height/128):6.5,20);
+    this.draw();
+  }
+  focusTrack(t){
+    const values=t.notes.map(n=>n.midiNote).sort((a,b)=>a-b);
+    const pitch=values.length?values[values.length>>1]:t.patch.startsWith('128:')?42:60;
+    if(this.y(pitch)<this.ruler || this.y(pitch)>this.h-this.laneHeight-this.row) {
+      this.center=pitch;
+      this.auto=false;
+    }
+    this.draw();
+  }
+  zoom(factor,vertical=false,point){
+    this.auto=false;
+    if(vertical){
+      const fromCenter=point?(this.ruler+this.height/2-point.y):0;
+      const ref=this.center+fromCenter/this.row;
+      this.row=bound(this.row*factor,Math.max(3,this.height/128),36);
+      this.center=ref-fromCenter/this.row;
+    }else{
+      const origin=point?point.x:this.gutter;
+      const ref=this.left+(origin-this.gutter)/this.ppb;
+      this.ppb=bound(this.ppb*factor,.001,750);
+      this.left=ref-(origin-this.gutter)/this.ppb;
+    }
+    this.draw();
+  }
+  scrollbar(box,vertical){
+    let start;
+    box.onpointerdown=e=>{
+      const r=box.getBoundingClientRect(), length=vertical?r.height:r.width;
+      const pos=vertical?e.clientY:e.clientX;
+      box.setPointerCapture(e.pointerId);
+      if(e.target===box) {
+        const f=(pos-(vertical?r.top:r.left))/length;
+        if(vertical)this.center=127-f*128;
+        else this.left=this.total*f-this.visible/2;
+        this.draw();
+      }
+      this.auto=false;
+      start={pos,length,center:this.center,left:this.left,total:this.total};
+    };
+    box.onpointermove=e=>{
+      if(!start)return;
+      const delta=((vertical?e.clientY:e.clientX)-start.pos)/start.length;
+      if(vertical)this.center=start.center-delta*128;
+      else this.left=start.left+delta*start.total;
+      this.draw();
+    };
+    box.onpointerup=box.onpointercancel=()=>start=null;
+  }
+  draw(){
+    const {s,ctx:c,w,h,row,gutter:g,ruler:r}=this;
+    if(!w || !h)return;
+    const bottom=h-this.laneHeight;
+    this.left=bound(this.left,0,Math.max(0,this.total-this.visible));
+    const half=this.height/row/2;
+    this.center=bound(this.center,half-.5,127.5-half);
+    c.fillStyle='#181b20';c.fillRect(0,0,w,h);
+    c.textAlign='center';c.textBaseline='middle';
+    const line=(x,y,xx,yy,color)=>{
+      c.fillStyle=color;c.fillRect(Math.floor(x),Math.floor(y),Math.max(1,xx-x),Math.max(1,yy-y));
+    };
+    c.save();
+    c.beginPath();c.rect(0,r,w,this.height);c.clip();
+    for(let pitch=Math.min(127,Math.ceil(this.top));pitch>=Math.max(0,this.top-2*half-1);pitch--){
+      const y=Math.floor(this.y(pitch)), end=Math.floor(this.y(pitch-1));
+      const black=[1,3,6,8,10].includes(pitch%12), natural=pitch%12===0;
+      const hot=this.hotPitch===pitch, sounding=this.playKeys.has(pitch);
+      c.fillStyle=black?'#171a1f':'#1e2127';c.fillRect(g,y,w,end-y);
+      if(hot || sounding){c.fillStyle=hot?'#60dbff14':'#66eaca0f';c.fillRect(g,y,w,end-y);}
+      c.fillStyle=hot||sounding?'#6ce5ff':black?'#1c1e22':'#33373f';
+      c.fillRect(0,y,g-1,end-y-1);
+      if(natural)line(g,end-1,w,end-1,'#383c45');
+      if(natural || hot || sounding || (row>14 && !black)) {
+        c.font=(natural?'600 ':'')+bound(Math.floor(row*.77),9,12)+'px ui-monospace, monospace';
+        c.fillStyle=hot||sounding?'#11232b':natural?'#f2f5fa':'#aeb4be';
+        c.fillText(Project.noteName(pitch),g/2,(y+end)/2);
+      }
+    }
+    c.restore();
+    c.fillStyle='#26292f';c.fillRect(0,0,w,r-1);
+    c.fillStyle='#191c21';c.fillRect(0,bottom,w,h-bottom);
+    const unit=Project.unit(s.p), bar=Project.bar(s.p);
+    let minor=s.snap?s.step:.25;
+    while(minor*this.ppb<8) minor*=2;
+    const lines=(every,fn)=>{
+      const stride=Math.max(1,Math.ceil(3/(every*this.ppb)));
+      for(let k=Math.ceil(this.left/every/stride)*stride;k*every<=this.left+this.visible+.0001;k+=stride)fn(this.x(k*every),k);
+    };
+    lines(minor,x=>line(x,r,x,h,'#ffffff09'));
+    lines(unit,(x,k)=>{
+      line(x,r-4,x,h,'#ffffff10');
+      if(unit*this.ppb>50 && k%(s.p.beatsPerMeasure||4)){
+        c.fillStyle='#8d96a3';c.font='10px ui-monospace,monospace';
+        c.fillText(k%(s.p.beatsPerMeasure||4)+1,x+8,r/2);
+      }
+    });
+    lines(bar,(x,k)=>{
+      line(x,r-7,x,h,'#52565f');
+      c.fillStyle='#edf0f6';c.font='bold 12px ui-monospace,monospace';
+      if(k%Math.max(1,Math.ceil(34/(bar*this.ppb)))===0)c.fillText(k+1,x+12,r/2);
+    });
+    c.fillStyle='#a5aebc';c.font='10px ui-monospace,monospace';c.fillText('BAR',g/2,r/2);
+    if(this.lane){
+      line(0,bottom,w,bottom,'#434751');
+      c.fillStyle='#9da5b2';c.fillText('127',g/2,bottom+11);c.fillText('0',g/2,h-11);
+      line(g,bottom+this.laneHeight/2,w,bottom+this.laneHeight/2,'#ffffff12');
+    }
+    this.notes=[];
+    this.stems=[];
+    const active=s.current;
+    const anySolo=s.p.tracks.some(t=>t.visible&&t.solo);
+    const tracks=s.p.tracks.filter(t=>t.visible && t!==active);
+    if(active.visible)tracks.push(active);
+    c.save();c.beginPath();c.rect(g,r,w-g,this.height);c.clip();
+    for(const t of tracks) {
+      const fade=this.hotTrack && this.hotTrack!==t;
+      const dim=fade?.32:(t.mute || (anySolo && !t.solo) || t.level===0)?.45:1;
+      const moving=this.down && ['move','left','right'].includes(this.down.type);
+      const to=this.left+this.visible;
+      const entries=moving?t.notes:s.visibleNotes(t,this.left,to);
+      for(const n of entries) {
+        if(n.endTime<this.left || n.startTime>this.left+this.visible)continue;
+        const x=this.x(n.startTime),y=this.y(n.midiNote);
+        const width=Math.max(4,(n.endTime-n.startTime)*this.ppb-1.6);
+        const chosen=s.selected.has(n);
+        if(this.lane && (t===active || chosen))this.stems.push({x:x+2,y:h-4-(this.laneHeight-10)*n.velocity/127,t,n});
+        if(y+row<r || y>bottom)continue;
+        this.notes.push({x,y,width,n,t});
+        c.beginPath();c.roundRect(x+.8,y+.7,width,Math.max(2,row-1.4),Math.min(row/4,3));
+        const intensity=Math.min(1,n.velocity/100);
+        c.globalAlpha=dim*(this.down?.type==='hold' && n===this.down.n ? .6 : intensity);
+        c.fillStyle=t.color;c.fill();
+        c.globalAlpha=dim;
+        if(this.hotTrack===t){
+          if(entries.length<512){c.shadowBlur=7;c.shadowColor=t.color;}
+          c.lineWidth=2;c.strokeStyle=t.color;c.stroke();
+          c.shadowBlur=0;
+        }
+        if(this.hotNote===n && !s.selected.size){c.fillStyle='#ffffff32';c.fill();}
+        c.lineWidth=chosen?1.5:1;
+        c.strokeStyle=chosen?'#ffd352':this.hotNote===n?'#ffffffcc':t.color+'74';
+        c.stroke();
+        if(chosen && s.selected.size===1 && width>=10){
+          c.fillStyle='#ffd352';
+          c.fillRect(x-1,y-1,4,4);c.fillRect(x+width-1,y-1,4,4);
+        }
+        if(n.velocity>100){
+          c.fillStyle='#ffffffaa';
+          c.fillRect(x+2,y+1,(width-3)*(n.velocity-100)/27,2);
+        }
+        if(row>=13 && width>27) {
+          c.fillStyle=intensity<.55?'#e6f4ff':'#0f1a23';c.textAlign='left';c.font='600 '+Math.min(12,Math.floor(row*.72))+'px ui-monospace,monospace';
+          c.fillText(Project.noteName(n.midiNote),x+5,y+row*.53);
+        }
+      }
+    }
+    c.restore();
+    for(const {x,y,n,t} of this.stems){
+      if(x<g)continue;
+      c.fillStyle=s.selected.has(n)?'#ffd352':t.color;
+      c.globalAlpha=.68;c.fillRect(x-1.5,y,3,h-y-3);
+      c.globalAlpha=1;c.beginPath();c.arc(x,y,this.hotNote===n?4:3,0,Math.PI*2);c.fill();
+      if(this.hotNote===n){c.strokeStyle='#fff';c.lineWidth=1;c.stroke();}
+    }
+    if(this.down?.type==='box'){
+      const {point:a,now:b}=this.down;
+      c.fillStyle='#54d8ff3d';c.strokeStyle='#5bdefa';
+      c.fillRect(a.x,a.y,b.x-a.x,b.y-a.y);c.strokeRect(a.x,a.y,b.x-a.x,b.y-a.y);
+    }
+    this.horiz.style.left=g+'px';
+    this.vert.style.top=r+'px';this.vert.style.bottom=this.laneHeight+'px';
+    const xBar=this.horiz.firstElementChild.style,yBar=this.vert.firstElementChild.style;
+    xBar.width=100*this.visible/this.total+'%';xBar.left=100*this.left/this.total+'%';
+    yBar.height=100*half/64+'%';yBar.top=100*(127.5-this.top)/128+'%';
+    this.cursor();
+  }
+  cursor(){
+    const x=this.x(this.s.beat);
+    this.head.hidden=x<this.gutter || x>this.w;
+    this.head.style.transform='translateX('+x+'px)';
+  }
+  follow(){
+    const beat=this.s.beat;
+    if(beat>this.left+this.visible || beat<this.left) {
+      this.left=Math.max(0,beat-this.visible*.12);this.draw();
+    }else this.cursor();
+  }
+  point(e){
+    const rect=this.canvas.getBoundingClientRect();
+    const x=e.clientX-rect.left,y=e.clientY-rect.top;
+    return {x,y,beat:Math.max(0,this.left+(x-this.gutter)/this.ppb),
+      pitch:bound(Math.round(this.top-(y-this.ruler)/this.row),0,127)};
+  }
+  hit(p){
+    if(p.y>=this.h-this.laneHeight && this.lane){
+      let closest,dist=Infinity;
+      for(const stem of this.stems){
+        const dx=Math.abs(stem.x-p.x);
+        if(dx>8)continue;
+        const d=dx*2+Math.abs(stem.y-p.y);
+        if(d<=dist){closest=stem;dist=d;}
+      }
+      return closest;
+    }
+    if(p.x<this.gutter || p.y<this.ruler)return;
+    for(let k=this.notes.length-1;k>=0;k--){
+      const a=this.notes[k];
+      if(p.x>=a.x && p.x<=a.x+a.width+1 && p.y>=a.y && p.y<a.y+this.row)return a;
+    }
+  }
+  hover(p,hit,info){
+    const n=hit?.n, pitch=p && (n?.midiNote ?? p.pitch);
+    this.preview.hidden=!(p && !n && !this.down && p.x>=this.gutter);
+    if(!this.preview.hidden)this.preview.style.transform='translateX('+p.x+'px)';
+    if(p && !n && !this.s.selected.size){
+      const b=p.beat, bar=Math.floor(b/Project.bar(this.s.p))+1;
+      document.getElementById('selection').textContent=Project.noteName(pitch)+' · '+(b*60/this.s.p.bpm).toFixed(2)+' s · '+formatted(b)+' 拍 · 第 '+bar+' 小节';
+    }else if(!p && this.hotPitch!=null)this.s.change('hover');
+    if(this.hotPitch!==pitch || this.hotNote!==n){
+      this.hotPitch=pitch;
+      this.hotNote=n;
+      this.onHover(pitch,hit?.t);
+      this.draw();
+    }
+    this.hint.hidden=!info;
+    if(info){
+      this.hint.textContent=info;
+      this.hint.style.transform='translate('+Math.max(2,Math.min(this.w-this.hint.offsetWidth-6,p.x+14))+'px,'+
+        (p.y<44?p.y+19:p.y-34)+'px)';
+    }
+  }
+  info(n){
+    return Project.noteName(n.midiNote)+'  ·  '+(+n.startTime.toFixed(3))+' → '+(+n.endTime.toFixed(3))+' 拍  ·  力度 '+n.velocity;
+  }
+  context(e){
+    e.preventDefault();
+    if(this.s.recording)return;
+    const p=this.point(e), h=this.hit(p);
+    if(h && !this.s.selected.has(h.n)){
+      this.s.selected=new Set([h.n]);this.s.choose(this.s.p.tracks.indexOf(h.t),false);
+    }
+    this.hover();
+    this.onMenu(e,p.beat);
+  }
+  wheel(e){
+    e.preventDefault();
+    const p=this.point(e), h=this.hit(p),s=this.s;
+    if(this.down)return;
+    if(e.ctrlKey||e.metaKey){
+      // The legacy roll used a 10% time step, or a 50 px change over all
+      // 128 pitches with Shift. Keep the position under the pointer fixed.
+      const direction=-Math.sign(e.deltaY);
+      this.zoom(e.shiftKey?1+direction*50/(128*this.row):1.1**direction,e.shiftKey,p);
+    }
+    else if(h && s.selected.has(h.n) && !s.recording && e.deltaY && Math.abs(e.deltaY)>=Math.abs(e.deltaX)){
+      s.setVelocity(-Math.sign(e.deltaY)*5,true,e.shiftKey);
+      let min=127,max=0;
+      for(const n of s.selected){min=Math.min(min,n.velocity);max=Math.max(max,n.velocity);}
+      this.hover(p,h,(s.selected.size>1?s.selected.size+' 音 · ':'')+'力度 '+(min===max?min:min+'–'+max));
+      return;
+    }
+    else{
+      this.auto=false;
+      if(e.shiftKey || Math.abs(e.deltaX)>Math.abs(e.deltaY))this.left+=(e.deltaX||e.deltaY)/this.ppb;
+      else this.center-=e.deltaY/this.row;
+      this.draw();
+    }
+    this.hover();
+  }
+  add(p,hold=false){
+    const s=this.s, start=s.quantize(p.beat);
+    const n={startTime:start,endTime:start+(hold?1/480:s.step),midiNote:p.pitch,velocity:s.velocity};
+    s.current.visible=true;s.current.notes.push(n);s.selected=new Set([n]);
+    return n;
+  }
+  double(e){
+    const p=this.point(e);
+    if(!this.s.recording && this.tool==='select' && !this.hit(p) && p.x>this.gutter && p.y>this.ruler && p.y<this.h-this.laneHeight){
+      const n=this.add(p);
+      this.s.audio.play(this.s.current,n.midiNote,n.velocity,undefined,.24);
+      this.s.commit();
+    }
+  }
+  edge(hit,x){
+    const size=Math.min(5,hit.width*.28);
+    if(x<hit.x+size)return 'left';
+    if(x>hit.x+hit.width-size)return 'right';
+    return 'move';
+  }
+  holdTime(d){
+    const elapsed=(performance.now()-d.time)/1000;
+    d.n.endTime=d.n.startTime+Math.max(1/480,elapsed*this.s.p.bpm/60);
+  }
+  holdFrame(d){
+    if(d!==this.down || d.type!=='hold')return;
+    this.holdTime(d);
+    this.draw();
+    this.hover(d.point,{n:d.n,t:this.s.current},this.info(d.n));
+    d.frame=requestAnimationFrame(()=>this.holdFrame(d));
+  }
+  begin(e){
+    if(e.button!==0 || this.down)return;
+    const s=this.s, p=this.point(e), hit=this.hit(p);
+    if(s.recording)return;
+    this.canvas.setPointerCapture(e.pointerId);
+    const d=this.down={id:e.pointerId,point:p,now:p,track:s.current,wasVisible:s.current.visible,
+      previous:new Set(s.selected),active:s.active};
+    this.preview.hidden=true;
+    const extend=e.shiftKey || e.metaKey || e.ctrlKey;
+    if(p.y<this.ruler){
+      d.type='seek';s.seek(s.quantize(p.beat));return;
+    }
+    if(p.y>=this.h-this.laneHeight){
+      const stem=hit;
+      if(stem){
+        d.type='velocity';d.n=stem.n;
+        if(!s.selected.has(d.n))s.selected=new Set([d.n]);
+        d.saved=Array.from(s.selected,n=>[n,{velocity:n.velocity}]);
+        this.move(e);
+      }
+      return;
+    }
+    if(p.x<this.gutter){
+      d.type='key';s.noteOn('roll-key',p.pitch);return;
+    }
+    if(this.tool==='erase'){
+      d.type='erase';
+      d.before=s.p.tracks.map(t=>[t,t.notes]);
+      if(hit){s.selected=new Set([hit.n]);s.remove(false);this.draw();}
+      return;
+    }
+    if(!hit && this.tool==='hold' && !extend){
+      d.type='hold';d.time=performance.now();d.wasVisible=s.current.visible;
+      d.n=this.add(p,true);d.off=s.audio.play(s.current,p.pitch,s.velocity);
+      this.holdFrame(d);
+    }else if(!hit && this.tool==='pencil' && !extend){
+      d.type='add';d.n=this.add(p);d.off=s.audio.play(s.current,p.pitch,s.velocity);
+    }else if(hit){
+      const {n,t}=hit;
+      const wasSelected=s.selected.has(n);
+      if(extend){
+        if(wasSelected)s.selected.delete(n);else s.selected.add(n);
+        s.change('selection');return;
+      }
+      if(!wasSelected && !extend)s.selected.clear();
+      d.deselect=wasSelected && !extend;
+      s.selected.add(n);
+      s.choose(s.p.tracks.indexOf(t),false);
+      d.type=this.edge(hit,p.x);
+      d.n=n;
+      d.ref={...n};
+      d.saved=[...s.selected].map(note=>[note,{...note}]);
+      if(!s.running)s.audio.play(t,n.midiNote,n.velocity,undefined,.16);
+    }else{
+      d.type='box';
+      if(!extend)s.selected.clear();
+      d.saved=new Set(s.selected);
+    }
+    s.change('selection');
+  }
+  move(e){
+    const p=this.point(e), d=this.down, s=this.s, h=this.hit(p);
+    if(!d){
+      const piano=p.x<this.gutter || p.y<this.ruler, lane=p.y>=this.h-this.laneHeight;
+      if(lane){
+        this.canvas.style.cursor=h?'ns-resize':'default';
+        return h?this.hover(p,h,Project.noteName(h.n.midiNote)+' · 力度 '+h.n.velocity):this.hover();
+      }
+      const edge=h && this.edge(h,p.x);
+      this.canvas.style.cursor=piano?'pointer':lane?'ns-resize':this.tool==='erase'?'crosshair':h?
+        (edge==='left'?'w-resize':edge==='right'?'e-resize':'move'):this.tool!=='select'?'crosshair':'default';
+      if(p.y<this.ruler)return this.hover();
+      this.hover(p,h,h?this.info(h.n):this.tool==='pencil'||this.tool==='hold'?Project.noteName(p.pitch)+' · '+(+p.beat.toFixed(2))+' 拍':null);
+      return;
+    }
+    if(d.id!==e.pointerId)return;
+    const a=d.point;
+    d.now=p;
+    const snap=x=>e.altKey?x:s.quantize(x);
+    if(Math.hypot(p.x-a.x,p.y-a.y)>2)d.dragged=true;
+    if(d.type==='hold'){
+      if(Math.max(Math.abs(p.x-a.x),Math.abs(p.y-a.y))<=this.row/2)return;
+      cancelAnimationFrame(d.frame);
+      d.off();d.off=null;
+      s.current.notes=s.current.notes.filter(n=>n!==d.n);
+      s.current.visible=d.wasVisible;
+      d.n=null;d.type='box';d.saved=new Set();
+      this.hover();
+    }
+    if(d.type==='seek'){s.seek(s.quantize(p.beat));return;}
+    if(d.type==='key' && p.pitch!==d.point.pitch){s.noteOff('roll-key');s.noteOn('roll-key',p.pitch);d.point=p;}
+    if(d.type==='erase' && h){s.selected=new Set([h.n]);s.remove(false);}
+    if(d.type==='velocity'){
+      for(const n of s.selected)n.velocity=bound(Math.round((this.h-4-p.y)*127/(this.laneHeight-10)),0,127);
+    }
+    if(d.type==='box'){
+      this.canvas.style.cursor='crosshair';
+      const left=Math.min(a.x,p.x),right=Math.max(a.x,p.x),top=Math.min(a.y,p.y),bottom=Math.max(a.y,p.y);
+      s.selected=new Set(d.saved);
+      for(const obj of this.notes){
+        if(obj.x<=right && obj.x+obj.width>=left && obj.y<=bottom && obj.y+this.row>=top)s.selected.add(obj.n);
+      }
+    }
+    if(d.type==='add' && Math.abs(p.x-a.x)>3) d.n.endTime=Math.max(d.n.startTime+1/64,snap(p.beat));
+    if((d.type==='left' || d.type==='right') && d.dragged){
+      const left=d.type==='left';
+      stretchSelection(d.saved,d.ref,left,snap((left?d.ref.startTime:d.ref.endTime)+p.beat-a.beat));
+    }
+    if(d.type==='move' && d.dragged){
+      const ref=d.ref.startTime;
+      let dt=Math.abs(p.x-a.x)>2?snap(ref+p.beat-a.beat)-ref:0, dp=p.pitch-a.pitch;
+      for(const [,v] of d.saved){dt=Math.max(dt,-v.startTime);dp=bound(dp,-v.midiNote,127-v.midiNote);}
+      for(const [n,v] of d.saved){
+        n.startTime=v.startTime+dt;n.endTime=v.endTime+dt;n.midiNote=v.midiNote+dp;
+      }
+      if(dp!==(d.dp||0) && !s.running)s.audio.play(s.current,d.n.midiNote,d.n.velocity,undefined,.12);
+      d.dp=dp;
+    }
+    if(d.n)this.hover(p,{n:d.n,t:s.current},this.info(d.n));
+    s.change('selection');
+  }
+  cancel(){
+    if(this.down)this.end({pointerId:this.down.id},true);
+  }
+  end(e,cancel=false){
+    const d=this.down,s=this.s;
+    if(!d || d.id!==e.pointerId)return;
+    // The last pointermove can be coalesced away during a fast flick. Apply
+    // the release coordinates to the same gesture before saving its history.
+    if(!cancel && d.type && e.clientX!=null){
+      const last=this.point(e);
+      if(d.now.x!==last.x || d.now.y!==last.y)this.move(e);
+    }
+    this.down=null;d.off?.();
+    cancelAnimationFrame(d.frame);
+    if(d.type==='key')s.noteOff('roll-key');
+    if(cancel){
+      if(d.type==='hold' || d.type==='add'){
+        d.track.notes=d.track.notes.filter(n=>n!==d.n);
+        d.track.visible=d.wasVisible;
+      }else if(d.before){
+        for(const [track,notes] of d.before)track.notes=notes;
+      }else if(Array.isArray(d.saved)){
+        for(const [n,v] of d.saved)Object.assign(n,v);
+      }
+      s.selected=d.previous;
+      s.choose(d.active,false);
+      this.hover();this.draw();return;
+    }
+    if(d.type==='hold')this.holdTime(d);
+    if(d.deselect && !d.dragged)s.selected.delete(d.n);
+    if(d.type==='box' && Math.hypot(d.now.x-d.point.x,d.now.y-d.point.y)<5){
+      s.selected=d.saved;
+      s.seek(s.quantize(d.point.beat));
+    }
+    if(d.type==='velocity')s.commit('',true);
+    else if(['hold','add','erase'].includes(d.type) || d.dragged && d.n)s.commit();
+    else s.change('selection');
+    this.hover();
+    this.draw();
+  }
+}

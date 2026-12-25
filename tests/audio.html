@@ -1,0 +1,91 @@
+<!doctype html><html lang="zh"><meta charset="UTF-8"><title>SF2 离线渲染检查</title>
+<style>body{font:14px/1.6 system-ui;margin:30px;color:#e7edf4;background:#191d22}pre{white-space:pre-wrap}h2{color:#65e1ff}</style>
+<h2 id="summary">正在离线渲染…</h2><pre id="report"></pre>
+<script src="../js/sf2.js?v=2"></script>
+<script src="../js/audio.js?v=2"></script>
+<script src="../js/project.js"></script>
+<script src="sf2-fixture.js"></script>
+<script>
+'use strict';
+const log=text=>document.getElementById('report').textContent+=text+'\n';
+const summary=document.getElementById('summary');
+const assert=(cond,msg)=>{if(!cond)throw Error(msg);};
+function rms(data,start=0,end=data.length){
+  let energy=0;
+  for(let i=start;i<end;i++)energy+=data[i]*data[i];
+  return Math.sqrt(energy/(end-start));
+}
+function frequency(a,sr,hz){
+  let best=Infinity,period;
+  for(let lag=Math.floor(sr/hz*.82);lag<sr/hz*1.19;lag++){
+    let diff=0;
+    for(let j=2400;j<7400;j++)diff+=Math.abs(a[j]-a[j+lag]);
+    if(diff<best){best=diff;period=lag;}
+  }
+  return sr/period;
+}
+async function main(){
+  const start=performance.now();
+  let bank=new SoundFont(await (await fetch('../assets/TimGM6mb.sf2')).arrayBuffer());
+  const sr=44100, results=[];
+  async function render(patch,pitch=60,velocity=100,playback=true,length=.45,monitor=true){
+    const ctx=new OfflineAudioContext(2,Math.round(sr*length),sr);
+    const synth=new Sampler(()=>ctx);
+    synth.font=bank;
+    synth.fx.room=0;
+    synth.start();
+    if(!monitor)synth.buses.forEach((bus,i)=>bus.disconnect(synth.scopes[i]));
+    synth.play({patch},pitch,velocity,0,.30,playback);
+    const output=await ctx.startRendering();
+    const left=output.getChannelData(0),right=output.getChannelData(1);
+    const energy=(rms(left)+rms(right))/2;
+    let max=0;
+    for(const side of [left,right])for(const x of side)max=Math.max(max,Math.abs(x));
+    return {patch,pitch,energy,max,left,right};
+  }
+  for (const p of bank.presets) {
+    const n=p.bank===128?36:60;
+    const region=bank.match(p,n,100)[0]||p.regions[0];
+    const result=await render(p.key,bound(n,region.lo,region.hi));
+    results.push(result);
+    if(Project.alias(p.key))log(p.key+'  '+p.name+'  RMS '+result.energy.toFixed(5)+'  Peak '+result.max.toFixed(4));
+  }
+  const silent=results.filter(r=>!(r.energy>.00001 && r.max<1.01));
+  log('全部预设 '+results.length+'，静音 / 峰值异常 '+silent.map(r=>r.patch).join(', '));
+  assert(!silent.length,'预设渲染异常');
+  const piano=results[0], test=await render('0:0',60,100,false,2);
+  const f=frequency(test.left,sr,261.63);
+  log('钢琴 C4 基频 '+f.toFixed(2)+' Hz');
+  assert(Math.abs(f-261.63)<4,'音高');
+  assert(test.left.slice(0,7000).every((v,i)=>Math.abs(v-piano.left[i])<.00001),'演奏与回放路径不一致');
+  for(const playback of [false,true]){
+    const a=await render('0:48',62,93,playback,.52);
+    const b=await render('0:48',62,93,playback,.52,false);
+    const again=await render('0:48',62,93,playback,.52);
+    for(const channel of ['left','right']){
+      const maximum=x=>a[channel].reduce((m,v,i)=>Math.max(m,Math.abs(v-x[channel][i])),0);
+      const delta=maximum(b), repeat=maximum(again);
+      log((playback?'回放':'演奏')+' '+channel+' 有/无分析器最大差值 '+delta.toExponential(2)+' 同配置两次渲染差值 '+repeat.toExponential(2));
+      // Independent Float32 mixdowns can differ by one rounding step.
+      assert(delta<1e-6 && repeat<1e-6,'监视分支输出不一致 '+channel);
+    }
+  }
+  assert(rms(test.left,sr*1.8)<.000001,'松键后未归零');
+  const soft=await render('0:0',60,30);
+  assert(soft.energy>0 && soft.energy<piano.energy/2,'力度');
+  const drums=bank.index.get('128:0');
+  for(let i=35;i<=81;i++){
+    assert(bank.match(drums,i,100).length,'未覆盖 GM 鼓键 '+i);
+    const out=await render(drums.key,i);
+    assert(out.energy>1e-5,'鼓键静音 '+i);
+  }
+  log('47 个鼓键、演奏 / 回放一致性、力度、松键尾音通过。耗时 '+Math.round(performance.now()-start)+' ms');
+  bank=new SoundFont(layerFixture());
+  const softZone=await render('0:4',60,64), hardZone=await render('0:4',60,65);
+  const f1=frequency(softZone.left,sr,200), f2=frequency(hardZone.left,sr,400);
+  assert(Math.abs(f1-200)<3 && Math.abs(f2-400)<5,'24 bit 采样及力度分层');
+  log('独立构造的 SF2 2.04，24 bit · 64 / 65 力度实际基频 '+f1.toFixed(2)+' / '+f2.toFixed(2)+' Hz');
+  summary.textContent='PASS · '+results.length+' 个预设非静音';
+}
+main().catch(e=>{summary.textContent='FAIL · '+e.message;log(e.stack);});
+</script></html>

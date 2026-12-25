@@ -1,0 +1,47 @@
+'use strict';
+const icons = {
+  hold:'M5.5 9a6.5 6.5 0 0 1 13 0v6a6.5 6.5 0 0 1-13 0ZM12 3v7M6 10h12',
+  undo:'M8 5 3 10l5 5M4 10h10a6 6 0 0 1 0 12h-3',
+  redo:'m16 5 5 5-5 5m4-5H10a6 6 0 0 0 0 12h3',
+  plus:'M5 12h14M12 5v14', minus:'M5 12h14',
+  open:'M2 18V6q0-2 2-2h5l2 3h8q2 0 2 2M2 18l2-7h18l-2 8a1 1 0 0 1-1 1H4q-2 0-2-2Z',
+  save:'M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4',
+  down:'m7 10 5 5 5-5', up:'m7 14 5-5 5 5',
+  help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM9 9a3 3 0 1 1 4.8 2.4Q12 12.5 12 14m0 3v.1',
+  home:'M5 5v14M19 5 9 12l10 7Z', stop:'M6 6h12v12H6Z',
+  play:'M7 4.7v14.6L19 12Z',pause:'M6 5h3v14H6ZM15 5h3v14h-3Z',
+  record:'M19 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0Z',
+  loop:'m16 2 4 4-4 4M3 11V9q0-3 3-3h13M8 22l-4-4 4-4m13-1v2q0 3-3 3H5',
+  click:'M3 20 9 4h5l6 16ZM6 16h11m-6 0 9-11M14 8l3 2',
+  select:'m4 3 6 18 2.5-8.5L21 10Z', pencil:'M4 16 16.5 3.5a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L8 20l-5 1Zm10-10 4 4',
+  erase:'m3.5 13.5 10-10q1.5-1.5 3 0l4 4q1.5 1.5 0 3L11 20H7l-3.5-3.5q-1.5-1.5 0-3ZM8 9l7 7M11 20h10',
+  magnet:'M4 4h5v9a3 3 0 0 0 6 0V4h5v9a8 8 0 0 1-16 0ZM4 9h5m6 0h5',
+  fit:'M2 5v14M22 5v14M5 12h14m-11-3-3 3 3 3m8-6 3 3-3 3',
+  expand:'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',collapse:'M9 4v5H4m11-5v5h5m-5 11v-5h5M9 20v-5H4',
+  bank:'m2 7 10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5',
+  velocity:'M5 20v-9m7 9V4m7 16v-6M3 11h4m3-7h4m3 10h4',
+  more:'M5.5 12a.75.75 0 1 1-1.5 0 .75.75 0 1 1 1.5 0M12.75 12a.75.75 0 1 1-1.5 0 .75.75 0 1 1 1.5 0M20 12a.75.75 0 1 1-1.5 0 .75.75 0 1 1 1.5 0',
+  piano:'M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM7 4v9h2V4m6 0v9h2V4M8 13v7m8-7v7',
+  guitar:'M14.5 7 19 2l3 3-5 4.5m-1 0q2 4-2 5-2 0-2 3-1 7-8 2-5-6 2-8 2 0 3-3 1-3 5-1l2 2Zm-6 4 6-6M6 15l3 3',
+  strings:'M20 3 9 14m2-7c2-2 8 3 6 6-3-1-4 1-3 3-1 5-5 8-10 3s-2-9 3-10c2 1 4 0 4-2ZM7 13l4 4M15 20l6-6',
+  drums:'M2 10c0-4 20-4 20 0s-20 4-20 0Zm0 0v7c0 4 20 4 20 0v-7M4 2l8 7M20 2l-5 7M4 12l4 7 4-6 4 6 4-7',
+  note:'M8 17V6l12-3v11M8 17a3.5 3 0 1 1-7 0 3.5 3 0 0 1 7 0Zm12-3a3.5 3 0 1 1-7 0 3.5 3 0 0 1 7 0Z',
+  reset:'M4 4v6h6M4 10a8 8 0 1 1 1 7',
+  pedal:'M3 17h18v3H3ZM4 13l12-9q3-2 4 1l1 2-12 6Z',
+  keyboard:'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM6 9h.2m3.8 0h.2m3.8 0h.2m3.8 0h.2M6 12h.2m3.8 0h.2m3.8 0h.2m3.8 0h.2M9 15h6',
+  midi:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM6.5 12v.3M9 8v.3M12 6v.3M15 8v.3M17.5 12v.3M11 19h2',
+  panic:'M5 10H2l3 5m-3-5h3m3-1v6m4-9v12m4-10v8m4-5v2M3 3l18 18',
+  eye:'M2 12q10-15 20 0-10 15-20 0ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+  hide:'m3 3 18 18M2 12q2-3 5-5m4-2q7-1 11 7l-3 4M2 12q6 10 14 6',
+  close:'M6 6l12 12M6 18 18 6',check:'m4 12 5 5L20 6',
+  search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
+  speaker:'M3 9h4l5-4v14l-5-4H3Zm13 0q3 3 0 6m3-9q5 6 0 12',
+};
+function icon(name) {
+  const fill = ['play','pause','home','record','stop','select','more'].includes(name) ? 'currentColor' : 'none';
+  return '<svg viewBox="0 0 24 24" width="18" height="18" stroke-width="1.8" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="'+fill+'" d="'+icons[name]+'"/></svg>';
+}
+function patchIcon(patch) {
+  const [bank,n]=patch.split(':').map(Number);
+  return bank===128 ? 'drums' : n<8 ? 'piano' : n>=24 && n<40 ? 'guitar' : n>=40 && n<52 ? 'strings' : 'note';
+}

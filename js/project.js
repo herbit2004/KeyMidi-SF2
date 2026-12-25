@@ -1,0 +1,105 @@
+'use strict';
+
+const Project = (() => {
+  // Stable KEYS-MIDI ids. Program numbers are zero based, also for drums.
+  const library = [
+    // The old hue identifies an instrument across projects. Lift darker
+    // colors to keep the velocity shading legible on the charcoal canvas.
+    ["sampledPiano","采样钢琴","三角钢琴","0:0","#73a6ff"],
+    ["sampledOldPiano","采样老钢琴","老式钢琴","0:3","#b6b7c2"],
+    ["sampledRhodes","采样Rhodes","Rhodes电钢琴","0:4","#bd98ff"],
+    ["sampledYamahaDX7","采样DX7","DX7电钢琴","0:5","#64d18d"],
+    ["sampledGuitar","采样吉他","钢弦吉他","0:25","#ff8853"],
+    ["sampledGuitar2","采样吉他2","爵士吉他","0:26","#efa78b"],
+    ["sampledMutedGuitar","采样闷音电吉他","闷音吉他","0:28","#c89460"],
+    ["sampledNylonGuitar","采样尼龙吉他","尼龙吉他","0:24","#d78548"],
+    ["sampledCleanElectricGuitar","采样清音电吉他","清音电吉他","0:27","#90ee90"],
+    ["sampledBass","采样贝斯","指弹贝斯","0:33","#55daba"],
+    ["sampledString","采样弦乐","弦乐合奏","0:48","#acd971"],
+    ["sampledTrumpet","采样小号","小号","0:56","#b7d1e0"],
+    ["sampledClarinet","采样单簧管","单簧管","0:71","#4fd9d3"],
+    ["sampledXylophone","采样木琴","木琴","0:13","#f0e68c"],
+    ["sampledHarp","采样竖琴","竖琴","0:46","#e1bfe4"],
+    ["sampledSacphone","采样萨克斯风","次中音萨克斯","0:66","#ffae42"],
+    ["sampledPercussion","采样打击乐","标准鼓组","128:0","#ff797d"],
+    ["piano","合成钢琴","明亮钢琴","0:1","#62c8ff"],
+    ["guitar","合成吉他","泛音吉他","0:31","#efd23e"],
+    ["electricGuitar","合成电吉他","过载电吉他","0:29","#ff68af"],
+    ["acousticBass","合成贝斯","原声贝斯","0:32","#81acc5"],
+    ["uprightBass","合成低音提琴","低音提琴","0:43","#cf904b"]
+  ].map(([id,old,name,patch,color])=>({id,old,name,patch,color}));
+  const legacy = new Map(library.map(i=>[i.id,i]));
+  const alias = key => library.find(i=>i.patch === key);
+  const keys = [
+    'Tab 1 q 2 w e 4 r 5 t 6 y u 8 i 9 o p - [ = ] Backspace \\ z s x d c v g b h n j m , l . ; /',
+    'z s x d c v g b h n j m , l . ; / Tab 1 q 2 w 3 e r 5 t 6 y u 8 i 9 o 0 p [ = ] Backspace \\'
+  ].map(s=>s.split(' '));
+  const colors = ['#62c8ff','#68e2b3','#ffb476','#bc9cff','#f084a4','#c9df6b','#ff8b7f','#f2d166'];
+  const noteName = n => ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][n%12]+(Math.floor(n/12)-1);
+  const colorFor=(patch,index=0)=>alias(patch)?.color ?? colors[index%colors.length];
+  function track(patch,index,extra={}) {
+    return {instrument:alias(patch)?.id ?? 'sf2:'+patch, patch, name:'', notes:[], color:colorFor(patch,index),
+      mute:false, solo:false, visible:true, level:1, ...extra};
+  }
+  function create(demo=false) {
+    const p={title:demo?'和弦练习':'未命名工程', bpm:demo?96:120, beatsPerMeasure:4, denominator:4, key:'C',
+      tracks:[track('0:0',0)]};
+    if (!demo) return p;
+    // Four editable chord-voicing exercises. No prerecorded song.
+    p.tracks.push(track('0:33',1),track('0:48',2),track('128:0',3));
+    function put(i,midiNote,startTime,dur,velocity) {
+      p.tracks[i].notes.push({midiNote,startTime,endTime:startTime+dur,velocity});
+    }
+    [[60,64,67],[57,60,64],[57,60,65],[59,62,67]].forEach(([a,b,c],bar)=>{
+      const t=bar*4, bass=[48,45,41,43][bar];
+      [a,b,c,b,a,c,b,c].forEach((n,i)=>put(0,n,t+i*.5,i===7?.5:.45,[94,70,81,68,93,73,84,64][i]-bar*2));
+      put(1,bass,t,1.45,87); put(1,bass+7,t+1.5,.43,71); put(1,bass,t+2,1,88); put(1,bass+7,t+3.5,.44,68);
+      // Keep third and fifth audible under the broken piano voicing.
+      const guide=[[55,76],[52,72],[48,69],[50,71]][bar];
+      put(2,guide[0],t,3.88,43);
+      put(2,guide[1],t,1.9,51);put(2,guide[1],t+2,1.9,59);
+      for (let beat=0; beat<4; beat++) put(3,beat%2?38:36,t+beat,.25,beat%2?68:82);
+    });
+    return p;
+  }
+  function parse(obj,title) {
+    const number=(v,lo,hi,label,integer=false)=>{
+      if(!Number.isFinite(v) || v<lo || v>hi || (integer && !Number.isInteger(v))) throw Error('工程数据有误 · '+label);
+      return v;
+    };
+    if(!Array.isArray(obj?.tracks)) throw Error('需要包含 tracks 的 KeyMidi 工程');
+    const p=create();
+    p.title=String(obj.title || title || p.title).slice(0,80);
+    p.bpm=number(obj.bpm ?? 120, 20,300,'BPM');
+    p.beatsPerMeasure=number(obj.beatsPerMeasure ?? 4, 0,32,'拍号',true);
+    p.denominator=[1,2,4,8,16,32].includes(obj.denominator)?obj.denominator:4;
+    if (/^[A-G][#b]?m?$/.test(obj.key)) p.key=obj.key;
+    p.font=String(obj.font || '');
+    if(obj.tracks.length) p.tracks=obj.tracks.map((t,i)=>{
+      if(!Array.isArray(t.notes) || typeof t.instrument!=='string') throw Error('第 '+(i+1)+' 轨格式错误');
+      const id=t.instrument;
+      const patch=t.patch ?? legacy.get(id)?.patch ?? (id==='percussion'?'128:0':'0:0');
+      if (typeof patch!=='string' || !/^\d{1,5}:\d{1,5}$/.test(patch)) throw Error('音色编号错误');
+      const tr=track(patch,i,{instrument:id,name:String(t.name || '').slice(0,64),level:number(t.level??1,0,2,'音量'),
+        visible:t.visible!==false, mute:!!t.mute,solo:!!t.solo});
+      if (/^#[0-9a-f]{6}$/i.test(t.color)) tr.color=t.color;
+      tr.notes=t.notes.map(n=>{
+        const midiNote=number(n.midiNote,0,127,'音高',true);
+        const startTime=number(n.startTime,0,1e7,'起拍');
+        const endTime=number(n.endTime ?? startTime+.25,startTime,1e7,'结束拍');
+        return {midiNote,startTime,endTime:endTime>startTime?endTime:startTime+1/480,
+          velocity:number(n.velocity??100,0,127,'力度')};
+      });
+      return tr;
+    });
+    return p;
+  }
+  function json(p,font,fx,indent=2) {
+    return JSON.stringify({...p,font,fx,timestamp:new Date().toISOString()},
+      (key,val)=>key==='notes'?val.map(n=>({...n,played:false})):val,indent);
+  }
+  const unit=p=>4/p.denominator;
+  const bar=p=>(p.beatsPerMeasure||4)*unit(p);
+  return {library,alias,legacy,keys,colors,colorFor,noteName,create,track,parse,json,unit,bar};
+})();
+if(typeof module!=='undefined') module.exports=Project;
