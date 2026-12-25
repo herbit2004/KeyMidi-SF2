@@ -34,7 +34,7 @@ class PianoRoll {
     this.horiz=document.getElementById('horizontal');
     this.vert=document.getElementById('vertical');
     this.tool='select';
-    this.lane=true;
+    this.lane=false;
     this.left=0;
     this.center=60;
     this.row=14;
@@ -154,7 +154,7 @@ class PianoRoll {
     this.left=bound(this.left,0,Math.max(0,this.total-this.visible));
     const half=this.height/row/2;
     this.center=bound(this.center,half-.5,127.5-half);
-    c.fillStyle='#191a22';c.fillRect(0,0,w,h);
+    c.fillStyle='#18191d';c.fillRect(0,0,w,h);
     c.textAlign='center';c.textBaseline='middle';
     const line=(x,y,xx,yy,color)=>{
       c.fillStyle=color;c.fillRect(Math.floor(x),Math.floor(y),Math.max(1,xx-x),Math.max(1,yy-y));
@@ -165,11 +165,11 @@ class PianoRoll {
       const y=Math.floor(this.y(pitch)), end=Math.floor(this.y(pitch-1));
       const black=[1,3,6,8,10].includes(pitch%12), natural=pitch%12===0;
       const hot=this.hotPitch===pitch, sounding=this.playKeys.has(pitch);
-      c.fillStyle=black?'#111219':'#181a23';c.fillRect(g,y,w,end-y);
+      c.fillStyle=black?'#101114':'#141518';c.fillRect(g,y,w,end-y);
       if(hot || sounding){c.fillStyle=hot?'#60dbff14':'#66eaca0f';c.fillRect(g,y,w,end-y);}
-      c.fillStyle=hot||sounding?'#6ce5ff':black?'#171820':'#292b37';
+      c.fillStyle=hot||sounding?'#b9eddf':black?'#191a1f':'#212228';
       c.fillRect(0,y,g-1,end-y-1);
-      if(natural)line(g,end-1,w,end-1,'#383c45');
+      if(natural)line(g,end-1,w,end-1,'#2a2b31');
       if(natural || hot || sounding || (row>14 && !black)) {
         c.font=(natural?'600 ':'')+bound(Math.floor(row*.77),9,12)+'px ui-monospace, monospace';
         c.fillStyle=hot||sounding?'#11232b':natural?'#f2f5fa':'#aeb4be';
@@ -177,8 +177,8 @@ class PianoRoll {
       }
     }
     c.restore();
-    c.fillStyle='#20222c';c.fillRect(0,0,w,r-1);
-    c.fillStyle='#15161e';c.fillRect(0,bottom,w,h-bottom);
+    c.fillStyle='#191a1f';c.fillRect(0,0,w,r-1);
+    c.fillStyle='#16171b';c.fillRect(0,bottom,w,h-bottom);
     const unit=Project.unit(s.p), bar=Project.bar(s.p);
     let minor=s.snap?s.step:.25;
     while(minor*this.ppb<8) minor*=2;
@@ -186,22 +186,21 @@ class PianoRoll {
       const stride=Math.max(1,Math.ceil(3/(every*this.ppb)));
       for(let k=Math.ceil(this.left/every/stride)*stride;k*every<=this.left+this.visible+.0001;k+=stride)fn(this.x(k*every),k);
     };
-    lines(minor,x=>line(x,r,x,h,'#ffffff09'));
+    lines(minor,x=>line(x,r,x,h,s.snap?'#ffffff0b':'#ffffff04'));
     lines(unit,(x,k)=>{
-      line(x,r-4,x,h,'#ffffff10');
+      line(x,r-4,x,h,'#ffffff0b');
       if(unit*this.ppb>50 && k%(s.p.beatsPerMeasure||4)){
         c.fillStyle='#8d96a3';c.font='10px ui-monospace,monospace';
         c.fillText(k%(s.p.beatsPerMeasure||4)+1,x+8,(r+this.band)/2);
       }
     });
     lines(bar,(x,k)=>{
-      line(x,r-7,x,h,'#494c5e');
+      line(x,r-7,x,h,'#373840');
       c.fillStyle='#edf0f6';c.font='bold 12px ui-monospace,monospace';
       if(k%Math.max(1,Math.ceil(34/(bar*this.ppb)))===0)c.fillText(k+1,x+12,(r+this.band)/2);
     });
-    c.fillStyle='#a5aebc';c.font='10px ui-monospace,monospace';c.fillText('BAR',g/2,(r+this.band)/2);
-    c.fillStyle='#14151c';c.fillRect(0,0,w,this.band);
-    c.font='bold 9px ui-monospace,monospace';c.fillStyle='#8c91a7';c.fillText('A–B',g/2,this.band/2);
+    c.fillStyle='#191a1f';c.fillRect(0,0,w,this.band);
+    c.font='bold 9px ui-monospace,monospace';c.fillStyle='#8c91a7';c.fillText('A–B',g/2,r/2);
     const range=this.down?.range || s.p.range;
     if(range){
       const a=this.x(range.start),b=this.x(range.end),active=s.loop || this.down?.range;
@@ -214,7 +213,7 @@ class PianoRoll {
       if(b-a>138)c.fillText(formatted(range.end-range.start)+' 拍',(a+b)/2,7);
       c.restore();
     }else{
-      for(let x=g;x<w;x+=6)line(x,7,x+2,8,'#444756');
+      for(let x=g;x<w;x+=6)line(x,7,x+2,8,'#34353e');
     }
     if(this.lane){
       line(0,bottom,w,bottom,'#434751');
@@ -305,6 +304,7 @@ class PianoRoll {
     this.head.style.transform='translateX('+x+'px)';
   }
   follow(){
+    if(!this.w || !this.h)return;
     const beat=this.s.beat;
     if(beat>this.left+this.visible || beat<this.left) {
       this.left=Math.max(0,beat-this.visible*.12);this.draw();

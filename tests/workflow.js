@@ -160,7 +160,8 @@ window.workflow=async function(report,bundled=false){
   const b=point(first.startTime,62);b.clientX+=2;
   drag(b,{...b,clientX:b.clientX+roll.ppb});await wait(35);
   near(first.startTime,2.5,.05);near(second.endTime,4.5,.05);
-  const item=point(3.25,62);
+  // Compare against the integer client coordinates a browser delivers to a WheelEvent.
+  const item=point(3.25,62);item.clientX=Math.round(item.clientX);item.clientY=Math.round(item.clientY);
   const sample=()=>{
     const canvas=roll.canvas,r=canvas.getBoundingClientRect(),ratio=canvas.width/r.width;
     return roll.ctx.getImageData((item.clientX-r.left)*ratio,(item.clientY-r.top)*ratio,1,1).data[2];
@@ -369,6 +370,7 @@ window.workflow=async function(report,bundled=false){
   assert(s.current.notes.length===1,'合并');
   key('KeyD',false,{ctrlKey:true});key('KeyD',false,{metaKey:true});s.selectAll();await wait(40);
   assert(s.current.notes.length===3,'连续复制');
+  if(!roll.lane)$('velocity').click();
   const lane=(x,v)=>({...point(x,60),clientY:canvas.getBoundingClientRect().bottom-4-(roll.laneHeight-10)*v/127});
   pointer('down',lane(.9,20),{shiftKey:true});pointer('move',lane(5.1,114));pointer('up',lane(5.1,114));
   assert(s.current.notes[0].velocity<26 && s.current.notes[2].velocity>105,'力度斜线');
@@ -376,6 +378,23 @@ window.workflow=async function(report,bundled=false){
   assert(s.current.notes.length===6 && s.current.notes[3].midiNote===63,'拖动复制');
   key('KeyZ',false,{ctrlKey:true});assert(s.current.notes.length===3,'撤回整次复制');
   report('V1.1 · A–B 创建、平移、拉伸及清除 · 剪刀合并 · 连续和拖动复制 · 直接绘制力度');
+  const stageP=Project.create();loadProject(stageP);await wait(50);
+  $('record').click();await wait(85);$('performView').click();await wait(55);
+  assert(s.recording && !$('stage').hidden && !$('roll').clientWidth,'演奏切换保持录制');
+  const strip=$('ribbon'), stripBounds=strip.getBoundingClientRect();
+  const gliss=(event,i,v)=>strip.dispatchEvent(new PointerEvent('pointer'+event,{bubbles:true,pointerId:14,
+    clientX:stripBounds.left+(i+.5)*stripBounds.width/37,clientY:stripBounds.top+v*stripBounds.height}));
+  gliss('down',12,.8);await wait(45);gliss('move',14,.2);await wait(42);
+  assert(strip.children[14].classList.contains('live') && s.live.size===1,'滑奏高亮');
+  gliss('cancel',14,.2);$('arrangeView').click();await wait(65);
+  assert(s.recording && !s.live.size && $('roll').clientWidth>100,'停止滑奏恢复编曲');
+  $('stop').click();await wait(55);
+  const recorded=stageP.tracks[0].notes;
+  assert(recorded.length===2 && recorded[1].midiNote-recorded[0].midiNote===2 && recorded[1].velocity>recorded[0].velocity+60,'横向音高与纵向力度');
+  $('rack').click();await wait(26);
+  assert($('knob-delay').clientWidth && $('midi').clientWidth,'控制台');
+  key('Escape');assert($('effects').hidden,'收起设置');
+  report('V1.1.1 · 录制中切换演奏与编曲 · 音带换音、力度及取消 · 控制台展开收起');
   const p=Project.create();loadProject(p);await wait(50);
   const hw=(...data)=>midiMessage({target:{id:'sim'},data});
   $('record').click();

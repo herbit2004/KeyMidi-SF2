@@ -2,10 +2,10 @@
 :root {
   color-scheme:dark;
   --ink:#f4f4fa;--dim:#a0a5b7;--cyan:#a99bff;--aqua:#64edd1;--red:#ff787f;
-  --base:#191a22;--rim:#32343f;--grid:#111218;--inset:#14151c;
+  --base:#101114;--rim:#2b2c32;--grid:#131416;--inset:#14151a;
   --mono:'SFMono-Regular','Menlo',Consolas,monospace;
   --side:clamp(198px,16.5vw,290px);
-  --pad:clamp(14px,1.45vw,24px);
+  --pad:clamp(14px,2.05vw,42px);
 
   font:14px/1.35 'Helvetica Neue','PingFang SC','Microsoft YaHei',sans-serif;
   color:var(--ink);
@@ -161,8 +161,6 @@ aside{flex:0 0 var(--side);display:flex;flex-direction:column;border-right:1px s
 #vertical div{right:1px;width:5px}
 #horizontal div{bottom:0;height:4px}
 #horizontal:hover div,#vertical:hover div{background:#ffffff8c}
-.status{padding-inline:var(--pad);height:35px;flex:none;color:#a7aeba;font-size:12px;gap:10px}
-.status button{min-height:26px;padding:0 6px;font-size:12px;gap:5px}
 #velocity.on{background:transparent}
 #velocity:not(.on) i:last-child{transform:rotate(180deg)}
 #velocity svg{width:15px}
@@ -277,98 +275,7 @@ summary{cursor:pointer}
 .footnote{margin:12px 0 0;color:#aeb7c5;font-size:12px;min-height:18px}
 body.dropping:after{content:'放开以载入 SF2 / MIDI / JSON';position:fixed;inset:18px;z-index:50;background:#15191edf;
   color:var(--cyan);border:2px dashed var(--cyan);border-radius:20px;display:grid;place-items:center;font-size:24px;pointer-events:none}
-@media(max-height:800px){
-
-  .track{min-height:49px;padding-block:4px;margin-bottom:3px}
-  #effects{padding-block:8px}
-
-  .trackHead{height:36px}
-  #bank{min-height:46px;padding-block:6px}
-  .status{height:29px}
-}
-@media(max-width:1170px){
-
-  .toolbar,.controls{gap:8px}
-  .controls .spacer{display:none}
-  .controls{justify-content:space-between}
-  .controls>button:not(#tone){padding-inline:7px}
-  .transport{gap:3px}
-  #pedal kbd,#panic span{display:none}
-  #effects{gap:18px}
-  .dialGroup{gap:18px}
-  #volumeControls{padding-left:18px}
-}
-@media(max-width:1000px){
-  :root{--side:165px;--pad:11px}
-  .toolbar{gap:5px}
-  .toolbar button[data-icon]{width:30px}
-  .lcd{font-size:13px}
-  #position{font-size:15px;padding:0 8px}
-  .lcd label{padding-right:7px}
-  .toolbar .rule,.vel,.controls #reset,#panic span,.track .more{display:none}
-  .controls .step button{width:23px}
-  .track{gap:7px;padding-left:7px}
-  .trackIcon{width:30px;height:30px}
-  .controls{gap:5px}
-  #tone{width:152px}
-  #monitor{padding:8px 10px}
-  #lastPitch{font-size:12px}
-  #patchName{font-size:15px}
-}
-@media(max-width:850px){
-  #studio{height:auto;min-height:100dvh}
-  header{gap:5px;height:54px}
-  header .rule,#new span,#save i:last-child,#open span,.history{display:none}
-  #save,#open{padding-inline:9px}
-  .brand h1{font-size:20px}.brand{gap:6px}.mark{width:24px}
-  .toolbar{height:auto!important;min-height:54px;flex-wrap:wrap;padding-block:6px;justify-content:center}
-  .toolbar .spacer{display:none}
-  .workspace{height:clamp(330px,47vh,580px);flex:none}
-  .expanded .workspace{flex:1}
-  .controls{flex-wrap:wrap;justify-content:center;padding-block:9px}
-  .keyBed{overflow-x:auto}
-  #keyboard{min-width:720px;height:105px}
-  .key small{bottom:27px}
-  #effects{flex-wrap:wrap;gap:12px;padding:12px}
-  #monitor{order:-1;flex:1 0 100%;max-width:100%}
-  .dialGroup{gap:8px}
-  .knob{width:42px}
-  .zoom{display:none}
-  #clock{font-size:10px}
-  .track .more{display:flex}
-}
 @media(max-width:660px){
-  :root{--side:88px;--pad:7px}
-  #tracks{padding-inline:3px}
-  .track{padding:4px;position:relative;min-height:55px;gap:0}
-  .trackIcon{display:none}
-  .trackName{width:56px;color:var(--track);font-size:12px}
-  .track .more{position:absolute;top:3px;right:0;width:18px;min-height:19px}
-  .trackDetails .row{gap:3px}
-  .trackHead{padding:0 5px;font-size:12px}
-  #count,#bank i,#new,.brand span,.lcd small,#selection{display:none}
-  #bank{padding-inline:5px}
-  #fontTitle{font-size:10px}
-  #bank small{white-space:normal}
-  #project{padding:0 2px;font-size:12px;gap:2px}
-  #title{max-width:20vw}
-  .brand h1{font-size:18px}
-  #help{width:24px}
-  #save{font-size:12px}
-  .toolbar{gap:4px}
-  .toolbar button[data-icon]{width:28px;min-height:28px;height:28px}
-  #play{width:33px;height:33px}
-  .lcd{height:32px;padding:0 3px}
-  #position{font-size:12px;padding-inline:5px}
-  #meter{min-width:34px;padding-inline:5px}
-  #bpm{width:3ch}
-  #tone{width:137px}
-  .controls{font-size:12px}
-  #volumeControls{border:0;padding-left:0}
-  .dialGroup{gap:5px}
-  .dial{min-width:40px}
-  .knob{width:34px}
-  .dial label,.dial output{font-size:10px}
   .buttons{margin-top:12px}
   dialog{padding:14px}
   .pick{gap:6px;font-size:13px;padding:0 4px}
@@ -452,36 +359,6 @@ font-weight:600;font-size:13px;border-radius:12px;background:var(--track);color:
 #suggestions button:last-child{color:var(--dim)}
 #suggestions svg{width:14px}
 #suggestNote{line-height:1.5}
-@media(max-width:1190px){
-  .scopeSlot{flex-basis:215px}
-  .history{margin-left:0}
-  #title{max-width:13vw}
-}
-@media(max-width:1000px){
-  .scopeSlot{flex-basis:160px}
-  #scope:not(.large) #waveSize{display:none}
-  #patchNo{font-size:9px}
-  #monitor{padding-left:10px}
-  #harmony{padding-inline:8px}
-  #chordName{font-size:14px}
-}
-@media(max-width:850px){
-  #title{max-width:17vw}
-  header{flex-wrap:wrap;height:auto;min-height:55px;padding-block:6px}
-  .brand{min-height:40px}
-  .scopeSlot{order:12;flex:1 0 100%;height:45px}
-  #scope .sources{display:flex;flex-direction:column}
-  #harmony{min-height:58px}
-  #chordName{font-size:16px}
-  #patchNo{font-size:10px}
-}
-@media(max-width:660px){
-  .trackIcon{display:none}
-  .expanded .scopeSlot:not(:has(.large)){display:none}
-  #harmonyPanel{top:12px;bottom:auto!important}
-}
-
-
 /* The same controls work with a hover or a deliberate tap. */
 #quick,#toneMenu{position:fixed;z-index:16;width:208px;padding:6px;background:#2b2e34;border:1px solid #ffffff24;
   box-shadow:0 12px 42px #0007;border-radius:13px;max-height:75dvh;overflow:auto;overscroll-behavior:contain;
@@ -507,15 +384,6 @@ font-weight:600;font-size:13px;border-radius:12px;background:var(--track);color:
 
 #project{min-width:48px;flex-shrink:1}
 #keyWidth,#keyView{display:none}
-@media(min-width:851px) and (max-width:994px){
-  header{gap:5px}
-  header .rule,#new span,#save i:last-child,#open span{display:none}
-  #save,#open{padding-inline:10px}
-}
-@media(max-width:1000px){
-  .track .more{display:flex;position:absolute;right:3px;top:0;width:20px}
-  .trackName{width:calc(100% - 12px)}
-}
 @media(max-width:850px){
   .keyBed{overflow-x:hidden}
   #keyboard{min-width:0}
@@ -528,63 +396,16 @@ font-weight:600;font-size:13px;border-radius:12px;background:var(--track);color:
   .wideKeys #keyboard{min-width:920px}
   .wideKeys .key{font-size:13px}
   .wideKeys~#keyView{display:block;width:100%;margin:3px 0 0;padding:0;background:none;border:none}
-  .controls .step span{min-width:46px}
-  .controls .step button{width:25px}
-  .controls{gap:6px}
-  .controls .vel{padding:0 6px}
-  .toolbar .zoom{display:flex}
-  .toolbar .zoom button{width:24px}
-}
-@media(max-width:660px){
-  #title{max-width:18vw}
-  .track .more{top:3px;right:0}
-  #keyboard{height:97px}
-  .controls #tone{width:125px}
-  .toolbar .transport{gap:1px}
-  #selection{display:block;font-size:10px}
-  .status{gap:3px}
-  .toolbar{padding-block:7px}
 }
 @media(max-width:540px){
   .keyBed:not(.wideKeys) .key small{display:none}
   .keyBed:not(.wideKeys) .key[data-index="0"] span,.keyBed:not(.wideKeys) .key[data-index="22"] span{font-size:0}
   .keyBed:not(.wideKeys) .key[data-index="0"] span:after{content:'⇥';font-size:10px}
   .keyBed:not(.wideKeys) .key[data-index="22"] span:after{content:'‹';font-size:10px}
-  .controls .step span{min-width:38px}
-  .controls .step button{width:23px}
-  .controls .step{font-size:10px}
-  .controls #tone{width:114px;gap:5px;padding-inline:7px}
-  .controls{gap:4px}
-  #effects{gap:9px;padding:9px 5px}
-  .dialGroup{gap:3px}
-  .dial{min-width:35px}
-  #selection{display:none}
-  #position{font-size:11px;letter-spacing:0}
   #menu{max-height:78dvh}
-}
-@media(max-width:379px){
-  .brand{gap:3px}
-  .mark{width:18px}
-  .brand h1{font-size:16px}
-  header{gap:2px}
-  #save,#open{padding-inline:6px;gap:4px}
-  #save i svg,#open i svg{width:15px}
-  #position{font-size:10px;padding:0 3px}
-  #bpm{font-size:11px}
-  .toolbar .transport button[data-icon]{width:24px}
-  .controls #tone{width:102px}
-  .controls #tone i:first-child,#mapping i:first-child{display:none}
-  #effects{gap:7px}
-  .dial label,.dial output{font-size:9px;letter-spacing:0}
-  .knob{width:32px}
-  .dialGroup{gap:1px}
-  .dial{min-width:30px}
-  #monitor #patchNo{font-size:9px}
   #groups button{padding:0 7px}
 }
 
-
-#zoneInfo{color:#aeb6c3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px}
 #keyHint{position:fixed;left:0;top:0;pointer-events:none;z-index:11;max-width:min(300px,90vw);
   text-overflow:ellipsis;overflow:hidden;white-space:nowrap;padding:7px 11px;
   border:1px solid color-mix(in srgb,var(--tone) 42%,transparent);border-radius:9px;background:#15191ef5;
@@ -715,11 +536,6 @@ button.on:not(.key){color:#c4baff;background:#baa8ff20}
 .track.playing:after{content:'';position:absolute;right:5px;width:3px;top:27%;height:46%;background:var(--track);border-radius:2px;
   animation:trackHit .25s ease-out}
 @keyframes trackHit{from{transform:scaleY(.15)}to{transform:scaleY(1)}}
-.track .trackIcon{color:#131320;background:var(--track);border-radius:40% 40% 40% 8%;transition:scale .18s,border-radius .2s,rotate .2s}
-.track:nth-child(4n+2) .trackIcon{border-radius:50%}
-.track:nth-child(4n+3) .trackIcon{border-radius:8% 42%}
-.track:nth-child(4n) .trackIcon{border-radius:9px}
-.track .trackIcon:hover{rotate:-7deg;border-radius:32%}
 .track.linked .trackIcon{scale:1.08}
 #tracks .trackDetails .row button:not(.on):not(:hover){background:transparent}
 #bank{padding-inline:var(--pad)}
@@ -729,55 +545,398 @@ button.on:not(.key){color:#c4baff;background:#baa8ff20}
 #head{background:#ffd37c}
 .knob{width:100%}
 #volumeControls{padding-left:0;border:0}
-@media(min-width:1260px){
-  .track{min-height:62px}
-  .trackName{font-size:14px}
-  #monitor{padding-inline:1.5vw}
+
+/* The transport stays in one place when moving between score and stage. */
+#studio{min-height:610px;padding-bottom:var(--pad)}
+header{
+  display:grid;grid-template-columns:1fr auto 1fr;gap:14px;
+  height:clamp(76px,9.6vh,112px);background:var(--base);border:0;
 }
-@media(max-width:1270px){
-  .dial{grid-template-columns:1fr;justify-items:center;gap:0}
-  .knob{grid-area:2/1;height:24px}
-  #effects{gap:1.5vw}
-  .dialGroup{gap:1.2vw}
-  #editNotes span,#editNotes i:last-child{display:none}
+.identity,.fileActions{min-width:0}
+.identity{gap:10px}
+.brand{gap:7px}
+.brand h1{font-size:23px;letter-spacing:-1.15px}
+.brand span{padding:0;border:0;font:500 10px var(--mono);color:#a3a2ae;align-self:start;margin-top:5px}
+.mark{width:25px}
+.identity .rule{margin-inline:6px;background:#ffffff20}
+#project{font-weight:500;color:#ced0d7;min-width:0;flex:0 1 auto;padding-inline:4px}
+#title{max-width:12vw}
+.fileActions{justify-content:flex-end;gap:8px}
+#new,#open span,#save i:first-child{display:none}
+#open,#help{background:none;color:#c0c3ce;padding:0;width:35px;border:0}
+#open:hover,#help:hover{background:#ffffff10;color:#fff}
+#save{border-radius:10px;background:#ececf1;color:#16171b;font-weight:600;padding:0 13px 0 17px}
+#save:hover{background:white}
+#views{padding:3px;position:relative;isolation:isolate;border-radius:12px;background:#1c1d22;margin-right:10px}
+#views:before{content:'';position:absolute;inset:3px 50% 3px 3px;border-radius:9px;background:#383942;z-index:-1;
+ transition:transform .24s cubic-bezier(.2,.8,.3,1.08)}
+.performing #views:before{transform:translateX(100%)}
+#views button{min-height:31px;font-weight:500;color:#9c9fa9;padding-inline:12px;gap:6px;background:none;flex:1}
+#views [aria-pressed=true],#views button:hover{color:white}
+#views svg{width:16px}
+.conductor{justify-content:center;gap:7px}
+.conductor .transport{gap:5px}
+#play{height:45px;width:45px;color:#1b1731;background:#c5b8ff}
+#record,#stop{background:none}
+#stop,#loop:not(.on),#home,#click:not(.on),#take{color:#c3c4ca}
+.transport button:not(#play):not(.on):hover{background:#fff1}
+#record svg{width:21px;height:21px}
+#record.on{background:#ff828b}
+#position{cursor:pointer;font-size:15px;letter-spacing:.3px;min-width:12ch;text-align:center;padding:0 8px}
+#position:hover{color:#c8bfff}
+.lcd{gap:5px;font:500 13px var(--mono);color:#ececf2}
+.lcd label{gap:5px}
+.lcd label small{color:#989aa5}
+#meter{min-width:42px;padding:0 6px}
+#editor{position:relative;margin-inline:var(--pad);border-radius:20px;overflow:hidden}
+.workspace{background:#18191e;border:1px solid #ffffff0a;border-radius:inherit}
+.workspace>aside:first-child{background:#1b1c21;flex:0 0 var(--side);border-color:#2d2e34}
+#arrange{display:flex;flex:1;min-width:0;flex-direction:column}
+.toolbar,.trackHead{height:clamp(56px,7vh,76px);gap:9px;padding:0 17px;border-bottom:1px solid #ffffff08;background:transparent}
+.toolbar{color:#bfc1cb;font-size:12px}
+.trackHead{font-weight:600;color:#e5e6ee;padding-inline:22px 13px}
+#add,#count{color:#b9bbc6;background:none}
+#count{padding:0}
+#add:hover{background:#ffffff12}
+#tracks{padding:0 10px}
+#tracks .track{margin:2px 0;border-radius:12px;gap:12px;min-height:61px;border:0;padding:7px 8px 7px 12px}
+.track .trackIcon,.track.current .trackIcon,.track.playing .trackIcon{
+  background:color-mix(in srgb,var(--track) 10%,#1c1d22);color:var(--track);
+  width:34px;height:34px;border-radius:11px;transition:rotate .2s,scale .15s,background .2s,color .2s,border-radius .22s;
 }
-@media(max-width:1170px){
-  .toolbar{gap:5px}
-  .toolbar .zoom button{width:25px}
-  #expand{margin:0}
+.track .trackIcon:hover,.track.current .trackIcon,.track.playing .trackIcon{background:var(--track);color:#16191c}
+.track .trackIcon:hover{border-radius:50%;rotate:-8deg}
+.track.current{background:color-mix(in srgb,var(--track) 10%,#1b1c21)}
+.track:not(.current){color:#c9cbd4}
+.trackName{font-size:14px;font-weight:500}
+.track .more{opacity:.6}
+.track:is(:hover,:focus-within) .more{opacity:1}
+.trackDetails .row{gap:3px}
+.trackDetails .row button{min-height:17px;font:600 10px var(--mono)}
+.track.playing:after{right:2px;top:38%;height:24%;width:2px}
+@media(hover:hover) and (pointer:fine) and (min-width:701px){
+  .trackDetails{position:relative}
+  .trackDetails .row{transition:opacity .16s,transform .19s;position:absolute;top:calc(100% - 8px);opacity:0;transform:translateY(3px)}
+  .trackDetails .trackName{transition:color .16s,transform .2s}
+  .track:is(:hover,:focus-within,.invisible,:has(.on)) .trackDetails .row{opacity:1;transform:none}
+  .track:is(:hover,:focus-within,.invisible,:has(.on)) .trackName{transform:translateY(-9px)}
+  .track:not(:hover,:focus-within,.invisible,:has(.on)) .trackDetails .row{pointer-events:none}
 }
-@media(min-width:851px) and (max-width:1100px){
-  .toolbar .zoom,.toolbar .rule{display:none}
-  .toolbar{gap:4px}
+#bank{min-width:0;padding:12px 19px;border-color:#ffffff0c;gap:11px;min-height:58px}
+#bank>i,#bank>i:first-child{color:#888b98}
+#fontTitle{font:500 12px var(--mono);color:#b9bcc5}
+#fontInfo{display:none}
+.toolbar .history{margin:0}
+.toolbar button[data-icon],.toolbar .history button{width:32px;height:32px;min-height:32px}
+#tools,.grid-controls{border:0;background:none;padding:3px 0;gap:2px}
+#tools:before{background:#393844;border-radius:9px}
+#tools button.on{color:#d0c7ff}
+#editNotes i:first-child,#velocity i:last-child{display:none}
+#velocity{font-size:13px;gap:5px;padding-inline:8px}
+#velocity.on{color:#cdbeff;background:#c7beff16}
+#selection{max-width:24vw;min-width:0;flex:0 1 auto;color:#b6b4c3}
+#expand{margin:0}
+.toolbar .rule{height:16px;margin-inline:5px;background:#ffffff1c}
+#head{background:#f4e9b5}
+.expanded #editor{margin-inline:0;border-radius:0}
+.expanded #studio{padding:0}
+#rollPane{background:#141518}
+#horizontal,#vertical{opacity:.32;transition:opacity .2s}
+#rollPane:hover :is(#horizontal,#vertical){opacity:1}
+.performance{border:none}
+.controls{gap:14px;min-height:clamp(74px,9.7vh,105px);font-size:13px}
+.controls .step,.controls>button:not(#reset),.controls #tone{background:none;min-height:36px}
+.controls .step{border-radius:10px;padding:1px;background:#1d1e23}
+.controls .step button{width:28px}
+.controls .step span{min-width:45px}
+.controls #tone{padding:0 6px 0 2px;width:auto;max-width:min(16vw,240px);font-size:18px;font-weight:600;letter-spacing:-.35px}
+#tone i:first-child svg{width:23px;height:23px}
+.controls #instrument{flex:0 1 auto}
+#harmony{border:0;width:auto;max-width:14vw;color:#c6bfdc;min-height:38px;gap:10px;padding:4px 9px 4px 18px}
+#harmony>span{display:flex;align-items:center;gap:6px}
+#chordName{font:600 17px var(--mono)}
+#chordSource{color:#aaacb8;font-size:12px;white-space:nowrap}
+#harmony:has(#lastPitch:not(:empty)) #chordSource,#lastPitch{display:none}
+#harmony i svg{width:14px}
+#pedal kbd{display:none}
+#pedal,#rack{color:#c9cbd4;padding-inline:9px}
+#rack[aria-expanded=true]{background:#c6baff20;color:#d6c9ff}
+.scopeSlot{height:clamp(40px,6.5vh,74px);flex:1 1 min(26vw,540px)}
+#scope:not(.large) #wave{background:none}
+#scope:not(.large) #waveSize{opacity:0;transition:opacity .15s}
+#scope:not(.large):hover #waveSize,#scope:not(.large) #waveSize:focus-visible{opacity:1}
+#scope:not(.large) .sources button{color:#abaebc;min-height:20px}
+#volumeControls{flex:0 0 clamp(90px,9vw,155px)}
+#volumeControls .dial{display:grid;grid-template-columns:1fr auto;column-gap:9px;row-gap:0}
+#volumeControls .dial label{font-size:0}
+#volumeControls .dial label:before{content:'音量';font-size:11px;color:#bdc0cb}
+#volumeControls .knob{height:16px;grid-area:2/1/3/-1}
+#volumeControls .knob:before,#volumeControls .knob div{inset-block:6px;mask:none;border-radius:3px}
+#volumeControls .knob:after{width:10px;height:10px;border-radius:50%;top:3px;left:clamp(0px,calc((100% - 10px)*var(--value)),100% - 10px)}
+#keyboard{height:clamp(113px,17.6vh,240px)}
+.white{border-radius:6px 6px 10px 10px;font-weight:500;background:#e9e9ed;color:#575962}
+.black{border-radius:0 0 8px 8px;border-width:2px;background:#1e1f24;color:#ced0da;font-weight:500}
+.key small{font-weight:500;color:#82838f}
+#effects{margin:12px var(--pad) 0;border:1px solid #ffffff09;background:#1c1d22;border-radius:16px;padding:14px 20px;gap:2vw}
+#monitor{padding:0;flex:0 1 14%;border:0}
+.readout{gap:2px}
+.readout>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#effects .dialGroup{gap:1vw}
+.performanceOptions{flex-wrap:wrap;max-width:315px;gap:7px;justify-content:flex-end;font-size:12px}
+.performanceOptions>*{background:#ffffff09;border-radius:7px}
+.performanceOptions .step{font:12px var(--mono)}
+.performanceOptions button{min-height:29px}
+.performanceOptions #mapping{gap:3px}
+.performanceOptions #panic{color:#ffb7b7}
+#effects .vel{min-height:30px;background:#ffffff09}
+
+/* Ribbon: each bar owns a transform and a color. Feedback never drives a layout pass. */
+.performing .workspace>aside:first-child,.performing #arrange{display:none}
+#stage{padding:clamp(24px,4vh,68px) clamp(24px,4.4vw,100px);display:flex;flex-direction:column;flex:1;min-width:0;gap:16px;background:#191a1f}
+.stageTitle,.ribbonFooter{display:flex;align-items:center;justify-content:space-between;gap:15px}
+.stageTitle>div{min-width:0}
+#stageBank{display:block;color:#adaebb;font:500 13px var(--mono);margin-bottom:5px;max-width:90%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#stageInstrument{max-width:100%;font-size:clamp(26px,3.5vw,64px);letter-spacing:-.055em;font-weight:600;padding:0;gap:20px}
+#stageInstrument span{overflow:hidden;text-overflow:ellipsis}
+#stageInstrument svg{width:24px}
+#stageInstrument:hover{background:none;color:var(--tone)}
+#stageNote{font:500 clamp(14px,2.1vw,38px) var(--mono);letter-spacing:-.04em;color:var(--aqua);min-width:0}
+#stageNote.live{color:#ceadff}
+#ribbon{flex:1;display:flex;gap:clamp(2px,.36vw,8px);cursor:crosshair;touch-action:none;overflow:hidden;min-height:80px}
+#ribbon i{flex:1;pointer-events:none;background:color-mix(in srgb,#b9a0ff var(--tint),#88eedb);
+ border-radius:100vmax;opacity:.94;
+ transform:translateY(var(--offset)) scaleY(var(--extent));transition:transform .35s cubic-bezier(.2,.85,.32,1.23),opacity .21s,background-color .18s}
+#ribbon i.accidental{opacity:.49}
+#ribbon .aim,#ribbon i.sounding,#ribbon i.live{transform:scaleY(.84);opacity:1;transition-duration:.09s;background:#fafaff}
+#ribbon i.live{background:#dbb8ff}
+#ribbon i.sounding{background:#77ffe7}
+#ribbon i.live.sounding{background:#fff}
+#ribbon .near{transform:scaleY(.74);transition-duration:.14s}
+#ribbon .far{transform:scaleY(.60);transition-duration:.18s}
+.ribbonFooter{font-size:12px;color:#9596a4;letter-spacing:.03em}
+.ribbonFooter output{font:13px var(--mono);min-width:6ch}
+.ribbonFooter output:last-child{text-align:right}
+.performing #keyboard{height:clamp(125px,24vh,310px)}
+
+@media(max-height:780px){
+  #studio{padding-bottom:16px}
+  header{height:68px}
+  .toolbar,.trackHead{height:50px}
+  #tracks .track{min-height:53px;padding-block:4px}
+  #bank{min-height:45px;padding-block:7px}
+  .controls{min-height:68px}
+  #effects{padding-block:9px}
+}
+@media(max-width:1320px){
+  :root{--side:201px;--pad:21px}
+  #views i,#velocity i,#help{display:none}
+  .identity,.fileActions{gap:5px}
+  #views{margin-right:3px}
+  .controls{gap:9px}
+  .toolbar{gap:6px;padding-inline:13px}
   .toolbar button[data-icon]{width:30px}
-  .toolbar #play{width:34px;height:34px}
-  .toolbar #take{padding:0}
-  #editNotes{padding-inline:5px}
-  .lcd #position{font-size:14px;padding:0 6px}
-  .lcd{font-size:12px}
-  .lcd label{padding-right:6px}
-  .track{padding-left:8px}
+  .performanceOptions{max-width:265px}
+  #effects{gap:16px}
+  #tracks .track{gap:9px;padding-inline:9px 4px}
+  #rack span{display:none}
 }
-@media(max-width:850px){
-  #monitor{border:none;padding:0}
-  .toolbar{padding-inline:5px;gap:3px}
-  .toolbar .transport{gap:2px}
-  .toolbar #take{margin:0}
-  .controls .step,.controls .vel{padding-block:0}
-  #bank{padding-inline:6px}
-  .dialGroup{gap:10px}
+@media(max-width:1160px){
+  .brand span,#save span,#open span,#pedal kbd,#editNotes span,#editNotes i:last-child{display:none}
+  #save i:first-child,#editNotes i:first-child{display:block}
+  #views button{padding-inline:9px}
+  #save{padding:0 10px;gap:4px}
+  .conductor .transport{gap:2px}
+  .conductor{gap:2px}
+  .conductor #play{width:37px;height:37px}
+  .lcd{font-size:12px;gap:2px}
+  .lcd label{padding:0 7px 0 0}
+  #position{font-size:14px}
+  .toolbar .rule{margin-inline:2px}
+  .toolbar #grid{padding-inline:4px}
+  .toolbar #quickHarmony{display:none}
+  .expanded .toolbar #quickHarmony{display:block;max-width:84px}
+  #effects{flex-wrap:wrap}
+  #monitor{flex:0 1 18%}
+  .performanceOptions{max-width:none;width:100%;justify-content:center}
+  #volumeControls{flex-basis:86px}
+  #controls .spacer,#pedal i,#scope:not(.large) #waveSize{display:none}
+  #harmony{padding-left:11px}
+  #chordName{font-size:15px}
 }
-@media(max-width:660px){
-  .track{padding-left:4px}
-  .trackDetails .row{gap:2px}
-  .toolbar #editNotes{padding-inline:4px}
-  .white{width:calc(100% / 24 - 1px);border-radius:2px 2px 5px 5px}
-  .black{border-width:1px;border-radius:0 0 4px 4px}
+@media(max-width:1020px){
+  :root{--side:175px;--pad:15px}
+  .identity .rule{margin-inline:3px}
+  header{gap:5px}
+  .brand{gap:5px}
+  .brand h1{font-size:20px}
+  .mark{width:21px}
+  #project{gap:3px;font-size:13px}
+  #project #title{max-width:11vw}
+  .fileActions{gap:3px}
+  #views button{font-size:12px}
+  .conductor button[data-icon]{width:29px;min-height:30px}
+  .conductor #position{font-size:12px;padding-inline:3px}
+  .conductor .lcd{padding:0}
+  .conductor #meter{min-width:30px}
+  #tracks{padding-inline:6px}
+  #tracks .track{gap:8px}
+  .trackName{font-size:13px}
+  .track .trackIcon,.track.current .trackIcon,.track.playing .trackIcon{width:31px;height:32px}
+  #bank{padding-inline:11px}
+  .toolbar{gap:4px}
+  .toolbar button[data-icon]{width:28px}
+  .controls{gap:6px}
+  .controls #tone{font-size:16px;gap:7px}
+  #tone i:first-child svg{width:18px}
+  .controls #harmony{max-width:17vw}
+  .controls .scopeSlot{min-width:128px}
+  #chordName{font-size:14px}
+}
+@media(max-width:900px){
+  :root{--side:158px;--pad:13px}
+  header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;height:auto;padding:12px var(--pad) 10px}
+  .conductor{order:3;flex:0 0 100%;gap:9px;margin-top:4px}
+  .conductor .transport{gap:6px}
+  #project #title{max-width:29vw}
+  .conductor #position{font-size:14px}
+  .fileActions{gap:6px}
+  #help{display:flex}
+  .toolbar .history,.toolbar .rule,.toolbar .zoom,.controls .spacer{display:none}
+  #effects #volumeControls{flex-basis:100%}
+  #effects #volumeControls .dial{grid-template-columns:auto 1fr auto;gap:12px}
+  #effects #volumeControls .knob{grid-area:1/2}
+  #effects #volumeControls label{grid-area:1/1}
+  #effects #volumeControls output{grid-area:1/3}
+  .controls .scopeSlot{min-width:74px}
+  .controls{min-height:68px;gap:5px}
+  .controls #tone{max-width:19vw}
+  #bank{gap:6px}
+  #bank i:last-child{display:none}
+  #fontTitle{font-size:11px}
+  #tracks .track{padding-inline:6px 3px;gap:6px}
+  .track .more{width:19px}
+  .controls .step button{width:22px}
+  #pedal,#rack,#keyWidth{padding-inline:7px}
+  #scope:not(.large){padding:0}
+  #keyWidth{font-size:12px}
+  #harmonyPanel{top:12px;bottom:auto!important}
+  #monitor{flex:1 0 100%;padding:0}
+  #monitor .readout{flex-direction:row;align-items:center;justify-content:center;gap:14px}
+  #effects{gap:8px}
+}
+@media(max-width:700px){
+  :root{--side:90px;--pad:10px}
+  .brand span,#help,.trackIcon,#count,#bank i,.controls #tone i:first-child{display:none}
+  .trackHead{padding-inline:9px 5px;gap:2px;font-size:13px}
+  #editor{border-radius:14px}
+  .toolbar,.trackHead{height:46px}
+  #tracks{padding-inline:3px}
+  #tracks .track{gap:0;padding:5px;min-height:59px;border-radius:7px}
+  .trackName{font-size:12px;color:var(--track);width:calc(100% - 10px)}
+  .track .more{position:absolute;right:0;top:5px;width:16px}
+  .trackDetails .row{justify-content:flex-start;gap:3px}
+  #bank{padding-inline:5px}
+  #fontTitle{font-size:10px}
+  .toolbar{padding-inline:6px;gap:2px}
+  #tools{gap:0}
+  #editNotes{padding-inline:4px}
+  #velocity{font-size:0;padding-inline:5px;gap:0}
+  #velocity i:first-child{display:block}
+  #selection,#precision{display:none}
+  .toolbar #grid{padding:1px}
+  #views{padding:2px}
+  #views button{min-height:30px}
+  #views:before{inset:2px 50% 2px 2px}
+  #project #title{max-width:24vw}
+  #studio{min-height:620px;padding-bottom:12px}
+  #keyboard{height:clamp(98px,15vh,148px)}
+  .controls{flex-wrap:wrap;min-height:93px;padding-block:6px;gap:2px 7px;justify-content:space-between}
+  .controls .scopeSlot{flex:1 0 100%;height:37px;order:-1}
+  .controls #tone{max-width:22vw;font-size:14px;gap:4px}
+  .controls .step span{min-width:42px}
+  .controls .step button{width:21px}
+  .controls #harmony{max-width:18vw;padding-inline:4px;gap:0}
+  #harmony:before,#harmony i,#harmony #chordName{display:none}
+  #harmony:has(#lastPitch:not(:empty)) #chordName{display:block}
+  .controls #harmony #chordSource{font-size:0}
+  #chordSource:before{content:'和弦';font-size:12px}
+  #rack,#pedal,#keyWidth{padding:3px;font-size:12px}
+  .controls #rack{width:26px}
+  #effects{padding:7px;gap:5px;max-height:31dvh;overflow:auto}
+  .performanceOptions{gap:4px}
+  .performanceOptions button{font-size:12px;padding-inline:7px}
   .dialGroup{gap:6px}
-  #effects{padding-inline:7px;gap:10px}
   .dial label,.dial output{font-size:10px;letter-spacing:0}
+  #monitor #patchName{font-size:12px}
+  #monitor small{font-size:9px}
+  .key.white{width:calc(100% / 24 - 1px);border-radius:3px 3px 5px 5px}
+  .key.black{border-width:1px;border-radius:0 0 4px 4px}
 }
-@media(max-width:390px){
-  .dial label,.dial output{font-size:9px}
-  #effects,.dialGroup{gap:4px}
+@media(max-width:540px){
+  :root{--pad:7px;--side:83px}
+  .mark{width:18px}
+  .brand h1{font-size:17px}
+  .identity{gap:4px}
+  .identity .rule{height:17px;margin-inline:2px}
+  #project{font-size:12px}
+  #project #title{max-width:20vw}
+  #views{margin-right:0}
+  #views button{padding-inline:7px}
+  .fileActions{gap:3px}
+  #open{width:30px}
+  #save{padding-inline:9px}
+  #save i:last-child,.lcd small{display:none}
+  .conductor,.conductor .transport{gap:2px}
+  .conductor #position{font-size:12px}
+  .conductor #bpm{width:3ch}
+  .conductor #meter{padding-inline:4px}
+  .toolbar button[data-icon]{width:26px}
+  .toolbar{gap:0;padding-inline:3px}
+  .toolbar #actions{width:24px}
+  .toolbar #quickHarmony{font-size:0;width:24px;padding:0;overflow:hidden}
+  .toolbar #quickHarmony:before{content:'♯';font-size:15px}
+  .controls{gap:3px}
+  .controls #tone{font-size:13px;max-width:22vw}
+  #stage{padding:20px 14px;gap:12px}
+  #stageInstrument{gap:4px}
+  #stageNote{font-size:13px;max-width:36vw}
+  .ribbonFooter{gap:0;font-size:10px;letter-spacing:0}
+  .ribbonFooter output{font-size:10px}
+  #effects #echoControls,#effects #roomControls{flex:1 0 100%;gap:14px;padding-inline:6px}
+  #effects .dial{grid-template-columns:1fr auto}
+  #effects .knob{grid-area:2/1/3/-1;height:18px}
+}
+@media(max-width:445px){
+  #editor{display:flex}
+  #arrange{display:contents}
+  .performing #arrange{display:none}
+  .workspace{display:grid;grid-template-rows:43px 1fr;grid-template-columns:var(--side) minmax(0,1fr)}
+  .workspace>aside:first-child{grid-row:2;grid-column:1}
+  .workspace .toolbar{grid-column:1/-1;grid-row:1;height:43px;padding-inline:6px}
+  .workspace #rollPane{grid-row:2;grid-column:2}
+  #stage{grid-area:1/1/-1/-1}
+  #selection{display:none}
+  .toolbar button[data-icon]{width:28px}
+  .trackHead{height:40px}
+  #tracks .track{min-height:53px}
+  .controls .step span{font-size:10px;min-width:38px}
+  .controls .step button{width:19px}
+}
+@media(max-width:379px){
+  .brand h1{display:none}
+  #project #title{max-width:25vw}
+  #take{min-width:12px}
+  .conductor #position{font-size:10px;min-width:11ch;padding-inline:2px}
+  .conductor .transport{gap:1px}
+  .conductor button[data-icon]{width:24px}
+  .conductor,.conductor .transport{gap:0}
+  .conductor #play{width:32px;height:32px}
+  .toolbar button[data-icon]{width:25px}
+  #trackHead{padding-left:4px}
+  .controls{gap:1px}
+  #harmony>span{gap:0}
+  .controls .step button{width:18px}
+  #tone i:last-child{display:none}
+  .controls #tone{font-size:12px}
+  #chordName{font-size:12px}
 }

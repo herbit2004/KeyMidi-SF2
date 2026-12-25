@@ -26,6 +26,7 @@ const toneName=patch=>{
 const trackName=t=>t.name || toneName(t.patch);
 let drawPending=false, pending=new Set(), toastTimer, draftTimer, customFont=null;
 let hoverPitch, hoverTrack, lastKeys='', lastBar='', lastTime='', lastPlay='';
+let showSeconds=false;
 let ready=false, savedDraft=true;
 const dialog=$('dialog'), menu=$('menu');
 const roll=new PianoRoll($('roll'),s,linkHover,editMenu);
@@ -246,12 +247,13 @@ function updateHead(){
   const b=s.beat, ticks=Math.round(b*480);
   const bar=Project.bar(s.p), unit=Project.unit(s.p);
   const pos=pad(Math.floor(ticks/(bar*480))+1,3)+'.'+pad(Math.floor(ticks%(bar*480)/(unit*480))+1)+'.'+pad(ticks%(unit*480),3);
-  if(pos!==lastBar){$('position').textContent=pos;lastBar=pos;}
   const time=beat=>{
     const cs=Math.floor(beat*6000/s.p.bpm);
     return pad(Math.floor(cs/6000))+':'+pad(Math.floor(cs/100)%60)+'.'+pad(cs%100);
   };
   const text=time(b)+'  /  '+time(Math.max(s.length,s.recording?b:0));
+  const stamp=showSeconds?text.split(' ')[0]:pos;
+  if(stamp!==lastBar){$('position').textContent=stamp;lastBar=stamp;}
   if(text!==lastTime){$('clock').textContent=text;lastTime=text;}
   $('clock').title=formatted(b)+' 拍 · 第 '+(Math.floor(b/bar)+1)+' 小节 · 共 '+formatted(s.length)+' 拍';
 }
@@ -272,6 +274,7 @@ function showSelection(){
   }
   else if(s.recording)info='录制中 · '+trackName(s.current)+' · '+info;
   else info=trackName(s.current)+'  ·  '+info;
+  $('selection').hidden=!n && !s.recording;
   $('selection').textContent=info;
   $('selection').title=info;
 }
@@ -346,7 +349,10 @@ function refreshLights(force=false){
   const heard=s.playing.filter(e=>e.at<=time && e.until>time);
   const liveSet=new Set(live.map(k=>k.pitch)), playSet=new Set(heard.map(e=>e.n.midiNote));
   const light=heard.map(e=>e.at).join()+'|'+live.map(k=>k.pitch+'-'+k.track.patch+(k.held?'*':'')).join()+'/'+heard.map(e=>e.n.midiNote+'-'+e.t.patch).join()+'/'+s.pedals.size;
-  if(force || light!==lastKeys)harmonyUpdate(live,heard);
+  if(force || light!==lastKeys){
+    harmonyUpdate(live,heard);
+    if(!$('stage').hidden)Stage.update(live,heard);
+  }
   if(light!==lastKeys){
     lastKeys=light;
     if(!hoverKey)describeKey(live.at(-1) || heard.find(e=>e.t===s.current)?.n);
@@ -701,6 +707,7 @@ $('project').onclick=()=>{
       try{const raw=JSON.parse(draft);loadProject(Project.parse(raw),raw.fx);}catch(err){toast(err.message);}
     },'',!draft],
     ['打开和弦练习',()=>loadProject(Project.create(true))],
+    ['使用说明与快捷键',()=>$('help').click()],
     null,['保存工程 JSON',()=>download(),'⌘ S'],['导出 MIDI',()=>download(true)]
   ]);
 };
@@ -988,6 +995,8 @@ document.addEventListener('keydown',e=>{
     if(!chordPanel.hidden)openHarmony(false);
     else if($('scope').classList.contains('large'))resizeScope(false);
     else if(document.body.classList.contains('expanded'))$('expand').click();
+    else if(!$('effects').hidden)$('rack').click();
+    else if(!$('stage').hidden)Stage.mode(false);
     else if(s.selected.size){s.selected.clear();invalidate('selection');}
     else $('panic').click();
     return;
