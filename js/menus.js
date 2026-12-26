@@ -129,6 +129,7 @@ function installMenus(){
       return;
     }
     if(dialog.open || roll.down || dragging || (!pinned && (!menu.hidden || pin)))return;
+    Motion.replacing(quick);
     close();
     open=id;pin=pinned;
     const anchor=anchors[id],rect=anchor.getBoundingClientRect();

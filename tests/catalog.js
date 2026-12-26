@@ -8,7 +8,7 @@ window.workflow=async(report,offline)=>{
   const frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
   const assert=(v,m)=>{if(!v)throw Error(m);};
   const until=async(fn,m)=>{for(let i=0;i<100;i++){if(fn())return;await wait(40);}throw Error(m+' · '+($('songState')?.textContent||''));};
-  const loaded=id=>until(()=>!$('songDetail')?.hidden && document.querySelector('#songList [aria-pressed=true]')?.dataset.song===id,'读取 '+id);
+  const loaded=id=>until(()=>!$('songDetail')?.hidden && !$('songDetail')?.inert && document.querySelector('#songList [aria-pressed=true]')?.dataset.song===id,'读取 '+id);
   const storage=new Map();
   Object.defineProperty(window,'localStorage',{configurable:true,value:{
     setItem:(key,value)=>storage.set(key,value),getItem:key=>storage.get(key)||null,removeItem:key=>storage.delete(key)

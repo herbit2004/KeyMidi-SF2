@@ -257,6 +257,7 @@ function toast(message,link=null){
   toastTimer=setTimeout(()=>$('toast').hidden=true,link?12000:3500);
 }
 function popup(anchor,items,decorate){
+  Motion.replacing(menu);
   flyouts.close();
   menu.replaceChildren();
   menu.className=decorate?'':'commandMenu';
@@ -290,6 +291,7 @@ function popup(anchor,items,decorate){
 }
 function modal(title,body,wide=false){
   flyouts.close();
+  Motion.replacing(dialog);
   dialog.className=wide?'wide':'';
   dialog.innerHTML='<div class="dialogTitle"><h2>'+esc(title)+'</h2><button id="close" title="关闭">'+icon('close')+'</button></div>'+body;
   $('close').onclick=()=>dialog.close();

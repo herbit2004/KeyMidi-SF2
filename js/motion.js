@@ -22,7 +22,88 @@ const Motion=(()=>{
     active.set(el,{animation,cleanup});
     animation.onfinish=()=>{if(active.get(el)?.animation===animation)cancel(el);};
   }
-  function finish(){for(const el of [...active.keys()])cancel(el);}
+  function finish(){replacements.clear();for(const el of [...active.keys()])cancel(el);}
+  // Reveal only the changed content, never the transport, a playing key
+  // or the pointer target of an in-progress edit. Reuse the last painted
+  // opacity when a second selection arrives before the first one settles.
+  const reveals=new WeakSet(),frames=new WeakMap(),lastBox=new WeakMap();
+  const replacements=new Map();
+  function reveal(el,offset=4){
+    if(!el || !enabled() || !el.isConnected || el.hidden)return;
+    if(active.has(el) && !reveals.has(el))return;
+    const prior=active.has(el)?getComputedStyle(el):null;
+    const opacity=prior?Math.min(.76,+prior.opacity):.46;
+    const translate=prior?prior.translate:'0 '+offset+'px';
+    cancel(el);reveals.add(el);
+    run(el,[{opacity,translate},{opacity:1,translate:'0 0'}],180,()=>reveals.delete(el));
+  }
+  const shown=el=>el.tagName==='DIALOG'?el.open:!el.hidden;
+  function painted(el,box){
+    const previous=frames.get(el);
+    if(!previous)return box;
+    const {from,to,animation}=previous;
+    const u=animation.effect.getComputedTiming().progress??0;
+    const at=k=>from[k]+(to[k]-from[k])*u;
+    return {x:at('x'),y:at('y'),w:at('w'),h:at('h')};
+  }
+  // Resize the painted silhouette, not the live controls. The clip shrinks
+  // into the new surface. On contraction a solid spread fills the part of
+  // the old card outside the new bounds. No control clones, ID duplication,
+  // scaled text, delayed input, focus changes or layout writes per frame.
+  function bridge(el,from,to,content){
+    if(!to)return;
+    lastBox.set(el,to);
+    if(!from || !enabled())return;
+    // Menus can move between unrelated anchors and scroll the first frame.
+    // Any mask inherited from a previous menu would also clip hit testing.
+    if(el.tagName!=='DIALOG'){
+      if(content){cancel(el);reveal(el,2);}
+      return;
+    }
+    const dx=from.x-to.x,dy=from.y-to.y;
+    const edges=[dy,to.w-from.w-dx,to.h-from.h-dy,dx];
+    const dist=Math.max(...edges.map(Math.abs));
+    if(content)for(const node of el.children)if(node.tagName!=='STYLE' && !node.hidden)reveal(node,3);
+    if(dist<1 || active.has(el) && !frames.has(el))return;
+    cancel(el);
+    const css=getComputedStyle(el),radius=css.borderTopLeftRadius;
+    const mask=a=>'inset('+a.map(n=>n.toFixed(2)+'px').join(' ')+' round '+radius+')';
+    const spill=Math.max(0,-Math.min(...edges));
+    const shadow='0 0 0 '+Math.ceil(spill)+'px '+css.backgroundColor;
+    run(el,[
+      {clipPath:mask(edges),boxShadow:shadow},
+      {clipPath:mask([0,0,0,0]),boxShadow:shadow}
+    ],155+Math.min(95,dist*.32),()=>frames.delete(el));
+    frames.set(el,{from,to,animation:active.get(el).animation});
+  }
+  // Layout classes, translations and dynamically populated controls are
+  // installed synchronously by each tool. Read their final size before paint.
+  function replacing(el){
+    if(!enabled() || replacements.has(el))return;
+    const old=painted(el,rect(el));
+    if(!old || (!shown(el) && old.opacity<.05))return;
+    replacements.set(el,old);
+    queueMicrotask(()=>flush(el));
+  }
+  function flush(el){
+    const old=replacements.get(el);
+    if(!old)return;
+    replacements.delete(el);
+    if(!shown(el) || !enabled())return;
+    bridge(el,old,rect(el),true);
+  }
+  const watcher=new ResizeObserver(changes=>{
+    for(const {target:el} of changes){
+      if(!shown(el)){lastBox.delete(el);continue;}
+      const b=rect(el),a=lastBox.get(el);
+      if(!b || replacements.has(el))continue;
+      if(!a || !enabled() || Math.abs(a.w-b.w)+Math.abs(a.h-b.h)<1){lastBox.set(el,b);continue;}
+      bridge(el,painted(el,a),b,false);
+    }
+  });
+  const dialogTarget=document.getElementById('dialog');
+  if(dialogTarget)watcher.observe(dialogTarget);
+
   function delta(start,end){
     return 'translate('+(start.x-end.x)+'px,'+(start.y-end.y)+'px) scale('+start.w/end.w+','+start.h/end.h+')';
   }
@@ -182,9 +263,12 @@ const Motion=(()=>{
     if(lastPlot)cancel(lastPlot);
     for(const el of active.keys())if(!el.inert && (el.id==='roll' || el.contains($('roll'))))cancel(el);
   }
-  const settled=()=>Promise.allSettled([...active.values()].map(a=>a.animation.finished));
+  const settled=async()=>{
+    await Promise.resolve();
+    return Promise.allSettled([...active.values()].map(a=>a.animation.finished));
+  };
   window.addEventListener('resize',finish);
   reduced.addEventListener('change',finish);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)finish();});
-  return {move,dock,docking,sizing,lane,switchPlot,finish,settled,settleForEditing,enabled};
+  return {move,dock,docking,sizing,lane,reveal,replacing,switchPlot,finish,settled,settleForEditing,enabled};
 })();

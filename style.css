@@ -2127,3 +2127,20 @@ dialog{border-color:#ffffff13;box-shadow:0 18px 70px #0007,0 3px 16px #0003}
 @media(prefers-reduced-motion:reduce){
   #stage.sheet #stageBank:before,#ribbon i:is(.live,.sounding),#tracks .track.playing:after{box-shadow:none}
 }
+
+#fallCanvas{touch-action:pan-x pinch-zoom;cursor:ns-resize}
+#fallCanvas.scrub{cursor:grabbing}
+#fallCanvas:focus-visible{outline-offset:-3px}
+.recording #fallCanvas{cursor:default}
+#flowPosition{position:absolute;z-index:1;bottom:18px;left:50%;translate:-50% 5px;padding:9px 15px 11px;
+  background:#0e1019ed;border:1px solid #ffffff23;border-radius:12px;pointer-events:none;overflow:hidden;
+  opacity:0;font:500 13px var(--mono);letter-spacing:.03em;white-space:pre;color:#f2f4ff;
+  box-shadow:0 6px 25px #08091366;transition:opacity .17s,translate .24s var(--motion)}
+#flowPosition.show{opacity:1;translate:-50% 0}
+#flowPosition:after{content:'';position:absolute;inset:auto auto 0 0;width:var(--progress);height:2px;background:var(--tone)}
+
+#songDetail.waiting{opacity:.54;transition:opacity .16s var(--motion)}
+#songList button,.shelfTools [data-tab],#groups button{transition:color .14s,background-color .18s var(--motion)}
+#stageInstrument,#stageNote{transition:color .16s var(--motion)}
+#stage.sheet .stageModes:before{transition:transform .23s var(--motion)}
+@media(prefers-reduced-motion:reduce){#flowPosition{translate:-50% 0}}

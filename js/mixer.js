@@ -142,7 +142,7 @@ const Mixer=(()=>{
         Lanes.select('cc',num);
       }
     ]));
-    if(Motion.enabled())detail.animate([{opacity:.5,translate:'0 4px'},{opacity:1,translate:'0 0'}],{duration:175,easing:'ease-out'});
+    Motion.reveal(detail);
   }
   function sync(){
     if(panel.hidden)return;

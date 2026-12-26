@@ -1,0 +1,53 @@
+'use strict';
+window.addEventListener('load',()=>{
+  const check=()=>ready?parent.loaded():setTimeout(check,40);check();
+});
+window.workflow=async report=>{
+  const assert=(ok,message)=>{if(!ok)throw Error(message);};
+  const wait=ms=>new Promise(r=>setTimeout(r,ms)),frame=()=>new Promise(requestAnimationFrame);
+  const canvas=$('fallCanvas');
+  const wheel=(deltaY,opts={})=>canvas.dispatchEvent(new WheelEvent('wheel',{deltaY,cancelable:true,bubbles:true,...opts}));
+  const send=(name,y,options={})=>canvas.dispatchEvent(new PointerEvent('pointer'+name,{pointerType:'touch',pointerId:11,clientY:y,clientX:140,bubbles:true,...options}));
+  const ctx=audio.start(),quiet=ctx.createGain();quiet.gain.value=0;audio.limiter.disconnect();audio.limiter.connect(quiet).connect(ctx.destination);
+  await ctx.resume();
+  const initial=s.snapshot().data;
+  $('performView').click();await Motion.settled();await frame();
+  const height=canvas.clientHeight;
+  const seek=s.seek.bind(s);let count=0;
+  s.seek=beat=>{count++;seek(beat);};
+  try{
+    wheel(-height/3);wheel(-height/3);wheel(-height/3);
+    assert(!count && $('flowPosition').classList.contains('show'),'滚动期间不应重排音频');
+    await wait(170);
+    assert(count===1 && !s.running && Math.abs(s.clock.seconds(s.position)-3.5)<1e-4,'滚动后定位一次 '+s.position);
+    send('down',140);send('move',140+height/2);send('up',140+height/2);
+    assert(count===2 && Math.abs(s.clock.seconds(s.position)-5.25)<.03,'下拖定位与变速时间线');
+    send('down',200);send('move',10);send('cancel',10);
+    assert(count===2 && !canvas.classList.contains('scrub'),'取消拖动残留');
+    wheel(-100,{ctrlKey:true});wheel(100,{ctrlKey:true});
+    assert(count===2 && Math.abs(s.clock.seconds(s.position)-5.25)<.03,'缩放不改光标');
+    send('down',240);send('move',240-height/2,{altKey:true});send('up',240-height/2);
+    assert(Math.abs(s.clock.seconds(s.position)-4.935)<.04,'精细定位');
+    s.start();await frame();
+    const origin=s.origin;
+    wheel(-150);wheel(-150);
+    await frame();assert(s.running && s.origin===origin && count===3,'播放中每次滚轮都中断了调度');
+    await wait(190);
+    assert(count===4 && s.running && s.origin!==origin,'播放定位未继续');
+    wheel(150);$('stop').click();await wait(170);
+    assert(!s.running && !s.position && !canvas.classList.contains('scrub'),'停播后迟到的定位覆盖了停止');
+    report('滚动与触控定位、取消、缩放、微调、连续滚轮一次音频跳转、停止优先');
+    assert(s.snapshot().data===initial,'改变了工程');
+    s.countIn=0;s.start(true);
+    const at=s.anchorTime;
+    wheel(-100);send('down',100);send('move',160);send('up',160);
+    await wait(155);
+    assert(count===4 && s.recording && at===s.anchorTime,'录音期间定位干扰调度');
+    s.stop();s.setRange(2,6);s.loop=true;wheel(-1e5);await wait(180);
+    assert(s.position>5.95 && s.position<6,'超出循环末尾');
+    wheel(1e5);await wait(180);assert(Math.abs(s.position-2)<.01,'循环起始边界错误');
+    wheel(-10);$('showRibbon').click();await wait(180);
+    assert(Math.abs(s.position-2)<.01 && !Waterfall.active(),'滑奏切换后遗留定位请求');
+    report('录音锁定、循环边界、切换滑奏取消未落定的定位');
+  }finally{s.seek=seek;s.stop();}
+};

@@ -31,6 +31,8 @@ I18n.add({
   '回放下落，弹奏上行':'Playback falls toward the keys. Live notes rise.',
   '音流':'Note Flow',
   '触键流光':'Key glow and particles',
+  '滚轮或上下拖动定位。按住 Alt 微调，Ctrl 加滚轮改变可见时长。':'Scroll or drag vertically to seek. Hold Alt for fine control or Ctrl to zoom.',
+  '在音流区滚动或上下拖动可定位，把想听的音拖到琴键处。按住 Alt 微调，按住 Ctrl 滚动可缩放。录音时锁定定位。':'Scroll or drag vertically in Note Flow to bring a note to the keys. Hold Alt to fine-tune or Ctrl to zoom. Seeking is locked while recording.',
   '左右滑奏，上下控制力度':'Slide sideways to play. Move up or down for velocity.',
   '滑奏':'Glide',
   '音符按音轨颜色显示，回放向下，演奏向上，录音时叠加':'Notes use track colors. Playback falls, live notes rise, and both appear while recording.',

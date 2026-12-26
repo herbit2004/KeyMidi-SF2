@@ -5,7 +5,104 @@
 const Waterfall=(()=>{
   const canvas=$('fallCanvas'),c=canvas.getContext('2d'),keys=$('keyboard');
   const stream=new NoteStream(s),reduced=matchMedia('(prefers-reduced-motion:reduce)');
-  const span=3.5;
+  let span=3.5;
+  // Scrubbing reads events from an independent, stopped view of the same
+  // timeline. Only the landing position is sent to the audio scheduler.
+  const readout=$('flowPosition');
+  let travel=null,drag=null,wheelTimer,fadeTimer;
+  function badge(value,fraction){
+    if(readout.firstElementChild.textContent!==value)readout.firstElementChild.textContent=value;
+    readout.style.setProperty('--progress',Math.round(1000*bound(fraction,0,1))/10+'%');
+    readout.classList.add('show');
+    clearTimeout(fadeTimer);
+    fadeTimer=setTimeout(()=>readout.classList.remove('show'),860);
+  }
+  function valid(){
+    return on && !s.recording && s.externalClock?.mode!=='follow' && s.p===travel?.p &&
+      s.running===travel.running && s.loop===travel.loop &&
+      (s.running?s.origin===travel.origin:s.position===travel.start);
+  }
+  function finish(commit=true){
+    clearTimeout(wheelTimer);
+    canvas.classList.remove('scrub');
+    const pointer=drag?.id;
+    drag=null;
+    if(pointer!=null && canvas.hasPointerCapture(pointer))canvas.releasePointerCapture(pointer);
+    if(!travel)return;
+    const go=commit && valid(),beat=travel.view.position;
+    travel=null;wake.clear();
+    if(go)s.seek(beat);
+    else readout.classList.remove('show');
+    request();
+  }
+  function shift(pixels){
+    if(!on || !h || s.recording || s.externalClock?.mode==='follow')return;
+    if(travel && !valid())finish(false);
+    if(!travel){
+      const clock=s.clock,here=s.beat,range=s.loop && s.p.range;
+      const lo=range?range.start:0;
+      const hi=Math.max(lo,(range?range.end:s.length)-1/(s.p.ppq||480));
+      if(hi<=lo)return;
+      const view=Object.create(s,{
+        running:{value:false},position:{value:here,writable:true},clock:{value:clock}
+      });
+      travel={p:s.p,start:s.position,origin:s.origin,running:s.running,loop:s.loop,view,
+        from:clock.seconds(lo),to:clock.seconds(hi),stream:new NoteStream(view)};
+      wake.clear();
+    }
+    const {view,from,to}=travel,map=view.clock;
+    const prev=map.seconds(view.position),elapsed=bound(prev+pixels*span/h,from,to);
+    view.position=map.beat(elapsed);
+    const loc=map.locate(view.position);
+    badge(pad(loc.bar,3)+'.'+pad(loc.part)+'   ·   '+Math.floor(elapsed/60)+':'+pad(Math.floor(elapsed%60))+'.'+Math.floor(elapsed*10)%10,(elapsed-from)/(to-from));
+    canvas.classList.add('scrub');request();
+  }
+  canvas.addEventListener('wheel',e=>{
+    if(!on || !e.deltaY || Math.abs(e.deltaY)<Math.abs(e.deltaX))return;
+    e.preventDefault();
+    if(drag || s.recording || s.externalClock?.mode==='follow')return;
+    const delta=e.deltaY*(e.deltaMode===1?18:e.deltaMode===2?h:1);
+    if(e.ctrlKey || e.metaKey){
+      finish();
+      span=bound(span*Math.exp(bound(delta,-140,140)*.004),1.2,9);
+      badge(span.toFixed(1)+' s',(span-1.2)/7.8);request();
+      return;
+    }
+    shift(-delta*(e.altKey?.18:1));
+    clearTimeout(wheelTimer);wheelTimer=setTimeout(finish,112);
+  },{passive:false});
+  canvas.addEventListener('pointerdown',e=>{
+    if(!on || drag || e.button!==0 || s.recording || s.externalClock?.mode==='follow')return;
+    finish();drag={id:e.pointerId,y:e.clientY,moving:false};
+    if(e.isTrusted)canvas.setPointerCapture(e.pointerId);
+  });
+  const slide=e=>{
+    if(!drag || e.pointerId!==drag.id)return;
+    const delta=e.clientY-drag.y;
+    if(!drag.moving && Math.abs(delta)<3)return;
+    drag.y=e.clientY;drag.moving=true;
+    if(delta)shift(delta*(e.altKey?.18:1));
+  };
+  canvas.addEventListener('pointermove',slide);
+  canvas.addEventListener('pointerup',e=>{
+    if(e.pointerId===drag?.id){slide(e);finish();}
+  });
+  for(const name of ['pointercancel','lostpointercapture'])canvas.addEventListener(name,e=>{
+    if(e.pointerId===drag?.id)finish(false);
+  });
+  canvas.addEventListener('keydown',e=>{
+    if(!['PageUp','PageDown','Home','End'].includes(e.code))return;
+    e.preventDefault();e.stopPropagation();
+    shift((['Home','End'].includes(e.code)?1e12:h*.75)*(e.code==='PageUp'||e.code==='End'?1:-1));finish();
+  });
+  document.addEventListener('keydown',e=>{
+    if(!travel && !drag)return;
+    if(e.code==='Escape'){e.preventDefault();e.stopImmediatePropagation();finish(false);}
+    else if(e.code==='Enter' || e.code==='Space')finish();
+  },true);
+  document.addEventListener('pointerdown',e=>{if(travel && e.target!==canvas)finish();},true);
+  window.addEventListener('blur',()=>finish(false));
+
   let on=false,pending=0,dirty=true,w=0,h=0,ratio=1,project;
   let traces=[],pressed=new WeakMap(),columns=new Map(),shade,sky,backdrop;
   const backing=document.createElement('canvas');
@@ -46,9 +143,32 @@ const Waterfall=(()=>{
     c.globalAlpha=alpha;
     c.drawImage(lamp,x-radius,y-height,radius*2,height*2);
   }
-  // Retain the last attacks only. A release is allowed to leave a small
-  // luminous wake, but a stop, seek or screen change must never light keys.
-  function ignite(e,col,now,age,live){
+  // A visual tail has no voice and cannot trigger or extend a note.
+  // Keep the body's exact release, then let the same trail coast through
+  // the strike line. Compress its cross-section as it fades.
+  function streakAt(x,top,width,color,power,opacity,release=0,space=Infinity){
+    const glow=light(color),streak=Math.min(bound(width*2.8+power*17,18,90),Math.max(13,space*.85));
+    opacity*=.48+.52*Math.min(1,streak/53);
+    if(release){
+      const u=bound(release/(.45+.23*power),0,1);
+      if(u>=1)return;
+      top+=streak*u*(1.55-.55*u);width*=1-u*.76;
+      opacity*=1-u*u*(3-2*u);
+    }
+    pool(glow,x,top,width*.87,streak,opacity*.22);
+    const tail=c.createLinearGradient(0,top-streak,0,top);
+    tail.addColorStop(0,color+'00');tail.addColorStop(1,color+'64');
+    c.fillStyle=tail;c.globalAlpha=opacity*.83;
+    c.fillRect(x-width*.29,top-streak,width*.58,streak+3);
+    c.globalAlpha=opacity*.9;
+    c.fillRect(x-.72,top-streak,1.44,streak);
+    if(width>10){
+      c.globalAlpha=opacity*.42;
+      for(const sign of [-1,1])c.fillRect(x+sign*width*.19,top-streak*.65,1,streak*.65);
+    }
+  }
+  const recent=new Map();
+  function ignite(e,col,now,age,live,tailWidth){
     if(!detail || budget<=0)return;
     budget--;
     const id=live?e:e.n;
@@ -58,16 +178,31 @@ const Waterfall=(()=>{
       wake.set(id,pulse);
     }
     pulse.pitch=e.pitch;pulse.color=e.t.color;pulse.power=e.velocity/127;pulse.last=now;
+    pulse.width=tailWidth;pulse.space=e.space;
+    if(!live){
+      pulse.end=now+e.end;
+      recent.set(e.pitch,id);
+    }
   }
   function lights(now){
-    if(!detail){wake.clear();return;}
+    let coasting=false;
+    if(!detail){wake.clear();return false;}
     c.globalCompositeOperation='lighter';
     let limit=44;
     for(const [id,p] of wake){
       const age=now-p.at,release=now-p.last,col=columns.get(p.pitch);
-      if(age<0 || release>.92 || !col || !p.live && !s.running || limit--<=0){wake.delete(id);continue;}
+      if(age<0 || release>.94 || !col || limit--<=0){wake.delete(id);continue;}
+      if(!p.live && !spinning && audio.ctx?.state==='running')coasting=true;
+      if(!p.live && release>0 && !s.running)p.end=Math.min(p.end,p.last);
+      const left=Math.max(0,now-p.end);
+      const overlap=recent.has(p.pitch) && recent.get(p.pitch)!==id && !p.live;
+      if(!p.live && left>0 && p.width && left<.7){
+        c.globalCompositeOperation='source-over';
+        streakAt(col.x,h-3,p.width,p.color,p.power,(.58+.42*p.power)*(overlap?.36:1),left,p.space);
+        c.globalCompositeOperation='lighter';
+      }
       const x=col.x,k=Math.min(col.w,54),lamp=light(p.color),power=.28+.72*p.power;
-      const attack=Math.exp(-age*9),sustain=Math.exp(-release*14),hot=power*(.52+.48*attack)*sustain;
+      const attack=Math.exp(-age*9),sustain=Math.exp(-release*(overlap?15:6.6)),hot=power*(.52+.48*attack)*sustain;
       if(hot>.015){
         pool(lamp,x,h,k*2.8,Math.min(h*.7,132)+attack*36,hot*.62);
         pool(lamp,x,h,k*1.85,28,hot*.94);
@@ -76,10 +211,22 @@ const Waterfall=(()=>{
         c.fillStyle='#efffff';c.globalAlpha=Math.min(.94,hot+.16*sustain);
         c.fillRect(x-k*.33,h-1.5,k*.66,1.5);
       }
-      // A deterministic fan of motes. Most fade quickly; a few curve up
-      // through the space between keys. Long holds settle instead of looping.
-      // A soft, twisting trail of light behind each attack. Several
-      // overlapping, independently fading circles form a rising wisp.
+      if(!p.live){
+        // Playback arrives like a droplet. Send a pair of fading highlights
+        // out along the strike line, never another note back up the column.
+        const u=age/.50;
+        if(u<1){
+          const radius=k*(.21+1.12*Math.sqrt(u)),alpha=(1-u)**1.7*power;
+          pool(lamp,x,h,radius*1.95,5,alpha*.7);
+          for(const sign of [-1,1]){
+            pool(lamp,x+sign*radius,h-1,k*.47,4+2*power,alpha*.82);
+            c.fillStyle=p.color;c.globalAlpha=alpha;
+            c.fillRect(x+sign*radius-2.4,h-2,4.8,1.4);
+          }
+        }
+        continue;
+      }
+      // The live player's rising bubbles ride a soft twisting wisp.
       if(age<1.25){
         const reach=Math.min(h*.58,260)*(.55+power*.45);
         for(let i=0;i<11;i++){
@@ -108,9 +255,11 @@ const Waterfall=(()=>{
       }
     }
     c.globalCompositeOperation='source-over';c.globalAlpha=1;
+    return coasting;
   }
 
   function clear(){
+    finish(false);readout.classList.remove('show');
     traces=[];pressed=new WeakMap();wake.clear();
     project=s.p;stream.matches.clear();stream.takes=null;
   }
@@ -216,7 +365,7 @@ const Waterfall=(()=>{
   function drawRuler(time,px){
     c.font='11px ui-monospace,monospace';c.textBaseline='bottom';c.textAlign='left';
     let last=h+6;
-    for(const {time:dt,bar,major,countIn} of stream.grid(time,span)){
+    for(const {time:dt,bar,major,countIn} of (travel?.stream||stream).grid(time,span)){
       const y=Math.round(h-dt*px);
       if(y>last-5)continue;
       c.fillStyle=countIn?'#ff909443':major?'#ffffff24':'#ffffff0b';
@@ -260,14 +409,14 @@ const Waterfall=(()=>{
     const col=columns.get(e.pitch);
     if(!col || col.x<0 || col.x>w){
       // Out-of-range notes stay at the edge, never on an unrelated key.
-      if(start<=0 && end>0 && (outline||s.running)){
+      if(start<=0 && end>0 && (outline||s.running && !travel)){
         c.globalAlpha=.82;c.fillStyle=e.t.color;
         const left=col?col.x<0:e.pitch<36+keyOffset();
         c.fillRect(left?0:w-4,h-8-((e.pitch%12)*3),4,2);
       }
       return;
     }
-    const size=col.size*(outline?1.26:1);
+    const size=col.size*(outline?1.10:1);
     const steps=Math.min(3,count-1);
     const rim=steps?Math.min(2.65,col.w*(col.black?.145:.165)/steps):0;
     const width=size+2*Math.min(depth,steps)*rim,x=col.x-width/2;
@@ -275,10 +424,12 @@ const Waterfall=(()=>{
     if(bottom<=0 || y>h)return;
     const length=Math.max(3,bottom-y),top=bottom-length;
     const color=e.t.color;
-    const power=e.velocity/127,hit=start<=0 && end>0 && (outline || s.running);
-    const opacity=.58+.42*power;
+    const power=e.velocity/127,hit=start<=0 && end>0 && (outline || s.running && !travel);
+    const opacity=(.58+.42*power)*(outline?1:scoreInk);
     // Glints follow the leading edge of the travelling note. Keep the
     // centre opaque and on pitch, even for soft two-track unisons.
+    const trail=detail && !outline && !depth && count===1 && spinning && width>5;
+    if(trail && top>0)streakAt(col.x,top,width,color,power,opacity,0,e.space);
     if(detail && !depth && count===1 && length>4){
       const lamp=light(color),sun=outline?top:bottom;
       pool(lamp,col.x,sun,width*1.75,Math.max(16,width*1.45),opacity*.23);
@@ -287,15 +438,22 @@ const Waterfall=(()=>{
     c.fillStyle=c.strokeStyle=color;
     if(outline){
       const fade=Math.min(1,(span-start)/.72);
-      c.globalAlpha=(bright?.34:.23)*fade;rect(x,top,width,length,Math.min(width*.47,9));
+      const meeting=intersections.has(e.pitch);
+      if(detail && width>5 && length>7){
+        const ink=c.createLinearGradient(0,top,0,bottom);
+        ink.addColorStop(0,color+'e6');ink.addColorStop(.28,color+'9c');
+        ink.addColorStop(1,color+'56');c.fillStyle=ink;
+      }
+      c.globalAlpha=(meeting?.27:.67)*fade;rect(x,top,width,length,Math.min(width*.47,9));
       c.globalAlpha=opacity*fade;
       c.lineWidth=Math.min(width*.48,2.1);
       rect(x,top,width,length,Math.min(width*.47,9),true);
-      c.fillRect(x+width*.24,top+1,width*.52,Math.min(3,length));
+      c.fillStyle='#fff';c.globalAlpha=.66*fade;
+      rect(x+width*.22,top+Math.min(3,length*.25),width*.56,Math.min(2,length*.32),1);
       if(up>start){
         // A lighter tail distinguishes damper sustain from finger pressure.
         const release=h-up*px;
-        c.globalAlpha=.56*fade;c.fillStyle='#16171c';
+        c.globalAlpha=(meeting?.23:.56)*fade;c.fillStyle='#11141b';
         c.fillRect(x,Math.max(0,release),width,Math.max(0,bottom-Math.max(0,release)));
         c.globalAlpha=fade;c.fillStyle=color;c.fillRect(x,release,width,1.4);
       }
@@ -330,9 +488,11 @@ const Waterfall=(()=>{
     if(hit){
       c.globalAlpha=1;c.fillStyle=color;
       c.fillRect(x-1,h-2.5,width+2,2.5);
-      ignite(e,col,now,outline?now-e.start:-start,outline);
+      ignite(e,col,now,outline?now-e.start:-start,outline,trail?width:0);
     }
   }
+  let scoreInk=1,spinning=false;
+  const intersections=new Set();
   function draw(){
     pending=0;
     if(!on || document.hidden)return;
@@ -341,9 +501,33 @@ const Waterfall=(()=>{
     if(!w || !h)return;
     const now=audio.ctx?.currentTime??0,px=h/span;
     c.globalAlpha=1;
+    if(travel && !valid())finish(false);
     grid(now,px);
-    const playback=stream.playback(now,span);
+    const playback=(travel?.stream||stream).playback(now,span);
+    intersections.clear();recent.clear();
+    spinning=s.running && !travel;
+    scoreInk=1;
+    if(traces.length){
+      if(!s.running && !travel){
+        // A silent, stationary score should step back when the user plays.
+        // Ease back to the score while the last released trail fades.
+        for(const e of traces){
+          const inTime=bound((now-e.start)/.14,0,1),outTime=bound(1-(now-e.end-.35)/.54,0,1);
+          scoreInk=Math.min(scoreInk,1-.82*Math.min(inTime,outTime));
+        }
+      }
+      for(const e of playback)if(e.start<=0 && e.end>0 && spinning)intersections.add(e.pitch);
+    }
     detail=bright && !reduced.matches && playback.length+traces.length<280;
+    if(detail && spinning){
+      // Preserve dark gaps between repeated attacks (especially hi-hats).
+      const next=new Map();
+      for(let i=playback.length-1;i>=0;i--){
+        const e=playback[i];
+        e.space=((next.get(e.pitch)??Infinity)-e.end)*px;
+        next.set(e.pitch,e.start);
+      }
+    }
     budget=40;
     if(now-lastTime>.35 || now<lastTime)wake.clear();
     lastTime=now;
@@ -356,15 +540,16 @@ const Waterfall=(()=>{
         bar(layer,Math.max(0,now-e.end),Math.max(0,now-e.start),now-e.up,true,px,now);
       }
     }
-    lights(now);
+    c.globalAlpha=.13;c.fillStyle='#bbd4ff';c.fillRect(0,h-1.5,w,1.5);
+    const coasting=lights(now);
     c.globalAlpha=1;c.fillStyle=shade;c.fillRect(0,0,w,h);
     c.fillStyle='#ffffff35';c.fillRect(0,h-1,w,1);
-    if(s.running || traces.some(e=>e.end!==Infinity || now-e.start<span || now-e.up<span && Number.isFinite(e.up)))request();
+    if(s.running || coasting || traces.some(e=>e.end!==Infinity || now-e.start<span || now-e.up<span && Number.isFinite(e.up)))request();
   }
   const observer=new ResizeObserver(resize);
   for(const el of [canvas,keys,bed])observer.observe(el);
   bed.addEventListener('scroll',resize,{passive:true});
   window.addEventListener('resize',resize);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelAnimationFrame(pending);pending=0;}else resize();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){finish(false);cancelAnimationFrame(pending);pending=0;}else resize();});
   return {show,request,resize,geometry,stream,active:()=>!!pending,live:()=>traces};
 })();

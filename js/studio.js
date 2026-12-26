@@ -107,6 +107,7 @@ const Stage=(()=>{
     if(flow===next)return;
     stop();flow=next;
     Motion.move('mode',layout);
+    Motion.reveal(flow?$('fallCanvas'):ribbon,0);
     refreshLights(true);
   }
   $('showFlow').onclick=()=>surface(true);

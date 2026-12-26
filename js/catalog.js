@@ -222,6 +222,8 @@ const Catalog=(()=>{
     function message(text=''){
       status.textContent=text;status.hidden=!text;
       detail.hidden=!!text;
+      detail.inert=false;detail.classList.remove('waiting');
+      detail.removeAttribute('aria-busy');
     }
     function updatePlay(){
       const playing=!!playback;
@@ -364,7 +366,15 @@ const Catalog=(()=>{
       for(const b of list.querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.song===row?.id);
       if(!row){message('没有匹配的曲目');return;}
       revealSong();
-      message('正在读取 '+row.title+'…');
+      // Retain the previous composition until the new one is ready. Do not
+      // flash a loading placeholder for a cached or quickly arriving song.
+      if(!detail.hidden && info){
+        detail.inert=true;detail.classList.add('waiting');
+        detail.setAttribute('aria-busy','true');
+        setTimeout(()=>{
+          if(live() && ticket===request && !loaded && detail.inert)message('正在读取 '+row.title+'…');
+        },450);
+      }else message('正在读取 '+row.title+'…');
       Songbook.copy(row).then(data=>{
         if(!live()||ticket!==request)return;
         loaded=data;info=Songbook.details(data.project);cue=Math.min(row.cue,info.length);
@@ -376,7 +386,7 @@ const Catalog=(()=>{
         buildSpots(row,p);
         map.setAttribute('aria-valuemax',Math.max(1,Math.round(info.duration)));
         message();cursor(cue);markCue();updatePlay();plot();
-        if(Motion.enabled())detail.animate([{opacity:.65,transform:'translateY(3px)'},{opacity:1,transform:'none'}],{duration:165,easing:'ease-out'});
+        Motion.reveal(detail,0);
       }).catch(err=>{if(live() && ticket===request)message(err.message);});
     }
     function filter(preferred){

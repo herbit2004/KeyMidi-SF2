@@ -395,7 +395,7 @@ function library(mode='play',index=s.active,preferred){
     map.show(current||list[0]);
   }
   $('query').oninput=renderList;
-  for(const b of $$('#groups button'))b.onclick=()=>{group=b.dataset.group;banks.value='';$('query').value='';renderList();};
+  for(const b of $$('#groups button'))b.onclick=()=>{group=b.dataset.group;banks.value='';$('query').value='';renderList();Motion.reveal($('presets'));};
   renderList();
   if(matchMedia('(pointer:fine)').matches)$('query').focus();
 }
