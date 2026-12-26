@@ -72,7 +72,7 @@ function modulation(ctx,src,filter,region,key,at,canTremolo=false,elapsed=0) {
 }
 
 function tunedRate(rate,m,state=SFMod.neutral){
-  const cents=m[51]*100+m[52]+m[59]+(state.coarse||0)*100+(state.fine||0);
+  const cents=m[51]*100+m[52]+m[59]+(state.coarse||0)*100+(state.fine||0)+(state.noteCents||0);
   return bound(rate*2**(cents/1200),.001,512);
 }
 function loopOffset(src,time){

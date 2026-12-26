@@ -3623,3 +3623,78 @@ dialog.lyricSheet{background:#202229;width:min(570px,95vw)}
   .staffFormGrid{gap:8px}
 }
 @media(prefers-reduced-motion:reduce){#staffSvg .staffHalo{transition:none}}
+
+/* MPE / UMP. The drawing layer has no animated geometry. */
+dialog.xpDialog{width:min(660px,95vw);background:#17181d;color:var(--ink);padding:18px 22px;border-color:var(--rim)}
+.xpDialog .dialogTitle{margin:0 0 13px}
+.xpDialog .dialogTitle h2{font-size:17px;letter-spacing:0}
+.xpPanel{--xp:var(--cyan);font-size:13px}
+.xpPanel button,.xpPanel select,.xpPanel input{height:34px;min-height:34px;font:inherit}
+.xpPanel select,.xpPanel input{padding:5px 8px;background:#202229;border-color:#ffffff12}
+.xpLine,.xpTabs,.xpRoute{display:flex;align-items:center;gap:6px;min-width:0}
+.xpLine strong{display:flex;align-items:center;gap:9px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;font-weight:500}
+.xpIdentity{margin:0 0 12px;color:var(--dim);font-size:12px}
+.xpIdentity strong{color:var(--ink)}
+.xpIdentity strong i{width:8px;height:8px;border-radius:50%;background:var(--xp)}
+.xpIdentity span,.xpIdentity b,.xpSpace,.xpPanel output{font:12px var(--mono);color:var(--dim)}
+.xpIdentity b{font-size:11px;margin-left:10px}
+.xpSpace{flex:1}
+.xpTabs{padding:3px;background:#202229;border-radius:10px;gap:3px}
+.xpTabs button{flex:1;padding:0 6px;color:var(--dim);font-size:13px}
+.xpTabs button.on,.xpPanel .buttons button.on{color:var(--xp);background:color-mix(in srgb,var(--xp) 13%,#202229)}
+.xpPlot{position:relative;margin-top:12px;border-radius:10px;background:var(--base)}
+#xpCanvas{display:block;touch-action:none;cursor:crosshair;width:100%;height:clamp(145px,28dvh,264px);border-radius:inherit}
+#xpPlayhead{position:absolute;top:9px;bottom:20px;left:0;width:1px;background:var(--ink);will-change:transform;pointer-events:none}
+.xpReadout{margin-top:6px;gap:2px}
+.xpReadout button,.xpPicker button{width:34px;padding:0}
+.xpReadout svg,.xpPicker svg{width:16px;height:16px}
+#xpValue{flex:1;color:var(--xp);min-width:0;padding-left:3px}
+.xpPanel p,.xpPanel summary,#xpWarnings{color:var(--dim);font-size:12px;line-height:1.55}
+.xpPanel p{margin:4px 0 10px}
+.xpPanel summary{margin:0;min-height:32px;line-height:32px;border-top:1px solid #ffffff0d}
+.xpPanel summary:hover{color:var(--ink)}
+.xpFields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:10px;margin:9px 0}
+.xpFields label{display:grid;min-width:0;gap:5px;color:var(--dim);font-size:12px;grid-template-columns:minmax(0,1fr);margin:0}
+.xpFields input,.xpFields select{color:var(--ink);width:100%;max-width:none;font:13px var(--mono)}
+.xpFields select{font-family:inherit}
+.xpFields output{align-self:center;overflow-wrap:anywhere;color:var(--xp)}
+.xpFields button{background:#ffffff08;padding:0 6px}
+.xpPanel .buttons{margin-top:12px;gap:6px}
+.xpPanel .buttons button{padding:0 12px}
+.xpPicker{background:var(--base);padding:5px;border-radius:10px}
+#xpPrevious svg{transform:rotate(180deg)}
+#xpEvent{flex:1;font:12px var(--mono)}
+#xpParameter{margin:18px 0 12px}
+#xpReview{margin-top:14px}
+.xpRoute{padding:13px 0 5px;display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:4px}
+.xpRoute div{display:grid;place-items:center;background:#202229;border-radius:6px;color:#818798;height:33px;font:12px var(--mono)}
+.xpRoute div.xpUsed{color:var(--xp);background:color-mix(in srgb,var(--xp) 15%,#202229)}
+.xpRoute div.xpManager{background:var(--cyan);color:var(--base)}
+#xpLegend{min-height:20px;color:#c6c8d2}
+#xpWarnings{list-style:none;margin:10px 0 0;padding:0;max-height:28dvh;overflow:auto;overscroll-behavior:contain;color:#e5c696}
+#xpWarnings li{padding:4px 0 4px 12px;position:relative}
+#xpWarnings li:before{content:"";position:absolute;top:11px;left:0;width:4px;height:4px;border-radius:50%;background:currentColor}
+#xpWarnings .xpFailed{color:var(--red)}
+@media(max-width:560px){
+  dialog.xpDialog{padding:14px 12px;max-height:94dvh}
+  .xpPanel .buttons{gap:4px}
+  .xpPanel .buttons button{font-size:12px;padding:0 9px;gap:4px}
+  .xpIdentity b{display:none}
+  .xpFields{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .xpTabs button{padding:0 3px;font-size:12px}
+  #xpValue,.xpSpace{font-size:11px}
+  .xpRoute{grid-template-columns:repeat(8,minmax(0,1fr))}
+  #xpReview .xpLine{flex-wrap:wrap}
+  #xpSummary{flex:1 0 100%}
+  .xpPicker{gap:0}
+  .xpPanel select{font-size:12px}
+}
+@media(max-width:390px){
+  .xpPanel .buttons button{padding:0 7px}
+  .xpPanel .buttons button svg{display:none}
+  .xpReadout button,.xpPicker button{width:31px}
+  .xpTabs button{font-size:11px;padding:0 2px}
+}
+@media(prefers-reduced-motion:reduce){
+  .xpPanel *{animation:none!important;transition:none!important}
+}

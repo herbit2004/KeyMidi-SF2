@@ -6,16 +6,46 @@ class MidiPort {
   constructor(port,notify=()=>{}){
     this.port=port;this.notify=notify;
     this.touched=new Set();this.live=new Map();this.patches=new Map();
+    this.expressive=new Map();this.routed=new Map();
   }
-  send(data,time){
-    // This path only accepts channel messages. Opaque SMF packets are file
-    // data and cannot enter a MIDI endpoint, including F7 escape packets.
-    if(this.failed || !(data?.[0]>=0x80 && data[0]<0xf0))return;
+  static channelMessage(data){
+    // Opaque SMF F0/F7 packets, UMP words, malformed or concatenated
+    // messages never cross the physical channel-voice boundary.
+    const status=data?.[0];
+    if(!Number.isInteger(status)||status<0x80||status>=0xf0)return false;
+    if(data.length!==(status>=0xc0&&status<0xe0?2:3))return false;
+    for(let i=1;i<data.length;i++)if(!Number.isInteger(data[i])||data[i]<0||data[i]>127)return false;
+    return true;
+  }
+  remember(data){
+    const [status,k,v]=data,ch=status&15,kind=status>>4;
+    this.touched.add(ch);
+    if(![10,11,13].includes(kind))return;
+    if(!this.expressive.has(ch))this.expressive.set(ch,{cc:new Set(),poly:new Set()});
+    const st=this.expressive.get(ch);
+    if(kind===10)st.poly.add(k);
+    else if(kind===13)st.pressure=true;
+    else if([1,11,67,74].includes(k))st.cc.add(k);
+    else if(k===101)st.hi=v;
+    else if(k===100)st.lo=v;
+    else if([98,99,121].includes(k))st.hi=st.lo=undefined;
+    else if(st.hi===0&&st.lo===0&&[6,38,96,97].includes(k))st.range=true;
+  }
+  send(data,time,cleanup=false){
+    if(!MidiPort.channelMessage(data)||time!=null&&!Number.isFinite(time))return false;
+    if(!cleanup&&(this.failed||this.blocked))return false;
     try{
       this.port.send(data,time);
-      this.touched.add(data[0]&15);
+      if(!cleanup)this.remember(data);
+      return true;
     }catch(err){
-      this.failed=true;this.notify('MIDI 发送中断 · '+err.message);
+      if(!this.failed){
+        this.failed=true;
+        try{this.port.clear?.();}catch{}
+        if(!cleanup)this.reset();
+        this.notify('MIDI 发送中断 · '+err.message);
+      }
+      return false;
     }
   }
   prepare(session){
@@ -24,6 +54,7 @@ class MidiPort {
     const tracks=all.filter(t=>!session.capture?.armed.has(t));
     try{
       this.assignment=Midi.assign(all,session.p.tracks);
+      for(const [track,ch] of this.assignment)this.routed.set(ch,track.midiGroup||0);
       this.messages=Midi.messages(tracks,this.assignment,session.p.tracks).flatMap(({t,events})=>{
         const lane=session.automation?.lanes.get(t);
         if(lane)for(const m of events)if(m.note)m.until=lane.soundingEnd(m.note);
@@ -31,7 +62,7 @@ class MidiPort {
       });
       this.messages.sort((a,b)=>a.beat-b.beat||a.order-b.order);
     }catch(err){
-      this.messages=[];this.notify('MIDI 输出 · '+err.message);
+      this.blocked=true;this.assignment=null;this.messages=[];this.notify('MIDI 输出 · '+err.message);
     }
   }
   seek(begin,end){
@@ -108,25 +139,40 @@ class MidiPort {
     }
   }
   liveOn(id,track,pitch,velocity,patch,parts){
-    if(!this.thru)return;
+    if(!this.thru||this.blocked||this.failed)return;
     if(parts && !this.assignment?.has(track)){
       try{this.assignment=Midi.assign(parts);}
       catch(err){this.notify('分区 MIDI 输出 · '+err.message);return;}
     }
     const ch=track.channel??this.assignment?.get(track)??(patch.startsWith('128:')?9:0);
+    const group=track.midiGroup||0;
+    if(this.routed.has(ch)&&this.routed.get(ch)!==group){
+      this.notify(typeof I18n!=='undefined'&&I18n.lang==='en'?
+        'MIDI thru cannot combine groups on this channel.':'透传无法在同一通道混用不同的 MIDI 组。');
+      return;
+    }
+    this.routed.set(ch,group);
     if(this.patches.get(ch)!==patch){
       for(const d of Midi.preset(patch,ch))this.send(d);
       this.patches.set(ch,patch);
     }
-    this.send([144|ch,pitch,velocity]);this.live.set(id,[128|ch,pitch,0]);
+    if(this.send([144|ch,pitch,velocity]))this.live.set(id,[128|ch,pitch,0]);
   }
   liveOff(id){
     if(this.live.has(id)){this.send(this.live.get(id));this.live.delete(id);}
   }
   reset(at){
     for(const ch of this.touched){
-      for(const n of [64,66,123])this.send([176|ch,n,0],at);
-      this.send([224|ch,0,64],at);
+      const send=d=>this.send(d,at,true),st=this.expressive.get(ch);
+      for(const n of [64,66,123])send([176|ch,n,0]);
+      send([224|ch,0,64]);
+      if(!st)continue;
+      // A future reset may be cancelled by port.clear() during a seek.
+      // Remember every affected dimension until the immediate stop.
+      if(st.pressure)send([208|ch,0]);
+      for(const key of st.poly)send([160|ch,key,0]);
+      for(const k of st.cc)send([176|ch,k,k===11?127:k===74?64:0]);
+      if(st.range)for(const e of Project.events.rangeEvents(0,2))send([176|ch,e.number,e.value]);
     }
   }
   stop(){
@@ -135,6 +181,8 @@ class MidiPort {
       this.reset();
     }
     this.touched.clear();this.live.clear();this.patches.clear();this.assignment=null;
+    this.expressive.clear();this.routed.clear();this.blocked=false;
+    this.messages=[];this.initial=[];this.index=0;this.cut=true;
   }
 }
 if(typeof module!=='undefined')module.exports=MidiPort;
@@ -147,7 +195,7 @@ function channelOptions(ch){
 function midiMessage(event){
   const [status,key,value]=event.data,type=status>>4,ch=status&15;
   if(type===15){s.externalClock?.receive(event);return;}
-  if(type<8 || type>14 || key>127 || value>127)return;
+  if(!MidiPort.channelMessage(event.data))return;
   const src='midi-'+event.target.id+'-'+ch,id=src+'-'+key;
   if(type===11 && key<120){
     const label=ch+'/'+key;
@@ -241,6 +289,13 @@ function devicePanel(){
       <div id="learned"></div>`:'<p>连接支持 Web MIDI 的设备后，可以按通道录制、选择外部输出或将硬件旋钮绑定至效果器。</p>'}
     <div class="buttons"><button id="connectMidi" class="outlined">${midiAccess?'断开设备':'连接设备'}</button><button id="doneMidi" class="primary">完成</button></div>
     </div>`);
+  if(typeof MPE!=='undefined' && MPE.has(s.p)){
+    const info=document.createElement('p');
+    info.setAttribute('translate','no');
+    info.textContent=I18n.lang==='en'?'This MIDI 1.0 port plays basic notes and channel events at reduced precision. Export MPE or MIDI 2.0 for per-note expression.':
+      '普通 MIDI 端口以较低精度播放基础音符与通道事件。要保留逐音表情，请导出 MPE 或 MIDI 2.0。';
+    $('trackChannel').closest('label').after(info);
+  }
   $('trackChannel').onchange=e=>{
     s.current.channel=e.target.value===''?null:+e.target.value;s.commit();
   };

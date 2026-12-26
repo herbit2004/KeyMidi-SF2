@@ -4,6 +4,7 @@
 // No drawing primitives are saved. The same events feed playback and SMF.
 const CurveTools=(()=>{
   const E=typeof module!=='undefined'?require('./events'):MidiEvents;
+  const X=typeof module!=='undefined'?require('./expression'):MPE;
   const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
   const tick=(beat,ppq)=>clamp(Math.round(beat*ppq)/ppq,0,1e7);
   const key=e=>e.type+(e.number==null?'':':'+e.number);
@@ -132,7 +133,14 @@ const CurveTools=(()=>{
   }
   function copy(data){
     const {start}=bounds(data);
-    return data.map(({id,beat,value})=>({id,beat:beat-start,value}));
+    return data.map(({id,beat,value,ref})=>{
+      const out={id,beat:beat-start,value},order=E.orderAt(ref?.midiOrder,beat);
+      if(order)out.order=order;
+      if(id==='velocity'){
+        if(ref?.midi2?.velocity!=null&&ref.velocity===value)out.velocity16=ref.midi2.velocity;
+      }else if(ref?.midi2!=null&&ref.value===value)out.raw32=ref.midi2;
+      return out;
+    });
   }
   function paste(data,beat,ppq,notes=[]){
     const out=[],velocity=new Map();
@@ -141,14 +149,15 @@ const CurveTools=(()=>{
       if(p.id!=='velocity'){out.push({...p,beat:b});continue;}
       const n=Math.round(b*ppq);
       if(!velocity.has(n))velocity.set(n,[]);
-      velocity.get(n).push(p.value);
+      velocity.get(n).push(p);
     }
     const counts=new Map();
     for(const p of notes){
       const n=Math.round(p.beat*ppq),values=velocity.get(n);
       if(!values)continue;
       const i=counts.get(n)||0;
-      out.push({...p,value:values[Math.min(i,values.length-1)]});
+      const value=values[Math.min(i,values.length-1)];
+      out.push({...p,value:value.value,...(value.velocity16!=null?{velocity16:value.velocity16}:{})});
       counts.set(n,i+1);
     }
     return out;
@@ -165,6 +174,11 @@ const CurveTools=(()=>{
       const {id,ref}=p,beat=clamp(p.beat,0,1e7),v=round(id,p.value);
       if(id==='velocity'){
         if(ref && s.owners.get(ref)===t){
+          if(p.velocity16!=null&&Math.max(1,p.velocity16>>>9)===v)ref.midi2={...ref.midi2,velocity:p.velocity16};
+          else if(ref.velocity!==v&&ref.midi2?.velocity!=null){
+            const {velocity,...rest}=ref.midi2;
+            ref.midi2=rest;
+          }
           ref.velocity=v;picked.add(ref);
         }
         continue;
@@ -175,13 +189,22 @@ const CurveTools=(()=>{
       }
       if(ref && ref.beat===beat){
         const field=tempo?'bpm':'value';
-        if(ref[field]!==p.value)ref[field]=v;
+        if(ref[field]!==p.value){
+          if(ref[field]!==v)delete ref.midi2;
+          ref[field]=v;
+        }
         drop.delete(ref);picked.add(ref);continue;
       }
       const token=slot(id,beat);
       targets.add(token);
       const event=tempo?{beat,bpm:v}:{...lane(id),beat,value:v};
-      additions.set(token,{event,owner:tempo?null:p.owner||t});
+      const order=E.orderAt(ref?.midiOrder,ref?.beat)||p.order;
+      if(!tempo){
+        const raw=ref?.midi2??p.raw32;
+        if(raw!=null&&X.control({...event,midi2:raw})===raw)event.midi2=raw;
+        if(order)event.midiOrder=[beat,order];
+      }
+      additions.set(event.midiOrder?token+'#'+order:token,{event,owner:tempo?null:p.owner||t});
     }
     if(drop.size || targets.size){
       const filter=(e,id)=>!drop.has(e) && (!targets.size || picked.has(e) || !targets.has(slot(id,e.beat)));
@@ -215,14 +238,15 @@ const CurveTools=(()=>{
       moved.add(note);
     }
     for(const [stream,rows] of groups){
-      if(!stream.events.length)continue;
+      const source=stream.sharedEvents||stream.events;
+      if(!source.length)continue;
       rows.sort((a,b)=>a.start-b.start);
       const index=E.intervals(rows,'start','end'),others=[];
       for(const t of s.p.tracks)if(s.automation.lanes.get(t)===stream){
         for(const n of t.notes)if(!moved.has(n) && !n.muted && n.velocity>0)others.push(n);
       }
       const overlap=E.intervals(others.sort((a,b)=>a.startTime-b.startTime));
-      for(const e of stream.events){
+      for(const e of source){
         if(!followable(e))continue;
         const same=n=>e.type!=='poly' || n.midiNote===e.number;
         const match=index.between(e.beat,e.beat).filter(x=>same(x.before));
@@ -236,6 +260,7 @@ const CurveTools=(()=>{
           overlap.between(beat,beat).some(n=>(e.type!=='poly' || n.midiNote===note.midiNote) && n.endTime>beat);
         if(conflict){skipped++;continue;}
         const owner=s.automation.owners.get(e),next={...e,beat};
+        if(!owner||owner.mpe&&owner.channel===owner.mpe.manager){skipped++;continue;}
         if(pitch)next.number=note.midiNote;
         if(e.midiOrder && E.orderAt(e.midiOrder,e.beat))next.midiOrder=[beat,e.midiOrder[1]];
         changed.set(e,{owner,next});
@@ -250,9 +275,11 @@ const CurveTools=(()=>{
     return {moved:changed.size,skipped};
   }
   function spare(s,t,midi){
-    if(t.channel===9 || t.patch.startsWith('128:'))return null;
+    if(t.channel===9&&!t.mpe || t.patch.startsWith('128:'))return null;
     try{
-      const used=new Set(midi.assign(s.p.tracks.filter(x=>x.channel!=null || x.notes.length || x.events.length)).values());
+      const group=s.p.tracks.filter(x=>(x.midiGroup||0)===(t.midiGroup||0));
+      const used=new Set(midi.assign(group.filter(x=>x.channel!=null || x.notes.length || x.events.length||x.umpControls?.length)).values());
+      for(const x of group)if(x.mpe)for(let i=0;i<=x.mpe.count;i++)used.add(x.mpe.manager?15-i:i);
       for(let ch=0;ch<16;ch++)if(ch!==9 && !used.has(ch))return ch;
     }catch{}
     return null;
@@ -265,7 +292,9 @@ const CurveTools=(()=>{
     // Chase the source at the attack and retain the exact event order inside
     // the note. Do not borrow the source's take bank, clips or layer zone.
     const stream=s.automation.lanes.get(t),start=note.startTime,end=note.endTime;
-    const state=stream.at(start-1e-9),events=[];
+    const source=stream.sharedEvents||stream.events,parameters=stream.sharedParameters||[];
+    const state=parameters.length?E.lane(source).at(start-1e-9):stream.at(start-1e-9),events=[];
+    const precise=X.precisionBefore(source,start);
     const cc=(number,value)=>events.push({beat:start,type:'cc',number,value});
     if(state.program!=null){
       cc(0,state.bank>>7);cc(32,state.bank&127);
@@ -276,17 +305,24 @@ const CurveTools=(()=>{
       if(value!=null && (!channelData(n)||n===0||n===32))cc(n,value);
     }
     for(const [number,value] of E.resumeParameters(state))cc(number,value);
-    if(state.bend)events.push({beat:start,type:'bend',value:state.bend});
-    if(state.pressure)events.push({beat:start,type:'pressure',value:state.pressure});
+    for(const type of ['bend','pressure']){
+      const event=precise({beat:start,type,value:state[type]});
+      if(event.value||event.midi2!=null)events.push(event);
+    }
     if(state.poly[note.midiNote])events.push({beat:start,type:'poly',number:note.midiNote,value:state.poly[note.midiNote]});
-    for(let i=E.upper(stream.events,start-1e-9);i<stream.events.length;i++){
-      const e=stream.events[i];
+    for(const e of events)precise(e);
+    for(let i=E.upper(source,start-1e-9);i<source.length;i++){
+      const e=source[i];
       if(e.beat>end)break;
       if(e.type!=='poly' || e.number===note.midiNote)events.push({...e});
     }
     for(const n of [64,66])if(stream.at(end).cc[n]>=64)events.push({beat:end,type:'cc',number:n,value:0});
     const track={...t,channel,events,notes:[note],name,clips:[]};
-    for(const field of ['zone','takes','midiSource','midiEnd'])delete track[field];
+    for(const field of ['zone','takes','midiSource','midiEnd','mpe','umpControls'])delete track[field];
+    if(parameters.length){
+      const before=X.parameterHistory(parameters,start).map(({midiOrder,...e})=>({...e,beat:start}));
+      track.umpControls=before.concat(parameters.filter(e=>e.beat>=start&&e.beat<=end).map(e=>({...e})));
+    }
     t.notes=t.notes.filter(n=>n!==note);
     s.p.tracks.splice(s.p.tracks.indexOf(t)+1,0,track);
     return track;

@@ -75,3 +75,25 @@ test('音形 · 全部曲库投影为有限坐标，并且绘制不改动工程'
     assert.equal(JSON.stringify(p),before);
   }
 });
+
+test('音形 · 单音弯音与压力仅影响当前键，共用轨道的声部保持不变',()=>{
+  const a=note(),b={...note(),midiNote:64};
+  a.expression={range:12,points:[
+    {at:.25,type:'bend',value:3221225472},
+    {at:.4,type:'pressure',value:4294967295},
+    {at:.5,type:'cc',number:11,value:0},
+    {at:.7,type:'manage',value:1}]};
+  const lane=E.lane([bend(0,2048)]),row=Ink.read(lane,a);
+  assert.equal(row.bent,true);near(row.points[1].bend,6.5);
+  near(Ink.read(lane,b).points[0].bend,.5);
+  near(Ink.at(lane,a,1.8).noteCents,600);
+  near(row.accent,1);near(row.points[3].gain,0);
+  near(row.points.at(-1).bend,.5);near(row.points.at(-1).gain,1);
+  const quiet=E.lane([]);
+  assert.ok(Ink.active(quiet,a));assert.ok(!Ink.active(quiet,b));
+  const c={...note(),midi2:{attributeType:3,attribute:60*512+256}};
+  near(Ink.read(quiet,c).points[0].bend,.5);
+  assert.equal(Ink.read(lane,a),row);
+  a.expression={range:2,points:a.expression.points.slice()};
+  near(Ink.read(lane,a).points[1].bend,1.5);
+});

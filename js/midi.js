@@ -3,6 +3,7 @@
 const Midi = (() => {
   const extra=typeof module!=='undefined'?require('./smf-extra'):SmfExtra;
   const fileEvents=(p,offs=p.smf?.orphanOffs)=>p.smf?.sysex?.length||offs?.length||p.meta?.some(e=>e.type===5);
+  const mpe=typeof module!=='undefined'?require('./expression'):MPE;
   const ascii = str => [...str].map(c=>c.charCodeAt(0));
   const be16 = n => [n>>8,n&255];
   const be32 = n => [...be16(n>>>16),...be16(n&65535)];
@@ -13,6 +14,15 @@ const Midi = (() => {
     return result;
   };
   function assign(tracks,source=tracks){
+    const groups=new Map();
+    for(const t of tracks)if(t.channel!=null){
+      if(groups.has(t.channel)&&groups.get(t.channel)!==(t.midiGroup||0)){
+        throw Error(typeof I18n!=='undefined'&&I18n.lang==='en'?
+          'This MIDI 1.0 port cannot isolate multiple groups on the same channel. Use separate channels.':
+          '普通 MIDI 端口无法隔离不同组的相同通道，请分配独立通道。');
+      }
+      groups.set(t.channel,t.midiGroup||0);
+    }
     const reserved=new Set(tracks.map(t=>t.channel).filter(ch=>ch!=null));
     const free=Array.from({length:16},(_,i)=>i).filter(i=>i!==9 && !reserved.has(i));
     const result=new Map(),used=new Map(),drums=new Set();
@@ -25,10 +35,11 @@ const Midi = (() => {
         if(drums.size>1)throw Error('MIDI 第 10 通道只能同时使用一种鼓组，请先统一鼓组或导出工程');
         result.set(t,9);continue;
       }
-      const ch=free.shift()??(!t.events?.length?used.get(t.patch):undefined);
+      const shareable=!t.events?.length&&!t.umpControls?.length,part=(t.midiGroup||0)+'/'+t.patch;
+      const ch=free.shift()??(shareable?used.get(part):undefined);
       if(ch==null)throw Error('超过 15 种旋律音色或没有独立通道，请分组导出或保存为工程');
       result.set(t,ch);
-      if(!t.events?.length)used.set(t.patch,ch);
+      if(shareable)used.set(part,ch);
     }
     const channels=new Map();
     for(const [t,ch] of result){
@@ -39,10 +50,12 @@ const Midi = (() => {
     for(const [ch,group] of channels){
       if(ch===9&&group.length>1&&group.some(t=>t.independentDrum&&t.channel==null))
         throw Error('独立鼓组共用第 10 通道，请单轨或分轨 ZIP 导出');
+      if(new Set(group.map(t=>t.midiGroup||0)).size>1)throw Error(typeof I18n!=='undefined'&&I18n.lang==='en'?
+        'MIDI 1.0 cannot combine groups on one channel.':'普通 MIDI 端口无法合并多组的同一通道。');
       // An imported program-change stream may have several editable parts.
       // Unrelated static instruments, however, cannot own one MIDI channel.
       if(new Set(group.map(t=>t.patch)).size<=1)continue;
-      const changing=source.some(t=>t.channel===ch && t.events?.some(e=>e.type==='program'));
+      const changing=source.some(t=>t.channel===ch&&(t.midiGroup||0)===(group[0].midiGroup||0)&&t.events?.some(e=>e.type==='program'));
       if(!changing || group.some(t=>t.channel==null))throw Error(ch===9?
         '第 10 通道只能同时使用一种鼓组，请先统一鼓组':
         '第 '+(ch+1)+' 通道有多个音色，请在音轨设置中改为自动分配');
@@ -57,15 +70,15 @@ const Midi = (() => {
   // A hidden part can own all program changes, bends and pedal events
   // for a shared channel. Forward these once on the first surviving part
   // for both audible-only SMF export and a physical MIDI output.
-  function sharedEvents(tracks,source){
-    const events=new Map(tracks.map(t=>[t,t.events||[]]));
+  function sharedEvents(tracks,source,field='events'){
+    const events=new Map(tracks.map(t=>[t,t[field]||[]]));
     if(source===tracks)return events;
     const hidden=new Set();
-    for(const t of source)if(t.channel!=null && !events.has(t) && t.events?.length)hidden.add(t.channel);
+    for(const t of source)if(t.channel!=null && !events.has(t) && t[field]?.length)hidden.add(mpe.key(t));
     for(const ch of hidden){
-      const rows=tracks.filter(t=>t.channel===ch);
+      const rows=tracks.filter(t=>mpe.key(t)===ch);
       if(!rows.length)continue;
-      const all=source.filter(t=>t.channel===ch).flatMap(t=>t.events||[]).sort(Project.events.compare);
+      const all=source.filter(t=>mpe.key(t)===ch).flatMap(t=>t[field]||[]).sort(Project.events.compare);
       rows.forEach((t,i)=>events.set(t,i?[]:all));
     }
     return events;
@@ -136,16 +149,24 @@ const Midi = (() => {
     return {...p,smf:{...p.smf,orphanOffs:safe}};
   }
   function exchange(p,{mix=false,audible=false}={}){
-    const selected=p.tracks.filter(hasData);
+    const selected=p.tracks.filter(t=>hasData(t)||t.umpControls?.length);
     const buses=Project.folders.mix(p);
     const included=t=>!audible || buses.audible(t);
     const keep=audible?selected.filter(included):selected;
-    const controls=sharedEvents(keep,selected);
-    const tracks=keep.map(t=>({...t,events:controls.get(t).slice()}));
-    if(!tracks.length && !fileEvents(p))throw Error('没有可导出的音符或事件');
-    const byChannel=new Map(),warnings=new Set();
+    const controls=sharedEvents(keep,selected),parameters=sharedEvents(keep,selected,'umpControls');
+    const tracks=keep.map(t=>({...t,events:controls.get(t).slice(),
+      ...(parameters.get(t).length?{umpControls:parameters.get(t).slice()}:{})}));
+    // A muted manager can still own the expression heard by a solo member.
+    // Bring only its controls into the projection, never its notes.
+    const active=new Set(keep.filter(t=>t.mpe&&t.channel!==t.mpe.manager).map(t=>(t.midiGroup||0)*16+t.mpe.manager));
+    const includedKeys=new Set(keep.map(mpe.key));
+    for(const t of selected)if(t.mpe&&active.has(mpe.key(t))&&!includedKeys.has(mpe.key(t))){
+      tracks.push({...t,notes:[],events:(t.events||[]).slice()});
+    }
+    if(!tracks.length&&!fileEvents(p))throw Error('没有可导出的音符或事件');
+    const byChannel=new Map(),warnings=new Set(p.regionWarnings||[]);
     for(const t of tracks){
-      const ch=t.channel??t;
+      const ch=mpe.key(t);
       if(!byChannel.has(ch))byChannel.set(ch,[]);
       byChannel.get(ch).push(t);
     }
@@ -188,17 +209,21 @@ const Midi = (() => {
         t.events.unshift({beat:0,type:'cc',number,value:bounded(scale(def))});
       }
     }
-    const channels=assign(tracks);
+    const prepared={...p,tracks},advanced=mpe.has(prepared)?mpe.render(prepared):null;
+    for(const message of advanced?.warnings||[])warnings.add(message);
+    let project=advanced?.project||prepared;
+    const channels=assign(project.tracks);
     for(const [t,ch] of channels){
       if(ch===9 && !t.patch.startsWith('128:'))warnings.add('第 10 通道会被 GM 乐器识别为鼓组');
       if(ch!==9 && t.patch.startsWith('128:'))warnings.add('GM 播放器通常只在第 10 通道敲鼓');
     }
-    const project=projectOffs({...p,tracks},channels,warnings,mix||audible);
+    project=projectOffs(project,channels,warnings,mix||audible);
     if(!tracks.length && !fileEvents(project))throw Error('没有可导出的音符或事件');
     return {project,channels,warnings:[...warnings]};
   }
   function write(p,format=1,pattern=false){
     if(format===2)return extra.writePatterns(p,read,write);
+    if(mpe.has(p))p=mpe.render(p).project;
     const tracks=p.tracks.filter(hasData);
     if(!tracks.length && !pattern && !fileEvents(p))throw Error('没有可导出的音符或事件');
     if(format!==0 && format!==1)throw Error('请选择 MIDI 0 或 1');
@@ -522,6 +547,7 @@ const Midi = (() => {
     for(const beat of rests.values())if(beat>musicEnd)p.midiEnd=Math.max(beat,p.midiEnd||0);
     check(p.tracks.length||fileEvents(p)||pattern,'未找到音符');
     if(!p.tracks.length)p.tracks.push(Project.track('0:0',0,{name:names[0]||''}));
+    mpe.restore(p,warnings);
     return {project:Project.parse(p,title),warnings:[...warnings],source,...(pattern?{patternName:names[0]}:{})};
   }
   const selectSequence=(p,index)=>extra.select(p,index,read,Project.parse);

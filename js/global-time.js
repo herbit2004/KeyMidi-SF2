@@ -42,6 +42,8 @@ const GlobalTime=(()=>{
         [{...r,end:a},{...r,start:a}]:[r]):p.chords;
       p.chords=spans(rows,d);
     }
+    if(p.midi2?.extra)p.midi2.extra=p.midi2.extra.filter(e=>e.header||e.profile||insert||!between(e.beat,a,z))
+      .map(e=>e.header||e.profile?e:{...e,beat:move(e.beat)});
     if(p.smf?.sysex)p.smf.sysex=shift(p.smf.sysex);
     if(p.smf?.orphanOffs)p.smf.orphanOffs=shift(p.smf.orphanOffs);
     const time=(rows,names)=>{
@@ -77,22 +79,11 @@ const GlobalTime=(()=>{
       if(!insert && between(original.startTime,a,z)){if(stats)stats.removed++;continue;}
       if(original.endTime<=a){result.push(original);continue;}
       const crossing=original.startTime<a,cut=insert && crossing && !hold;
-      const n=R.mapped(original,cut?b=>Math.min(b,a):move);
+      const n=R.timeNote(original,d);
       if(n.endTime<=n.startTime)continue;
       if(stats){
         if(crossing)stats.crossing++;
         else stats.moved++;
-      }
-      if(crossing && (cut || !insert)){
-        const adjust=q=>Math.max(0,Math.min(1,(move(original.startTime+q*(original.endTime-original.startTime))-n.startTime)/(n.endTime-n.startTime)));
-        const keep=q=>{
-          const at=original.startTime+q*(original.endTime-original.startTime);
-          return cut?at<=a:!between(at,a,z);
-        };
-        if(n.expression){
-          n.expression.points=n.expression.points.filter(e=>keep(e.at)).map(e=>({...e,at:adjust(e.at)}));
-          if(!n.expression.points.length)delete n.expression;
-        }
       }
       // Release on the left edge before any events in the new interval.
       if(crossing && (cut || !insert && E.keyUp(original)<=z))delete n.offOrder;
@@ -101,7 +92,7 @@ const GlobalTime=(()=>{
     row.notes=result;
     if(row.midiEnd!=null)row.midiEnd=move(row.midiEnd);
     if(row.clips)row.clips=spans(row.clips,d);
-    if(row.umpControls)row.umpControls=row.umpControls.filter(e=>insert||!between(e.beat,a,z)).map(e=>({...e,beat:move(e.beat)}));
+    if(row.umpControls)row.umpControls=R.timeParameters(row.umpControls,d);
   }
   // Compress ordinary automation to the last value at the splice. Bank,
   // program, RPN / NRPN and reset operations must keep their original order.
@@ -156,7 +147,9 @@ const GlobalTime=(()=>{
       const ties=[];
       for(const t of group.parts){
         for(const e of t.events)if(e.beat===k)ties.push([e,'midiOrder',E.orderAt(e.midiOrder,k)]);
+        for(const e of t.umpControls||[])if(e.beat===k)ties.push([e,'midiOrder',E.orderAt(e.midiOrder,k)]);
         for(const n of t.notes){
+          for(const e of n.expression?.points||[])if(E.orderAt(e.midiOrder,k))ties.push([e,'midiOrder',e.midiOrder[1]]);
           if(n.startTime===k && E.orderAt(n.onOrder,k))ties.push([n,'onOrder',n.onOrder[1]]);
           if(E.keyUp(n)===k && E.orderAt(n.offOrder,k))ties.push([n,'offOrder',n.offOrder[1]]);
         }

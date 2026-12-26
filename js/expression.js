@@ -1,0 +1,536 @@
+'use strict';
+
+// Each note owns a list of full-width values, linked by normalized time.
+// No mutable channel allocation or playback state lives in the document.
+const MPE=(()=>{
+  const E=typeof module!=='undefined'?require('./events'):MidiEvents;
+  const MAX=0xffffffff,MID=0x80000000;
+  const sizes=[1,1,1,2,2,4,1,1,2,2,2,3,3,4,4,4];
+  const limit=(v,a,b)=>Math.min(b,Math.max(a,v));
+  const text=(zh,en)=>typeof I18n!=='undefined' && I18n.lang==='en'?en:zh;
+  // MIDI 2.0 Appendix A, asymmetric bit replication above the centre.
+  function up(v,from=7,to=32){
+    const mid=2**(from-1),mul=2**(to-from);
+    v=limit(Math.round(v),0,mid*2-1);
+    return v*mul+(v>mid?Math.min(mul-1,Math.floor((v-mid)*mul/(mid-1))):0);
+  }
+  function velocity(n,release=false){
+    const raw=n.midi2?.[release?'release':'velocity'],v=release?n.release||0:n.velocity;
+    return raw!=null && Math.max(release?0:1,raw>>>9)===Math.round(v)?raw:up(v,7,16);
+  }
+  function control(e){
+    const bend=e.type==='bend',raw=e.midi2,v=e.value+(bend?8192:0);
+    if(raw!=null && raw>>>(bend?18:25)===v)return raw;
+    return up(v,bend?14:7);
+  }
+  const tagged=n=>!!(n.expression || n.midi2?.attributeType===3);
+  const has=p=>!!p.midi2 || p.tracks.some(t=>t.mpe || t.midiGroup || t.umpControls?.length || t.events?.some(e=>e.midi2!=null) ||
+    t.notes.some(n=>n.midi2 || n.expression));
+  const key=E.channelKey;
+  function parseNote(n,number){
+    const extra={};
+    if(n.midi2!=null){
+      if(typeof n.midi2!=='object' || Array.isArray(n.midi2))throw Error('MIDI 2.0 · Note');
+      const fields={};
+      for(const field of ['velocity','release','attributeType','attribute','releaseType','releaseAttribute']){
+        if(n.midi2[field]!=null)fields[field]=number(n.midi2[field],0,field.endsWith('Type')?255:65535,'MIDI 2.0 · '+field,true);
+      }
+      extra.midi2=fields;
+    }
+    if(n.expression!=null){
+      if(!Array.isArray(n.expression.points))throw Error('MPE · Points');
+      const range=number(n.expression.range??48,0,127.99999999,'MPE · Range');
+      const points=n.expression.points.map(x=>{
+        if(!['bend','pressure','cc','assign','manage'].includes(x.type))throw Error('MPE · Type');
+        const point={type:x.type,at:number(x.at,0,1,'MPE · Time'),value:number(x.value,0,x.type==='manage'?3:MAX,'MPE · Value',true)};
+        if(x.type==='cc'||x.type==='assign')point.number=number(x.number,0,255,'MPE · Index',true);
+        if(x.chased!=null)point.chased=number(x.chased,0,1e7,'MIDI 2.0 · Chase');
+        if(x.midiOrder!=null)point.midiOrder=E.parseOrder(x.midiOrder,number);
+        return point;
+      }).sort((a,b)=>a.at-b.at);
+      extra.expression={range,points};
+    }
+    return extra;
+  }
+  function parseTrack(t,number){
+    const fields={};
+    if(t.midiGroup!=null)fields.midiGroup=number(t.midiGroup,0,15,'MIDI 2.0 · Group',true);
+    if(t.umpControls!=null){
+      if(!Array.isArray(t.umpControls))throw Error('UMP · Controllers');
+      fields.umpControls=t.umpControls.map(e=>({
+        beat:number(e.beat,0,1e7,'UMP · Beat'),status:number(e.status,2,5,'UMP · Controller',true),
+        bank:number(e.bank,0,127,'UMP · Bank',true),index:number(e.index,0,127,'UMP · Index',true),
+        value:number(e.value,0,MAX,'UMP · Value',true),...(e.midiOrder?{midiOrder:E.parseOrder(e.midiOrder,number)}:{})
+      })).sort(E.compare);
+    }
+    if(t.mpe!=null){
+      if(![0,15].includes(t.mpe.manager))throw Error('MPE · Manager');
+      fields.mpe={manager:t.mpe.manager,count:number(t.mpe.count,1,15,'MPE · Members',true)};
+    }
+    return fields;
+  }
+  function parseClip(value,number){
+    if(!Array.isArray(value?.extra))throw Error('MIDI 2.0 · Packets');
+    const ppq=number(value.ppq,1,65535,'MIDI 2.0 · DCTPQ',true);
+    const extra=value.extra.map(x=>{
+      const beat=number(x.beat,0,1e7,'UMP · Beat');
+      if(!Array.isArray(x.words)||x.words.length!==sizes[x.words[0]>>>28])throw Error('UMP · Size');
+      const words=x.words.map(v=>number(v,0,MAX,'UMP · Word',true));
+      // Clock and clip framing are exclusively the writer's responsibility.
+      if([3,4].includes(words[0]>>>20)||[0xf020,0xf021].includes(words[0]>>>16))throw Error('UMP · Framing');
+      const order=number(x.order??0,0,MAX,'UMP · Order',true);
+      return {beat,order,words,...(x.header?{header:true}:{}),...(x.profile&&x.header&&words[0]>>>28===3?{profile:true}:{})};
+    });
+    return {ppq,extra,...(value.lead?{lead:number(value.lead,0,1e7,'UMP · Lead')}: {})};
+  }
+  const time=(n,x)=>n.startTime+(n.endTime-n.startTime)*x.at;
+  const fraction=(n,beat)=>limit((beat-n.startTime)/(n.endTime-n.startTime||1),0,1);
+  // Reframe time-relative expression when a region clips a note, or maps
+  // seconds nonlinearly. The before-state at a cut belongs at the new onset.
+  function remapNote(original,out,map,start=original.startTime,end=original.endTime){
+    if(!original.expression)return out;
+    const previous=new Map(),inside=[];
+    const id=x=>x.type+'/'+(x.number??'');
+    for(const x of original.expression.points){
+      const at=time(original,x);
+      if(at<start-1e-9){
+        if(x.type==='manage'){if(x.value&1)previous.clear();}
+        else previous.set(id(x),x);
+        continue;
+      }
+      if(at>end+1e-9||end<original.endTime-1e-9&&at>=end-1e-9)break;
+      const when=map(at),point={...x,at:fraction(out,when)};
+      delete point.chased;
+      if(E.orderAt(x.midiOrder,at))point.midiOrder=[when,x.midiOrder[1]];
+      else delete point.midiOrder;
+      if(Math.abs(start-at)<1e-9){
+        if(x.type==='manage'&&(x.value&1))previous.clear();
+        else previous.delete(id(x));
+      }
+      inside.push(point);
+    }
+    const initial=[...previous.values()].map(x=>{
+      const point={...x,at:0};delete point.midiOrder;delete point.chased;return point;
+    });
+    out.expression={range:original.expression.range,points:initial.concat(inside)};
+    return out;
+  }
+  // Preserve 32-bit controller residuals when a region or split voice
+  // synthesizes a 7/14-bit chase at its new origin. A reset selectively
+  // clears controllers, matching E.apply.
+  function precisionBefore(events,start){
+    const recent=new Map(),key=e=>e.type+'/'+(e.number??'');
+    for(const e of events){
+      if(e.beat>=start)break;
+      if(e.type==='cc'&&e.number===121){
+        for(const id of recent.keys())if(!['cc/0','cc/32','cc/7','cc/10'].includes(id))recent.delete(id);
+      }else if(e.midi2!=null)recent.set(key(e),e);
+      else recent.delete(key(e));
+    }
+    return e=>{
+      const source=recent.get(key(e));
+      if(source&&source.value===e.value)e.midi2=source.midi2;
+      return e;
+    };
+  }
+  // Relative RPN/NRPN changes accumulate after the most recent absolute
+  // value. Preserve their wire order and never borrow future parameters.
+  function parameterHistory(events,start){
+    const history=[];
+    let i=E.upper(events,start);
+    const seen=new Set();
+    while(i>0){
+      const e=events[--i];
+      if(e.beat>=start)continue;
+      const id=(e.status&1)+'/'+e.bank+'/'+e.index;
+      if(seen.has(id))continue;
+      history.push(e);
+      if(e.status<4)seen.add(id);
+    }
+    return history.reverse();
+  }
+  function cloneNote(n){
+    const out={...n};
+    if(n.midi2)out.midi2={...n.midi2};
+    if(n.expression)out.expression={...n.expression,points:n.expression.points.map(x=>({
+      ...x,...(x.midiOrder?{midiOrder:x.midiOrder.slice()}:{})
+    }))};
+    for(const key of ['onOrder','offOrder'])if(n[key])out[key]=n[key].slice();
+    return out;
+  }
+  const cents=n=>n.midi2?.attributeType===3?((n.midi2.attribute||0)/512-n.midiNote)*100:0;
+  function local(base,n,from,to,seconds,reduce=false){
+    const controlValue=value=>reduce?value>>>25:value*127/MAX;
+    if(!tagged(n))return base;
+    const {initial,changes}=base;
+    let absolute=cents(n),bend=0;
+    initial.noteCents=absolute;
+    const resets=n.expression?.points.some(x=>x.type==='manage'&&(x.value&1));
+    const baseline=resets?E.clone(initial):null,channelChanges=resets?changes.slice():[];
+    const touched=new Set();
+    let ci=0;
+    const attack=E.orderAt(n.onOrder,n.startTime);
+    function put(event,beat,order){
+      const position=E.orderAt(order,beat);
+      const after=attack&&position>attack&&Math.abs(from-n.startTime)<1e-9&&Math.abs(beat-from)<1e-9;
+      if(beat<=from+1e-9&&!after)E.apply(initial,event);
+      else changes.push({event:position?{...event,midiOrder:order}:event,offset:seconds(beat)-seconds(from)});
+    }
+    for(const x of n.expression?.points||[]){
+      const beat=time(n,x);
+      if(beat>=to)break;
+      let event;
+      if(x.type==='manage' && (x.value&1)){
+        const offset=seconds(beat)-seconds(from);
+        while(ci<channelChanges.length && channelChanges[ci].offset<=offset)E.apply(baseline,channelChanges[ci++].event);
+        bend=0;absolute=cents(n);
+        put({type:'noteCents',value:absolute},beat,x.midiOrder);
+        put({type:'pressure',value:baseline.pressure},beat,x.midiOrder);
+        for(const number of touched)put({type:'cc',number,value:baseline.cc[number]},beat,x.midiOrder);
+        touched.clear();continue;
+      }
+      if(x.type==='bend' || x.type==='cc' && x.number===3){
+        if(x.type==='bend')bend=(x.value/MID-1)*n.expression.range*100;
+        else absolute=(x.value/2**25-n.midiNote)*100;
+        event={type:'noteCents',value:absolute+bend};
+      }else if(x.type==='pressure')event={type:'pressure',value:controlValue(x.value)};
+      else if(x.type==='cc' && [1,7,10,11,67,71,72,73,74,91,93].includes(x.number)){
+        touched.add(x.number);
+        event={type:'cc',number:x.number,value:controlValue(x.value)};
+      }else continue;
+      put(event,beat,x.midiOrder);
+    }
+    changes.sort((a,b)=>a.offset-b.offset||(a.event.midiOrder?.[1]||0)-(b.event.midiOrder?.[1]||0));
+    return base;
+  }
+  // A member is returned only after its sounding end, including pedal tails.
+  // The clock is a caller-supplied monotonic scalar (beats or quantized ticks).
+  class Pool {
+    constructor(manager=0,count=15){
+      if(![0,15].includes(manager)||!Number.isInteger(count)||count<1||count>15)throw Error('MPE · Zone');
+      this.manager=manager;
+      this.members=Array.from({length:count},(_,i)=>manager===0?i+1:14-i);
+      this.active=new Map();this.peak=0;
+    }
+    release(when){
+      for(const [ch,item] of this.active)if(item.end<=when)this.active.delete(ch);
+    }
+    claim(start,end,owner){
+      this.release(start);
+      const ch=this.members.find(c=>!this.active.has(c));
+      if(ch==null)throw Error(text('MPE 成员通道不足，延音也会占用声部。请减少重叠或导出 MIDI 2.0。',
+        'No free MPE members. Sustained voices count. Reduce overlaps or export MIDI 2.0.'));
+      this.active.set(ch,{end,owner});
+      this.peak=Math.max(this.peak,this.active.size);
+      return ch;
+    }
+  }
+  const memberDimension=e=>e.type==='bend'||e.type==='pressure'||e.type==='cc' && (e.number===74||e.number===11);
+  // RPN 6 is definitive. Ordinary multichannel files, even those with many
+  // pitch bends, are never promoted to MPE by guessing an instrument's intent.
+  function restore(p,warnings=new Set()){
+    const rows=new Map(),zones=new Map(),setup=new Set();
+    for(const t of p.tracks){
+      if(t.channel==null)continue;
+      const id=key(t);
+      if(!rows.has(id))rows.set(id,[]);
+      rows.get(id).push(t);
+    }
+    for(const [id,tracks] of rows){
+      const manager=id&15;
+      if(manager!==0&&manager!==15)continue;
+      let hi,lo,armed=false;
+      for(const e of tracks.flatMap(t=>t.events||[]).sort(E.compare)){
+        if(e.type!=='cc')continue;
+        if(e.number===101){hi=e;armed=false;}
+        if(e.number===100){lo=e;armed=false;}
+        if([98,99,121].includes(e.number)){hi=lo=null;armed=false;}
+        if(e.number===6 && hi?.value===0 && lo?.value===6 && e.value<=15){
+          if(!zones.has(id))zones.set(id,[]);
+          zones.get(id).push({beat:e.beat,manager,count:e.value});
+          setup.add(hi);setup.add(lo);setup.add(e);armed=true;
+        }
+        if(armed && e.number===38)setup.add(e);
+      }
+    }
+    if(!zones.size)return 0;
+    const members=new Map();
+    for(const [id,tracks] of rows){
+      const channel=id&15;
+      let match=null,mixed=false;
+      const notes=tracks.flatMap(t=>t.notes).sort((a,b)=>a.startTime-b.startTime);
+      for(const n of notes){
+        let zone=null;
+        for(const mgr of [0,15]){
+          const list=zones.get((id&~15)+mgr);
+          if(!list || channel===mgr)continue;
+          const active=list[E.upper(list,n.startTime)-1];
+          if(active && Math.abs(channel-mgr)<=active.count){zone=active;break;}
+        }
+        if(!match)match=zone;
+        if(!zone||zone.manager!==match?.manager)mixed=true;
+      }
+      if(!match)continue;
+      if(mixed){
+        warnings.add(text('同一通道在 MPE 分区内外切换，已保留该通道的原始事件。','This channel changes MPE zones. Its original events were kept.'));
+        continue;
+      }
+      const {manager,count}=match;
+      for(const t of tracks){
+        t.mpe={manager,count};
+        if(channel===9 && t.patch.startsWith('128:')){
+          t.patch='0:'+t.patch.split(':')[1];
+          t.instrument=Project.alias(t.patch)?.id||'sf2:'+t.patch;
+        }
+      }
+      for(const t of rows.get((id&~15)+manager)||[])t.mpe={manager,count};
+      members.set(id,{notes,tracks});
+    }
+    if(!members.size)return 0;
+    for(const t of p.tracks)if(t.mpe && t.channel===t.mpe.manager){
+      t.events=t.events.filter(e=>!setup.has(e));
+    }
+    // Extend from the key-up before normalizing any tail points. Manager
+    // pedals are heard across the zone by the same lane compiler as playback.
+    E.compile(p);
+    let restored=0;
+    for(const {notes,tracks} of members.values()){
+      const events=tracks.flatMap(t=>t.events||[]).sort(E.compare);
+      const st=E.state(),dims=[],latest=new Map();
+      st.range=48;
+      for(const e of events){
+        E.apply(st,e);
+        if(memberDimension(e)){
+          dims.push({...e,range:st.range});
+        }else if(e.type==='cc'&&e.number===121){
+          // CC 121 also resets the state later chased into a new member
+          // attack. Do not revive a previous bend or pressure after it.
+          const reset={beat:e.beat,range:st.range,midiOrder:e.midiOrder};
+          dims.push({...reset,type:'bend',value:0},{...reset,type:'pressure',value:0},
+            {...reset,type:'cc',number:74,value:64},{...reset,type:'cc',number:11,value:127});
+        }
+      }
+      let i=0,end=-1;
+      const sensitivity=E.lane(events);
+      for(const n of notes){
+        if(n.startTime<end-1e-8)warnings.add(text('多个音共用了同一 MPE 成员，已沿用共同的表情。','Overlapping notes on one MPE member share its expression.'));
+        end=Math.max(end,n.endTime);
+        const order=E.orderAt(n.onOrder,n.startTime)||Infinity;
+        while(i<dims.length && (dims[i].beat<n.startTime||dims[i].beat===n.startTime&&E.orderAt(dims[i].midiOrder,n.startTime)<=order)){
+          const e=dims[i++];latest.set(e.type+(e.number||0),e);
+        }
+        const onset=sensitivity.at(n.startTime,n.onOrder);
+        const range=onset.hasRange?onset.range:48;
+        const points=[];
+        const add=e=>{
+          const point={type:e.type,at:fraction(n,e.beat),value:control(e)};
+          if(e.type==='cc')point.number=e.number;
+          if(e.beat>=n.startTime&&E.orderAt(e.midiOrder,e.beat))point.midiOrder=e.midiOrder.slice();
+          if(e.type==='bend' && e.beat>n.startTime && range && e.range!==range){
+            point.value=limit(Math.round(MID+(point.value-MID)*e.range/range),0,MAX);
+            warnings.add(text('音符内改变的弯音范围已折算为起音时的范围。','A mid-note bend range was rescaled to its onset range.'));
+          }
+          points.push(point);
+        };
+        for(const e of latest.values())add(e);
+        for(let j=i;j<dims.length && dims[j].beat<n.endTime;j++)add(dims[j]);
+        n.expression={range,points};
+        restored++;
+      }
+      for(const t of tracks)t.events=t.events.filter(e=>!memberDimension(e));
+    }
+    // Drop setup-only rows when there are no remaining manager controls.
+    p.tracks=p.tracks.filter(t=>!t.mpe||t.notes.length||t.events?.length);
+    if(restored)warnings.add(text('MPE 逐音表情已还原。普通 MIDI 输出端口只播放基础音符与通道控制。','Restored MPE expression. MIDI 1.0 ports play basic notes and channel controls only.'));
+    return restored;
+  }
+  function configuration(beat,count){
+    return [[101,0],[100,6],[6,count],[101,127],[100,127]].map(([number,value])=>({type:'cc',beat,number,value}));
+  }
+  function describe(p,mode){
+    const warnings=[...(p.regionWarnings||[])];
+    let taggedCount=0,precise=false,other=false,tail=false;
+    for(const t of p.tracks){
+      if(t.events?.some(e=>e.midi2!=null))precise=true;
+      for(const n of t.notes){
+        if(n.midi2)precise=true;
+        if(!tagged(n))continue;
+        taggedCount++;
+        if(n.tail)tail=true;
+        if(n.expression?.points.some(x=>x.type==='assign'||x.type==='manage'||x.type==='cc' && ![3,11,74].includes(x.number)))other=true;
+      }
+    }
+    if(mode==='clip'){
+      if(p.smf?.sysex?.length||p.smf?.sequence||p.smf?.orphanOffs?.length)warnings.push(text(
+        '独立序列及 SMF 专有数据保留在原文件与工程中。','Other sequences and SMF-only packets stay in the source and project.'));
+      if(p.meta?.length||p.markers?.length||p.sections?.length||p.key && p.key!=='C')warnings.push(text(
+        'SMF 文本、段落和调号保留在工程中。','SMF text, sections and key signatures stay in the project.'));
+    }else{
+      if(precise||taggedCount)warnings.push(text('力度与控制器降至 7 位，弯音降至 14 位。音符属性保留在工程中。',
+        'Velocity and controls reduce to 7 bits, bends to 14. Note attributes stay in the project.'));
+      if(mode==='basic' && taggedCount)warnings.push(text('将省略逐音表情。','Per-note expression will be omitted.'));
+      if(mode!=='basic' && other)warnings.push(text('仅转换逐音弯音、压力、亮度及表情。','Only per-note pitch, pressure, brightness and expression translate to MPE.'));
+      if(mode!=='basic' && tail)warnings.push(text('成员通道的踏板尾音将写入音长。','Member pedal tails are folded into note lengths.'));
+      if(p.tracks.some(t=>t.midiGroup))warnings.push(text('多个 UMP 组会重新分配到同一组 16 个通道。','UMP groups remap into one set of 16 channels.'));
+      if(p.tracks.some(t=>t.umpControls?.some(e=>e.status>3)))warnings.push(text('相对控制器仅保存在 MIDI 2.0 和工程中。','Relative controllers stay in MIDI 2.0 and the project.'));
+      if(p.midi2?.extra?.length)warnings.push(text('额外的 UMP 消息仅保存在工程和 MIDI 2.0 文件中。','Extra UMP packets stay in the project and MIDI 2.0 clip.'));
+    }
+    return {taggedCount,warnings};
+  }
+  function parameters(t){
+    const result=[];
+    for(const c of t.umpControls||[]){
+      if(c.status>3 || c.status===2 && c.bank===0 && c.index===7)continue;
+      const hi=c.status===2?101:99;
+      for(const [number,value] of [[hi,c.bank],[hi-1,c.index],[6,c.value>>>25],[38,c.value>>>18&127],[101,127],[100,127]]){
+        result.push({type:'cc',number,value,beat:c.beat,...(c.midiOrder?{midiOrder:c.midiOrder}:{})});
+      }
+    }
+    return result;
+  }
+  const alive=n=>!n.muted&&n.velocity>0;
+  const withoutPrecision=n=>{
+    const {expression,midi2,...plain}=n;
+    return plain;
+  };
+  function render(p,{mode='mpe',zone='auto',members=15,force=false}={}){
+    const report=describe(p,mode),warnings=new Set(report.warnings);
+    const {lanes}=E.compile(p,false);
+    const voiceKeys=new Set(),records=[],ordinary=[],seen=new Set();
+    const active=new Set(p.tracks.filter(t=>t.mpe&&t.channel!==t.mpe.manager).map(t=>(t.midiGroup||0)*16+t.mpe.manager));
+    const managerOnly=t=>t.mpe && t.channel===t.mpe.manager && !t.notes.length&&active.has(key(t));
+    if(mode!=='basic')for(const t of p.tracks)if(t.notes.some(n=>alive(n)&&(tagged(n)||force&&!t.patch.startsWith('128:'))))voiceKeys.add(key(t));
+    for(const t of p.tracks){
+      const id=key(t);
+      if(managerOnly(t))continue; // propagated by the member lane
+      if(voiceKeys.has(id)){
+        for(const n of t.notes)if(alive(n))records.push({t,n});
+        continue;
+      }
+      if(!t.notes.some(alive)&&!t.events?.length&&!t.umpControls?.length)continue;
+      const {mpe,midiGroup,umpControls,...strip}=t;
+      const events=mpe?seen.has(id)?[]:lanes.get(t).playbackEvents:t.events||[];
+      seen.add(id);
+      ordinary.push({id,t:{...strip,events:events.map(({midi2,...e})=>e).concat(mpe?[]:parameters(t)).sort(E.compare),notes:t.notes.map(withoutPrecision)}});
+    }
+    const ppq=p.ppq||480;
+    const timecode=p.smf?.division&&(typeof module!=='undefined'?require('./smf-extra'):
+      typeof SmfExtra!=='undefined'?SmfExtra:null);
+    const tick=timecode?timecode.ticks(p,E.clock(p)).at:b=>Math.round(b*ppq);
+    // A raw programmatic caller may supply uncompiled pedal messages.
+    let finish=p.midiEnd||0;
+    for(const lane of new Set(lanes.values()))finish=Math.max(finish,lane.playbackEvents.at(-1)?.beat||0);
+    for(const t of p.tracks){
+      finish=Math.max(finish,t.midiEnd||0);
+      for(const n of t.notes)finish=Math.max(finish,E.keyUp(n));
+    }
+    for(const r of records){
+      const lane=lanes.get(r.t),up=E.keyUp(r.n);
+      if(!lane.pedals||r.n.choke)continue;
+      const endTime=lane.extend(r.n,up,finish);
+      if(endTime>up+1e-8)r.n={...r.n,endTime,tail:endTime-up};
+    }
+    records.sort((a,b)=>a.n.startTime-b.n.startTime||a.n.midiNote-b.n.midiNote);
+    const pool=new Pool(0,members);
+    for(const r of records){
+      const start=tick(r.n.startTime),end=Math.max(start+1,tick(r.n.endTime));
+      r.index=pool.claim(start,end,r.n);
+    }
+    // Keep percussion on channel 10. Resolve ordinary collisions separately
+    // so MIDI 2.0 groups never silently become the same MIDI 1.0 channel.
+    const count=pool.peak,drum=ordinary.some(r=>r.t.patch.startsWith('128:'));
+    const candidates=(zone==='auto'?[0,15]:[zone==='upper'?15:0]).map(manager=>{
+      const used=new Set(count?Array.from({length:count+1},(_,i)=>manager?15-i:i):[]);
+      const conflicts=ordinary.reduce((v,r)=>v+Number(used.has(r.t.channel)),0);
+      return {manager,used,conflicts};
+    }).filter(c=>!drum||!c.used.has(9)).sort((a,b)=>a.conflicts-b.conflicts);
+    if(!candidates.length)throw Error(text('MPE 分区与第 10 通道的鼓组重叠。请换分区或导出 MIDI 2.0。',
+      'The MPE zone overlaps channel 10 drums. Try the other zone or MIDI 2.0.'));
+    const {manager,used}=candidates[0],taken=new Map();
+    const claim=(id,ch)=>{taken.set(id,ch);used.add(ch);};
+    for(const {id,t} of ordinary)if(t.patch.startsWith('128:')&&!taken.has(id)){
+      if(used.has(9))throw Error(text('无法合并独立鼓组，请导出 MIDI 2.0。','Independent drum groups require MIDI 2.0.'));
+      claim(id,9);
+    }
+    for(const {id,t} of ordinary)if(t.channel!=null && t.channel!==9&&!used.has(t.channel)&&!taken.has(id))claim(id,t.channel);
+    for(const {id,t} of ordinary){
+      if(!taken.has(id)){
+        const free=Array.from({length:16},(_,i)=>i).find(i=>i!==9&&!used.has(i));
+        if(free==null)throw Error(text('独立通道超过 MIDI 1.0 容量，请导出 MIDI 2.0。','Not enough independent channels in MIDI 1.0. Export MIDI 2.0.'));
+        claim(id,free);
+      }
+      if(t.channel!=null && t.channel!==taken.get(id))warnings.add(text('已重新分配通道以防止表情串音。','Channels remapped to isolate controllers.'));
+      t.channel=taken.get(id);
+    }
+    const outputs=new Map(),cache=new Map(),tracks=[];
+    if(count){
+      const patch=records[0].t.patch;
+      const [bank,program]=patch.split(':').map(Number);
+      const setup=configuration(0,count);
+      setup.push({beat:0,type:'cc',number:0,value:bank>>7},{beat:0,type:'cc',number:32,value:bank&127},
+        {beat:0,type:'program',value:program});
+      tracks.push(Project.track(patch,0,{name:'MPE '+(manager?'Upper':'Lower'),channel:manager,events:setup}));
+      if(records.some(r=>r.t.patch!==patch))warnings.add(text('此分区内有多种音色。部分 MPE 乐器只使用管理通道的音色。','Some MPE devices use the manager patch for the entire zone.'));
+      if(records.some(r=>r.t.patch.startsWith('128:')))warnings.add(text('MPE 成员通道无法保证通用 MIDI 鼓组映射。','MPE members cannot guarantee General MIDI drum mapping.'));
+    }
+    for(const {t,n,index} of records){
+      const ch=manager?15-index:index;
+      if(!outputs.has(ch)){
+        const out=Project.track(t.patch,tracks.length,{channel:ch,name:(t.name||'MPE')+' · '+(ch+1)});
+        tracks.push(out);outputs.set(ch,out);cache.set(ch,{patch:t.patch,cc:new Set()});
+      }
+      const out=outputs.get(ch),memo=cache.get(ch),beat=n.startTime,end=n.endTime;
+      const emit=(type,value,at=beat,number,midiOrder)=>out.events.push({type,value,beat:at,...(number!=null?{number}:{}),...(midiOrder?{midiOrder}:{})});
+      const change=(bank,pg,at,order)=>{
+        const patch=bank+':'+pg;
+        if(memo.patch===patch)return;
+        emit('cc',bank>>7,at,0,order);emit('cc',bank&127,at,32,order);emit('program',pg,at,undefined,order);memo.patch=patch;
+      };
+      const expr=lanes.get(t).expression(beat,end,b=>b,n,true);
+      const st=expr?.initial||E.state();
+      const [bank,pg]=t.patch.split(':').map(Number);
+      change(st.program==null?bank:st.bank,st.program??pg,beat);
+      const pitch=()=>st.bend/8192*st.range+(st.noteCents||0)/100;
+      const bends=[{beat,v:pitch()}];
+      const common=[1,5,7,10,11,65,67,71,72,73,74,91,93];
+      const defaults={7:127,10:64,11:127,71:64,72:64,73:64,74:64};
+      const setCC=(k,v,at,order)=>{emit('cc',limit(Math.round(v),0,127),at,k,order);memo.cc.add(k);};
+      for(const k of common)if([11,74].includes(k)||st.cc[k]!=null||memo.cc.has(k))setCC(k,st.cc[k]??defaults[k]??0,beat);
+      emit('pressure',Math.round(st.poly[n.midiNote]??st.pressure));
+      const attack=E.orderAt(n.onOrder,beat);
+      let anchored=false;
+      for(const {event:e,offset} of expr?.changes||[]){
+        const at=beat+offset,prev=pitch();
+        const order=attack&&Math.abs(offset)<1e-9&&E.orderAt(e.midiOrder,beat)>attack?e.midiOrder:null;
+        if(order)anchored=true;
+        E.apply(st,e);
+        if(pitch()!==prev)bends.push({beat:at,v:pitch(),order});
+        if(e.type==='cc'&&common.includes(e.number))setCC(e.number,e.value??defaults[e.number]??0,at,order);
+        else if(e.type==='cc'&&e.number===121)emit('cc',0,at,121,order);
+        else if(e.type==='pressure'||e.type==='poly' && e.number===n.midiNote)emit('pressure',Math.round(e.value),at,undefined,order);
+        else if(e.type==='program')change(st.bank,st.program,at,order);
+      }
+      const max=bends.reduce((m,x)=>Math.max(m,Math.abs(x.v)),0);
+      const range=limit(Math.ceil(Math.max(max,n.expression?.range??48)*100)/100,0.01,127.99);
+      if(max>range)warnings.add(text('极端逐音弯音超出 MIDI 1.0 范围，已限幅。','Extreme per-note pitch exceeds the MIDI 1.0 range and is clipped.'));
+      out.events.push(...E.rangeEvents(beat,range));
+      for(const x of bends)emit('bend',limit(Math.floor(x.v*8192/range+1e-8),-8192,8191),x.beat,undefined,x.order);
+      const plain=withoutPrecision(n);
+      delete plain.tail;if(!anchored)delete plain.onOrder;delete plain.offOrder;
+      out.notes.push(plain);
+      emit('bend',0,end);emit('pressure',0,end);emit('cc',64,end,74);emit('cc',127,end,11);
+      if(t.midiEnd)out.midiEnd=Math.max(out.midiEnd||0,t.midiEnd);
+    }
+    for(const t of outputs.values())t.events.sort(E.compare);
+    tracks.push(...ordinary.map(r=>r.t));
+    const {midi2,...plain}=p;
+    if(plain.smf?.orphanOffs?.length){
+      plain.smf={...plain.smf};delete plain.smf.orphanOffs;
+      warnings.add(text('局部、混音或通道重排导出已略过孤立抬键','Scoped, mixed or remapped exports omit unmatched Note Offs.'));
+    }
+    return {project:{...plain,tracks},warnings:[...warnings],manager,count,taggedCount:report.taggedCount};
+  }
+  return {MAX,MID,sizes,up,control,velocity,tagged,has,key,parseNote,parseTrack,parseClip,time,fraction,cloneNote,remapNote,precisionBefore,parameterHistory,
+    local,Pool,restore,configuration,parameters,describe,render};
+})();
+if(typeof module!=='undefined')module.exports=MPE;

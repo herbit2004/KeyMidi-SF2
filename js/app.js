@@ -882,8 +882,8 @@ async function importFile(file,opts=null){
     }else if(ext==='json'){
       const raw=JSON.parse(await file.text());
       await LocalProjects.openRaw(raw,{title});
-    }else if(['mid','midi'].includes(ext)){
-      const {project,warnings,source}=Midi.read(await file.arrayBuffer(),title);
+    }else if(['mid','midi','midi2'].includes(ext)){
+      const {project,warnings,source}=(ext==='midi2'?Midi2:Midi).read(await file.arrayBuffer(),title);
       if(project.smf?.sequence)return ExchangePlus.sequences(project,warnings,true);
       loadProject(project,null,warnings,MidiCheck.remember({},source,warnings));
     }else throw Error('请选择音色、参考音频、JSON、MIDI、MusicXML 或工程 ZIP');
@@ -896,6 +896,7 @@ async function importFile(file,opts=null){
 function download(midi=false,format=1,project=s.p){
   if(s.recording)s.stop(false);
   try{
+    if(midi&&format!=='original'&&format!==2&&MPE.has(project))return ExpressionUI.exportFile(project,MPE.describe(project,'mpe').taggedCount?'mpe':'basic',format);
     const blob=new Blob([midi?(format==='original'?Midi.original(project):Midi.write(project,format)):projectData()],{type:midi?'audio/midi':'application/json'});
     const a=document.createElement('a');
     a.href=URL.createObjectURL(blob);
@@ -918,7 +919,7 @@ document.addEventListener('drop',e=>{
     e.preventDefault();
     if(dialog.open)dialog.close();
     const files=[...e.dataTransfer.files];
-    if(e.shiftKey&&files.some(f=>/\.midi?$/i.test(f.name))){
+    if(e.shiftKey&&files.some(f=>/\.(?:mid|midi2?)$/i.test(f.name))){
       if(files.length!==1)return toast(I18n.t('一次只能合并一个 MIDI 文件'));
       MidiRegions.open(files[0]);
     }else importFiles(files);
@@ -960,6 +961,7 @@ $('project').onclick=()=>{
     ...ExchangePlus.menu(),
     '导出文件',
     ['导出 MusicXML…',()=>ScoreEditor.exportDialog(),'.musicxml · .mxl'],
+    [ExpressionUI.exportTitle(),()=>ExpressionUI.exportFile(),'.midi2'],
     ['MIDI 导出设置…',()=>midiExport(),'编号 · 通道'],['导出音频…',()=>Bounce.open(),'WAV · ZIP'],
     null,['自定义快捷键…',()=>Shortcuts.open()],['使用说明与快捷键',()=>$('help').click()]
   ]);
@@ -1031,6 +1033,7 @@ function noteTools(el,beat=s.beat){
     '编辑所选音符',
     ['导出选中音符…',()=>midiExport('notes'),'MIDI',none],
     CurvesPlus.noteEntry(),
+    ExpressionUI.entry(),
     ['连续复制',duplicate,'⌘ D',none],
     ['从此处切割',()=>Edits.split(s,beat),formatted(beat)+' 拍',none],
     ['合并同音高',()=>Edits.glue(s),'',s.selected.size<2],
@@ -1074,6 +1077,7 @@ function editMenu(el,beat=s.beat){
     ...(s.selected.size===1?[CurvesPlus.noteEntry()]:[]),
     ['设置力度',()=>ask('音符力度','<label>力度 (0–127)<input type="number" min="0" max="127" name="vel" required value="'+
       s.selected.values().next().value.velocity+'"></label>','应用',data=>s.setVelocity(+data.get('vel'))),uniform(n=>n.velocity),empty],
+    ...(s.selected.size===1?[ExpressionUI.entry()]:[]),
     ['改变音色',()=>library('move'),uniform(n=>displayTone(s.owners.get(n)?.patch,s.owners.get(n))),empty,true],
     ['音符处理…',()=>Compose.open(),'量化 · 扫弦 · 琶音'],
     ['条件筛选…',()=>selectEditor(),'声部 · 异常'],

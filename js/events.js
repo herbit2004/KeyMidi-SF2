@@ -176,6 +176,7 @@ const MidiEvents=(()=>{
         if(!['cc','pressure','poly','bend','program'].includes(type))throw Error('未知 MIDI 事件');
         const value=type==='bend'?number(e.value,-8192,8191,'弯音',true):number(e.value,0,127,'事件数值',true);
         const extra=type==='cc'||type==='poly'?{number:number(e.number,0,127,'事件编号',true)}:{};
+        if(e.midi2!=null)extra.midi2=number(e.midi2,0,0xffffffff,'MIDI 2.0 · Controller',true);
         if(e.midiOrder!=null)extra.midiOrder=parseOrder(e.midiOrder,number);
         return {type,value,...extra};
       })
@@ -224,6 +225,7 @@ const MidiEvents=(()=>{
       }
       if(st.cc[101]===0 && st.cc[100]===2 && k===6)st.coarse=v-64;
       if(st.cc[101]===0 && st.cc[100]===0){
+        if(k===6||k===38||k===96||k===97)st.hasRange=true;
         if(k===6)st.range=v+st.range%1;
         if(k===38)st.range=Math.floor(st.range)+Math.min(99,v)/100;
         if(k===96||k===97)st.range=Math.max(0,Math.min(127,st.range+(k===96?1:-1)));
@@ -316,8 +318,9 @@ const MidiEvents=(()=>{
       const end=off && off.beat<keyUp(n)?extend(n,off.beat,n.endTime,off.midiOrder):n.endTime;
       return cuts.length?Math.min(end,next(cuts,n)?.beat??Infinity):end;
     }
-    function expression(from,to,seconds,n){
-      if(!events.length)return;
+    function expression(from,to,seconds,n,reduce=false){
+      const perNote=n?.expression || n?.midi2?.attributeType===3;
+      if(!events.length&&!perNote)return;
       if(n && Math.abs(from-n.startTime)<1e-8)from=n.startTime;
       const first=through(events,from,n?.onOrder),initial=read(first),changes=[];
       // A seek chases continuous controls at the cursor. An existing voice
@@ -331,7 +334,10 @@ const MidiEvents=(()=>{
         changes.push({event:e,offset:seconds(e.beat)-seconds(from)});
       }
       const cut=cuts.length?cuts[through(cuts,from,n?.onOrder)]:null;
-      return cut?{initial,changes,cut:seconds(cut.beat)-seconds(from)}:{initial,changes};
+      const base=cut?{initial,changes,cut:seconds(cut.beat)-seconds(from)}:{initial,changes};
+      if(!perNote)return base;
+      const helper=typeof module!=='undefined'?require('./expression'):MPE;
+      return helper.local(base,n,from,to,seconds,reduce);
     }
     return {events,at,extend,expression,soundingEnd,pedals:steps.some(x=>x.length)};
   }
@@ -354,15 +360,19 @@ const MidiEvents=(()=>{
     // either side of its event. Recover the exact original PPQ boundary.
     return orderAt(n.offOrder,up) && n.offOrder[0]>n.startTime?n.offOrder[0]:up;
   }
+  const channelKey=t=>t.channel==null?t:(t.midiGroup||0)*16+t.channel;
   function compile(p,update=true){
     const byChannel=new Map(),lanes=new Map(),owners=new Map();
     let end=0,rest=p.midiEnd||0;
     for(const t of p.tracks){
-      const key=t.channel??t;
-      if(!byChannel.has(key))byChannel.set(key,{events:[],tracks:[]});
+      const key=channelKey(t);
+      if(!byChannel.has(key))byChannel.set(key,{events:[],tracks:[],parameters:[]});
       const group=byChannel.get(key);
       group.tracks.push(t);
       if(t.notes.length || t.events?.length)rest=Math.max(rest,t.midiEnd||0);
+      if(t.umpControls?.length){
+        for(const e of t.umpControls){group.parameters.push(e);owners.set(e,t);end=Math.max(end,e.beat);}
+      }
       for(const e of t.events||empty){group.events.push(e);owners.set(e,t);end=Math.max(end,e.beat);}
       if(update)for(const n of t.notes)end=Math.max(end,keyUp(n));
     }
@@ -370,7 +380,23 @@ const MidiEvents=(()=>{
     // An empty document, including a cleared take, has no playable range.
     if(end>0)end=Math.max(end,rest);
     for(const group of byChannel.values()){
-      const curve=lane(group.events.sort(compare));
+      // The editable stream must contain only real events belonging to this
+      // group. A member hears its manager but cannot move the shared controls.
+      const member=group.tracks.find(t=>t.mpe&&t.channel!==t.mpe.manager);
+      const master=member&&byChannel.get((member.midiGroup||0)*16+member.mpe.manager);
+      const manager=master?.tracks.some(t=>t.mpe&&t.channel===t.mpe.manager)?master:null;
+      const own=group.events.sort(compare);
+      const parameters=group.parameters.sort(compare);
+      const shared=manager?manager.events.concat(own).sort(compare):own;
+      const allParameters=manager?manager.parameters.concat(parameters).sort(compare):parameters;
+      let playback=shared;
+      if(allParameters.length){
+        const helper=typeof module!=='undefined'?require('./expression'):MPE;
+        playback=shared.concat(helper.parameters({umpControls:allParameters})).sort(compare);
+      }
+      const curve=lane(playback);
+      curve.events=own;curve.parameters=parameters;
+      curve.playbackEvents=playback;curve.sharedEvents=shared;curve.sharedParameters=allParameters;
       for(const t of group.tracks){
         lanes.set(t,curve);
         if(!update)continue;
@@ -387,6 +413,6 @@ const MidiEvents=(()=>{
     return {lanes,owners,end};
   }
   return {upper,intervals,compare,orderAt,parseOrder,clock,timingBytes,signatures,signature,keyBytes,keyName,setKey,
-    normalize,ccNames,label,fromBytes,bytes,state,rangeEvents,resumeParameters,clone,apply,lane,ramp,keyUp,compile};
+    normalize,ccNames,label,fromBytes,bytes,state,rangeEvents,resumeParameters,clone,apply,lane,ramp,keyUp,channelKey,compile};
 })();
 if(typeof module!=='undefined')module.exports=MidiEvents;

@@ -272,15 +272,20 @@ class Session {
     this.selected.clear();
     if(commit)this.commit();
   }
+  copyNote(n){
+    if(!n.expression&&!n.midi2)return {...n};
+    const helper=typeof module!=='undefined'?require('./expression'):MPE;
+    return helper.cloneNote(n);
+  }
   copy(cut=false){
     if(!this.selected.size)return;
     // History rebuilds track objects. Keep the part's identity at copy time,
     // even if the live track is renamed or reassigned before an undo.
     const origins=new Map(this.p.tracks.map((track,index)=>{
-      const {patch,fontId,fontName,channel,midiSource,name}=track;
-      return [track,{track,index,patch,fontId,fontName,channel,midiSource,name}];
+      const {patch,fontId,fontName,channel,midiGroup,midiSource,name}=track;
+      return [track,{track,index,patch,fontId,fontName,channel,midiGroup:midiGroup||0,midiSource,name}];
     }));
-    this.clipboard=[...this.selected].map(n=>({note:{...n},origin:origins.get(this.owners.get(n))}));
+    this.clipboard=[...this.selected].map(n=>({note:this.copyNote(n),origin:origins.get(this.owners.get(n))}));
     if(cut)this.remove();
     this.notify((cut?'已剪切 ':'已复制 ')+this.clipboard.length+' 个音符');
   }
@@ -299,9 +304,9 @@ class Session {
           // Two hands can share one piano. Prefer their MIDI routing, then
           // their names and original slots, before the legacy preset fallback.
           let parts=tracks.filter(t=>t.patch===patch && t.fontId===fontId);
-          for(const field of ['channel','midiSource','name']){
+          for(const field of ['midiGroup','channel','midiSource','name']){
             if(parts.length<2)break;
-            const matches=parts.filter(t=>t[field]===origin[field]);
+            const matches=parts.filter(t=>(field==='midiGroup'?t.midiGroup||0:t[field])===origin[field]);
             if(matches.length)parts=matches;
           }
           target=parts.includes(tracks[index])?tracks[index]:parts[0];
@@ -310,7 +315,8 @@ class Session {
         if(target.folder && this.inParts?.())this.setFolderFold(target.folder,false,false);
         destinations.set(origin,target);
       }
-      const n={...note,startTime:note.startTime+offset,endTime:note.endTime+offset};
+      const n=this.copyNote(note);
+      n.startTime+=offset;n.endTime+=offset;
       target.visible=true;
       target.notes.push(n);
       this.selected.add(n);
@@ -359,12 +365,17 @@ class Session {
     // Preserve controller curves for both the remaining and the edited part.
     const keep=e=>e.type!=='program' && !(e.type==='cc' && (e.number===0||e.number===32));
     const lane=this.automation.lanes.get(t);
-    const sibling=t.channel==null?null:this.p.tracks.find(x=>x!==t && x.channel===t.channel);
+    const sibling=t.channel==null?null:this.p.tracks.find(x=>x!==t &&
+      Project.events.channelKey(x)===Project.events.channelKey(t));
     if(sibling){
       sibling.events.push(...t.events);sibling.events.sort(Project.events.compare);
-      t.channel=null;
+      if(t.umpControls?.length){
+        sibling.umpControls=(sibling.umpControls||[]).concat(t.umpControls).sort(Project.events.compare);
+      }
+      if(lane?.sharedParameters?.length)t.umpControls=lane.sharedParameters.map(e=>({...e}));
+      t.channel=null;delete t.mpe;
     }
-    t.events=(lane?.events||t.events).filter(keep).map(e=>({...e}));
+    t.events=((sibling?lane?.sharedEvents:lane?.events)||t.events).filter(keep).map(e=>({...e}));
   }
   writeEvent(t,e,at=this.recordBeat){
     if(!this.recording || this.counting)return;

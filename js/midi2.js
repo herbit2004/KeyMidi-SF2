@@ -1,0 +1,416 @@
+'use strict';
+
+// SMF2CLIP stores UMP words in network byte order. The packet reader and
+// writer are deliberately independent of Web MIDI and never open a port.
+const Midi2=(()=>{
+  const X=typeof module!=='undefined'?require('./expression'):MPE;
+  const E=typeof module!=='undefined'?require('./events'):MidiEvents;
+  const text=(zh,en)=>typeof I18n!=='undefined' && I18n.lang==='en'?en:zh;
+  const magic='SMF2CLIP',START=0xf0200000,END=0xf0210000,DCS=0x00400000,TPQ=0x00300000;
+  const stamp=(beat,order)=>[beat,order];
+  const check=(ok,message)=>{if(!ok)throw Error('MIDI 2.0 · '+message);};
+  const isRange=e=>e.status===2&&e.bank===0&&e.index===7;
+  function unpack(input){
+    const data=ArrayBuffer.isView(input)?new DataView(input.buffer,input.byteOffset,input.byteLength):new DataView(input);
+    let offset=0,ppq=0,delta=null,tick=0,order=0,started=false,ended=false,lead=0;
+    const packets=[];
+    check(data.byteLength>=8&&data.byteLength%4===0,'UMP length');
+    for(const c of magic)check(data.getUint8(offset++)===c.charCodeAt(0),magic);
+    while(offset<data.byteLength){
+      check(!ended,'End of Clip');
+      const w=data.getUint32(offset),size=X.sizes[w>>>28],words=[];
+      check(offset+size*4<=data.byteLength,'Incomplete UMP');
+      for(let i=0;i<size;i++,offset+=4)words.push(data.getUint32(offset));
+      if(w>>>20===4){
+        check(delta==null,'Duplicate DCS');
+        delta=w&0xfffff;
+        continue;
+      }
+      if(!ppq&&delta==null&&w>>>28===3){
+        // Optional profile setup precedes DCTPQ without a delta.
+        packets.push({beat:0,order:++order,words,header:true,profile:true});
+        continue;
+      }
+      check(delta!=null,'Missing DCS');
+      tick+=delta;
+      delta=null;
+      if(w>>>20===3){
+        check(!ppq&&!tick&&!(w&0xf0000)&&!!(w&0xffff),'DCTPQ');
+        ppq=w&0xffff;
+        continue;
+      }
+      check(ppq&&tick/ppq<=1e7,'DCTPQ / time');
+      if(w===START){
+        check(!started,'Duplicate Start of Clip');
+        started=true;lead=tick/ppq;tick=order=0;
+      }else if(w===END){
+        check(started,'Missing Start of Clip');
+        ended=true;
+      }else if(w!==0){
+        packets.push({beat:tick/ppq,order:++order,words,...(!started?{header:true}:{})});
+      }
+    }
+    check(started&&ended&&delta==null,'Missing End of Clip');
+    return {ppq,packets,lead,end:tick/ppq};
+  }
+  function pack({ppq,packets,lead=0,end=0}){
+    check(Number.isInteger(ppq)&&ppq>=1&&ppq<=65535,'DCTPQ');
+    const out=[0x534d4632,0x434c4950];
+    let previous=0;
+    const emit=(at,words)=>{
+      check(words.length===X.sizes[words[0]>>>28] && words.every(n=>Number.isInteger(n)&&n>=0&&n<=X.MAX),'Word');
+      const tick=Math.round(at*ppq);
+      check(Number.isFinite(tick)&&tick>=previous&&at<=1e7,'Time');
+      let delta=tick-previous;
+      while(delta>0xfffff){out.push(DCS+0xfffff,0);delta-=0xfffff;}
+      out.push(DCS+delta,...words);previous=tick;
+    };
+    const compare=(a,b)=>Math.round(a.beat*ppq)-Math.round(b.beat*ppq)||(a.order||0)-(b.order||0);
+    for(const pkt of packets)if(pkt.header&&pkt.profile)out.push(...pkt.words);
+    emit(0,[TPQ+ppq]);
+    for(const pkt of packets.filter(x=>x.header&&!x.profile).sort(compare))emit(pkt.beat,pkt.words);
+    emit(Math.max(lead,previous/ppq),[START,0,0,0]);
+    previous=0;
+    for(const pkt of packets.filter(x=>!x.header).sort(compare))emit(pkt.beat,pkt.words);
+    emit(Math.max(end,previous/ppq),[END,0,0,0]);
+    const data=new DataView(new ArrayBuffer(out.length*4));
+    for(let i=0;i<out.length;i++)data.setUint32(i*4,out[i]);
+    return new Uint8Array(data.buffer);
+  }
+  const voice=(id,status,a,b,v)=>[(0x40000000|((id>>>4)<<24)|(status<<20)|((id&15)<<16)|(a<<8)|b)>>>0,v>>>0];
+  const midi1=(id,[status,a=0,b=0])=>[0x20000000|((id>>>4)<<24)|(status<<16)|(a<<8)|b];
+  const tempo=bpm=>[0xd0100000,Math.round(6e9/bpm),0,0];
+  const meter=m=>[0xd0100001,(((m.beatsPerMeasure||4)<<24)|(Math.log2(m.denominator)<<16)|((m.notated32??8)<<8))>>>0,0,0];
+  function read(buffer,title){
+    const {ppq,packets,lead,end}=unpack(buffer),p=Project.create();
+    const warnings=new Set(),parts=new Map(),tempos=new Map(),meters=new Map(),attached=[];
+    p.midi2={ppq,extra:[],...(lead?{lead}:{})};
+    p.tracks=[];p.title=title;
+    p.ppq=Math.min(ppq,32767);
+    if(ppq>32767)warnings.add(text('工程网格使用 32767 PPQ。导出 MIDI 2.0 时会恢复文件精度。','The grid uses 32767 PPQ. MIDI 2.0 export keeps the file resolution.'));
+    function part(id){
+      if(!parts.has(id)){
+        const t=Project.track((id%16===9?'128:':'0:')+'0',parts.size,{channel:id%16,midiGroup:id>>>4,umpControls:[]});
+        parts.set(id,{t,range:48,keys:new Map(),pedal:false,sostenuto:false});
+        p.tracks.push(t);
+      }
+      return parts.get(id);
+    }
+    function slot(row,key){
+      if(!row.keys.has(key))row.keys.set(key,{down:[],tails:[],pending:[],held:new Map()});
+      return row.keys.get(key);
+    }
+    function release(row,q,beat,order,velocity,attributeType,attribute){
+      const note=q.down.shift();
+      if(!note)return false;
+      note.endTime=Math.max(note.startTime+1/ppq,beat);
+      note.offOrder=stamp(beat,order);
+      if(row.pedal||row.sostenuto&&note.captured)q.tails.push(note);
+      if(velocity){note.release=velocity>>>9;}
+      if(attributeType!=null){
+        note.midi2={...note.midi2,release:velocity,releaseType:attributeType,releaseAttribute:attribute};
+      }
+      return true;
+    }
+    function spare(packet){
+      p.midi2.extra.push(packet);
+      warnings.add(text('未映射的 UMP 消息按原始字保留，回放时忽略。','Unmapped UMP packets are preserved as raw words and skipped during playback.'));
+    }
+    function point(q,packet,x){
+      const {beat,order}=packet,manage=x.type==='manage',detach=manage&&(x.value&2);
+      if(manage && x.value&1)q.held.clear();
+      const targets=q.down.concat(q.tails).filter(n=>!n.detached);
+      if(detach)for(const n of targets)n.detached=true;
+      const data={...x,beat,packet,midiOrder:stamp(beat,order)};
+      if(targets.length&&!detach){
+        for(const n of targets)n.pending.push(data);
+      }else q.pending.push(data);
+      if(!manage)q.held.set(x.type+'/'+(x.number??''),data);
+    }
+    // Poly pressure at the same tick may precede the associated Note On.
+    // Scan each affected tick once and leave genuinely unpaired pressures
+    // in the editable channel stream.
+    let until=0;
+    const attacks=new Map();
+    function pendingAttack(i,w){
+      if(i>=until){
+        attacks.clear();until=i;
+        while(until<packets.length&&packets[until].beat===packets[i].beat){
+          const pkt=packets[until],word=pkt.words[0],kind=word>>>28;
+          if(!pkt.header&&(kind===4||kind===2&&(word&255))&&(word>>>20&15)===9){
+            attacks.set(word&0x0f0fff00,until);
+          }
+          until++;
+        }
+      }
+      return attacks.get(w&0x0f0fff00)>i;
+    }
+    for(let i=0;i<packets.length;i++){
+      const pkt=packets[i],{beat,words,order,header}=pkt,[w,v]=words,mt=w>>>28;
+      if(w===0xd0100000 && v && 6e9/v>=3.58&&6e9/v<=6000){
+        const at=header?0:beat;
+        tempos.set(at,{beat:at,bpm:6e9/v});continue;
+      }
+      if(w===0xd0100001 && v>>>24 && (v>>>16&255)<=7){
+        const at=header?0:beat;
+        meters.set(at,{beat:at,beatsPerMeasure:v>>>24,denominator:2**(v>>>16&255),notated32:v>>>8&255});continue;
+      }
+      if(header || mt!==4&&mt!==2){spare(pkt);continue;}
+      const id=(w>>>24&15)*16+(w>>>16&15),s=w>>>20&15,a=w>>>8&255,b=w&255;
+      if(s===7||mt===2&&s<8||a>127||mt===2&&b>127){spare(pkt);continue;}
+      const row=part(id),{t}=row,one=mt===2;
+      const push=e=>t.events.push({...e,beat,midiOrder:stamp(beat,order)});
+      if(s===9&&(!one||b)){
+        const q=slot(row,a);
+        const note={midiNote:a,startTime:beat,onOrder:stamp(beat,order),velocity:one?b:Math.max(1,v>>>25),pitchRange:row.range,pending:[]};
+        if(!one)note.midi2={velocity:v>>>16,attributeType:b,attribute:v&65535};
+        for(const x of q.pending){
+          if(x.beat===beat)note.pending.push(x);
+          else spare(x.packet);
+        }
+        // Controller state persists until a reset. Chase that state locally
+        // even if the sender prepared a per-note controller long in advance.
+        for(const x of q.held.values())if(x.beat<beat)note.pending.unshift({...x,beat,chased:beat});
+        q.pending=[];
+        q.down.push(note);t.notes.push(note);attached.push(note);
+        continue;
+      }
+      if(s===8||s===9){
+        const q=slot(row,a);
+        if(!release(row,q,beat,order,one?b<<9:v>>>16,one?null:b,v&65535))spare(pkt);
+        continue;
+      }
+      if(!one && (s<=1||s===6||s===15||s===10&&(row.keys.get(a)?.pending.length||row.keys.get(a)?.down.concat(row.keys.get(a).tails).some(n=>!n.detached)||pendingAttack(i,w)))){
+        const type=({0:'cc',1:'assign',6:'bend',10:'pressure',15:'manage'})[s];
+        if(s===15&&(b>3||v!==0)){spare(pkt);continue;}
+        point(slot(row,a),pkt,{type,value:s===15?b:v,...(s<=1?{number:b}:{})});
+        if(s===1||s===0&&![1,3,7,10,11,67,71,72,73,74,91,93].includes(b))warnings.add(text(
+          '扩展逐音控制器已保留，本地音色不解释其音色映射。','Additional per-note controllers were kept without local instrument mapping.'));
+        continue;
+      }
+      if(!one && s>=2 && s<=5){
+        if(b>127){spare(pkt);continue;}
+        const c={beat,status:s,bank:a,index:b,value:v,midiOrder:stamp(beat,order)};
+        t.umpControls.push(c);
+        if(isRange(c)){
+          if(row.range!==v/2**25&&[...row.keys.values()].some(q=>q.down.length))warnings.add(text(
+            '本地回放以起音时的逐音弯音灵敏度为准。','Local voices use the per-note bend range at onset.'));
+          row.range=v/2**25;
+        }else if(s>3||c.bank||c.index>2)warnings.add(text(
+          '未映射的通道参数保留在 MIDI 2.0 控制器列表中。','Unmapped channel parameters stay in the MIDI 2.0 control list.'));
+        continue;
+      }
+      let event;
+      if(one)event=E.fromBytes(w>>>16&255,a,b);
+      else if(s===12){
+        if(b&1){
+          push({type:'cc',number:0,value:v>>>8&127});
+          push({type:'cc',number:32,value:v&127});
+        }
+        event={type:'program',value:v>>>24&127};
+      }else if(s>=10&&s<=14){
+        event={type:({10:'poly',11:'cc',13:'pressure',14:'bend'})[s],midi2:v,
+          value:s===14?(v>>>18)-8192:v>>>25,...(s<=11?{number:a}:{})};
+      }
+      if(!event){spare(pkt);continue;}
+      if(event.type==='cc' && [64,66,120,121,123].includes(event.number)){
+        const {number:k,value}=event;
+        if(k===64)row.pedal=value>=64;
+        if(k===66 && !row.sostenuto && value>=64){
+          for(const q of row.keys.values())for(const n of q.down)n.captured=true;
+        }
+        if(k===66)row.sostenuto=value>=64;
+        if(k===121)row.sostenuto=row.pedal=false;
+        for(const q of row.keys.values()){
+          if(k===120||k===123)while(q.down.length)release(row,q,beat,order,0,null,0);
+          if(!row.sostenuto)for(const n of q.down.concat(q.tails))delete n.captured;
+          if(k===120)q.tails=[];
+          else if(!row.pedal)q.tails=q.tails.filter(n=>n.captured);
+        }
+      }
+      push(event);
+    }
+    for(const {t,keys} of parts.values()){
+      for(const q of keys.values()){
+        for(const x of q.pending)spare(x.packet);
+        for(const n of q.down){
+          n.endTime=Math.max(n.startTime+1/ppq,end);
+          warnings.add(text('缺少抬键的音符已在片段末尾结束。','Open notes end at the end of the clip.'));
+        }
+      }
+      const st=E.lane(t.events).at(t.notes[0]?.startTime||0,t.notes[0]?.onOrder);
+      if(st.program!=null){
+        t.patch=(t.channel===9?128:st.bank)+':'+st.program;
+        t.instrument=Project.alias(t.patch)?.id||'sf2:'+t.patch;
+      }
+      if(!t.umpControls.length)delete t.umpControls;
+    }
+    if(tempos.has(0)){p.bpm=tempos.get(0).bpm;tempos.delete(0);}
+    if(meters.has(0)){const {beat,...initial}=meters.get(0);Object.assign(p,initial);meters.delete(0);}
+    p.tempos=[...tempos.values()];p.meters=[...meters.values()];
+    p.midiEnd=end;
+    E.compile(p);
+    for(const n of attached){
+      if(n.pending.length)n.expression={range:n.pitchRange,points:n.pending.map(({beat,packet,...value})=>({...value,at:X.fraction(n,beat)}))};
+      delete n.pending;delete n.pitchRange;delete n.detached;delete n.captured;
+    }
+    warnings.add(text('工程与 MIDI 2.0 保留原始精度。普通 MIDI 端口只播放基础音符与通道事件。','Project and MIDI 2.0 keep full precision. MIDI 1.0 ports play basic notes and channel events only.'));
+    return {project:Project.parse(p,title),warnings:[...warnings]};
+  }
+  function routes(tracks){
+    const result=new Map(),reserved=new Set();
+    for(const t of tracks)if(t.channel!=null){
+      const id=(t.midiGroup||0)*16+t.channel;
+      result.set(t,id);reserved.add(id);
+    }
+    for(const t of tracks)if(!result.has(t)){
+      const drum=t.patch.startsWith('128:');
+      let id=-1;
+      for(let i=0;i<256;i++){
+        const next=((t.midiGroup||0)*16+i)%256;
+        if((next%16===9)===drum&&!reserved.has(next)){id=next;break;}
+      }
+      check(id!==-1,text('没有可用的独立通道','No free group/channel'));
+      result.set(t,id);reserved.add(id);
+    }
+    return result;
+  }
+  const orderFor=(anchor,beat,otherwise=0)=>E.orderAt(anchor,beat)*10||otherwise;
+  const initialPC=(id,patch)=>{
+    let [bank,program]=patch.split(':').map(Number);
+    check(bank<16384&&program<128,'Bank / Program');
+    if(bank===128&&id%16===9)bank=0;
+    return voice(id,12,0,1,(program<<24)|((bank>>>7)<<8)|(bank&127));
+  };
+  function channel(id,events,send,warnings){
+    const controls=events.slice().sort(E.compare),ch=id%16;
+    for(let i=0;i<controls.length;i++){
+      const e=controls[i],{beat,number:k}=e;
+      const at=d=>controls[i+d]?.beat===beat?controls[i+d]:null;
+      const cc=(d,num)=>at(d)?.type==='cc' && at(d).number===num;
+      const order=orderFor(e.midiOrder,beat,-20);
+      if(e.type==='cc'){
+        if(k===0&&cc(1,32)&&at(2)?.type==='program'){
+          send(beat,orderFor(at(2).midiOrder,beat,order),voice(id,12,0,1,(at(2).value<<24)|(e.value<<8)|at(1).value));
+          i+=2;continue;
+        }
+        if((k===101||k===99)&&cc(1,k-1)&&cc(2,6)){
+          const wide=cc(3,38),v=(at(2).value<<7)|(wide?at(3).value:0);
+          send(beat,orderFor(at(2).midiOrder,beat,order),voice(id,k===101?2:3,e.value,at(1).value,X.up(v,14)));
+          i+=wide?3:2;
+          if(cc(1,101)&&at(1).value===127&&cc(2,100)&&at(2).value===127)i+=2;
+          continue;
+        }
+        if([0,32,6,38,98,99,100,101].includes(k)){
+          send(beat,order,midi1(id,E.bytes(e,ch)));
+          warnings.add(text('未配对的 Bank 或 RPN 控制器保留为 MIDI 1.0 UMP。','Unpaired Bank/RPN controls are kept as MIDI 1.0 UMP.'));
+          continue;
+        }
+      }
+      const status=({cc:11,bend:14,poly:10,pressure:13,program:12})[e.type];
+      send(beat,order,voice(id,status,k||0,0,status===12?e.value<<24:X.control(e)));
+    }
+  }
+  function notePackets(id,n,ppq,send,reset,damper){
+    const attr=n.midi2||{},key=n.midiNote,beat=n.startTime;
+    const end=Math.max(E.keyUp(n),(Math.round(beat*ppq)+1)/ppq);
+    // Mirror SMF's unmarked damper/keyup rule. An imported key release
+    // with an explicit position always keeps that relative order.
+    const fallback=damper.has(Math.round(end*ppq))?1e11-8:-40;
+    const on=orderFor(n.onOrder,beat,1e11),off=orderFor(n.offOrder,end,fallback);
+    const points=n.expression?.points||[];
+    if(reset)send(beat,on-4,voice(id,15,key,3,0));
+    for(const x of points){
+      if(x.at===0&&x.chased===n.startTime)continue;
+      const at=X.time(n,x),status=({cc:0,assign:1,bend:6,pressure:10,manage:15})[x.type];
+      const early=Math.round(at*ppq)===Math.round(beat*ppq);
+      const late=Math.round(at*ppq)===Math.round(end*ppq);
+      const order=orderFor(x.midiOrder,at,early?on-2:late?off-1:-10);
+      send(at,order,voice(id,status,key,status===15?x.value:x.number||0,status===15?0:x.value));
+    }
+    send(beat,on,voice(id,9,key,attr.attributeType||0,X.velocity(n)*65536+(attr.attribute||0)));
+    send(end,off,voice(id,8,key,attr.releaseType||0,X.velocity(n,true)*65536+(attr.releaseAttribute||0)));
+  }
+  function prepare(p){
+    const ppq=p.midi2?.ppq>32767&&p.ppq===32767?p.midi2.ppq:p.ppq||480;
+    const packets=[],warnings=new Set(X.describe(p,'clip').warnings);
+    const send=(beat,order,words,header=false)=>packets.push({beat,order,words,header});
+    for(const head of [true,false]){
+      send(0,-90,tempo(p.bpm),head);
+      send(0,-89,meter(p),head);
+    }
+    for(const x of p.tempos||[])send(x.beat,-90,tempo(x.bpm));
+    for(const x of p.meters||[])send(x.beat,-89,meter(x));
+    for(const pkt of p.midi2?.extra||[])packets.push({...pkt,order:pkt.order*10});
+    const tracks=p.tracks.filter(t=>t.notes.some(n=>!n.muted&&n.velocity>0)||t.events?.length||t.umpControls?.length);
+    const grouped=new Map(),routing=routes(tracks);
+    let end=p.midiEnd||0;
+    const active=new Set(tracks.filter(t=>t.mpe&&t.channel!==t.mpe.manager).map(t=>(t.midiGroup||0)*16+t.mpe.manager));
+    for(const t of tracks){
+      if(t.mpe&&t.channel===t.mpe.manager&&!t.notes.length&&active.has(X.key(t)))continue;
+      const id=routing.get(t);
+      if(!grouped.has(id))grouped.set(id,[]);
+      grouped.get(id).push(t);
+      end=Math.max(end,t.midiEnd||0);
+    }
+    for(const [id,list] of grouped){
+      const member=list.find(t=>t.mpe&&t.channel!==t.mpe.manager);
+      const master=member?tracks.filter(t=>t.mpe&&t.channel===member.mpe.manager&&(t.midiGroup||0)===(member.midiGroup||0)):[];
+      const events=master.concat(list).flatMap(t=>t.events||[]).sort(E.compare);
+      const parameters=master.concat(list).flatMap(t=>t.umpControls||[]).sort(E.compare);
+      const notes=list.flatMap(t=>t.notes).filter(n=>!n.muted&&n.velocity>0).sort((a,b)=>a.startTime-b.startTime||
+        orderFor(a.onOrder,a.startTime,1e11)-orderFor(b.onOrder,b.startTime,1e11));
+      const tick=beat=>Math.round(beat*ppq);
+      const damper=new Set(events.filter(e=>e.type==='cc'&&(e.number===64||e.number===66)&&e.value>=64).map(e=>tick(e.beat)));
+      check(new Set(list.map(t=>t.patch)).size===1||events.some(e=>e.type==='program'),text(
+        '同一组同一通道的音色冲突，请修改通道。','Conflicting patches. Change group or channel.'));
+      if(!events.some(e=>e.type==='program'&&!e.beat)&&(!p.midi2||list[0].patch!==(id%16===9?'128:0':'0:0'))){
+        send(0,-60,initialPC(id,list[0].patch));
+      }
+      channel(id,events,send,warnings);
+      const ranges=[],last=new Map();
+      for(const c of parameters){
+        const order=orderFor(c.midiOrder,c.beat,-22),words=voice(id,c.status,c.bank,c.index,c.value);
+        send(c.beat,order,words);
+        if(isRange(c))ranges.push({at:tick(c.beat),order,words});
+      }
+      ranges.sort((a,b)=>a.at-b.at||a.order-b.order);
+      let ri=0,range=null,occupied=0,living=null;
+      for(const n of notes){
+        const previous=last.get(n.midiNote);
+        const points=n.expression?.points||[],authored=!n.onOrder||!E.orderAt(n.onOrder,n.startTime);
+        const reset=(points.length||previous?.expression) && !points.some(x=>x.type==='manage'&&!x.at) && (authored||points.some(x=>!x.midiOrder));
+        if(previous && previous.endTime>n.startTime && (previous.expression||points.length) && reset){
+          throw Error(text('同一通道的同音高逐音曲线重叠，请分开通道。','Overlapping expression on the same key requires separate channels.'));
+        }
+        last.set(n.midiNote,n);
+        const at=tick(n.startTime),on=orderFor(n.onOrder,n.startTime,1e11);
+        let same=null;
+        while(ri<ranges.length && (ranges[ri].at<at||ranges[ri].at===at&&ranges[ri].order<on)){
+          const message=ranges[ri++];
+          range=message.words[1];
+          if(message.at===at)same=message;
+        }
+        if(points.some(x=>x.type==='bend')){
+          const next=Math.min(X.MAX,Math.round(n.expression.range*2**25));
+          check(n.startTime>=occupied||living===next,text(
+            '同时发声的逐音弯音需使用相同范围或独立通道。','Simultaneous bends require one range per channel.'));
+          if(range!==next && (range!=null||authored||points.some(x=>!x.midiOrder)||next!==48*2**25)){
+            // Sensitivity applies to the whole channel, not an individual key.
+            // Update the output packet only. A redundant early override
+            // would be immediately cancelled by the imported RPN 7.
+            if(same)same.words[1]=next;
+            else send(n.startTime,-28,voice(id,2,0,7,next));
+            range=next;
+          }
+          occupied=Math.max(occupied,n.endTime);living=next;
+        }
+        notePackets(id,n,ppq,send,reset,damper);
+      }
+    }
+    return {ppq,packets,end,lead:p.midi2?.lead||0,warnings:[...warnings],routes:routing};
+  }
+  function write(p){return pack(prepare(p));}
+  return {read,write,pack,unpack,prepare,routes,voice};
+})();
+if(typeof module!=='undefined')module.exports=Midi2;

@@ -653,14 +653,14 @@ class PianoRoll {
   info(n,beat=n.startTime){
     const label=Project.noteName(n.midiNote)+'  ·  '+(+n.startTime.toFixed(3))+' → '+(+n.endTime.toFixed(3))+' 拍  ·  力度 '+n.velocity;
     const lane=this.s.automation.lanes.get(this.s.owners.get(n));
-    if(!lane?.events.length)return label;
+    if(!NoteInk.active(lane,n))return label;
     const at=bound(beat,n.startTime,n.endTime-1e-9);
-    const state=lane.at(at),details=[];
+    const state=NoteInk.at(lane,n,at),details=n.expression?['MPE']:[];
     const point=NoteInk.capture(state,n.midiNote,at,Lanes.active);
     if(point.bend)details.push('PB '+(point.bend>0?'+':'')+Math.round(point.bend*100)+'¢');
     const chosen=this.lane && Lanes.active.type==='cc'?Lanes.active.number:null;
-    for(const id of new Set([chosen,7,11]))if(id!=null && state.cc[id]!=null)details.push('CC'+id+' '+state.cc[id]);
-    if(this.lane && ['pressure','poly'].includes(Lanes.active.type) && point.value!=null)details.push('AT '+point.value);
+    for(const id of new Set([chosen,7,11]))if(id!=null && state.cc[id]!=null)details.push('CC'+id+' '+(+state.cc[id].toFixed(2)));
+    if(this.lane && ['pressure','poly'].includes(Lanes.active.type) && point.value!=null)details.push('AT '+(+point.value.toFixed(2)));
     return details.length?[I18n.t(label),...details].join(' · '):label;
   }
   context(e){

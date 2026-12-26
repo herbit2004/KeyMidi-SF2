@@ -4,13 +4,14 @@
 // a channel can have controller data on a track the user did not select.
 const MidiRegion=(()=>{
   const local=typeof module!=='undefined',P=local?require('./project'):Project,E=P.events;
-  const M=local?require('./midi'):Midi;
+  const M=local?require('./midi'):Midi,X=local?require('./expression'):MPE;
   const links=local?require('./clip-links'):ClipLinks;
   const eps=1e-8,limit=1e7;
   const copy=obj=>typeof structuredClone==='function'?structuredClone(obj):JSON.parse(JSON.stringify(obj));
-  const has=t=>t.notes.some(n=>!n.muted&&n.velocity>0)||t.events.length>0;
+  const has=t=>t.notes.some(n=>!n.muted&&n.velocity>0)||t.events.length>0||!!t.umpControls?.length;
   const clip=(n,a,b)=>Math.max(a,Math.min(b,n));
-  const channel=t=>t.channel??t;
+  const channel=E.channelKey;
+  const managerKey=t=>(t.midiGroup||0)*16+t.mpe.manager;
   const stamp=(e,k,from,to)=>{
     const index=E.orderAt(e[k],from);
     if(index)e[k]=[to,index];else delete e[k];
@@ -25,6 +26,7 @@ const MidiRegion=(()=>{
     for(const t of p.tracks){
       for(const n of t.notes)end=Math.max(end,n.endTime);
       for(const e of t.events)end=Math.max(end,e.beat);
+      for(const e of t.umpControls||[])end=Math.max(end,e.beat);
       end=Math.max(end,t.midiEnd||0);
     }
     return end;
@@ -35,36 +37,98 @@ const MidiRegion=(()=>{
     return m.beat+(number-m.first)*m.bar;
   }
   function groups(p,tracks){
-    const buckets=new Map();
+    const buckets=new Map(),managers=new Map();
     for(const t of p.tracks)if(tracks.has(t)){
       const key=channel(t);
-      if(!buckets.has(key))buckets.set(key,{parts:[],events:[],source:[],key});
+      if(!buckets.has(key))buckets.set(key,{parts:[],events:[],parameters:[],source:[],key});
       buckets.get(key).parts.push(t);
     }
     for(const t of p.tracks){
+      if(t.mpe&&t.channel===t.mpe.manager){
+        if(!managers.has(channel(t)))managers.set(channel(t),[]);
+        managers.get(channel(t)).push(t);
+      }
       const group=buckets.get(channel(t));
       if(!group)continue;
       group.source.push(t);
       for(const e of t.events)group.events.push(e);
+      for(const e of t.umpControls||[])group.parameters.push(e);
     }
-    for(const g of buckets.values())g.events.sort(E.compare);
+    for(const g of buckets.values()){
+      const member=g.parts.find(t=>t.mpe&&t.channel!==t.mpe.manager);
+      const master=member&&managers.get(managerKey(member));
+      if(master){
+        if(buckets.has(managerKey(member))){
+          buckets.get(managerKey(member)).hasMembers=true;
+          // The manager gets its own output track. It still contributes to
+          // the member's sounding duration during the cut.
+          g.playback=master.flatMap(t=>t.events).concat(g.events).sort(E.compare);
+        }else{
+          g.source.push(...master);
+          g.events=master.flatMap(t=>t.events).concat(g.events);
+          g.parameters=master.flatMap(t=>t.umpControls||[]).concat(g.parameters);
+        }
+      }
+      g.events.sort(E.compare);
+      g.parameters.sort(E.compare);
+    }
     return [...buckets.values()];
   }
   function shell(t){
-    const {notes,events,clips,takes,...rest}=t;
+    const {notes,events,clips,takes,umpControls,...rest}=t;
     return {...copy(rest),notes:[],events:[],clips:[]};
   }
   function eventAt(e,beat){
     const out={...e,beat};stamp(out,'midiOrder',e.beat,beat);
     return out;
   }
-  function mapped(n,map){
+  function mapped(n,map,expressionEnd=n.endTime){
     const out=copy(n),up=E.keyUp(n);
     out.startTime=map(n.startTime);out.endTime=map(n.endTime);
     if(out.tail)out.tail=Math.max(0,out.endTime-map(up));
     stamp(out,'onOrder',n.startTime,out.startTime);
     stamp(out,'offOrder',up,map(up));
+    return X.remapNote(n,out,map,n.startTime,expressionEnd);
+  }
+  // Apply the same transformation once to the key, release, and normalized
+  // points. The caller has already discarded attacks removed by the splice.
+  function timeNote(n,d){
+    const crossing=n.startTime<d.start&&n.endTime>d.start;
+    const cut=crossing&&d.insert&&!d.hold,trim=cut||crossing&&!d.insert&&n.endTime<=d.end;
+    const map=cut?b=>Math.min(b,d.start):d.move;
+    let source=n;
+    if(n.expression&&crossing&&!d.insert&&!trim){
+      const before=[],after=[],held=new Map();
+      const key=x=>x.type+'/'+(x.number??'');
+      for(const x of n.expression.points){
+        const at=X.time(n,x);
+        if(at<d.start-eps)before.push(x);
+        else if(at<d.end-eps){
+          if(x.type==='manage'&&(x.value&1))held.clear();
+          held.set(key(x),x);
+        }else{
+          if(Math.abs(at-d.end)<eps){
+            if(x.type==='manage'&&(x.value&1))held.clear();
+            held.delete(key(x));
+          }
+          after.push(x);
+        }
+      }
+      const carried=[...held.values()].map(({midiOrder,chased,...x})=>({...x,at:X.fraction(n,d.end)}));
+      source={...n,expression:{...n.expression,points:before.concat(carried,after)}};
+    }
+    const out=mapped(source,map,trim?d.start:n.endTime);
+    if(out.expression&&!out.expression.points.length)delete out.expression;
     return out;
+  }
+  function timeParameters(events,d){
+    if(d.insert)return events.map(e=>eventAt(e,d.move(e.beat)));
+    const prior=events.filter(e=>e.beat<d.start);
+    const changed=X.parameterHistory(events.filter(e=>e.beat>=d.start),d.end);
+    // Unmarked chase values precede any unchanged, explicitly ordered body.
+    const carry=changed.map(({midiOrder,...e})=>({...e,beat:d.start}));
+    const next=events.filter(e=>e.beat>=d.end).map(e=>eventAt(e,d.move(e.beat)));
+    return prior.concat(carry,next);
   }
   function trimMarks(rows,start,end){
     const out=[];
@@ -74,7 +138,36 @@ const MidiRegion=(()=>{
     }
     return out;
   }
-  function conductor(p,start,end){
+  // A projection cannot carry another track's lyrics, an embedded SMF-2
+  // source, or half a continued F0/F7 or UMP transfer. Keep the time base.
+  function restrict(p,q,selected,slice){
+    const sources=new Set([...selected].map(t=>t.midiSource).filter(i=>i!=null));
+    if(q.meta)q.meta=q.meta.filter(e=>e.type!==5||e.source==null||sources.has(e.source));
+    const warnings=[],complete=!slice&&p.tracks.every(t=>selected.has(t));
+    if(p.smf){
+      const smf=p.smf.division?{division:p.smf.division}:{};
+      if(p.smf.orphanOffs?.length)warnings.push(typeof I18n!=='undefined' && I18n.lang==='en'?'Unmatched Note Off':'孤立抬键');
+      if(p.smf.sysex?.length){
+        const hidden=new Set(p.tracks.filter(t=>!selected.has(t)).map(t=>t.midiSource));
+        const packets=complete?p.smf.sysex:slice?[]:p.smf.sysex.filter(e=>sources.has(e.source)&&!hidden.has(e.source));
+        if(packets.length)smf.sysex=copy(packets);
+        if(packets.length<p.smf.sysex.length)warnings.push('SysEx');
+      }
+      if(Object.keys(smf).length)q.smf=smf;
+    }
+    if(p.midi2){
+      q.midi2=complete?copy(p.midi2):{ppq:p.midi2.ppq,extra:[]};
+      if(!complete&&p.midi2.extra?.length)warnings.push('UMP');
+    }
+    if(warnings.length){
+      const en=typeof I18n!=='undefined'&&I18n.lang==='en';
+      Object.defineProperty(q,'regionWarnings',{value:[warnings.join(' / ')+(en?
+        ' packets outside this selection or with uncertain scope were omitted.':
+        ' 已排除超出选区或归属不明的附加数据。')]});
+    }
+    return q;
+  }
+  function conductor(p,start,end,selected=new Set(p.tracks)){
     const map=P.clock(p),meter=map.meter(start);
     const entries=(xs,strict=false)=>(xs||[]).filter(x=>(strict?x.beat>start:x.beat>=start)&&x.beat<end)
       .map(x=>({...copy(x),beat:x.beat-start}));
@@ -87,13 +180,9 @@ const MidiRegion=(()=>{
     if(!start)for(const name of ['clickClocks','notated32'])if(p[name]!=null)q[name]=p[name];
     if(start>0&&!q.meta.some(m=>!m.beat&&E.signature(m)))q.meta.unshift({type:89,beat:0,data:E.keyBytes(q.key)});
     if(p.chords)q.chords=trimMarks(p.chords,start,end);
-    if(p.smf?.division)q.smf={division:p.smf.division};
-    if(p.smf?.sysex){
-      const sysex=entries(p.smf.sysex);
-      if(sysex.length)q.smf={...q.smf,sysex};
-    }
     if(p.folders)q.folders=copy(p.folders);
-    return q;
+    return restrict(p,q,selected,true);
+
   }
   // Reproduce parameter values, rather than chasing CC6 on its own. RPN and
   // NRPN can share data-entry bytes but have independent selected parameters.
@@ -124,7 +213,8 @@ const MidiRegion=(()=>{
       }
       E.apply(state,e);
     }
-    const send=e=>first.push({...e,beat:0,midiOrder:[0,++sequence]});
+    const precise=X.precisionBefore(events,start);
+    const send=e=>first.push(precise({...e,beat:0,midiOrder:[0,++sequence]}));
     const cc=(number,value)=>send({type:'cc',number,value});
     const patch=(st,t=base)=>{
       if(st.program!=null)return st.bank+':'+st.program;
@@ -149,8 +239,10 @@ const MidiRegion=(()=>{
       const [hi,lo]=state.selector==='nrpn'?[99,98]:[101,100];
       cc(hi,state.cc[hi]??127);cc(lo,state.cc[lo]??127);
     }
-    if(state.bend)send({type:'bend',value:state.bend});
-    if(state.pressure)send({type:'pressure',value:state.pressure});
+    for(const type of ['bend','pressure']){
+      const event=precise({type,value:state[type]});
+      if(event.value||event.midi2!=null)send(event);
+    }
     for(const [k,v] of Object.entries(state.poly))send({type:'poly',number:+k,value:v});
     // A sostenuto press captures only keys down when it went down. Give
     // resumed notes their original patches before chasing the current patch.
@@ -173,7 +265,7 @@ const MidiRegion=(()=>{
   }
   function sliceChannel(g,targets,start,end,origin,notes,ppq){
     const gate=end-start,offset=start-origin,body=[],carry=[],boundary=[];
-    const curve=g.curve??=E.lane(g.events);
+    const curve=g.curve??=E.lane(g.playback||g.events);
     const endPoint=beat=>beat-origin;
     let owns=false;
     for(const t of g.parts){
@@ -186,6 +278,7 @@ const MidiRegion=(()=>{
         if(last<=first)continue;
         const out=copy(n);
         out.startTime=endPoint(first);out.endTime=endPoint(last);
+        X.remapNote(n,out,endPoint,first,last);
         // If the cut begins in a pedal tail, trigger a short key and leave
         // the actual release to the chased pedal rather than losing the tail.
         const release=Math.min(last,up>first?up:first+1/ppq);
@@ -199,12 +292,19 @@ const MidiRegion=(()=>{
       }
     }
     for(const e of g.events)if(e.beat>=start&&e.beat<end)body.push(eventAt(e,e.beat-start));
-    if(!owns&&!body.length)return;
+    const parameters=g.parameters.filter(e=>e.beat>=start&&e.beat<end).map(e=>eventAt(e,e.beat-start));
+    if(!owns&&!body.length&&!parameters.length&&!g.hasMembers)return;
     const target=targets.get(g.parts[0]);
     const need=start>0 && (g.events[0]?.beat<start||carry.length&&g.events[0]?.beat===start);
     // No controllers means a static patch. Keep its channel reusable, even
     // in a project with more than 15 tracks sharing the same instrument.
     const prior=need?chase(g.events,start,g.parts[0],carry):{events:[],sequence:0,state:E.state()};
+    const history=X.parameterHistory(g.parameters,start).map((e,i)=>({...e,beat:0,midiOrder:[0,i+1]}));
+    if(history.length){
+      for(const e of prior.events)e.midiOrder[1]+=history.length;
+      for(const {out} of carry)if(out.onOrder)out.onOrder[1]+=history.length;
+      prior.sequence+=history.length;
+    }
     if(g.parts.length>1&&(prior.sequence&&carry.length||body.some(e=>e.midiOrder))){
       // SMF 1 has no cross-track event order. Only coalesce this channel's
       // export chunks when attacks must interleave with same-tick controls.
@@ -213,36 +313,44 @@ const MidiRegion=(()=>{
       for(const t of g.parts)targets.get(t).midiSource=key;
     }
     if(prior.sequence){
-      // Shift original same-tick order behind the pre-roll, including events
-      // with no explicit order. Unmarked attacks remain after controllers.
-      for(const e of body){
-        if(e.beat)break;
-        e.midiOrder=[0,prior.sequence+1+E.orderAt(e.midiOrder,0)];
+      // Dense ranks keep valid uint32 anchors even when the source uses
+      // 0xffffffff. Preserve equal-order ties and original relative order.
+      const ties=[];
+      for(const e of [...body,...parameters])if(!e.beat)ties.push([e,'midiOrder',0]);
+      for(const n of boundary){
+        if(n.onOrder)ties.push([n,'onOrder',offset]);
+        for(const x of n.expression?.points||[])if(x.at===0&&x.midiOrder)ties.push([x,'midiOrder',offset]);
       }
-      for(const n of boundary)if(n.onOrder)n.onOrder=[offset,prior.sequence+1+n.onOrder[1]];
+      const ranks=[...new Set(ties.map(([e,key,at])=>E.orderAt(e[key],at)))].sort((a,b)=>a-b);
+      const index=new Map(ranks.map((rank,i)=>[rank,prior.sequence+1+i]));
+      for(const [e,key,at] of ties)e[key]=[at,index.get(E.orderAt(e[key],at))];
     }
     const state=prior.state;
     for(const e of body)E.apply(state,e);
     for(const number of [64,66,67])if(state.cc[number]>=64)body.push({beat:gate,type:'cc',number,value:0});
     for(const e of [...prior.events,...body])target.events.push(eventAt(e,e.beat+offset));
     for(const a of carry)if(a.out.onOrder)a.out.onOrder[0]=offset;
+    if(history.length||parameters.length){
+      target.umpControls??=[];
+      for(const e of [...history,...parameters])target.umpControls.push(eventAt(e,e.beat+offset));
+    }
   }
   function cut(p,{tracks=p.tracks,start=0,end=duration(p),notes=null}={}){
     if(!Number.isFinite(start)||start<0||!Number.isFinite(end)||end<=start||end>limit)throw Error('请先选择有效的时间范围');
     const requested=new Set(tracks),chosen=notes==null?null:new Set(notes);
     if(chosen)for(const t of requested)if(!t.notes.some(n=>chosen.has(n)))requested.delete(t);
-    const q=conductor(p,start,end),targets=new Map();
+    const q=conductor(p,start,end,requested),targets=new Map();
     for(const t of p.tracks)if(requested.has(t)){
       const target=shell(t);target.midiEnd=end-start;target.clips=trimMarks(t.clips,start,end);
       targets.set(t,target);q.tracks.push(target);
     }
-    for(const g of groups(p,requested))sliceChannel(g,targets,start,end,start,chosen,p.ppq||480);
+    for(const g of groups(p,requested))sliceChannel(g,targets,start,end,start,chosen,p.midi2?.ppq>32767&&p.ppq===32767?p.midi2.ppq:p.ppq||480);
     if(!q.tracks.some(has))throw Error('没有可导出的音符或事件');
     return q;
   }
 
   function pick(p,tracks,preview=false){
-    const chosen=new Set(tracks),{tracks:omit,...info}=p;
+    const chosen=new Set(tracks),{tracks:omit,smf,midi2,...info}=p;
     const q={...(preview?info:copy(info)),tracks:[]},targets=new Map();
     for(const t of p.tracks)if(chosen.has(t)){
       const target=shell(t);
@@ -252,11 +360,15 @@ const MidiRegion=(()=>{
     for(const g of groups(p,chosen)){
       // A MIDI 1 file may keep all automation on a separate conductor part.
       // Import those controls once if any original owner was omitted.
-      const missing=g.source.some(t=>!chosen.has(t)&&t.events.length);
+      const missing=g.source.some(t=>!chosen.has(t)&&(t.events.length||t.umpControls?.length));
       if(missing)targets.get(g.parts[0]).events=preview?g.events:copy(g.events);
       else for(const t of g.parts)targets.get(t).events=preview?t.events:copy(t.events);
+      if(g.parameters.length){
+        if(missing)targets.get(g.parts[0]).umpControls=preview?g.parameters:copy(g.parameters);
+        else for(const t of g.parts)if(t.umpControls)targets.get(t).umpControls=preview?t.umpControls:copy(t.umpControls);
+      }
     }
-    return q;
+    return restrict(p,q,chosen,false);
   }
   function clips(p,units){
     if(!units?.length)throw Error('请先选择片段');
@@ -268,7 +380,7 @@ const MidiRegion=(()=>{
       start=Math.min(c.start,start);end=Math.max(c.end,end);
     }
     if(!Number.isFinite(start)||start<0||!Number.isFinite(end)||end<=start||end>limit)throw Error('片段范围无效');
-    const q=conductor(p,start,end),targets=new Map();
+    const q=conductor(p,start,end,new Set(byTrack.keys())),targets=new Map();
     for(const t of p.tracks)if(byTrack.has(t)){
       const target=shell(t);target.midiEnd=end-start;
       target.clips=trimMarks(byTrack.get(t).map(c=>({start:c.start,end:c.end,name:c.name})),start,end);
@@ -282,7 +394,7 @@ const MidiRegion=(()=>{
         const span=combined.at(-1);span.end=Math.max(span.end,c.end);
         for(const n of c.notes)span.notes.add(n);
       }
-      for(const u of combined)sliceChannel(g,targets,u.start,u.end,start,u.notes,p.ppq||480);
+      for(const u of combined)sliceChannel(g,targets,u.start,u.end,start,u.notes,p.midi2?.ppq>32767&&p.ppq===32767?p.midi2.ppq:p.ppq||480);
     }
     if(!q.tracks.some(has))throw Error('没有可导出的音符或事件');
     return q;
@@ -309,13 +421,13 @@ const MidiRegion=(()=>{
   function exportParts(p,options={}){
     const max=duration(p),out=[],mix=P.folders.mix(p);
     for(const t of p.tracks){
-      if(!has(t))continue;
+      if(!has(t)||t.mpe&&t.channel===t.mpe.manager&&!t.notes.length)continue;
       if(options.audible && !mix.audible(t))continue;
       const q=pick(p,[t]);
       q.midiEnd=max;
       q.tracks[0].midiEnd=max;
       const data=M.exchange(q,{mix:options.mix});
-      out.push({...data,source:t});
+      if(data.project.tracks.some(t=>t.events.length||t.notes.some(n=>!n.muted&&n.velocity>0)))out.push({...data,source:t});
     }
     if(!out.length)throw Error('没有可导出的音符或事件');
     return out;
@@ -332,13 +444,13 @@ const MidiRegion=(()=>{
   function sourceRows(p){
     const map=new Map();
     for(const [i,t] of p.tracks.entries()){
-      const key=t.midiSource==null?String(i):t.midiSource+'|'+String(t.channel);
+      const key=t.midiSource==null?String(i):t.midiSource+'|'+(t.midiGroup||0)+'|'+String(t.channel);
       let row=map.get(key);
       if(!row){
-        row={parts:[],notes:0,events:0,channel:t.channel,name:t.name||'',patch:t.patch,color:t.color};
+        row={parts:[],notes:0,events:0,channel:t.channel,midiGroup:t.midiGroup||0,name:t.name||'',patch:t.patch,color:t.color};
         map.set(key,row);
       }
-      row.parts.push(t);row.notes+=t.notes.length;row.events+=t.events.length;
+      row.parts.push(t);row.notes+=t.notes.length;row.events+=t.events.length+(t.umpControls?.length||0);
     }
     return [...map.values()];
   }
@@ -352,22 +464,29 @@ const MidiRegion=(()=>{
     const end=map(span);
     if(!Number.isFinite(end)||end>limit)throw Error('合并位置超出范围');
     const tempoPatch=tempo&&span>0?overlayTempo(dest,source,at,end):null;
-    const reserved=new Set(dest.tracks.map(t=>t.channel).filter(ch=>ch!=null)),ids=new Set();
+    const ids=new Set(),banks=new Map();
     for(const t of dest.tracks)if(t.midiSource!=null)ids.add(t.midiSource);
-    const used=dest.tracks.filter(has);
-    try{for(const ch of M.assign(used).values())reserved.add(ch);}catch{
-      // An overfull local session remains fully editable. Avoid imposing any
-      // external-channel sharing on unrelated tracks already in the project.
-      for(const t of used)if(t.channel==null){
-        if(t.patch.startsWith('128:'))reserved.add(9);
-        else for(let i=0;i<16;i++)if(i!==9&&!reserved.has(i)){reserved.add(i);break;}
+    function occupied(group){
+      if(banks.has(group))return banks.get(group);
+      const rows=dest.tracks.filter(t=>(t.midiGroup||0)===group),used=rows.filter(has);
+      const reserved=new Set(rows.map(t=>t.channel).filter(ch=>ch!=null));
+      for(const t of rows)if(t.mpe)for(let i=0;i<=t.mpe.count;i++)reserved.add(t.mpe.manager?15-i:i);
+      try{for(const ch of M.assign(used).values())reserved.add(ch);}catch{
+        // Private sampler lanes remain editable even in an overfull bank.
+        for(const t of used)if(t.channel==null){
+          if(t.patch.startsWith('128:'))reserved.add(9);
+          else for(let i=0;i<16;i++)if(i!==9&&!reserved.has(i)){reserved.add(i);break;}
+        }
       }
+      banks.set(group,reserved);
+      return reserved;
     }
     const mapping=new Map(),fixed=groups(src,new Set(src.tracks)),isolated=[],renumbered=[];
     for(const g of fixed){
-      const t=g.parts[0],drums=t.patch.startsWith('128:')||t.channel===9;
+      const t=g.parts[0],reserved=occupied(t.midiGroup||0);
+      const drums=t.patch.startsWith('128:')||t.channel===9&&!t.mpe;
       let ch=drums?9:t.channel;
-      if(ch==null||reserved.has(ch)||!drums&&ch===9){
+      if(ch==null||reserved.has(ch)||!drums&&!t.mpe&&ch===9){
         ch=null;
         if(!drums)for(let i=0;i<16;i++)if(i!==9&&!reserved.has(i)){ch=i;break;}
       }
@@ -380,10 +499,34 @@ const MidiRegion=(()=>{
         if(ch==null){
           // Null channels are private lanes in the local sampler. Duplicate
           // the one source stream for each independent program part.
-          if(!preview)v.events=g.events.map(e=>({...e}));
+          if(!preview){
+            v.events=g.events.map(e=>({...e}));
+            if(g.parameters.length)v.umpControls=g.parameters.map(e=>({...e}));
+          }
           if(drums)v.independentDrum=true;
         }
       }
+    }
+    // Remapping any occupied member breaks the original contiguous MPE
+    // zone. Carry its manager stream into each surviving channel exactly
+    // once. Existing note expressions remain independent and renderable.
+    const byKey=new Map(fixed.map(g=>[g.key,g])),flatten=new Set();
+    for(const [t,row] of mapping)if(t.mpe&&(row.to!==row.from||!byKey.has(managerKey(t))))flatten.add(managerKey(t));
+    for(const g of fixed){
+      const t=g.parts[0];
+      if(!t.mpe||!flatten.has(managerKey(t)))continue;
+      const manager=byKey.get(managerKey(t));
+      if(manager&&manager!==g&&!preview){
+        for(const v of g.parts){
+          v.events=manager.events.concat(v.events).sort(E.compare);
+          if(manager.parameters.length)v.umpControls=manager.parameters.concat(v.umpControls||[]).sort(E.compare);
+          if(mapping.get(v).to!=null)break;
+        }
+      }
+      if(manager===g&&g.hasMembers&&!g.parts.some(v=>v.notes.length)){
+        for(const v of g.parts){v.events=[];delete v.umpControls;}
+      }
+      for(const v of g.parts)delete v.mpe;
     }
     const idMap=new Map();
     let fresh=0;
@@ -402,13 +545,14 @@ const MidiRegion=(()=>{
       if(t.chordPart)delete t.chordPart;
       t.notes=t.notes.map(n=>mapped(n,map));
       t.events=t.events.map(e=>eventAt(e,map(e.beat)));
+      if(t.umpControls)t.umpControls=t.umpControls.map(e=>eventAt(e,map(e.beat)));
       if(t.clips)t.clips=t.clips.map(c=>({...c,start:map(c.start),end:map(c.end)})).filter(c=>c.end-c.start>=1/480);
       const tail=Math.max(src.midiEnd||0,t.midiEnd||0);
       if(tail)t.midiEnd=map(tail);
     }
     const original=source.tracks.filter(t=>selected.has(t));
     const routes=new Map(original.map((t,i)=>[t,mapping.get(src.tracks[i])]));
-    const borrowed=groups(source,selected).filter(g=>g.source.some(t=>!selected.has(t)&&t.events.length)).length;
+    const borrowed=groups(source,selected).filter(g=>g.source.some(t=>!selected.has(t)&&(t.events.length||t.umpControls?.length))).length;
     const idsUsed=new Set(src.tracks.map(t=>t.folder));
     const folders=(src.folders||[]).filter(g=>idsUsed.has(g.id));
     if(!preview){
@@ -426,6 +570,6 @@ const MidiRegion=(()=>{
     for(const t of proposal.tracks)s.p.tracks.push(t);
     s.active=first;s.selected.clear();s.commit();
   }
-  return {bounds,duration,bars,groups,has,conductor,chase,cut,pick,clips,selection,scope,exportParts,sourceRows,plan,apply,mapped,eventAt};
+  return {bounds,duration,bars,groups,has,conductor,chase,cut,pick,clips,selection,scope,exportParts,sourceRows,plan,apply,mapped,eventAt,timeNote,timeParameters};
 })();
 if(typeof module!=='undefined')module.exports=MidiRegion;

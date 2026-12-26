@@ -18,7 +18,7 @@ const CurvesPlus=(()=>{
     return [tr('多曲线编辑器…','Multi-lane editor…'),()=>open(chosen,null,beat)];
   }
   function noteEntry(){
-    return [tr('单音表情…','Note expression…'),()=>open({type:'bend'},s.selected.values().next().value),'',s.selected.size!==1];
+    return [tr('选中音符的通道曲线…','Channel curves for note…'),()=>open({type:'bend'},s.selected.values().next().value),'CC · PB',s.selected.size!==1];
   }
   function open(initial={type:'velocity'},note=null,beat=s.beat){
     if(s.recording || roll.down)return;
@@ -52,6 +52,7 @@ const CurvesPlus=(()=>{
       '<div id="cvLanes" hidden><div id="cvOptions"></div><div class="row"><select id="cvCustom" aria-label="'+choose+'"></select>'+
       button('Add','plus',tr('添加曲线','Add lane'))+'</div></div>'+
       '<div id="cvNote" class="row" hidden><b></b><small></small><span class="spacer"></span>'+
+      button('Voice','curve',tr('逐音表情 · 保持同通道其他音符不变','Per-note expression · leave other notes on this channel unchanged'),'MPE')+
       button('Isolate','parts',tr('移到独立 MIDI 通道，并带上原来的控制信息','Move this note and its controls to a separate MIDI channel'),tr('独立通道','Isolate'))+
       button('Unfocus','close',tr('退出单音编辑','Leave note focus'))+'</div>'+
       '<div id="cvViewport"><div id="cvPlot"><canvas tabindex="0" id="cvCanvas" aria-label="'+canvasTip+'"></canvas><i id="cvHead" hidden></i></div></div>'+
@@ -657,6 +658,11 @@ const CurvesPlus=(()=>{
     $('cvLink').onclick=()=>{
       s.linkExpression=!s.linkExpression;update();
       hint(s.linkExpression?link:tr('移动音符时保留原有控制点。','Controls stay in place when notes move.'));
+    };
+    $('cvVoice').onclick=()=>{
+      if(!note||drag)return;
+      if(draft)return hint(tr('先写入或取消当前曲线。','Write or cancel the current curve first.'));
+      stop?.();ExpressionUI.open(note);
     };
     $('cvIsolate').onclick=()=>{
       if(!note || draft || drag)return;

@@ -4,6 +4,7 @@ const Project = (() => {
   const folders=typeof module!=='undefined'?require('./track-folders'):TrackFolders;
   const links=typeof module!=='undefined'?require('./clip-links'):ClipLinks;
   const takes=typeof module!=='undefined'?require('./takes'):TakeBank;
+  const express=typeof module!=='undefined'?require('./expression'):typeof MPE==='undefined'?null:MPE;
   const events=typeof module!=='undefined'?require('./events'):MidiEvents;
   // Stable KEYS-MIDI ids. Program numbers are zero based, also for drums.
   const library = [
@@ -74,6 +75,7 @@ const Project = (() => {
     };
     if(!Array.isArray(obj?.tracks)) throw Error('需要包含 tracks 的 KeyMidi 工程');
     const p=create();
+    if(obj.midi2!=null)p.midi2=express.parseClip(obj.midi2,number);
     p.title=String(obj.title || title || p.title).slice(0,80);
     if(obj.midiEnd!=null)p.midiEnd=number(obj.midiEnd,0,1e7,'MIDI 尾拍');
     p.bpm=number(obj.bpm ?? 120, 3.58,6000,'BPM');
@@ -170,12 +172,13 @@ const Project = (() => {
         tr.clefs=t.clefs.slice();
       }
       Object.assign(tr,events.normalize(t,number));
+      if(t.midiGroup!=null||t.mpe!=null||t.umpControls!=null)Object.assign(tr,express.parseTrack(t,number));
       if (/^#[0-9a-f]{6}$/i.test(t.color)) tr.color=t.color;
       const parseNote=n=>{
         const midiNote=number(n.midiNote,0,127,'音高',true);
         const startTime=number(n.startTime,0,1e7,'起拍');
         const endTime=number(n.endTime ?? startTime+.25,startTime,1e7,'结束拍');
-        const extras={};
+        const extras=n.midi2!=null||n.expression!=null?express.parseNote(n,number):{};
         if(n.stroke!=null){
           try{extras.stroke=tech().stroke(n.stroke);}catch{throw Error('鼓点设置有误');}
         }

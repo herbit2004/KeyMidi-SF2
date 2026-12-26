@@ -79,7 +79,7 @@ window.workflow=async report=>{
   document.body.dispatchEvent(new KeyboardEvent('keydown',{code:'ArrowRight',bubbles:true,cancelable:true}));
   assert(s.current.notes[0].startTime===.25 && s.current.events[0].beat===.5,'Roll arrow moves linked CC');
   s.current.notes.push({midiNote:67,startTime:0,endTime:3,velocity:86});s.commit();await frame();
-  click('editNotes');pick('单音表情','Note expression');await wait(220);await frame();
+  click('editNotes');pick('选中音符的通道曲线','Channel curves for note');await wait(220);await frame();
   assert(!$('cvNote').hidden && $('cvNote').classList.contains('cvWarning'),'Shared-note warning');
   const previous=s.snapshot().data;click('cvIsolate');await frame();
   assert(s.current.channel!=null && s.p.tracks.length===2 && s.current.notes.length===1,'Separate channel');

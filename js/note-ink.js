@@ -42,7 +42,7 @@ const NoteInk=(()=>{
     if(focus?.type==='cc')value=cc[focus.number];
     if(focus?.type==='pressure')value=st.pressure;
     if(focus?.type==='poly' && k===focus.number)value=st.poly[k];
-    return {beat,gain,bend:st.bend*st.range/8192,accent,value};
+    return {beat,gain,bend:st.bend*st.range/8192+(st.noteCents||0)/100,accent,value};
   }
   function series(){
     return {points:[],bent:false,changing:false,accent:0,focused:false};
@@ -61,13 +61,36 @@ const NoteInk=(()=>{
   }
   const plain=series();
   append(plain,capture(neutral,0,0));
+  const identity=b=>b;
+  const tagged=n=>!!n.expression||n.midi2?.attributeType===3;
+  const active=(lane,n)=>!!lane&&!!((lane.playbackEvents||lane.events)?.length||tagged(n));
+  function at(lane,n,beat){
+    if(!tagged(n))return lane.at(beat);
+    const x=lane.expression(beat,beat+1e-9,identity,n);
+    for(const c of x.changes)if(c.offset<=1e-10)E.apply(x.initial,c.event);
+    return x.initial;
+  }
   function read(lane,n,focus){
-    if(!lane?.events.length)return plain;
+    if(!active(lane,n))return plain;
     const prior=cache.get(n);
     const start=n.startTime,end=n.endTime,k=n.midiNote;
     if(prior && prior.lane===lane && prior.start===start && prior.end===end &&
-      prior.key===k && prior.focus===focus)return prior.row;
-    const row=series(),events=lane.events;
+      prior.expr===n.expression && prior.attr===n.midi2?.attribute && prior.key===k && prior.focus===focus)return prior.row;
+    const row=series(),events=lane.playbackEvents||lane.events;
+    cache.set(n,{lane,start,end,key:k,focus,row,expr:n.expression,attr:n.midi2?.attribute});
+    if(tagged(n)){
+      // Match the combined manager/channel/per-note stream used by the sampler.
+      // Consume every change in order, keep at most one sample per display bin.
+      const {initial:st,changes}=lane.expression(start,end,identity,n);
+      append(row,capture(st,k,start,focus));
+      const stride=Math.max(1,Math.ceil(changes.length/160));
+      for(let i=0;i<changes.length;i++){
+        const x=changes[i];
+        E.apply(st,x.event);
+        if((i+1)%stride===0||i===changes.length-1)append(row,capture(st,k,start+x.offset,focus));
+      }
+      return row;
+    }
     // At the exact attack both sides of a controller tie project to one
     // pixel. Read through the tick, exactly as for a seek into that note.
     const st=lane.at(start);
@@ -87,7 +110,6 @@ const NoteInk=(()=>{
       if(e.type==='program' || e.type==='poly' && e.number!==k)continue;
       append(row,capture(st,k,e.beat,focus));
     }
-    cache.set(n,{lane,start,end,key:k,focus,row});
     return row;
   }
   // A live trace has its own audio-clock coordinates and no project state.
@@ -191,6 +213,6 @@ const NoteInk=(()=>{
     }
     c.restore();
   }
-  return {tint,weight,opacity,width,pitch,capture,series,observe,read,project,path,lines};
+  return {tint,weight,opacity,width,pitch,active,at,capture,series,observe,read,project,path,lines};
 })();
 if(typeof module!=='undefined')module.exports=NoteInk;

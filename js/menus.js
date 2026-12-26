@@ -13,7 +13,7 @@ const actionIcons=new Map([
   ['collection','云端工程库…|内置工程库…'],['shuffle','随机打开一首'],
   ['archive','保存本地版本…'],['history','打开本地草稿|启动时优先恢复草稿|录音版本…'],
   ['pencil','重命名|重命名…|编辑事件|名称、音量和通道'],
-  ['save','保存工程 JSON'],['midi','MIDI 导出设置…|导出 MIDI|导出单轨 MIDI|MIDI 事件'],
+  ['save','保存工程 JSON'],['midi','MIDI 2.0 与 MPE…|MIDI 2.0 & MPE…|MIDI 2.0 控制器…|MIDI 2.0 controls…|MIDI 导出设置…|导出 MIDI|导出单轨 MIDI|MIDI 事件'],
   ['wave','导出音频…'],['help','使用说明与快捷键'],
   ['flag','段落与片段…|段落与片段标记…'],['cue','跳到段落…|粘贴到光标处'],
   ['mixer','混音台|录音设置…|音符处理…|设置循环区间'],
@@ -28,7 +28,7 @@ const actionIcons=new Map([
   ['loop','开启循环|关闭循环|循环试听|循环选区'],
   ['close','清除区间'],['click','速度、拍号与调号'],
   ['velocity','设置力度|力度渐变|弯音范围…'],
-  ['list','事件列表|MIDI 事件列表'],['curve','选择曲线|控制曲线|精确渐变…'],
+  ['list','事件列表|MIDI 事件列表'],['curve','逐音表情…|Per-note expression…|选中音符的通道曲线…|Channel curves for note…|选择曲线|控制曲线|精确渐变…'],
   ['magnet','吸附所选起点|吸附所选时长'],['mixer','量化与摇摆…'],
   ['fit','时间轴缩放|适应工程范围'],['minus','缩小']
 ].flatMap(([name,labels])=>labels.split('|').map(text=>[text,name])));
@@ -171,6 +171,7 @@ function installMenus(){
       action(quick,'本地工程库…',()=>{close();LocalProjects.open();},'历史');
       menuGroup(quick,'导出文件');
       action(quick,'导出 MIDI',()=>{close();download(true);},'.mid');
+      action(quick,ExpressionUI.exportTitle(),()=>{close();ExpressionUI.exportFile();},'.midi2');
       action(quick,'MIDI 导出设置…',()=>{close();midiExport();},'通道');
       action(quick,'导出单轨 MIDI',()=>{close();download(true,0);},'格式 0');
       action(quick,'导出 MusicXML…',()=>{close();ScoreEditor.exportDialog();},'.musicxml · .mxl');

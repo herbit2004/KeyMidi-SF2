@@ -1,0 +1,38 @@
+# 逐音表情、MPE 和 MIDI 2.0
+
+## 使用
+
+- 选中一个音符，打开**音符工具 → 逐音表情**。点按添加控制点，拖动调节，Shift 拖动只改变数值。左右方向键在相邻控制点间选择，Shift 加左右键微调位置，上下键微调数值，Delete 删除。工具内可撤销和重做。试听只在本机采样器播放所选音，按 Escape 放弃，应用后工程历史只增加一步。
+- **精确数值与力度**可输入 16 位按键、抬键力度与 32 位控制值。弯音范围以半音为单位，对当前音符的全部弯音生效。控制点跟随音符移动和伸缩。图形呈现离散 MIDI 控制值。
+- 在**控制曲线 → MIDI 2.0 控制器**中选择轨道所属的组与通道，查看或输入 CC、压力、通道弯音、绝对或相对 RPN / NRPN。滚动事件列表时保留当前事件附近的选项。按应用写入当前事件，删除操作可在工程内撤销。原有 MPE 成员轨的分组由分区管理。同组同通道共用控制数据。
+- 在**工程**或**保存 → MIDI 2.0 与 MPE**切换导出方式。先看通道占用、分区和具体精度影响。直接导出普通 MIDI 时，含逐音数据的项目也会先打开转换预检。导出不会修改工程。
+
+## 文件和降级
+
+- 打开或拖入 `.midi2` 读取 UMP MIDI Clip File。保留 16 位按键和抬键力度、音符属性、32 位控制值、逐音数据、组别以及时钟精度。力度为零的 MIDI 2.0 Note On 仍是一颗音，本地及普通 MIDI 将其映射至最轻的非零力度。原始数值在 JSON 和 Clip File 中保留。修改普通力度或控制值时，仅对应的高精度数据从新值重新计算。
+- 识别 MIDI 1.0 UMP、MIDI 2.0 Channel Voice、速度和拍号。无法解释的消息以 UMP 字保存在工程中，写回 Clip File，不交给本机设备。设备专用消息只应在可信接收端打开。低精度 MIDI 1.0 输入可转换为 MIDI 2.0。未配对的 Bank 或 RPN 控制器保留为 MIDI 1.0 UMP。
+- 单一 MIDI 2.0 通道上的逐音弯音灵敏度由 RPN 0/7 共同控制。未给定时本编辑器以 ±48 半音作为预览值。不同灵敏度或同音高的逐音曲线重叠时，先分通道。如灵敏度在音符内部改变，保留原消息，本机以起音时的范围演奏。动态分配 MPE 成员时会合并通道弯音与逐音弯音。
+- 普通 `.mid` 导入时只根据明确的 MPE 配置 RPN 0/6 识别分区，避免误改普通演奏。自动识别下区和上区，追踪管理通道踏板，提取各成员的弯音、压力、CC74 和 CC11。同一通道在分区内外切换的复杂数据保留原始控制事件并给出提示。成员内多个音同时发声时，它们继承该成员共享的控制器。
+- 导出 MPE 时，按量化后实际发声区间分配相邻成员通道，尾音写入音长，复用前复位。声部不足、鼓组占用分区或组别冲突时停止转换并提示。选择**普通 MIDI**会明确舍弃逐音数据。两种 SMF 均为 7 位力度与控制器、14 位弯音，额外 UMP、相对控制器和内部音色设置需保留工程。绝对 RPN / NRPN 依据可用位宽投影。复杂的通道级参数或音色切换在 MPE 多音色接收器上的表现取决于设备。
+- 本地回放支持逐音弯音、压力、亮度和表情，实际响应取决于 SF2 音色。通道级 CC 和弯音使用工程的 7/14 位投影。设备专用控制器、扩展参数和相对参数不映射到本机音色。原有 Web MIDI 端口只在用户启用后传输普通 MIDI 1.0 消息，不能传输原生 UMP 或此处的离线 MPE 编配。不同组的相同通道不得串到同一 MIDI 1.0 端口。本功能不探测或打开硬件。
+
+## English quick start
+
+Select one note and open **Note tools → Per-note expression**. Click to add, drag to adjust, and press Delete to remove a point. Use **Precision and velocity** to inspect exact values. Compare Before and After, then Apply. Escape discards the draft. **MIDI 2.0 controls** in the automation menu manages groups and channel controllers.
+
+Use **MIDI 2.0 & MPE** under Project or Save to review the selected conversion. Clip File keeps 16-bit velocities, 32-bit controllers, note attributes and groups. MPE assigns member channels through the end of each sustained voice. Basic MIDI omits per-note expression. Both SMF choices reduce resolution. Keep the project JSON for the original document and use a trusted receiver for clips containing extra UMP packets. The local sampler uses projected channel controls and the selected instrument's articulation. Physical MIDI 1.0 ports do not stream native UMP or this offline MPE arrangement.
+
+## 数据结构
+
+- [逐音表情](#使用)和选中音符范围内的通道曲线共用同一个选区。卷帘、音流、悬停信息与试听使用同一组控制消息。按 Shift 拖放 .midi2 可合并到当前工程。
+- The stored form is `note.expression = {range, points:[{at,type,value,number?}]}`. Position runs from zero to one over the sounding span. Bend semitones equal `(value / 2147483648 - 1) * range`. Pressure, CC74 and CC11 use `value / 4294967295`. Types are bend, pressure, cc, assign and manage. Attribute and velocity fields live in `note.midi2`. The effective 16-bit velocity is `MPE.velocity(note, release=false)`. A 32-bit channel event stores its original word in `event.midi2`. The corresponding accessor is `MPE.control(event)`.
+- Track additions are `midiGroup` (zero-based), `umpControls` and `mpe = {manager,count}`. The project may carry `midi2 = {ppq,extra,lead?}`. Retain these fields during parsing, history and cross-version copying. Original tie order is honored while the event stays at its source beat. Name and local UI fields are never encoded into device-specific UMPs.
+- The local sound path uses `MidiEvents.compile` and `lane.expression(from,to,seconds,note)` for live transport, seeks, auditions and audio bounces. The sampler applies voice-local `state.noteCents` alongside ordinary channel tuning. Session practice speed and external-clock hooks remain outside the file converters.
+- Call `Midi2.read(bytes,title)` and `Midi2.write(project)` for native interchange. `Midi2.prepare(project)` supplies routes and warnings before `Midi2.pack(plan)`. `MPE.render(project,{mode:'mpe',zone:'auto'})` returns an isolated SMF projection plus manager, count and warnings. Other choices are upper/lower zones and basic mode. Pass the projected project into `Midi.write`. Direct `Midi.write` also handles advanced projects. `Midi.exchange` applies mix and scope before projection.
+- Browser regression entry points are `tests/workflow.html?mpePlus` and `?mpePlus&en`. Node coverage runs with `node --test tests/mpe-plus.test.cjs`. Fixtures are short synthetic events, including independently assembled big-endian words. These tests do not exercise physical hardware.
+
+## 标准依据
+
+- MIDI Association 发布的 [MPE M1-100-UM](https://midi.org/mpe-midi-polyphonic-expression) 定义分区及成员表达。
+- [MIDI Clip File M2-116-U](https://midi.org/midi-clip-file-specification-smf-midi-2-0) 与 [MMA / AMEI 公开版本](https://amei.or.jp/midistandardcommittee/MIDI2.0/MIDI2.0-DOCS/M2-116-U_v1-0_MIDI_Clip_File_Specification.pdf) 说明文件头、配置头、Delta Clockstamp、片段起止和时间基准。
+- [UMP 与 MIDI 2.0 M2-104-UM](https://midi.org/universal-midi-packet-ump-and-midi-2-0-protocol-specification) 及 [MMA / AMEI v1.1.1](https://amei.or.jp/midistandardcommittee/MIDI2.0/MIDI2.0-DOCS/M2-104-UM_v1-1-1_UMP_and_MIDI_2-0_Protocol_Specification.pdf) 涵盖 Channel Voice、逐音管理、灵敏度、音符属性与数值缩放。
