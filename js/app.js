@@ -726,6 +726,7 @@ function trackMenu(el,i){
     ['分区与音色…',()=>Layers.open(track),track.zone && s.p.layers?'已启用':'叠奏'],
     '音轨设置',
     ['鼓组步进…',()=>Drums.open(track)],
+    ['条件筛选…',()=>selectEditor(track)],
     ['导出本轨 MIDI…',()=>midiExport('current',track)],
     ['MIDI 事件',()=>{s.choose(i);Lanes.list();},track.channel==null?'自动':'CH '+(track.channel+1)],
     ['名称、音量和通道',()=>{
@@ -980,6 +981,7 @@ function noteTools(el,beat=s.beat){
   popup(el,[
     '编曲工具',
     ['音符处理…',()=>Compose.open(),'量化 · 力度 · 琶音'],
+    ['条件筛选…',()=>selectEditor(),'声部 · 异常'],
     [roll.parts.on?'返回叠加卷帘':'分轨卷帘',()=>Arrangement.parts(!roll.parts.on),'分行编辑'],
     ['多轨片段视图',()=>Arrangement.open(true),'拖拽与拼接'],
     ['段落与片段…',()=>Sections.open(),'编排'],
@@ -1034,6 +1036,7 @@ function editMenu(el,beat=s.beat){
       s.selected.values().next().value.velocity+'"></label>','应用',data=>s.setVelocity(+data.get('vel'))),uniform(n=>n.velocity),empty],
     ['改变音色',()=>library('move'),uniform(n=>displayTone(s.owners.get(n)?.patch,s.owners.get(n))),empty,true],
     ['音符处理…',()=>Compose.open(),'量化 · 扫弦 · 琶音'],
+    ['条件筛选…',()=>selectEditor(),'声部 · 异常'],
     ['音符工具',()=>noteTools(el,beat),'剪辑与渐变'],
     '视图与编排',
     [roll.parts.on?'返回叠加卷帘':'分轨卷帘',()=>Arrangement.parts(!roll.parts.on),'分行编辑'],
