@@ -73,7 +73,8 @@ window.workflow=async report=>{
   const ensemble=new URLSearchParams(parent.location.search).has('ensemble');
   const scores=ensemble?[
     ['swan',['0:42','0:0','0:0'],'swan-bow',0,120],
-    ['bells',['0:59','0:66','0:11','0:0','0:32','128:40'],'bells-piano',3,176]
+    ['bells',['0:59','0:66','0:11','0:0','0:32','128:40'],'bells-piano',3,176],
+    ['habanera-jazz',['0:65','0:73','0:24','0:4','0:32','128:0'],'habanera-jazz-alto',0,208]
   ]:[
     ['dorma',Array(3).fill('0:24'),'dorma-bass',2,92],
     ['clair',['0:0','0:0'],'clair-flow',1,117]
