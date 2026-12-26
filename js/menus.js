@@ -33,6 +33,11 @@ const actionIcons=new Map([
   ['fit','时间轴缩放|适应工程范围'],['minus','缩小']
 ].flatMap(([name,labels])=>labels.split('|').map(text=>[text,name])));
 function styleAction(b,label,hint){
+  if(typeof Shortcuts!=='undefined'){
+    const current=Shortcuts.hint(hint);
+    if(current!==hint)b.lastElementChild.textContent=current;
+    if(!current)hint='';
+  }
   const name=actionIcons.get(label);
   if(name){
     b.querySelector('span').insertAdjacentHTML('afterbegin',icon(name));
@@ -160,6 +165,7 @@ function installMenus(){
       menuGroup(quick,'保存工程');
       action(quick,'保存本地版本…',()=>{close();LocalProjects.saveDialog();},'本机');
       action(quick,'保存工程 JSON',()=>{close();download();},'⌘ S');
+      action(quick,'便携工程包…',()=>{close();Portable.open();},'ZIP');
       menuGroup(quick,'浏览工程');
       action(quick,Catalog.label+'…',()=>{close();Catalog.open();},'试听');
       action(quick,'本地工程库…',()=>{close();LocalProjects.open();},'历史');

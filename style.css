@@ -3340,3 +3340,118 @@ dialog.practiceSheet{background:#202229;width:min(590px,95vw)}
 @media(prefers-reduced-motion:reduce){
   #refLane button,#practiceBar button,#practiceForm button,dialog.practiceSheet{animation:none;transition:none}
 }
+
+/* Portable projects and local revision tools share the editor's dialog. */
+body.dropping:after{content:'放开以载入 SF2 / SF3 / MIDI / JSON / ZIP'}
+html[lang=en] body.dropping:after{content:'Drop SF2 / SF3 / MIDI / JSON / ZIP to open'}
+#dialog:has(#portable,#comparePane,#shortcutPane){width:min(598px,94vw);background:#202229}
+:is(#portable,#comparePane,#shortcutPane) button{height:34px;min-height:34px;font-size:13px}
+:is(#portable,#comparePane,#shortcutPane) button:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
+:is(#portable,#comparePane,#shortcutPane) :is(input[type=checkbox],progress){accent-color:var(--cyan)}
+.packHead,.packRow,.packState,#portable label{display:flex;align-items:center;gap:10px;min-width:0}
+.packHead{justify-content:space-between;padding:5px 1px 12px}
+.packHead strong,.packRow b,#packInfo{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.packHead strong{font-size:16px}
+#packTotal{font:13px var(--mono);color:#c6bcff;flex:none}
+#packFiles{max-height:36dvh;overflow:auto;overscroll-behavior:contain;background:#17181d;border-radius:12px;padding:0 12px;scrollbar-width:thin}
+.packRow{font-size:13px;min-height:44px;border-top:1px solid #ffffff0d}
+.packRow:first-child{border-top:0}
+.packRow>svg{flex:none;color:var(--tone,var(--cyan));width:17px}
+.packRow b{font-weight:500;flex:1;user-select:text}
+.packState{font:11.5px var(--mono);color:var(--dim);flex:none;gap:4px}
+.packState.packMissing,#packInfo.packError{color:#ffbf83}
+#portable .packState button{width:34px;padding:0}
+.packState button svg{width:16px}
+#portable label{margin:11px 0 4px;font-size:13px;min-height:34px;cursor:pointer}
+#portable input[type=checkbox]{width:17px;height:17px;flex:none;margin:0}
+.packCaution,#packInfo{font-size:12px;margin:11px 0 0;color:#c6c8d4;line-height:1.5}
+.packFeedback{min-height:26px}
+#packProgress{display:block;margin-top:12px;width:100%;height:4px}
+#packInfo{margin:5px 0 0;color:var(--dim);white-space:normal;overflow-wrap:anywhere}
+#portable .buttons{margin-top:10px}
+@media(max-width:460px){
+  #dialog:has(#portable,#comparePane,#shortcutPane) h2{font-size:17px}
+  #packFiles{padding-inline:8px}
+  .packRow{gap:6px;font-size:12px}
+  .packState{font-size:10px}
+  #portable .buttons button{padding-inline:11px}
+}
+
+.revisionPick{display:grid;grid-template-columns:minmax(0,1fr) 36px minmax(0,1fr);gap:5px;align-items:center}
+.revisionPick select{min-width:0;width:100%;height:36px;background:#17181d;border-radius:9px;border:1px solid var(--rim);padding:0 8px;font-size:13px;text-overflow:ellipsis}
+#swapCompare{padding:0;color:var(--cyan)}
+#swapCompare svg{width:17px;transition:transform .17s ease}
+#swapCompare:hover svg{transform:translateX(2px)}
+#compareTotals,.revisionTrack summary,.revisionFoot,.revisionField{display:flex;align-items:center;gap:8px}
+#compareTotals{min-height:50px;flex-wrap:wrap;padding:8px 2px;font-size:12px}
+#compareTotals b{font-weight:500}
+#compareTotals small{margin-left:auto;color:#b7bbc9;font-size:12px}
+.revAdd,.revRemove,.revEdit{font:12px var(--mono);flex:none}
+.revAdd{color:#81dfba}.revRemove{color:#fa9d98}.revEdit{color:#c6bbff}
+#compareRows{height:min(355px,43dvh);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;border-radius:12px;background:#17181d;font-size:13px}
+#compareRows section{padding:11px 14px}
+#compareRows section strong{font-size:12px;color:#c8c1f3;display:block;margin:2px 0 6px}
+.revisionField,.revisionSamples{color:#b9bece;font-size:12px;line-height:1.55}
+.revisionField{justify-content:space-between;padding-block:3px}
+.revisionField>span{flex:none}
+.revisionField>b{min-width:0;color:#e1e2ec;text-align:right;font-weight:500;overflow-wrap:anywhere}
+#compareRows i{color:var(--dim);font-style:normal}
+.revisionTrack{padding:0 14px}
+.revisionTrack+.revisionTrack,#compareRows section+.revisionTrack{border-top:1px solid var(--rim)}
+.revisionTrack summary{list-style:none;margin:0;min-height:44px;cursor:pointer;line-height:1.3}
+.revisionTrack summary::-webkit-details-marker{display:none}
+.revisionTrack summary:before{content:'';flex:none;width:7px;height:7px;background:var(--tone);border-radius:50%}
+.revisionTrack summary b{min-width:0;flex:1;color:var(--ink);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.revisionTrack summary small{color:var(--dim);font-size:11px}
+.revisionTrack summary svg{width:15px;height:15px;flex:none;color:var(--dim);transition:transform .17s}
+.revisionTrack[open] summary svg{transform:rotate(-180deg)}
+.revisionTrack[open]{padding-bottom:10px}
+.revisionSamples small{font-size:11px;color:var(--dim);display:block;padding:5px 0}
+.revisionSamples>div{display:grid;grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr);align-items:center;gap:5px;font:11px/1.6 var(--mono);padding-block:2px;overflow-wrap:anywhere}
+.revisionSamples>div span:last-child{color:var(--tone);text-align:right}
+.revisionFoot{justify-content:space-between;margin-top:12px}
+.revisionFoot small{font-size:11.5px;text-align:right;color:var(--dim)}
+#backToHistory{background:#ffffff08}
+@media(max-width:480px){
+  .revisionTrack,#compareRows section{padding-inline:9px}
+  .revisionTrack summary,.revisionFoot,#compareTotals{gap:5px}
+  .revisionPick{gap:1px}.revisionPick select{padding-inline:5px;font-size:12px}
+  #compareTotals small{font-size:11px}
+  .revisionSamples>div{font-size:10px;gap:2px;grid-template-columns:minmax(0,1fr) 11px minmax(0,1fr)}
+  #projectShelf .shelfRow button{padding-inline:6px;font-size:11.5px}
+}
+
+/* Keyboard settings keep musical keys separate from editor commands. */
+.guideKeys{justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:#b9bfce}
+#guideShortcuts{font-size:12px;color:#c9bcff;background:#bbaaff13}
+#shortcutFind{height:36px;width:100%;background:#17181d;border:1px solid var(--rim);font-size:13px;border-radius:10px;padding:0 11px}
+#shortcutRows{height:min(354px,40dvh);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scroll-padding-top:34px;margin-top:8px}
+#shortcutRows section>strong{display:block;position:sticky;top:0;background:#202229;z-index:1;padding:10px 2px 6px;color:#b6b7c6;font-size:11.5px}
+.shortcutRow{display:flex;align-items:center;gap:6px;padding:5px 1px;border-top:1px solid #ffffff0d}
+.shortcutRow>span{flex:1;min-width:0;font-size:13px;line-height:1.25}
+#shortcutPane .shortcutKey{padding:0 10px;min-width:113px;background:#17181d;border:1px solid #ffffff0c;color:#d5d8e4;font:12px var(--mono);white-space:normal;overflow-wrap:anywhere}
+#shortcutPane .shortcutKey.keyChanged{color:#c8baff}
+#shortcutPane .shortcutKey:is(:hover,:focus-visible,.listening){background:#bbaaff16;color:#ded5ff;border-color:#c3b2ff59}
+#shortcutPane .shortcutKey.listening{outline:2px solid var(--cyan);outline-offset:-2px}
+#shortcutPane .shortcutClear,#shortcutAbort{width:34px;padding:0;color:var(--dim)}
+.shortcutClear svg,#shortcutAbort svg,#shortcutReset svg{height:15px;width:15px}
+#shortcutEntry{display:grid;align-items:center;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto 34px;gap:6px;padding-top:10px}
+#shortcutEntry select{height:34px;min-width:0;background:#17181d;border:1px solid var(--rim);font-size:13px;padding-inline:7px}
+#shortcutSet{color:#d0c1ff;background:#baafff15}
+#shortcutInfo{font-size:12px;line-height:1.45;color:var(--dim);margin:11px 0 0;min-height:20px}
+#shortcutInfo.keyConflict{color:#ffbd86}
+#shortcutPane .buttons{margin-top:10px}
+#shortcutPane #shortcutReset{color:#c9cdd8;padding-inline:7px}
+@media(max-width:460px){
+  #shortcutPane .buttons{gap:4px}
+  #shortcutPane .buttons button{padding-inline:8px;font-size:12px}
+  #shortcutPane .shortcutKey{min-width:90px;max-width:45%;font-size:11.5px;padding-inline:6px}
+  .shortcutRow{gap:4px}
+  .shortcutRow>span{font-size:12px}
+  #shortcutEntry{gap:3px}
+  #shortcutEntry select{font-size:12px;padding-inline:4px}
+}
+@media(max-height:480px){
+  #shortcutRows{height:30dvh}
+  #compareRows{height:32dvh}
+}

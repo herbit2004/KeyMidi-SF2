@@ -657,6 +657,13 @@ const Arrangement=(()=>{
   $('clipJoin').onclick=()=>run('join');
   $('clipMore').onclick=()=>menuAt($('clipMore'));
   new ResizeObserver(()=>{if(width!==panel.clientWidth || height!==panel.clientHeight)measure();}).observe(panel);
+  function action(id){
+    if(!visible())return null;
+    const operations={duplicate:repeat,cycle:loop,selectAll:()=>{picked=[...rows.values()].flat();tools();draw();},
+      copy:()=>copy(),cut:()=>copy(true),paste:()=>paste(),delete:()=>run('delete')};
+    if(!Object.hasOwn(operations,id))return null;
+    return {run:operations[id],enabled:!drag && !s.recording && (id==='selectAll'||(id==='paste'?clipboard.length:picked.length)>0)};
+  }
   function key(e,command){
     if(!visible() || s.recording)return false;
     if(drag){if(e.code==='Escape')finish(null,true);return true;}
@@ -665,10 +672,6 @@ const Arrangement=(()=>{
       if(picked.length)select(null);else open(false);
       return true;
     }
-    const shortcuts=command?{KeyD:repeat,KeyL:loop,KeyA:()=>{picked=[...rows.values()].flat();tools();draw();},KeyC:()=>copy(),KeyX:()=>copy(true),KeyV:()=>paste()}:
-      {Delete:()=>{if(picked.length)run('delete');}};
-    const fn=shortcuts[e.code];
-    if(fn){if(!e.repeat)fn();return true;}
     if(!command && picked.length && e.code.startsWith('Arrow')){
       const delta=((e.code==='ArrowRight')-(e.code==='ArrowLeft'))*(e.shiftKey?s.clock.meter(picked[0].start).bar:s.step);
       const offset=(e.code==='ArrowDown')-(e.code==='ArrowUp');
@@ -677,5 +680,5 @@ const Arrangement=(()=>{
     return false;
   }
   function reset(){handoff=partsPosition=null;rail.scrollTop=0;picked=[];clipboard=[];left=0;manual=false;session=null;drag=null;if(visible()){rebuild();measure();}}
-  return {mode,setView,selection:()=>picked.slice(),open,parts,visible,follow,sync,key,menuAt,rowY:y,zoom,fit,measure,reset,cancel:()=>finish(null,true)};
+  return {mode,setView,selection:()=>picked.slice(),open,parts,visible,follow,sync,key,action,menuAt,rowY:y,zoom,fit,measure,reset,cancel:()=>finish(null,true)};
 })();

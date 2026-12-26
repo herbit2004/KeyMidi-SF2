@@ -82,6 +82,10 @@ const LocalProjects=(()=>{
       if(!allowed())return false;
       try{if(factory)await loadBank(key);}catch(err){notes.push(message(err));}
     }
+    if(factory && p.reference && allowed() && typeof Portable!=='undefined'){
+      try{await Portable.restoreReference(p,()=>allowed() && origin===s.last && !s.recording);}
+      catch(err){notes.push(message(err));}
+    }
     if(s.recording || !allowed() || origin!==s.last)return false;
     loadProject(p,raw.fx,notes,{work});
     if(quiet){savedDraft=true;clearTimeout(draftTimer);}
@@ -195,6 +199,7 @@ const LocalProjects=(()=>{
     function history(item,i){
       const n=work.history.length-i;
       const el=row('第 '+n+' 版'+(item.label?'　'+item.label:''),date(item.when)+' · '+summary(item),true);
+      button(el,'对比',()=>Revisions.open(work,item,()=>open(tab,work)));
       button(el,'打开副本',()=>read(item,null));
       button(el,i===0?'打开':'恢复为新版',()=>read(item,work.id,i>0),true);
     }
@@ -212,6 +217,13 @@ const LocalProjects=(()=>{
       button(el,'恢复草稿',()=>read(item,item.project),true);
     }
     function bank(item){
+      if(item.kind==='audio'){
+        const audioRow=row(item.filename,I18n.t('参考音频')+' · '+size(item.bytes)+' · '+item.id.slice(-8));
+        button(audioRow,'移除本机副本',()=>ask('移除本机音频','<p>仅移除本机缓存。原始文件和当前已连接的参考音轨仍可使用。</p>','移除',async()=>{
+          try{await db.removeBank(item.id);open('fonts');}catch(e){toast(message(e));}
+        }));
+        return;
+      }
       const el=row(item.filename,item.presets+' 个预设 · '+size(item.bytes)+' · '+item.id.slice(-8));
       button(el,'移除本机副本',async()=>{
         ask('移除本机音色','<p>删除浏览器保存的「'+esc(item.filename)+'」。原始文件和当前加载的音色仍可用，下次打开关联工程需要重新载入。</p>','移除',async()=>{
@@ -226,6 +238,7 @@ const LocalProjects=(()=>{
     try{
       const items=work?work.history:(await db.list(tab==='archive'?'works':tab)).filter(d=>
         tab==='archive'?d.archived:!d.archived);
+      if(!work && tab==='fonts' && typeof ReferenceTrack!=='undefined')items.push(...await db.references());
       if(!current())return;
       info.textContent=work?'恢复时会新增版本。打开副本可单独编辑。':({
         works:'保存在当前浏览器内。清理网站数据会删除本地内容，请另存 JSON。',

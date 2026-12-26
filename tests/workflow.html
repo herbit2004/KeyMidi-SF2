@@ -11,13 +11,13 @@ const params=new URLSearchParams(location.search);
 const bundled=params.has('package');
 const timing=params.has('timing');
 const motion=params.has('motion');
-const script=['libraryPlus','barEdit','follow','view-switch','ink','surfaces','flow-seek','expand','language','panels','menus','stream','parts','arrange','takes','layers','projects','studio','harmony-ui','navigation','rhythm','exchange','rack','catalog','solos','midiRegion','curvesPlus','selectPlus','folders','linked','feel','chordsPlus','recordPlus','technique','view-anchors','soundDesk','midiCheck','autoFollow','density','viewModes','practice'].find(name=>params.has(name)) || (timing?'timing':motion?'motion':params.has('bounce')?'bounce':'workflow');
+const script=['libraryPlus','barEdit','follow','view-switch','ink','surfaces','flow-seek','expand','language','panels','menus','stream','parts','arrange','takes','layers','projects','studio','harmony-ui','navigation','rhythm','exchange','rack','catalog','solos','midiRegion','curvesPlus','selectPlus','folders','linked','feel','chordsPlus','recordPlus','technique','view-anchors','soundDesk','midiCheck','autoFollow','density','viewModes','practice','portable'].find(name=>params.has(name)) || (timing?'timing':motion?'motion':params.has('bounce')?'bounce':'workflow');
 fetch(bundled?'../local/KeyMidi-SF2.html':'../index.html').then(r=>r.text()).then(html=>{
   // Substitute local test instrumentation only in this disposable document.
   const root=new URL('../',location.href).href;
   const baseName='keymidi-qa-'+Date.now()+'-'+Math.random().toString(36).slice(2);
   const isolate='<script>const testDBName="'+baseName+'";const testDB=window.indexedDB;'+
-    'Object.defineProperty(window,"indexedDB",{value:'+(['projects'].includes(script)?'{open:(_,version)=>testDB.open(testDBName,version)}':'null')+'});'+
+    'Object.defineProperty(window,"indexedDB",{value:'+(['projects','portable'].includes(script)?'{open:(_,version)=>testDB.open(testDBName,version)}':'null')+'});'+
     'Object.defineProperty(window,"localStorage",{configurable:true,value:{getItem:()=>null,setItem:()=>{},removeItem:()=>{}}});<\/script>';
   frame.srcdoc=html.replace('<head>','<head><base href="'+root+(script==='catalog'?(params.has('oldLink')?'?demo=library':''):'?demo=rhythm'+(params.has('en')?'&lang=en':''))+'">'+isolate)
     .replaceAll('src="js/','src="'+root+'js/').replaceAll('src="assets/','src="'+root+'assets/')

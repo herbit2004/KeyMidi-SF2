@@ -124,7 +124,7 @@ const RecordTools=(()=>{
     if(!steps.enabled||dialog.open||e.isComposing||flyouts.visible()||roll.down)return;
     if(e.code==='Escape'){e.preventDefault();e.stopImmediatePropagation();$('stepClose').click();return;}
     if(e.target.matches('input,textarea,select') && !e.target.closest('#melodySteps'))return;
-    if((e.metaKey||e.ctrlKey) && !e.shiftKey && e.code==='KeyZ' && steps.canUndo()){
+    if(Shortcuts.match(e)==='undo' && steps.canUndo()){
       e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)steps.undo();
     }
   },true);

@@ -104,6 +104,27 @@ class ProjectVault {
       next(fonts.put(meta),()=>meta);
     });
   }
+  // Commit all explicitly retained media together. Reference recordings
+  // are separate from fonts and never included in a project or draft body.
+  storeResources(fonts,reference){
+    return this.transact(['fonts','files'],true,stores=>{
+      const when=Date.now();
+      for(const font of fonts){
+        const blob=font.sourceFile,id=font.id;
+        stores.files.put({id,blob});
+        stores.fonts.put({id,when,filename:font.filename,bytes:blob.size,presets:font.presets.length});
+      }
+      if(reference){
+        const {id,name}=reference.descriptor;
+        stores.files.put({id,when,filename:name,kind:'audio',blob:reference.file});
+      }
+    });
+  }
+  references(){
+    const range=IDBKeyRange.bound('ref-','ref-\uffff');
+    return this.transact(['files'],false,({files},next)=>next(files.getAll(range),rows=>
+      rows.filter(r=>r.kind==='audio').map(({id,when,filename,kind,blob})=>({id,when,filename,kind,bytes:blob.size}))));
+  }
   removeBank(id){
     return this.transact(['fonts','files'],true,({fonts,files})=>{fonts.delete(id);files.delete(id);});
   }

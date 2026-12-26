@@ -502,7 +502,7 @@ function render(){
   }
   if(full || transport || dirty.has('startup')){
     const queued=Catalog.queued;
-    buttonIcon($('play'),s.running||queued?'pause':'play',queued?'取消待播放  Enter':s.running?'暂停  Enter':'播放  Enter');
+    buttonIcon($('play'),s.running||queued?'pause':'play',Shortcuts.tip(queued?'取消待播放':s.running?'暂停':'播放','play'));
     active($('play'),queued || s.running&&!s.recording);
   }
   if(full || transport){
@@ -871,13 +871,15 @@ async function importFile(file,opts=null){
       return await ReferenceTrack.importFile(file);
     }else if(ext==='sf2'||ext==='sf3'){
       return await importBanks([file],opts);
+    }else if(ext==='zip'){
+      await Portable.importZip(file);
     }else if(ext==='json'){
       const raw=JSON.parse(await file.text());
       await LocalProjects.openRaw(raw,{title});
     }else if(['mid','midi'].includes(ext)){
       const {project,warnings,source}=Midi.read(await file.arrayBuffer(),title);
       loadProject(project,null,warnings,MidiCheck.remember({},source,warnings));
-    }else throw Error('请选择 SF2、SF3、JSON 或 MIDI 文件');
+    }else throw Error('请选择音色、参考音频、JSON、MIDI 或工程 ZIP');
   }catch(err){
     const message='导入失败 · '+err.message;
     if(dialog.open && $('regionInfo'))$('regionInfo').textContent=message;
@@ -936,6 +938,7 @@ $('project').onclick=()=>{
     })],
     ['保存本地版本…',()=>LocalProjects.saveDialog(),'本机'],
     ['保存工程 JSON',()=>download(),'⌘ S'],
+    ['便携工程包…',()=>Portable.open(),'ZIP'],
     '工程库与草稿',
     [Catalog.label+'…',()=>Catalog.open(),'试听 · 载入'],
     ['随机打开一首',()=>Catalog.surprise()],
@@ -949,7 +952,7 @@ $('project').onclick=()=>{
     ['段落与片段…',()=>Sections.open()],
     '导出文件',
     ['MIDI 导出设置…',()=>midiExport(),'编号 · 通道'],['导出音频…',()=>Bounce.open(),'WAV · ZIP'],
-    null,['使用说明与快捷键',()=>$('help').click()]
+    null,['自定义快捷键…',()=>Shortcuts.open()],['使用说明与快捷键',()=>$('help').click()]
   ]);
 };
 $('add').onclick=()=>library('add');
@@ -1173,7 +1176,8 @@ for(const el of $$('[data-step]'))el.onclick=()=>{
 };
 $('mapping').onclick=()=>popup($('mapping'),[
   ['映射一 · Tab 起音',()=>{prefs.map=0;keyboard();},prefs.map?'':'✓'],
-  ['映射二 · Z 起音',()=>{prefs.map=1;keyboard();},prefs.map?'✓':'']
+  ['映射二 · Z 起音',()=>{prefs.map=1;keyboard();},prefs.map?'✓':''],
+  null,['自定义快捷键…',()=>Shortcuts.open(),'',s.recording]
 ]);
 $('reset').onclick=()=>{prefs.tr=prefs.oct=0;keyboard();};
 $('pedal').onclick=()=>s.sustain('lock',!s.pedals.has('lock'));
@@ -1294,7 +1298,7 @@ const physicalKey=code=>({
   Minus:'-',BracketLeft:'[',BracketRight:']',Equal:'=',Backslash:'\\',Tab:'Tab',Backspace:'Backspace',Comma:',',Period:'.',Semicolon:';',Slash:'/'
 })[code] || (code.startsWith('Key')?code.slice(3).toLowerCase():code.startsWith('Digit')?code.slice(5):'');
 document.addEventListener('keydown',e=>{
-  if(e.isComposing || dialog.open)return;
+  if(e.isComposing || e.defaultPrevented || dialog.open || e.target.isContentEditable)return;
   if(trackDrag && e.code==='Escape'){trackDrag(e);return;}
   if(e.target.closest('#quick,#menu,#toneMenu') && ['Enter','Space','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))return;
   if(e.target.matches('input,textarea,select')){
@@ -1309,14 +1313,7 @@ document.addEventListener('keydown',e=>{
   if(Arrangement.key(e,command)){e.preventDefault();return;}
   if(roll.down && code==='Escape'){roll.cancel();return;}
   if(roll.down && (command || code.startsWith('Arrow') || ['Delete','Enter','Home'].includes(code)))return;
-  if(command){
-    const actions={
-      KeyD:duplicate,KeyL:loopSelection,KeyA:()=>s.selectAll(),KeyC:()=>s.copy(),KeyX:()=>s.copy(true),KeyV:()=>s.paste(),
-      KeyZ:()=>s.history(e.shiftKey),KeyY:()=>s.history(true),KeyS:()=>download(),KeyO:()=>$('open').click()
-    };
-    if(actions[code]){e.preventDefault();if(!s.recording && !e.repeat)actions[code]();}
-    return;
-  }
+  if(Shortcuts.handle(e) || command)return;
   if(code==='Escape'){
     if(!$('mixer').hidden)Mixer.open(false);
     else if(!chordPanel.hidden)openHarmony(false);
@@ -1328,12 +1325,7 @@ document.addEventListener('keydown',e=>{
     else $('panic').click();
     return;
   }
-  if(code==='Home' && !s.recording){e.preventDefault();$('home').click();return;}
-  if(code==='Enter'){e.preventDefault();if(!e.repeat)$('play').click();return;}
   if(code==='Space'){e.preventDefault();if(!e.repeat)s.sustain('space',true);return;}
-  if(code==='Delete'){
-    e.preventDefault();if(s.selected.size && !s.recording)s.remove();return;
-  }
   if(code.startsWith('Arrow')){
     e.preventDefault();
     const x=(code==='ArrowRight')-(code==='ArrowLeft'),y=(code==='ArrowUp')-(code==='ArrowDown');
@@ -1544,6 +1536,7 @@ for(const id of ['bpm','meter','strength']){
 
 document.addEventListener('DOMContentLoaded',()=>{
   function labels(){
+    Shortcuts.syncTips();
     $('performLabel').textContent=I18n.lang==='en'?'Perform':'演奏';
     $('stageInstrument').title=I18n.t('切换音色');
   }
