@@ -44,6 +44,7 @@ const Lanes=(()=>{
       options.push({index:entries.length,e,current,used});
       entries.push([E.label(e),()=>select(type,number)]);
     };
+    if(!s.recording)entries.push(CurvesPlus.entry(chosen),CurvesPlus.noteEntry());
     if(canRamp() && roll.lane && !s.recording){
       const at=s.beat;
       group(short(chosen)+' · 第 '+formatted(at)+' 拍');
@@ -439,6 +440,7 @@ const Lanes=(()=>{
       [value?'编辑事件':'添加事件',()=>edit(chosen.type,value,at(r,p))],
       ['删除事件',()=>{remove(value);s.commit();},'',!value],
       '曲线与列表',
+      CurvesPlus.entry(chosen,beat),
       ['选择曲线',()=>menu(evt),short(chosen)],
       ['事件列表',()=>list(isTime()?'time':'events')]
     ]);

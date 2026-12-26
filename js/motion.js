@@ -305,6 +305,30 @@ const Motion=(()=>{
     lastPlot=layer;shell.append(layer);
     run(layer,[{opacity:1},{opacity:0}],225,()=>{layer.remove();if(lastPlot===layer)lastPlot=null;},'cubic-bezier(.32,0,.18,1)');
   }
+  // Keep the previous viewport only for structural changes, such as
+  // adding or removing a lane. Pointer drawing stays fully synchronous.
+  const surfaces=new WeakMap();
+  function canvasChange(canvas,update){
+    const host=canvas.parentElement;
+    if(!enabled() || !canvas.width || !host?.clientWidth || !canvas.clientHeight)return update();
+    const width=canvas.clientWidth,height=Math.min(host.clientHeight,canvas.clientHeight);
+    const x=canvas.width/width,y=canvas.height/canvas.clientHeight;
+    const snap=document.createElement('canvas');
+    snap.width=canvas.width;snap.height=Math.round(height*y);
+    const pen=snap.getContext('2d');
+    pen.drawImage(canvas,0,host.scrollTop*y,width*x,snap.height,0,0,snap.width,snap.height);
+    const last=surfaces.get(canvas);
+    if(last){
+      pen.globalAlpha=Number(getComputedStyle(last).opacity);
+      pen.drawImage(last,0,0,snap.width,snap.height);cancel(last);
+    }
+    const result=update();
+    snap.setAttribute('aria-hidden','true');snap.className='plotPrevious';
+    snap.style.cssText='top:'+host.scrollTop+'px;bottom:auto;width:'+Math.min(width,host.clientWidth)+'px;height:'+Math.min(height,host.clientHeight)+'px';
+    host.append(snap);surfaces.set(canvas,snap);
+    run(snap,[{opacity:1},{opacity:0}],175,()=>{snap.remove();surfaces.delete(canvas);});
+    return result;
+  }
   function settleForEditing(){
     cancel($('clipsPane'));
     // Pointer coordinates must be in the final canvas space for the full drag.
@@ -323,5 +347,5 @@ const Motion=(()=>{
   });
   reduced.addEventListener('change',finish);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)finish();});
-  return {move,dock,docking,sizing,lane,reveal,replacing,switchPlot,finish,settled,settleForEditing,enabled};
+  return {move,dock,docking,sizing,lane,reveal,replacing,switchPlot,canvasChange,finish,settled,settleForEditing,enabled};
 })();

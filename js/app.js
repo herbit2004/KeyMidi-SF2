@@ -988,6 +988,7 @@ function noteTools(el,beat=s.beat){
     ['调性与音高折叠',()=>Compose.pitchMenu(el),s.key+(roll.fold?' · 折叠':'')],
     '编辑所选音符',
     ['导出选中音符…',()=>midiExport('notes'),'MIDI',none],
+    CurvesPlus.noteEntry(),
     ['连续复制',duplicate,'⌘ D',none],
     ['从此处切割',()=>Edits.split(s,beat),formatted(beat)+' 拍',none],
     ['合并同音高',()=>Edits.glue(s),'',s.selected.size<2],
@@ -1028,6 +1029,7 @@ function editMenu(el,beat=s.beat){
     ...(s.clipboard.length && Math.abs(s.beat-beat)>.01?[['粘贴到光标处',()=>s.paste(beat),formatted(beat)+' 拍']]:[]),
     ['删除',()=>s.remove(),'Delete',empty],
     '音符编辑',
+    ...(s.selected.size===1?[CurvesPlus.noteEntry()]:[]),
     ['设置力度',()=>ask('音符力度','<label>力度 (0–127)<input type="number" min="0" max="127" name="vel" required value="'+
       s.selected.values().next().value.velocity+'"></label>','应用',data=>s.setVelocity(+data.get('vel'))),uniform(n=>n.velocity),empty],
     ['改变音色',()=>library('move'),uniform(n=>displayTone(s.owners.get(n)?.patch,s.owners.get(n))),empty,true],

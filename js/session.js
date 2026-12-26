@@ -11,6 +11,7 @@ class Session {
     this.documentRef={};
     this.active=0;
     this.selected=new Set();
+    this.linkExpression=false;
     this.clipboard=[];
     this.live=new Map();
     this.layerKeys=new Map();
@@ -167,6 +168,7 @@ class Session {
   }
   snapNotes(duration){
     if(!this.selected.size)return;
+    const saved=this.linkExpression && !duration?[...this.selected].map(n=>[n,{...n}]):null;
     for (const n of this.selected){
       if(duration){
         const held=Project.events.keyUp(n)-n.startTime,q=this.quantize(held,true);
@@ -182,6 +184,7 @@ class Session {
         }
       }
     }
+    if(saved)this.followExpression(saved);
     this.commit();
   }
   remove(commit=true){
@@ -242,12 +245,23 @@ class Session {
     this.active=this.p.tracks.indexOf(t);
     this.commit();
   }
+  followExpression(saved,duplicate=false){
+    if(!this.linkExpression || !saved?.length)return;
+    const curves=typeof module!=='undefined'?require('./curve-tools'):CurveTools;
+    const result=curves.follow(this,saved,duplicate);
+    if(result.skipped)this.notify(typeof I18n!=='undefined' && I18n.lang==='en'?
+      'Overlapping notes · '+result.skipped+' shared controls left in place':
+      '音符重叠 · 已保留 '+result.skipped+' 个共用控制点');
+    return result;
+  }
   nudge(time,pitch){
     for(const n of this.selected) {
       time=Math.max(time,-n.startTime);
       pitch=bound(pitch,-n.midiNote,127-n.midiNote);
     }
+    const saved=this.linkExpression?[...this.selected].map(n=>[n,{...n}]):null;
     for(const n of this.selected){n.startTime+=time;n.endTime+=time;n.midiNote+=pitch;}
+    if(saved)this.followExpression(saved);
     this.commit('nudge');
   }
   setVelocity(value,relative=false,extended=true){

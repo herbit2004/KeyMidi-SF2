@@ -20,7 +20,9 @@ const Edits = (()=>{
   function duplicate(s){
     const r=bounds(s.selected);
     if(!r)return;
+    const origin=s.linkExpression?[...s.selected]:null;
     clone(s,r.end-r.start);
+    if(origin)s.followExpression([...s.selected].map((n,i)=>[n,origin[i],s.owners.get(origin[i])]),true);
     s.commit();
   }
   function split(s,beat){

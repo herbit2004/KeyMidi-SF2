@@ -926,8 +926,9 @@ class PianoRoll {
         d.cloned=true;
         const index=[...s.selected].indexOf(d.n);
         d.before=s.p.tracks.map(t=>[t,t.notes.slice()]);
+        const owners=[...s.selected].map(n=>s.owners.get(n));
         Edits.clone(s);
-        d.n=[...s.selected][index];d.saved=[...s.selected].map(n=>[n,{...n}]);
+        d.n=[...s.selected][index];d.saved=[...s.selected].map((n,i)=>[n,{...n},owners[i]]);
       }
       const ref=d.ref.startTime;
       let dt=Math.abs(p.x-a.x)>2?snap(ref+p.beat-a.beat)-ref:0, dp=p.pitch-a.pitch;
@@ -974,6 +975,7 @@ class PianoRoll {
       s.choose(d.active,false);
       this.hover();this.draw();return;
     }
+    if(d.type==='move' && d.dragged && s.linkExpression)s.followExpression(d.saved,d.copy);
     if(d.type==='hold')this.holdTime(d);
     if(d.deselect && !d.dragged)s.selected.delete(d.n);
     if(d.type==='box' && Math.hypot(d.now.x-d.point.x,d.now.y-d.point.y)<5){

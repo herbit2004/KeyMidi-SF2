@@ -2281,3 +2281,105 @@ dialog{border-color:#ffffff13;box-shadow:0 18px 70px #0007,0 3px 16px #0003}
 #barEditor :is(small,#barHint){font:12px/1.6 system-ui;color:#b1b4c1;margin:0}
 #barEditor .buttons{margin-top:0}
 #barEditor #barApply{background:var(--ink);color:#141419;transition:background-color .2s}
+
+/* Multi-lane MIDI editor. Keep only the active gesture in the inspector. */
+#dialog.curvesEditor{
+  width:min(1136px,96vw);height:min(850px,93dvh);max-height:96dvh;
+  padding:0;background:#202229;border-color:#ffffff18;overflow:hidden
+}
+#dialog.curvesEditor[open]{display:flex;flex-direction:column}
+.curvesEditor .dialogTitle{padding:12px 17px 11px 22px;gap:14px;margin:0;border-bottom:1px solid var(--rim)}
+.curvesEditor .dialogTitle h2{font-size:16px;white-space:nowrap;letter-spacing:0}
+#cvTitle{min-width:0;flex:1;gap:3px}
+#cvTitle b{font-size:12px;color:var(--cv-color);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cvTitle button,#cvRoot button{font-size:12px;padding-inline:9px;min-height:34px;gap:6px}
+#cvTitle #cvPlay{color:var(--cv-color);background:color-mix(in srgb,var(--cv-color) 12%,transparent);margin-left:5px}
+#cvRoot{display:flex;flex-direction:column;flex:1;min-height:0;position:relative;overflow:auto;font-size:12px}
+#cvBar,#cvEdit,#cvNote{padding:7px 15px;gap:6px;flex-wrap:wrap}
+#cvBar{border-bottom:1px solid #ffffff0b}
+#cvRoot :is(button,select,input){transition:background-color .16s,color .16s,scale .12s}
+#cvRoot :is(button,select,input):focus-visible{outline-offset:-1px}
+#cvRoot :is(select,input[type=number]){height:33px;background:#17181d;padding:4px 8px;color:var(--ink)}
+#cvRoot .cvTools,#cvRoot .cvZoom{background:#17181d;border-radius:9px;padding:2px}
+#cvBar .cvTools button.on{background:#38334f;color:#d7ccff}
+#cvRoot .cvZoom button{padding:0;width:32px}
+#cvRoot #cvLink.on{color:var(--aqua);background:#64edd115}
+#cvLanes{
+  position:absolute;top:48px;left:min(18%,175px);width:min(332px,calc(100% - 18px));padding:9px;z-index:2;
+  border-radius:14px;box-shadow:0 8px 35px #0008;background:#272930;border:1px solid #ffffff21
+}
+#cvOptions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;max-height:min(32dvh,282px);overflow:auto}
+#cvOptions button{justify-content:flex-start;text-align:left;white-space:normal}
+#cvOptions button:before{content:'';width:6px;height:6px;border-radius:50%;background:#666872;flex:none}
+#cvOptions button.on{background:color-mix(in srgb,var(--cv-ink) 10%,transparent);color:var(--cv-ink)}
+#cvOptions button.on:before{background:currentColor}
+#cvLanes>.row{gap:4px;border-top:1px solid #ffffff17;padding-top:7px;margin-top:7px}
+#cvCustom{flex:1}
+#cvNote{background:#ffffff04;color:var(--cv-color);gap:10px;padding-block:4px}
+#cvNote b{font:12px var(--mono)}
+#cvNote small{font-size:12px;color:var(--dim)}
+#cvNote.cvWarning small{color:#edc182}
+#cvNote #cvIsolate{background:#ffffff09;color:var(--ink)}
+#cvViewport{position:relative;flex:1;min-height:174px;overflow:auto;overscroll-behavior:contain;background:#17181d;scrollbar-width:thin}
+#cvPlot{position:relative;overflow:hidden}
+#cvCanvas{width:100%;display:block;touch-action:none;cursor:crosshair;outline-offset:-2px}
+#cvCanvas:focus-visible{outline:1px solid #b6a7ff55}
+#cvHead{position:absolute;left:0;top:0;bottom:0;width:1px;background:#fcf7ffbb;pointer-events:none}
+#cvHead:before{content:'';position:absolute;left:-4px;border:5px solid transparent;border-top:7px solid var(--ink)}
+#cvTimeline{padding:4px 15px 4px 12px;border-bottom:1px solid var(--rim);gap:8px;background:#17181d}
+#cvPosition{font:11px var(--mono);min-width:82px;color:#c6cad5}
+#cvScroll{flex:1;height:17px;min-width:65px;padding:0;margin:0;accent-color:var(--dim);cursor:ew-resize}
+#cvEdit{min-height:51px;border-top:1px solid #ffffff0c}
+#cvCount{min-width:76px;max-width:180px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cvActions{gap:2px}
+#cvActions select{margin-left:6px;max-width:147px}
+#cvAdjust,#cvAdjust>div,#cvCommit{gap:9px}
+#cvAdjust label{gap:5px;color:var(--dim);font-size:12px;margin:0}
+#cvAdjust input{font:12px var(--mono);width:76px;max-width:none}
+#cvAdjustPoint{color:var(--cv-color)}
+#cvDelete:hover:enabled{color:var(--red)}
+#cvHelp{line-height:1.5;min-height:30px;color:var(--dim);padding:0 18px 11px;font-size:12px}
+#menu.curves button:first-child:not([aria-checked]){color:#d8cfff;background:#b8a5ff13}
+@media (prefers-reduced-motion:no-preference){
+  #cvLanes:not([hidden]),#cvCommit:not([hidden]){animation:appear .15s ease-out}
+}
+@media(max-width:850px){
+  #cvBar,#cvEdit,#cvNote{padding-inline:9px;gap:4px}
+  #cvBar button span{display:none}
+  #cvBar :is(.cvTools,.cvZoom){padding:1px}
+  #cvRoot #cvBar button{padding:0;width:34px}
+  #cvAdjust,#cvAdjust>div{gap:5px}
+  #cvAdjust input{width:64px}
+  #cvCount{min-width:42px;max-width:96px}
+}
+@media(max-width:640px){
+  #dialog.curvesEditor{height:96dvh;border-radius:15px}
+  .curvesEditor .dialogTitle{padding:8px 9px 8px 13px;gap:7px}
+  .curvesEditor .dialogTitle h2{font-size:14px}
+  #cvRoot #cvBar button,#cvTitle button,#cvRoot #cvActions button{width:31px;padding:0}
+  #cvBar,#cvEdit{gap:3px;padding:6px}
+  #cvEdit>.spacer{display:none}
+  #cvEdit:has(#cvAdjust:not([hidden])) #cvCount{display:none}
+  #cvActions,#cvAdjust{margin-left:auto}
+  #cvNote{gap:5px}
+  #cvNote small{flex:1;min-width:105px;font-size:11px}
+  #cvRoot #cvIsolate{padding-inline:5px}
+  #cvIsolate svg{display:none}
+  #cvHelp{font-size:11px;padding:2px 10px 7px;min-height:40px}
+  #cvLanes{left:8px}
+  #cvPosition{min-width:53px}
+  #cvTimeline{padding-inline:9px}
+}
+@media(max-width:364px){
+  #cvRoot #cvBar button{width:27px}
+  #cvTitle b{display:none}
+  #cvNote #cvIsolate span{font-size:11px}
+  #cvActions select{max-width:112px}
+  #cvAdjust label{font-size:11px}
+}
+@media(max-height:485px){
+  #cvRoot{min-height:0}
+  #cvViewport{min-height:176px;flex-shrink:0}
+  #cvOptions{max-height:29dvh}
+  .curvesEditor .dialogTitle{padding-block:4px}
+}
