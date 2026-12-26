@@ -229,7 +229,12 @@ kbd{background:#ffffff0e;border:1px solid #ffffff12;padding:1px 4px;border-radiu
 body.expanded{padding:0;overflow:hidden}
 .expanded #studio{border-radius:0;max-width:none;max-height:none;min-height:0;height:100dvh}
 .expanded #effects,.expanded .performance{display:none}
-.expanded .toolbar{height:64px}
+/* While moving, the real piano stays just below the editor in flex flow. */
+#studio.editorSizing #editor{flex:none}
+#studio.editorSizing .performance{display:block}
+#studio.editorSizing #effects:not([hidden]){display:flex}
+#studio.editorSizing #quickHarmony.quickSizing{display:block;padding-inline:0;transition:none}
+#studio.editorSizing :is(#effects,.performance)[inert]{pointer-events:none}
 .expanded .workspace{border-radius:0}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 
@@ -1066,7 +1071,9 @@ dialog{border-radius:22px}
     opacity:0;translate:0 8px;scale:.985;
     transition:opacity .15s,scale .2s,translate .21s cubic-bezier(.22,.75,.24,1),display .2s allow-discrete,overlay .2s allow-discrete;
   }
-  dialog[open]{animation:none;opacity:1;translate:0 0;scale:1}
+  /* Set flex/grid at open immediately. A discrete block-to-grid switch
+     would otherwise leave the controls below the fold for the first 100ms. */
+  dialog[open]{animation:none;opacity:1;translate:0 0;scale:1;transition-property:opacity,scale,translate,overlay}
   dialog::backdrop{
     background:transparent;
     transition:background .16s,display .2s allow-discrete,overlay .2s allow-discrete;
@@ -1422,14 +1429,27 @@ dialog.library{width:min(692px,96vw);background:#202127}
 }
 .clipsMode #rollPane>:not(#clipsPane){visibility:hidden}
 .clipsMode :is(#tools,#editNotes,.laneButtons,#selection){display:none!important}
-#clipRail{display:none}
-.clipsMode #clipRail{display:flex;align-items:center;justify-content:space-between;padding-inline:14px 8px;
- font:11px var(--mono);color:#a3a4b1;height:27px;flex:none;margin-top:var(--seam);background:#1d1e24}
-#clipLocate{color:#bdb6d7;font:11px system-ui;padding:0 6px;min-height:26px}
+#clipLocate{color:#bbb5d3;font:11px var(--mono);padding:0 6px;min-height:27px;gap:6px}
+#clipLocate svg{width:14px;height:14px}
+#clipLocate:hover{color:#d3c7ff}
 .clipsMode #tracks{overflow-anchor:none;overscroll-behavior:contain}
-.clipsMode #tracks:after{content:'';display:block;height:var(--clip-tail,0px)}
-@media(max-width:700px){.clipsMode #clipRail{justify-content:center;padding:0}#clipPage{display:none}}
+.clipsMode #tracks .clipTarget{background-color:color-mix(in srgb,var(--track) 15%,transparent)}
+@media(max-width:700px){#clipPage{display:none}#clipLocate{width:25px;padding:0}}
 .clipsMode #tracks .track{height:clamp(55px,8vh,75px);min-height:0;margin:0;border-block:2px solid #1b1c21}
+/* Shared dimensions, not empty spacers. The tools and ruler together
+   take exactly the height of the track header. Narrow screens place the
+   tools above both columns, so the ruler and the header match directly. */
+#score.clipsMode{--clipFoot:40px;--clipRuler:27px;--clipTools:clamp(38px,calc(7vh - 27px),49px)}
+#score.clipsMode .trackHead{height:calc(var(--clipTools) + var(--clipRuler))}
+@media(min-width:446px){
+  #score.clipsMode #arrange{gap:0}
+  #score.clipsMode .toolbar{height:var(--clipTools);border-radius:var(--panel-radius) var(--panel-radius) 0 0}
+  #score.clipsMode #rollPane{border-radius:0 0 var(--panel-radius) var(--panel-radius)}
+}
+@media(max-width:445px){
+  #score.clipsMode{--clipTools:0px;--clipRuler:40px}
+}
+.clipsMode #bank{flex-basis:var(--clipFoot);min-height:0;padding-block:4px}
 #clipTools{gap:3px;color:#c7c8d4}
 #clipNotes{padding:0 10px;gap:6px;font-size:13px;margin-right:4px}
 #clipMore{gap:2px;padding:0 6px;font-size:13px}
@@ -1437,10 +1457,10 @@ dialog.library{width:min(692px,96vw);background:#202127}
 #clipsPane,#clipCanvas{position:absolute;inset:0;width:100%;height:100%}
 #clipsPane{overflow:hidden;background:#15161a}
 #clipCanvas{display:block;touch-action:none}
-#clipHead{position:absolute;left:0;top:2px;bottom:38px;width:1px;background:#f1effe;pointer-events:none}
+#clipHead{position:absolute;left:0;top:2px;bottom:var(--clipFoot);width:1px;background:#f1effe;pointer-events:none}
 #clipHead:before{content:"";display:block;position:absolute;left:-4px;width:9px;height:10px;clip-path:polygon(0 0,100% 0,100% 65%,50% 100%,0 65%);background:inherit}
 .recording #clipHead{background:var(--red)}
-#clipFooter{display:flex;align-items:center;gap:10px;position:absolute;bottom:0;width:100%;height:38px;border-top:1px solid #ffffff0c;background:#191a1f;padding:0 15px}
+#clipFooter{display:flex;align-items:center;gap:10px;position:absolute;bottom:0;width:100%;height:var(--clipFoot);border-top:1px solid #ffffff0c;background:#191a1f;padding:0 15px}
 #clipStatus{min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#b6b8c6;font-size:12px}
 #clipScroll{height:20px;padding:0;cursor:ew-resize;width:clamp(56px,28%,240px);appearance:none;border:0;background:transparent}
 #clipScroll::-webkit-slider-runnable-track{background:#33353e;border-radius:3px;height:5px}
@@ -1450,7 +1470,7 @@ dialog.library{width:min(692px,96vw);background:#202127}
 @media(max-width:1020px){#clipTools{gap:0}#clipNotes{padding-inline:6px;gap:3px}}
 @media(max-width:700px){#clipNotes i,#clipMore span{display:none}#clipMore i svg{width:18px}#clipFooter{padding:0 9px}}
 @media(max-width:540px){#clipMore,#clipCycle{display:none}}
-@media(max-width:445px){.clipsMode #clipRail{display:none}}
+
 
 /* Recording passes live in the transport, outside the keyboard hit area. */
 #record,#take{position:relative}
@@ -2057,4 +2077,53 @@ html:lang(en) #record[data-mode="多"]:not([data-mode=""]):after{content:'T'}
   #project{gap:3px;padding-inline:0}
   #project #title{max-width:27vw}
   .identity .rule{display:none}
+}
+
+/* One light source per playing track. On the editors it only touches the
+   selected or sounding controls. Avoid filters and full-window compositing. */
+:root{--motion:cubic-bezier(.22,.75,.24,1);--panel:#1b1c22;--field:#111319;--edge:#ffffff10;--quiet:#acafbe}
+#stage:not(.sheet) #flowLight{display:none}
+#flowLight{
+  color:#acafbe;align-self:start;padding:0;width:34px;height:36px;min-height:0;border-radius:11px;
+  background:#ffffff07;box-shadow:inset 0 0 0 1px var(--edge)
+}
+#flowLight[aria-pressed=true]{color:color-mix(in srgb,var(--tone) 72%,#fff);background:color-mix(in srgb,var(--tone) 12%,#171a24)}
+#flowLight svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round;transition:transform .28s var(--motion)}
+#flowLight[aria-pressed=true] svg path:first-child{fill:currentColor;fill-opacity:.33}
+@media(hover:hover){#flowLight:hover svg{transform:rotate(-12deg) scale(1.12)}}
+#stage.sheet{background:#11141c}
+#stage.sheet .stageTitle{justify-content:initial}
+#stage.sheet #stageNote{margin-left:auto}
+#stage.sheet #flowLight{margin-left:1px}
+#stage.sheet .stageModes{box-shadow:inset 0 0 0 1px #ffffff09;background:#ffffff0b}
+#stage.sheet .stageModes:before{background:#ffffff1c;box-shadow:inset 0 0 0 1px #ffffff0d}
+#stage.sheet #stageBank:before{box-shadow:0 0 10px color-mix(in srgb,var(--tone) 49%,transparent)}
+#stage.sheet #stageNote{font-weight:500;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+#stage.sheet #stageInstrument{font-weight:570}
+#stage.sheet .stageTitle>div:first-child{max-width:48%;flex-shrink:1}
+#stage.sheet .flowKey span{display:inline-flex;align-items:center;gap:6px}
+#stage.sheet .flowKey span:before{content:'';display:inline-block;width:6px;height:10px;border-radius:4px;background:var(--tone)}
+#stage.sheet .flowKey span+span:before{box-sizing:border-box;border:1px solid var(--tone);background:transparent}
+#stage.sheet .flowKey{letter-spacing:.02em}
+.noteFlow #keyboard .key.white{border-top-left-radius:2px;border-top-right-radius:2px}
+.noteFlow:has(.litFlow) #keyboard .key:is(.live,.sounding){
+  box-shadow:inset 0 1px 0 #ffffffb3,inset 0 15px 23px -13px #fff9,inset 0 -9px 25px -20px #10121f80
+}
+#ribbon i:is(.live,.sounding){box-shadow:0 0 22px color-mix(in srgb,var(--keyLight) 28%,transparent)}
+#tracks .track.playing:after{box-shadow:0 0 9px var(--track)}
+#tracks .track.current{background-image:linear-gradient(105deg,color-mix(in srgb,var(--track) 6%,transparent),transparent 80%)}
+#tools button.on:after{box-shadow:0 0 10px #b99dff55}
+#head{box-shadow:0 0 7px #f4e9b53b}
+#mixList .strip:is(.active,:hover){box-shadow:inset 2px 0 var(--track)}
+#menu.commandMenu button:not(:disabled):is(:hover,:focus-visible)>svg:first-child{translate:1px 0}
+#menu.commandMenu button>svg:first-child{transition:color .16s ease,translate .18s var(--motion)}
+dialog{border-color:#ffffff13;box-shadow:0 18px 70px #0007,0 3px 16px #0003}
+:is(dialog,#menu,#toneMenu,#quick) :is(input,select):focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+@media(max-width:600px){
+  #stage.sheet .stageTitle{gap:5px}
+  #stage.sheet #flowLight{width:30px;height:33px}
+  #stage.sheet .stageTitle>div:first-child{max-width:calc(100% - 144px)}
+}
+@media(prefers-reduced-motion:reduce){
+  #stage.sheet #stageBank:before,#ribbon i:is(.live,.sounding),#tracks .track.playing:after{box-shadow:none}
 }

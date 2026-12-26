@@ -568,13 +568,14 @@ function keyFill(tracks){
 function keyColor(el,tracks){
   if(!tracks){
     if(el.style.getPropertyValue('--pressed')){
-      el.style.removeProperty('--pressed');el.style.removeProperty('--ink');
+      el.style.removeProperty('--pressed');el.style.removeProperty('--ink');el.style.removeProperty('--keyLight');
     }
     return;
   }
   const fill=keyFill(tracks);
   if(el.style.getPropertyValue('--pressed')===fill)return;
   el.style.setProperty('--pressed',fill);
+  el.style.setProperty('--keyLight',tracks[0].color);
   const rgb=parseInt(tracks[0].color.slice(1),16);
   const luma=(rgb>>16)*.299+((rgb>>8)&255)*.587+(rgb&255)*.114;
   el.style.setProperty('--ink',luma<132?'#fff':'#15161c');

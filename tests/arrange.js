@@ -18,20 +18,41 @@ window.workflow=async report=>{
   const row=()=>rail9.firstElementChild.getBoundingClientRect().height;
   rail9.scrollTop=34;
   $('clipView').click();await Motion.settled();await frame();await wait(200);
-  const aligned=()=>{
-    const top=rail9.getBoundingClientRect().top;
-    const visible=[...rail9.children].map(x=>x.getBoundingClientRect()).find(x=>x.bottom>top+1);
-    return visible && Math.abs(visible.top-top)<1.5 && Math.abs(top-$('clipCanvas').getBoundingClientRect().top-27)<1.5;
+  const visibleRail=()=>rail9.getBoundingClientRect(),score=()=>$('clipCanvas').getBoundingClientRect();
+  const checkRows=label=>{
+    const mismatch=[...rail9.children].map((el,i)=>Math.abs(el.getBoundingClientRect().top-score().top-Arrangement.rowY(i)));
+    const max=Math.max(...mismatch);
+    assert(max<1,label+' · 标签与片段行错位 '+max);
+    assert(Math.abs(visibleRail().bottom-$('clipFooter').getBoundingClientRect().top)<1,label+' · 底部不等高');
   };
-  assert(aligned() && rail9.scrollTop===0,'片段首轨切换时被裁切');
-  rail9.scrollTop=row()*1.56;await wait(300);
-  assert(aligned() && Math.abs(rail9.scrollTop-2*row())<1,'滚动后未对齐');
-  rail9.scrollTop=rail9.scrollHeight;await wait(300);
-  assert(aligned() && rail9.lastElementChild.getBoundingClientRect().bottom<=rail9.getBoundingClientRect().bottom+1.5,'底部音轨裁切');
+  const starts=()=>Math.abs(rail9.firstElementChild.getBoundingClientRect().top-visibleRail().top)<1.5 && rail9.scrollTop===0;
+  checkRows('切换时');
+  assert(starts() && rail9.scrollTop===0,'片段首轨切换时被裁切');
+  assert(Math.abs(visibleRail().top-document.querySelector('.trackHead').getBoundingClientRect().bottom)<1.5,'左栏保留了对齐留白');
+  rail9.scrollTop=row()*1.56;await wait(210);
+  assert(Math.abs(rail9.scrollTop-row()*1.56)<1,'滚动后强制凑齐整行');
+  checkRows('行间滚动');
+  const center=(rail9.scrollHeight-rail9.clientHeight)/2;rail9.scrollTop=center;await wait(100);
+  const mid=Math.floor(center/row())+1;
+  assert(Math.abs(rail9.children[mid].getBoundingClientRect().top-score().top-Arrangement.rowY(mid))<1.6,'中间音轨未对齐');
+  rail9.scrollTop=rail9.scrollHeight;await wait(210);
+  assert(Math.abs(rail9.lastElementChild.getBoundingClientRect().bottom-visibleRail().bottom)<1.5,'左栏底部留白或最后一轨裁切');
+  checkRows('最后一行');
+  assert(Math.abs(Arrangement.rowY(rail9.children.length)+score().top-$('clipFooter').getBoundingClientRect().top)<1.5,'右栏底部留白或最后一轨裁切');
+  $('clipCanvas').dispatchEvent(new WheelEvent('wheel',{deltaY:-10000,cancelable:true}));await frame();
+  assert(starts(),'右栏滚动回到顶部');
+  $('clipCanvas').dispatchEvent(new WheelEvent('wheel',{deltaY:10000,cancelable:true}));await frame();
   $('clipLocate').click();await frame();
-  assert(rail9.scrollTop===0 && aligned(),'定位当前轨');
+  assert(rail9.scrollTop===0 && starts(),'定位当前轨');
+  const host=window.frameElement,original=host.style.width;
+  for(const w of [390,446,680,1100,1440]){
+    host.style.width=w+'px';await frame();await frame();checkRows(w+'px');
+    rail9.scrollTop=71.33;await frame();checkRows(w+'px 滚动');
+    rail9.scrollTop=0;
+  }
+  host.style.width=original;await frame();
   $('clipView').click();await Motion.settled();
-  report('9 轨片段 · 顶部、滚动停靠、最后一轨和定位对齐');
+  report('9 轨片段 · 5 种宽度首尾与中间逐行对齐、自由滚动、反向同步和定位');
   const p=sampleProject();
   p.tracks[0].events=[{beat:1,type:'bend',value:1024},{beat:3,type:'cc',number:7,value:84}];
   loadProject(p);await frame();
@@ -42,7 +63,7 @@ window.workflow=async report=>{
   assert(before===s.snapshot().data && Arrangement.visible(),'切换视图不能写入工程');
   const point=(b,i=0)=>{
     const r=canvas.getBoundingClientRect(),a=rail.children[Math.max(0,i)].getBoundingClientRect();
-    return {clientX:r.left+12+b*step,clientY:i<0?r.top+10:a.top+a.height/2};
+    return {clientX:r.left+12+b*step,clientY:i<0?r.top+10:r.top+Arrangement.rowY(i)+a.height/2};
   };
   const fire=(name,pt,opt={})=>canvas.dispatchEvent(new PointerEvent('pointer'+name,{...pt,bubbles:true,pointerId:100,...opt}));
   const tap=(b,i,opts)=>{const p=point(b,i);fire('down',p,opts);fire('up',p,opts);};

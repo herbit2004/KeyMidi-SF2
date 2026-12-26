@@ -79,13 +79,45 @@ const Motion=(()=>{
       if(roll.suspended)Arrangement.measure();else roll.resize();
     },'cubic-bezier(.28,.06,.24,1)');
   }
+  // Expansion changes the available editor height. Scaling its parent would
+  // briefly rescale every icon, track and ruler and reveal the keyboard at
+  // its final position. Instead let one moving edge push the controls below
+  // it. On reversal, measure the currently painted edge before cancelling.
+  const sizing=()=>$('studio').classList.contains('editorSizing');
+  function expand(change){
+    const studio=$('studio'),editor=$('editor'),rail=$('tracks'),rack=$('effects');
+    const piano=document.querySelector('.performance'),quick=$('quickHarmony');
+    const before=rect(editor),scroll=rail.scrollTop;
+    const from=rect(quick);
+    for(const el of [editor,rack,piano,quick])cancel(el);
+    change();
+    const after=rect(editor),to=rect(quick);
+    if(!before || !after)return;
+    const opening=document.body.classList.contains('expanded');
+    studio.classList.add('editorSizing');
+    piano.inert=rack.inert=opening;
+    const ms=155+120*Math.min(1,Math.abs(before.h-after.h)/Math.max(1,piano.offsetHeight));
+    if(from || to){
+      const gap=parseFloat(getComputedStyle(quick.parentNode).columnGap)||0;
+      const key=b=>({opacity:b?.opacity??0,width:(b?.w||0)+'px',marginRight:b?'0px':-gap+'px'});
+      quick.classList.add('quickSizing');quick.inert=!to;
+      run(quick,[key(from),key(to)],ms,()=>{quick.inert=false;quick.classList.remove('quickSizing');});
+    }
+    const edge=b=>({height:b.h+'px',marginInline:b.x+'px'});
+    run(editor,[edge(before),edge(after)],ms,()=>{
+      studio.classList.remove('editorSizing');
+      piano.inert=rack.inert=false;
+      if(roll.suspended)Arrangement.measure();else roll.resize();
+    });
+    rail.scrollTop=scroll;
+  }
   function move(kind,change){
     if(!enabled()){finish();change();return;}
-    if(kind==='rack')return rack(change);
-    if((kind==='expand'||kind==='mode') && active.has($('effects')))cancel($('effects'));
+    if(kind==='rack'){if(sizing())cancel($('editor'));return rack(change);}
+    if(kind==='expand')return expand(change);
+    if(kind==='mode' && active.has($('effects')))cancel($('effects'));
     const selectors={
       mode:['#score','#stage','.controls','.keyBed','#effects','#mixer','#harmonyPanel'],
-      expand:['#editor','.performance','#effects'],
       scope:['#scope']
     }[kind];
     const nodes=selectors.map(q=>document.querySelector(q));
@@ -154,5 +186,5 @@ const Motion=(()=>{
   window.addEventListener('resize',finish);
   reduced.addEventListener('change',finish);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)finish();});
-  return {move,dock,docking,lane,switchPlot,finish,settled,settleForEditing,enabled};
+  return {move,dock,docking,sizing,lane,switchPlot,finish,settled,settleForEditing,enabled};
 })();

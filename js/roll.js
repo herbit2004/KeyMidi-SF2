@@ -127,18 +127,19 @@ class PianoRoll {
     if(!this.w || !this.h)return;
     this.gutter=this.parts?.on?this.parts.gutter:this.pianoGutter;
     const width=Math.round(this.w*ratio),height=Math.round(this.h*ratio);
-    const sliding=Motion.docking();
+    const sizing=Motion.sizing(),sliding=sizing || Motion.docking();
     if((!sliding || !this.canvas.width) && this.canvas.width!==width)this.canvas.width=width;
     // Reuse the current texture through the short rack reveal. Backing
     // pixels are replaced once at rest instead of reallocating every frame.
-    if(!this.canvas.height || !$('effects').classList.contains('rackSliding')){
+    if(!this.canvas.height || !sizing && !$('effects').classList.contains('rackSliding')){
       if(this.canvas.height!==height)this.canvas.height=height;
     }
     this.ctx.setTransform(this.canvas.width/this.w,0,0,this.canvas.height/this.h,0,0);
     this.laneHeight=this.lane?(Lanes.custom()?bound(Math.round(this.h*.24),64,130):bound(Math.round(this.h*.16),36,72)):0;
     // Vertical changes must not reset left to beat zero or reselect a new
     // pitch span while the playhead is following a later section.
-    if(sliding && oldW && oldH===this.h){
+    if(sliding && oldW && (sizing || oldH===this.h)){
+      if(sizing && this.fitSpan && this.height>0)this.row=bound(this.height/this.fitSpan,Math.max(1,this.height/128),this.pitches?32:20);
       // Resizing a side panel cannot change the pitch range. In particular,
       // do not scan every note of a large imported score every frame.
       if(this.auto)this.ppb=this.autoScale(this.autoSpan||16);

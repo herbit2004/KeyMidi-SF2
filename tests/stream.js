@@ -88,6 +88,11 @@ window.workflow=async report=>{
     $('performView').click();await settle();
     assert(document.body.classList.contains('noteFlow') && Waterfall.stream instanceof NoteStream,'演奏默认进入音流');
     const initial=geometry('桌面'),left=initial.get(36).x;
+    const light=$('flowLight');
+    assert(light.getAttribute('aria-pressed')==='true','触键流光默认开启');
+    light.click();await settle();
+    assert(light.getAttribute('aria-pressed')==='false' && !Waterfall.active(),'关闭流光后静态预览没有停帧');
+    light.click();await settle();
     document.querySelector('[data-step="oct,1"]').click();await settle();
     const shifted=geometry('升八度');
     assert(!shifted.has(36) && close(shifted.get(48).x,left),'八度切换后键位未重排');
@@ -169,6 +174,9 @@ window.workflow=async report=>{
     report('实弹上行与回放下落同时显示 · 同音异轨、踏板分段、两路信号、当前录音去重');
 
     const started=s.anchorTime,record=c.record;
+    light.click();await settle();
+    assert(s.recording && s.anchorTime===started && s.live.get('KeyC')?.record===record,'改变光效中断实弹');
+    light.click();
     $('showRibbon').click();await settle();
     const ribbon=$('ribbon'),strips=$$('#ribbon i');
     assert(!document.body.classList.contains('noteFlow') && !Waterfall.active() && ribbon.clientHeight>0,'切换滑奏后画布仍在运行');

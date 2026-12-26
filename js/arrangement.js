@@ -35,27 +35,29 @@ const Arrangement=(()=>{
     }
     hover=null;
   }
-  // Share the same lane origin with the timeline. While a gesture is in
-  // progress the canvas follows every pixel. At rest keep the first name
-  // and the final instrument fully visible, even at fractional zoom.
-  let settleTimer=0;
+  // The instrument list owns scrolling. Both columns share physical row
+  // heights, including fractional CSS pixels. Never snap or pad the rail.
+  let target=null;
   function align(focus=false){
     if(!visible() || !rail.clientHeight || !lane || drag)return;
-    const count=s.p.tracks.length,capacity=Math.max(1,Math.floor((rail.clientHeight+.25)/lane));
-    const last=Math.max(0,count-capacity);
-    const tail=last?Math.max(0,rail.clientHeight-capacity*lane):0;
-    rail.style.setProperty('--clip-tail',tail+'px');
-    let top=bound(Math.round(rail.scrollTop/lane),0,last);
-    if(focus)top=bound(top,Math.max(0,s.active-capacity+1),Math.min(last,s.active));
-    if(Math.abs(rail.scrollTop-top*lane)>.75)rail.scrollTop=top*lane;
-    const text=(top+1)+'–'+Math.min(count,top+capacity)+' / '+count;
+    const count=s.p.tracks.length;
+    if(focus){
+      const start=s.active*lane,finish=start+lane;
+      if(start<rail.scrollTop)rail.scrollTop=start;
+      else if(finish>rail.scrollTop+rail.clientHeight)rail.scrollTop=finish-rail.clientHeight;
+    }
+    const first=Math.floor((rail.scrollTop+.25)/lane)+1;
+    const last=Math.min(count,Math.ceil((rail.scrollTop+rail.clientHeight-.25)/lane));
+    const text=first+'–'+last+' / '+count;
     if($('clipPage').textContent!==text)$('clipPage').textContent=text;
     schedule();
   }
-  function settle(){
-    if(!visible())return;
-    clearTimeout(settleTimer);
-    settleTimer=setTimeout(()=>align(),135);
+  function settle(){if(visible())align();}
+  function highlight(t){
+    const el=t && rail.children[s.p.tracks.indexOf(t)];
+    if(target===el)return;
+    target?.classList.remove('clipTarget');target=el;
+    target?.classList.add('clipTarget');
   }
   function measure(){
     if(!visible())return;
@@ -63,14 +65,14 @@ const Arrangement=(()=>{
     const oldWidth=width;
     width=panel.clientWidth;height=panel.clientHeight;
     if(!width || !height)return;
-    const sliding=Motion.docking();
+    const sizing=Motion.sizing(),sliding=sizing || Motion.docking();
     if(!sliding && canvas.width!==Math.round(width*dpr))canvas.width=Math.round(width*dpr);
-    if(!canvas.height || !$('effects').classList.contains('rackSliding')){
+    if(!canvas.height || !sizing && !$('effects').classList.contains('rackSliding')){
       if(canvas.height!==Math.round(height*dpr))canvas.height=Math.round(height*dpr);
     }
     ctx.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);
-    bar=innerWidth<=445?rail.parentNode.querySelector('.trackHead').offsetHeight:27;
-    bottom=Math.min(height-38,bar+rail.clientHeight);
+    bar=parseFloat(getComputedStyle(panel).getPropertyValue('--clipRuler'))||27;
+    bottom=Math.max(bar,height-$('clipFooter').offsetHeight);
     lane=parseFloat(getComputedStyle(rail.firstElementChild||rail).height)||64;
     if(!sliding && !$('effects').classList.contains('rackSliding'))align();
     if(!manual && (width!==oldWidth || !$('effects').classList.contains('rackSliding')))fit();else draw();
@@ -228,6 +230,7 @@ const Arrangement=(()=>{
     if(panel.hidden!==on)return;
     if(roll.down)roll.cancel();
     drag=null;
+    highlight(null);
     $('score').classList.toggle('clipsMode',on);
     roll.suspended=on;
     if(on && roll.parts.on)parts(false);
@@ -359,6 +362,7 @@ const Arrangement=(()=>{
   }
   function move(e){
     const p=hit(e);
+    highlight(p.py>=bar && p.py<bottom?p.t:null);
     if(!drag){
       const u=p.u||null;
       canvas.style.cursor=s.recording?'default':p.py<bar?'pointer':p.edge?'ew-resize':u?'grab':'crosshair';
@@ -393,7 +397,7 @@ const Arrangement=(()=>{
     const d=drag;
     if(!d || e && d.id!==e.pointerId)return;
     if(e && !cancel && e.clientX!=null)move(e);
-    drag=null;canvas.style.cursor='default';
+    drag=null;highlight(null);canvas.style.cursor='default';
     if(!cancel){
       if(d.data && d.op==='move' && !d.data.delta && !d.data.offset)select(d.u);
       else if(d.data)run(d.op,d.data);
@@ -430,9 +434,13 @@ const Arrangement=(()=>{
     if(e.ctrlKey || e.metaKey)zoom(Math.exp(-bound(e.deltaY,-80,80)*.008),hit(e).px);
     else if(e.shiftKey || Math.abs(e.deltaX)>Math.abs(e.deltaY) || rail.scrollHeight<=rail.clientHeight){
       left+=((e.shiftKey?e.deltaY:0)||e.deltaX||e.deltaY)/ppb;manual=true;draw();
-    }else rail.scrollTop+=e.deltaY;
+    }else{
+      rail.scrollTop+=e.deltaY*(e.deltaMode===1?18:e.deltaMode===2?bottom-bar:1);
+      schedule();
+    }
   },{passive:false});
-  rail.addEventListener('scroll',()=>{schedule();settle();},{passive:true});
+  rail.addEventListener('scroll',settle,{passive:true});
+  canvas.addEventListener('pointerleave',()=>highlight(null));
   $('clipLocate').onclick=()=>align(true);
   new ResizeObserver(settle).observe(rail);
   scroll.oninput=()=>{left=+scroll.value;manual=true;draw();};
@@ -466,5 +474,5 @@ const Arrangement=(()=>{
     return false;
   }
   function reset(){rail.scrollTop=0;picked=[];clipboard=[];left=0;manual=false;session=null;drag=null;if(visible()){rebuild();measure();}}
-  return {open,parts,visible,follow,sync,key,menuAt,zoom,fit,measure,reset,cancel:()=>finish(null,true)};
+  return {open,parts,visible,follow,sync,key,menuAt,rowY:y,zoom,fit,measure,reset,cancel:()=>finish(null,true)};
 })();

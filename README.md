@@ -1,5 +1,7 @@
 # KeyMidi SF2
 
+[v3.0 任务表与验收进度](docs/v3.md)
+
 [打开在线钢琴](https://herbit2004.github.io/KeyMidi-SF2/) · [云端工程库](#云端工程库) · [乐队示范](https://herbit2004.github.io/KeyMidi-SF2/?demo=rhythm) · [吉他独奏与弯音](https://herbit2004.github.io/KeyMidi-SF2/?demo=solo) · [常用交互](#常用交互) · [离线使用](#保存与开发) · [交付目标](docs/goals.md) · [MIDI 交换检查表](docs/capabilities.md)
 
 一台在浏览器里运行的多轨钢琴。打开 SF2 就能弹奏、录制、在钢琴卷帘上改音并保存工程。音色解析、合成、波形和和弦分析均在本机完成。无需账号、API 密钥、CDN 或软件包安装。

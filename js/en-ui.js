@@ -30,6 +30,7 @@ I18n.add({
   '演奏视图':'Performance view',
   '回放下落，弹奏上行':'Playback falls toward the keys. Live notes rise.',
   '音流':'Note Flow',
+  '触键流光':'Key glow and particles',
   '左右滑奏，上下控制力度':'Slide sideways to play. Move up or down for velocity.',
   '滑奏':'Glide',
   '音符按音轨颜色显示，回放向下，演奏向上，录音时叠加':'Notes use track colors. Playback falls, live notes rise, and both appear while recording.',

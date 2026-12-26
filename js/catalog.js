@@ -39,7 +39,7 @@ const Catalog=(()=>{
   // A view change is not an edit. Keep listening after the first harmless tap
   // so a later drag, note, import or recording can still take priority.
   const viewing=[
-    '#language','#views','#showFlow','#showRibbon','#position','#scope','#expand',
+    '#language','#views','#showFlow','#flowLight','#showRibbon','#position','#scope','#expand',
     '#rack','#mix','#closeMix','#harmony','#quickHarmony','#hideHarmony',
     '#partView','#clipView','#project','#play','#stop','#home','#in','#out','#fit'
   ].join(',');
