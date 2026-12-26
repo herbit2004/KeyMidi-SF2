@@ -92,19 +92,19 @@ class NoteStream {
       if(!audible.has(t))audible.set(t,!s.capture?.armed.has(t) && s.audible(t));
       return audible.get(t);
     };
-    const push=(t,n,start,end,soundingPitch)=>{
+    const push=(t,n,start,end,soundingPitch,from=n.startTime)=>{
       if(start>=seconds || end<=0 || end-start<=1e-8)return;
-      events.push({t,n,pitch:n.midiNote,soundingPitch,velocity:n.velocity,start,end});
+      events.push({t,n,from,pitch:n.midiNote,soundingPitch,velocity:n.velocity,start,end});
     };
     // Actual voices take precedence, including future attacks already
     // scheduled by Web Audio and late starts after a seek or a busy frame.
-    if(s.running)for(const {n,t,at,until,soundingPitch} of s.playing){
+    if(s.running)for(const {n,t,at,until,soundingPitch,from} of s.playing){
       if(events.length>=4096)break;
       if(until<=now || at>=now+seconds || n.muted || !n.velocity || !allowed(t))continue;
       const pass=s.passAt(at);
       if(!scheduled.has(pass))scheduled.set(pass,new Set());
       scheduled.get(pass).add(n);
-      push(t,n,at-now,until-now,soundingPitch??this.project.pitch(t,n.midiNote));
+      push(t,n,at-now,until-now,soundingPitch??this.project.pitch(t,n.midiNote),from);
     }
     // These queues are snapshots from the start of recording. Newly
     // appended live notes must only travel upward until they are playable.
@@ -123,7 +123,7 @@ class NoteStream {
         const from=Math.max(first,n.startTime);
         if(stop<=from || stop<=lo)return;
         const pitch=this.project.pitch(t,n.midiNote);
-        if(this.playable(t,n,lane,from,pitch,next))push(t,n,start,base+map.seconds(stop),pitch);
+        if(this.playable(t,n,lane,from,pitch,next))push(t,n,start,base+map.seconds(stop),pitch,Math.max(s.running?first:begin,n.startTime));
       };
       for(const {t,idx} of tracks){
         if(!allowed(t))continue;

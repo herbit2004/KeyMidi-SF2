@@ -288,6 +288,7 @@ class Session {
     if(!this.controls.has(t))this.controls.set(t,Project.events.state());
     const state=Project.events.apply(this.controls.get(t),e);
     this.audio.control?.(t,state,e);
+    if(this.traceControl)this.traceControl(t,state,this.audio.ctx?.currentTime??0);
     if(e.type==='cc'){
       if(e.number===66){
         if(e.value>=64 && !this.sostenuto.has(t)){
@@ -544,7 +545,7 @@ class Session {
     // Ordinary scheduling jitter must never cut off an instrument's attack.
     const elapsed=resume?Math.max(0,at-base-this.map.seconds(n.startTime)):0;
     this.audio.play(t,n.midiNote,n.velocity,at,until-at,true,regions,expression,program,elapsed);
-    this.playing.push({n,t,at,until,soundingPitch:Project.pitch(t,n.midiNote)});
+    this.playing.push({n,t,at,until,from,soundingPitch:Project.pitch(t,n.midiNote)});
   }
   // Audio is scheduled in absolute seconds. Frames only move the cursor.
   schedule(){

@@ -148,13 +148,16 @@ const Arrangement=(()=>{
       c.fillText(displayMarker(u.name),Math.max(1,a)+9,top+12,z-a-22);
       if(!ghost){
         const {lo,hi}=pitchRange(t);
-        c.fillStyle=rgb;
+        c.fillStyle=NoteInk.tint(rgb).body;
         for(const n of u.notes){
           const from=x(n.startTime),to=x(n.endTime);
           if(from>width||to<0)continue;
           const py=top+22+(hi-n.midiNote)/Math.max(1,hi-lo)*(h-31);
-          c.globalAlpha=(t.visible&&!t.mute?1:.5)*(n.muted?.12:.35+n.velocity/200);
-          c.fillRect(from+2,py,Math.max(2,to-from-2),2.7);
+          const stroke=3.1*NoteInk.weight(n.velocity);
+          c.globalAlpha=(t.visible&&!t.mute?1:.5)*(n.muted?.12:NoteInk.opacity(n.velocity));
+          const size=Math.max(2,to-from-2),up=n.tail?bound(x(Project.events.keyUp(n))-from,0,size):size;
+          c.fillRect(from+2,py+1.4-stroke/2,up,stroke);
+          if(up<size){c.globalAlpha*=.54;c.fillRect(from+2+up,py+.8,size-up,1.2);}
         }
         c.globalAlpha=.62;
         for(const e of u.events)c.fillRect(x(e.beat),top+h-3,1.5,2);

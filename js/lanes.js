@@ -556,5 +556,5 @@ const Lanes=(()=>{
       };
     });
   }
-  return {menu,select,sync,follow,custom,inside,activeTime,ruler,rulerHint,draw,hover,context,begin,move,end,wheel,list,editMeter,edit,bendRange};
+  return {get active(){return chosen;},menu,select,sync,follow,custom,inside,activeTime,ruler,rulerHint,draw,hover,context,begin,move,end,wheel,list,editMeter,edit,bendRange};
 })();

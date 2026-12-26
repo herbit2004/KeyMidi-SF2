@@ -110,14 +110,15 @@ const Waterfall=(()=>{
   // particle timers. The audio clock sets the position even after a lost frame.
   const lamps=new Map(),wake=new Map();
   const lightButton=$('flowLight'),preference='keymidi.sf2.flow-light';
-  let bright=true,detail=false,budget=0,lastTime=0;
+  let bright=true,detail=false,level=52,exposure=1,lastTime=0;
   try{bright=localStorage.getItem(preference)!=='0';}catch{}
+  try{level=bound(+localStorage.getItem(preference+'.level')||52,10,100);}catch{}
   function setLight(value){
     bright=!!value;
     lightButton.setAttribute('aria-pressed',String(bright));
     $('stage').classList.toggle('litFlow',bright);
     backdrop=false;
-    if(!bright)wake.clear();
+    if(!bright){wake.clear();delete lightButton.dataset.level;}
     request();
   }
   setLight(bright);
@@ -125,6 +126,22 @@ const Waterfall=(()=>{
     setLight(!bright);
     try{localStorage.setItem(preference,bright?'1':'0');}catch{}
   };
+  let lightHint;
+  function adjust(n){
+    level=bound(level+n,10,100);
+    setLight(true);
+    try{localStorage.setItem(preference,'1');localStorage.setItem(preference+'.level',level);}catch{}
+    lightButton.dataset.level=level+'%';
+    clearTimeout(lightHint);lightHint=setTimeout(()=>delete lightButton.dataset.level,1100);
+  }
+  lightButton.addEventListener('wheel',e=>{
+    if(!e.deltaY || e.ctrlKey || e.metaKey)return;
+    e.preventDefault();e.stopPropagation();adjust(-Math.sign(e.deltaY)*4);
+  },{passive:false});
+  lightButton.addEventListener('keydown',e=>{
+    if(e.code!=='ArrowUp' && e.code!=='ArrowDown')return;
+    e.preventDefault();e.stopPropagation();adjust(e.code==='ArrowUp'?4:-4);
+  });
   reduced.addEventListener('change',()=>{wake.clear();request();});
   function light(color){
     let lamp=lamps.get(color);
@@ -140,105 +157,114 @@ const Waterfall=(()=>{
     return lamp;
   }
   function pool(lamp,x,y,radius,height,alpha){
-    c.globalAlpha=alpha;
+    c.globalAlpha=Math.min(1,alpha);
     c.drawImage(lamp,x-radius,y-height,radius*2,height*2);
   }
   // A visual tail has no voice and cannot trigger or extend a note.
   // Keep the body's exact release, then let the same trail coast through
   // the strike line. Compress its cross-section as it fades.
   function streakAt(x,top,width,color,power,opacity,release=0,space=Infinity){
-    const glow=light(color),streak=Math.min(bound(width*2.8+power*17,18,90),Math.max(13,space*.85));
+    const glow=light(color),streak=Math.min(bound(width*1.45+power*10,16,53),Math.max(10,space*.73));
     opacity*=.48+.52*Math.min(1,streak/53);
     if(release){
       const u=bound(release/(.45+.23*power),0,1);
       if(u>=1)return;
-      top+=streak*u*(1.55-.55*u);width*=1-u*.76;
+      top+=streak*u*(1.12-.12*u);width*=1-u*.7;
       opacity*=1-u*u*(3-2*u);
     }
-    pool(glow,x,top,width*.87,streak,opacity*.22);
+    if(release)pool(glow,x,h-8,width*.64,82,opacity*.4);
+    pool(glow,x,top,width*.75,streak,opacity*.16);
     const tail=c.createLinearGradient(0,top-streak,0,top);
-    tail.addColorStop(0,color+'00');tail.addColorStop(1,color+'64');
-    c.fillStyle=tail;c.globalAlpha=opacity*.83;
-    c.fillRect(x-width*.29,top-streak,width*.58,streak+3);
-    c.globalAlpha=opacity*.9;
-    c.fillRect(x-.72,top-streak,1.44,streak);
-    if(width>10){
-      c.globalAlpha=opacity*.42;
-      for(const sign of [-1,1])c.fillRect(x+sign*width*.19,top-streak*.65,1,streak*.65);
-    }
+    tail.addColorStop(0,color+'00');tail.addColorStop(1,color+'60');
+    c.fillStyle=tail;c.globalAlpha=opacity*.6;
+    c.fillRect(x-width*.2,top-streak,width*.4,streak);
+    c.globalAlpha=opacity*.92;
+    c.fillRect(x-.68,top-streak,1.36,streak);
   }
+  // One emitter per physical key, including unisons and live overdubs.
+  // The top voice owns the central light. Back voices tint the two edges.
   const recent=new Map();
   function ignite(e,col,now,age,live,tailWidth){
-    if(!detail || budget<=0)return;
-    budget--;
-    const id=live?e:e.n;
-    let pulse=wake.get(id);
-    if(!pulse || Math.abs(pulse.at-(now-age))>.01){
-      pulse={at:now-age,live,seed:(e.pitch*83+Math.round((now-age)*101))%997};
-      wake.set(id,pulse);
+    if(!detail)return;
+    const p=recent.get(e.pitch);
+    const layer={at:now-age,live,pitch:e.pitch,color:NoteInk.tint(e.t.color).body,power:e.velocity/127,
+      width:tailWidth,space:e.space,end:live?Infinity:now+e.end,last:now};
+    if(p){
+      layer.power=Math.max(p.power,layer.power);
+      layer.side=p.color!==layer.color?p.color:p.side;
+      layer.far=p.side||p.far;
     }
-    pulse.pitch=e.pitch;pulse.color=e.t.color;pulse.power=e.velocity/127;pulse.last=now;
-    pulse.width=tailWidth;pulse.space=e.space;
-    if(!live){
-      pulse.end=now+e.end;
-      recent.set(e.pitch,id);
-    }
+    recent.set(e.pitch,layer);
   }
   function lights(now){
     let coasting=false;
     if(!detail){wake.clear();return false;}
-    c.globalCompositeOperation='lighter';
-    let limit=44;
+    for(const [key,layer] of recent){
+      const old=wake.get(key);
+      // Retrigger only on an attack. Uncovering an older held layer
+      // after a short top note must not flash a second strike.
+      layer.seed=key*83+Math.round(layer.at*101)%997;
+      if(old && old.last>now-.07 && old.at>layer.at)layer.at=old.at;
+      wake.set(key,layer);
+    }
+    // Keep the brightest region at the strike edge, with bounded alpha
+    // even for dense chords. Never add multiple channels up to white.
+    const amount=exposure/Math.sqrt(1+Math.max(0,recent.size-3)*.16);
     for(const [id,p] of wake){
       const age=now-p.at,release=now-p.last,col=columns.get(p.pitch);
-      if(age<0 || release>.94 || !col || limit--<=0){wake.delete(id);continue;}
-      if(!p.live && !spinning && audio.ctx?.state==='running')coasting=true;
-      if(!p.live && release>0 && !s.running)p.end=Math.min(p.end,p.last);
+      if(age<0 || release>.88 || !col){wake.delete(id);continue;}
+      if(!spinning && audio.ctx?.state==='running' && release>0)coasting=true;
+      if(release>0 && (!s.running || p.live))p.end=Math.min(p.end,p.last);
       const left=Math.max(0,now-p.end);
-      const overlap=recent.has(p.pitch) && recent.get(p.pitch)!==id && !p.live;
       if(!p.live && left>0 && p.width && left<.7){
-        c.globalCompositeOperation='source-over';
-        streakAt(col.x,h-3,p.width,p.color,p.power,(.58+.42*p.power)*(overlap?.36:1),left,p.space);
-        c.globalCompositeOperation='lighter';
+        streakAt(col.x,h-3,p.width,p.color,p.power,(.58+.42*p.power)*amount,left,p.space);
       }
-      const x=col.x,k=Math.min(col.w,54),lamp=light(p.color),power=.28+.72*p.power;
-      const attack=Math.exp(-age*9),sustain=Math.exp(-release*(overlap?15:6.6)),hot=power*(.52+.48*attack)*sustain;
-      if(hot>.015){
-        pool(lamp,x,h,k*2.8,Math.min(h*.7,132)+attack*36,hot*.62);
-        pool(lamp,x,h,k*1.85,28,hot*.94);
-        pool(lamp,x,h,Math.min(148,k*3.4),2.4,hot);
-        pool(lamp,x,h,k*.42,11,hot);
-        c.fillStyle='#efffff';c.globalAlpha=Math.min(.94,hot+.16*sustain);
-        c.fillRect(x-k*.33,h-1.5,k*.66,1.5);
+      const x=col.x,k=Math.min(col.w,54),lamp=light(p.color),power=(.28+.72*p.power)*amount;
+      const attack=Math.exp(-age*10),sustain=Math.exp(-release*6.8),hot=power*(.43+.57*attack)*sustain;
+      if(hot>.009){
+        pool(lamp,x,h,k*1.9,Math.min(h*.42,86)+attack*24,hot*.47);
+        pool(lamp,x,h,k*1.22,24,hot*.82);
+        pool(lamp,x,h,Math.min(98,k*2.22),2.6,hot*.86);
+        if(p.side){
+          const d=Math.min(k*.37,col.size*.6);
+          pool(light(p.side),x-d,h,k*.73,37,hot*.85);
+          pool(light(p.far||p.side),x+d,h,k*.73,37,hot*.85);
+          c.fillStyle=p.side;c.globalAlpha=Math.min(.9,hot*.9+.22*sustain);
+          c.fillRect(x-d-2,h-3,2.5,3);
+          c.fillStyle=p.far||p.side;c.fillRect(x+d-.5,h-3,2.5,3);
+        }
+        c.fillStyle=NoteInk.tint(p.color).ice;c.globalAlpha=Math.min(.84,hot+.12*sustain);
+        c.fillRect(x-k*.23,h-1.6,k*.46,1.6);
       }
       if(!p.live){
         // Playback arrives like a droplet. Send a pair of fading highlights
         // out along the strike line, never another note back up the column.
         const u=age/.50;
         if(u<1){
-          const radius=k*(.21+1.12*Math.sqrt(u)),alpha=(1-u)**1.7*power;
-          pool(lamp,x,h,radius*1.95,5,alpha*.7);
+          const radius=k*(.22+.75*Math.sqrt(u)),alpha=(1-u)**1.7*power;
+          pool(lamp,x,h,radius*1.55,5,alpha*.4);
           for(const sign of [-1,1]){
-            pool(lamp,x+sign*radius,h-1,k*.47,4+2*power,alpha*.82);
-            c.fillStyle=p.color;c.globalAlpha=alpha;
+            const edge=(sign===1 && p.far)||p.side||p.color;
+            pool(light(edge),x+sign*radius,h-1,k*.4,4+2*power,alpha*.72);
+            c.fillStyle=edge;c.globalAlpha=Math.min(1,alpha);
             c.fillRect(x+sign*radius-2.4,h-2,4.8,1.4);
           }
         }
         continue;
       }
       // The live player's rising bubbles ride a soft twisting wisp.
-      if(age<1.25){
-        const reach=Math.min(h*.58,260)*(.55+power*.45);
+      if(age<1.25 && recent.size<8){
+        const reach=Math.min(h*.38,155)*(.55+p.power*.45);
         for(let i=0;i<11;i++){
           const u=age-i*.021;
           if(u<=0 || u>1.06)continue;
           const dx=Math.sin(p.seed*.4+u*12)*k*(.09+u*.22)+Math.sin(p.seed+u*8)*u*11;
           const radius=(.7+.35*Math.sin(i*2+p.seed))*(.14+u*.28)*k;
           const fade=(1-u/1.06)**2*(1-i/12);
-          pool(lamp,x+dx,h-u*reach,radius,radius*1.6,fade*power*.36);
+          pool(lamp,x+dx,h-u*reach,radius,radius*1.6,fade*power*.23);
         }
       }
-      const n=7+Math.round(power*11);
+      const n=3+Math.round(Math.min(1,power)*6);
       for(let i=0;i<n;i++){
         const seed=p.seed+97*i;
         const born=(i%4)*.023+Math.floor(i/4)*.046;
@@ -247,10 +273,10 @@ const Waterfall=(()=>{
         if(u<=0 || u>=1)continue;
         const r=(seed%53)/53,turn=((seed*13)%41)/41-.5;
         const dx=turn*k*(.24+.98*u)+Math.sin(8*u+seed)*k*(.065+u*.22);
-        const y=h-(1-(1-u)**1.55)*Math.min(245,h*.68)*(.27+.73*r)*(.55+.53*power);
-        const radius=.55+((seed*53)%23)*.055,alpha=power*(1-u)**1.4;
+        const y=h-(1-(1-u)**1.55)*Math.min(176,h*.52)*(.27+.73*r)*(.55+.45*p.power);
+        const radius=.55+((seed*53)%23)*.055,alpha=Math.min(1,power)*(1-u)**1.4;
         pool(lamp,x+dx,y,5*radius,6*radius,alpha*.78);
-        c.globalAlpha=alpha;c.fillStyle=i%4?p.color:'#eeffff';
+        c.globalAlpha=alpha;c.fillStyle=i%4?p.color:(p.side||NoteInk.tint(p.color).ice);
         c.beginPath();c.arc(x+dx,y,radius,0,Math.PI*2);c.fill();
       }
     }
@@ -300,7 +326,8 @@ const Waterfall=(()=>{
   function trace(kind,k,time){
     if(s.p!==project)clear();
     if(kind==='on'){
-      const entry={pitch:k.pitch,t:k.track,velocity:k.velocity,start:time,up:Infinity,end:Infinity};
+      const entry={pitch:k.pitch,t:k.track,velocity:k.velocity,start:time,up:Infinity,end:Infinity,ink:NoteInk.series()};
+      NoteInk.observe(entry.ink,s.controls.get(k.track),k.pitch,time,span);
       pressed.set(k,entry);traces.push(entry);
       // Keep short taps even when press and release fall between frames.
       if(traces.length>2048)traces.splice(0,traces.length-2048);
@@ -312,17 +339,25 @@ const Waterfall=(()=>{
     }
     request();
   }
+  function control(track,st,time){
+    for(const voice of s.live.values()){
+      if(voice.track!==track)continue;
+      const entry=pressed.get(voice);
+      if(entry)NoteInk.observe(entry.ink,st,voice.pitch,time,span);
+    }
+    request();
+  }
   function show(yes){
     if(on===yes){if(on)resize();return;}
     on=yes;
     clear();
     if(!on){
-      s.traceVoice=null;backdrop=false;
+      s.traceVoice=s.traceControl=null;backdrop=false;
       backing.width=backing.height=1;
       cancelAnimationFrame(pending);pending=0;
       return;
     }
-    s.traceVoice=trace;
+    s.traceVoice=trace;s.traceControl=control;
     const now=audio.ctx?.currentTime??0;
     for(const k of s.live.values()){
       trace('on',k,now);
@@ -348,9 +383,9 @@ const Waterfall=(()=>{
   function drawFloor(){
     c.fillStyle=sky;c.fillRect(0,0,w,h);
     if(bright){
-      pool(light('#5372ce'),w*.22,h,w*.64,h*.95,.11);
-      pool(light('#26acb8'),w*.64,h,w*.56,h*.74,.075);
-      pool(light('#9876df'),w*.91,h*.88,w*.49,h,.07);
+      pool(light('#5372ce'),w*.22,h,w*.64,h*.95,.062);
+      pool(light('#26acb8'),w*.64,h,w*.56,h*.74,.045);
+      pool(light('#9876df'),w*.91,h*.88,w*.49,h,.043);
       c.globalAlpha=1;
     }
     for(const [key,{x,w:width,black}] of columns){
@@ -401,11 +436,25 @@ const Waterfall=(()=>{
         const t=items[i].t;
         if(!layers.has(t))layers.set(t,layers.size);
       }
-      for(const e of items)result.push({e,depth:layers.get(e.t),count:layers.size});
+      for(let i=0;i<items.length;i++){
+        const e=items[i],depth=layers.get(e.t),joins=[];
+        if(depth){
+          // Bound the work even for malformed thousands-of-voices unisons.
+          for(let j=i+1;j<Math.min(i+25,items.length);j++){
+            const other=items[j];
+            if(layers.get(other.t)>=depth)continue;
+            const lo=Math.max(e.start,other.start),hi=Math.min(e.end,other.end);
+            if(hi<=lo)continue;
+            joins.push([lo,hi]);
+            if(lo===e.start && hi===e.end)break;
+          }
+        }
+        result.push({e,depth,count:layers.size,joins});
+      }
     }
     return result;
   }
-  function bar({e,depth,count},start,end,up,outline,px,now){
+  function bar({e,depth,count,joins},start,end,up,outline,px,now){
     const col=columns.get(e.pitch);
     if(!col || col.x<0 || col.x>w){
       // Out-of-range notes stay at the edge, never on an unrelated key.
@@ -416,24 +465,56 @@ const Waterfall=(()=>{
       }
       return;
     }
-    const size=col.size*(outline?1.10:1);
-    const steps=Math.min(3,count-1);
-    const rim=steps?Math.min(2.65,col.w*(col.black?.145:.165)/steps):0;
-    const width=size+2*Math.min(depth,steps)*rim,x=col.x-width/2;
-    const y=h-Math.min(h+14,Math.max(0,end*px)),bottom=h-Math.max(0,start*px);
-    if(bottom<=0 || y>h)return;
-    const length=Math.max(3,bottom-y),top=bottom-length;
-    const color=e.t.color;
+    const profile=outline?e.ink:NoteInk.read(s.automation.lanes.get(e.t),e.n);
+    const first=profile.points[0],clock=travel?.view.clock||s.clock;
+    const full=col.size*(outline?1.1:1)*NoteInk.weight(e.velocity);
+    // Project the complete musical note, even on a seek into its middle.
+    // The canvas clips at the viewport edges. Re-fitting the outline to
+    // the visible fraction makes a held crescendo breathe while scrolling.
+    const attack=outline?start:e.start-(clock.seconds(e.from)-clock.seconds(e.n.startTime));
+    const bottom=h-attack*px;
+    if(h-start*px<=0 || end<0)return;
+    const length=Math.max(3,(end-attack)*px),top=bottom-length;
+    const tint=NoteInk.tint(e.t.color),color=tint.body;
     const power=e.velocity/127,hit=start<=0 && end>0 && (outline || s.running && !travel);
-    const opacity=(.58+.42*power)*(outline?1:scoreInk);
+    const opacity=(.22+.78*NoteInk.opacity(e.velocity))*(outline?1:scoreInk)*(.68+.32*Math.sqrt(first.gain));
+    const tail=outline?Number.isFinite(e.up):!!e.n.tail;
+    const shaped=(profile.changing || tail) && full>=3 && length>=5;
+    const drawLine=(profile.bent || profile.accent) && full>3 && length>=9;
+    const width=shaped?full:full*NoteInk.width(first.gain),x=col.x-width/2;
+    const axis=outline?1:-1,base=outline?top:bottom;
+    let points=null,release=Infinity;
+    if(drawLine || shaped){
+      const origin=outline?e.start:clock.seconds(e.n.startTime);
+      const at=outline?time=>(time-origin)*px:beat=>(clock.seconds(beat)-origin)*px;
+      if(tail)release=at(outline?e.up:Project.events.keyUp(e.n));
+      points=NoteInk.project(profile,at,length,release);
+    }
+    const cut=!outline && e.start-attack>1e-6;
+    if(cut){c.save();c.beginPath();c.rect(0,0,w,h-e.start*px);c.clip();}
+    // Show the back voice only as a rim where ranges actually overlap.
+    // A future short note entering the window must never resize a long note.
+    if(depth && joins){
+      const edge=col.size*(outline?.55:.5),r=Math.min(2.45,col.w*.165/Math.min(count-1,3));
+      const d=edge+Math.min(depth-1,2)*r;
+      c.fillStyle=tint.ice;c.globalAlpha=opacity*.91;
+      for(const [lo,hi] of joins){
+        const from=h-(outline?now-lo:hi)*px,to=h-(outline?Math.max(0,now-hi):lo)*px;
+        for(const sign of [-1,1])rect(col.x+(sign<0?-d-r:d),from,r,Math.max(2,to-from),r*.5);
+      }
+    }
+    const body=(radius,stroke=false)=>{
+      if(!shaped)return rect(x,top,width,length,radius,stroke);
+      NoteInk.path(c,points,axis,col.x,base,full,radius);
+      if(stroke)c.stroke();else c.fill();
+    };
     // Glints follow the leading edge of the travelling note. Keep the
     // centre opaque and on pitch, even for soft two-track unisons.
-    const trail=detail && !outline && !depth && count===1 && spinning && width>5;
-    if(trail && top>0)streakAt(col.x,top,width,color,power,opacity,0,e.space);
-    if(detail && !depth && count===1 && length>4){
+    const trail=detail && !outline && spinning && width>5;
+    if(trail && top>0)streakAt(col.x,top,width,color,power,opacity*exposure*(depth?.58:1),0,e.space);
+    if(detail && !depth && length>4){
       const lamp=light(color),sun=outline?top:bottom;
-      pool(lamp,col.x,sun,width*1.75,Math.max(16,width*1.45),opacity*.23);
-      if(length>22)pool(lamp,col.x,(top+bottom)/2,width*1.7,length*.87,opacity*.15);
+      pool(lamp,col.x,sun,width*1.36,Math.max(12,width*1.12),opacity*.19*exposure);
     }
     c.fillStyle=c.strokeStyle=color;
     if(outline){
@@ -444,50 +525,66 @@ const Waterfall=(()=>{
         ink.addColorStop(0,color+'e6');ink.addColorStop(.28,color+'9c');
         ink.addColorStop(1,color+'56');c.fillStyle=ink;
       }
-      c.globalAlpha=(meeting?.27:.67)*fade;rect(x,top,width,length,Math.min(width*.47,9));
+      c.globalAlpha=(meeting?.27:.67)*fade;body(Math.min(width*.47,9));
       c.globalAlpha=opacity*fade;
       c.lineWidth=Math.min(width*.48,2.1);
-      rect(x,top,width,length,Math.min(width*.47,9),true);
+      body(Math.min(width*.47,9),true);
       c.fillStyle='#fff';c.globalAlpha=.66*fade;
       rect(x+width*.22,top+Math.min(3,length*.25),width*.56,Math.min(2,length*.32),1);
       if(up>start){
         // A lighter tail distinguishes damper sustain from finger pressure.
         const release=h-up*px;
+        c.save();if(shaped){NoteInk.path(c,points,axis,col.x,base,full,Math.min(width*.47,9));c.clip();}
         c.globalAlpha=(meeting?.23:.56)*fade;c.fillStyle='#11141b';
         c.fillRect(x,Math.max(0,release),width,Math.max(0,bottom-Math.max(0,release)));
-        c.globalAlpha=fade;c.fillStyle=color;c.fillRect(x,release,width,1.4);
+        c.globalAlpha=fade;c.fillStyle=color;c.fillRect(x,release,width,1.4);c.restore();
       }
     }else{
       const radius=Math.min(9,width*.46);
       if(count>1 && depth<count-1){
         // Avoid creating a third, mixed track color through a soft attack.
-        c.globalAlpha=1;c.fillStyle='#16171c';rect(x,top,width,length,radius);
+        c.globalAlpha=1;c.fillStyle='#16171c';body(radius);
         c.fillStyle=color;
       }
       if(detail && width>5 && length>7){
         const body=c.createLinearGradient(0,top,0,bottom);
-        body.addColorStop(0,color+(count>1?'d0':'7c'));
-        body.addColorStop(.6,color+'ec');body.addColorStop(1,color);
+        body.addColorStop(0,tint.edge+'d6');
+        body.addColorStop(.54,color+'ee');body.addColorStop(1,tint.ice);
         c.fillStyle=body;
       }
-      c.globalAlpha=opacity;rect(x,top,width,length,radius);
+      c.globalAlpha=opacity;body(radius);
+      if(release<length){
+        c.save();c.clip();c.globalAlpha=.54*scoreInk;c.fillStyle='#101521';
+        c.fillRect(x,top,width,length-Math.max(0,release));
+        c.globalAlpha=opacity*.85;c.fillStyle=color;
+        c.fillRect(x,bottom-release,width,1.25);c.restore();
+      }
       if(length>9 && width>4){
         c.fillStyle='#fff';
         if(detail){
-          c.globalAlpha=opacity*.34;
+          c.globalAlpha=opacity*.48;
           rect(x+width*.20,bottom-Math.min(5,length*.3),width*.60,1.5,1);
-          c.globalAlpha=opacity*.23;
-          rect(x+1.1,top+radius,1,Math.max(1,length-2*radius),.5);
-          c.globalAlpha=opacity*.21;rect(x+.8,top+.8,width-1.6,length-1.6,radius,true);
+          if(shaped){
+            c.globalAlpha=opacity*.31;c.strokeStyle='#fff';c.lineWidth=.9;body(radius,true);
+          }else{
+            c.globalAlpha=opacity*.23;
+            rect(x+1.1,top+radius,1,Math.max(1,length-2*radius),.5);
+            c.globalAlpha=opacity*.21;rect(x+.8,top+.8,width-1.6,length-1.6,radius,true);
+          }
         }else{
           c.globalAlpha=opacity*.48;
           c.fillRect(x+width*.23,bottom-4,width*.54,1.5);
         }
       }
     }
+    if(drawLine){
+      const alpha=outline?Math.min(1,(span-start)/.72):scoreInk;
+      NoteInk.lines(c,profile,points,axis,col.x,base,full,alpha*.96);
+    }
+    if(cut)c.restore();
     if(hit){
-      c.globalAlpha=1;c.fillStyle=color;
-      c.fillRect(x-1,h-2.5,width+2,2.5);
+      c.globalAlpha=.89;c.fillStyle=tint.ice;
+      c.fillRect(x-.5,h-2,width+1,2);
       ignite(e,col,now,outline?now-e.start:-start,outline,trail?width:0);
     }
   }
@@ -518,7 +615,9 @@ const Waterfall=(()=>{
       }
       for(const e of playback)if(e.start<=0 && e.end>0 && spinning)intersections.add(e.pitch);
     }
-    detail=bright && !reduced.matches && playback.length+traces.length<280;
+    const density=playback.length+traces.length;
+    exposure=(level/72)/Math.sqrt(1+Math.max(0,density-18)*.021);
+    detail=bright && !reduced.matches && density<360;
     if(detail && spinning){
       // Preserve dark gaps between repeated attacks (especially hi-hats).
       const next=new Map();
@@ -528,7 +627,6 @@ const Waterfall=(()=>{
         next.set(e.pitch,e.start);
       }
     }
-    budget=40;
     if(now-lastTime>.35 || now<lastTime)wake.clear();
     lastTime=now;
     c.lineWidth=1;
@@ -544,7 +642,7 @@ const Waterfall=(()=>{
     const coasting=lights(now);
     c.globalAlpha=1;c.fillStyle=shade;c.fillRect(0,0,w,h);
     c.fillStyle='#ffffff35';c.fillRect(0,h-1,w,1);
-    if(s.running || coasting || traces.some(e=>e.end!==Infinity || now-e.start<span || now-e.up<span && Number.isFinite(e.up)))request();
+    if(s.running || coasting || traces.some(e=>e.end!==Infinity || now-e.ink.points.at(-1).beat<span || now-e.up<span && Number.isFinite(e.up)))request();
   }
   const observer=new ResizeObserver(resize);
   for(const el of [canvas,keys,bed])observer.observe(el);

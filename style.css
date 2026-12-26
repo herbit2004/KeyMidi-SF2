@@ -1829,6 +1829,11 @@ dialog.library{width:min(692px,96vw);background:#202127}
 /* Performance: the upper edge of the piano is the zero-time line. */
 .key:is(.live,.sounding),.key.sounding:not(.live),.key.held,
 #ribbon i:is(.live,.sounding),#ribbon i.live.sounding{background:var(--pressed,var(--tone));color:var(--ink)}
+#keyboard .key:is(.live,.sounding,.held),#ribbon i:is(.live,.sounding){
+  background:linear-gradient(180deg,transparent 2px,color-mix(in srgb,var(--keyLight) 84%,transparent) 16%,
+    color-mix(in srgb,var(--keyLight) 70%,transparent) 62%,color-mix(in srgb,var(--keyBeam) 62%,transparent)),var(--pressed,var(--tone))
+}
+#keyboard .key.held{background:linear-gradient(#1c202532,#1c202538),var(--pressed,var(--tone))}
 .key:is(.live,.sounding) small{color:inherit}
 .key:is(.live,.sounding):before{background:currentColor}
 .key.held:before{background:none;outline-color:currentColor}
@@ -2087,8 +2092,13 @@ html:lang(en) #record[data-mode="多"]:not([data-mode=""]):after{content:'T'}
   color:#acafbe;align-self:start;padding:0;width:34px;height:36px;min-height:0;border-radius:11px;
   background:#ffffff07;box-shadow:inset 0 0 0 1px var(--edge)
 }
+#flowLight{position:relative}
+#flowLight:after{content:attr(data-level);pointer-events:none;position:absolute;inset:0;display:grid;place-items:center;
+  font:500 10px var(--mono);opacity:0;transition:opacity .15s ease}
+#flowLight[data-level]:after{opacity:1}
+#flowLight[data-level] svg{opacity:0}
 #flowLight[aria-pressed=true]{color:color-mix(in srgb,var(--tone) 72%,#fff);background:color-mix(in srgb,var(--tone) 12%,#171a24)}
-#flowLight svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round;transition:transform .28s var(--motion)}
+#flowLight svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round;transition:transform .28s var(--motion),opacity .14s ease}
 #flowLight[aria-pressed=true] svg path:first-child{fill:currentColor;fill-opacity:.33}
 @media(hover:hover){#flowLight:hover svg{transform:rotate(-12deg) scale(1.12)}}
 #stage.sheet{background:#11141c}
@@ -2107,9 +2117,9 @@ html:lang(en) #record[data-mode="多"]:not([data-mode=""]):after{content:'T'}
 #stage.sheet .flowKey{letter-spacing:.02em}
 .noteFlow #keyboard .key.white{border-top-left-radius:2px;border-top-right-radius:2px}
 .noteFlow:has(.litFlow) #keyboard .key:is(.live,.sounding){
-  box-shadow:inset 0 1px 0 #ffffffb3,inset 0 15px 23px -13px #fff9,inset 0 -9px 25px -20px #10121f80
+  box-shadow:inset 0 1.5px 0 var(--keyBeam),inset 0 8px 16px -13px #fff7
 }
-#ribbon i:is(.live,.sounding){box-shadow:0 0 22px color-mix(in srgb,var(--keyLight) 28%,transparent)}
+#ribbon i:is(.live,.sounding){box-shadow:0 0 12px color-mix(in srgb,var(--keyLight) 21%,transparent)}
 #tracks .track.playing:after{box-shadow:0 0 9px var(--track)}
 #tracks .track.current{background-image:linear-gradient(105deg,color-mix(in srgb,var(--track) 6%,transparent),transparent 80%)}
 #tools button.on:after{box-shadow:0 0 10px #b99dff55}
