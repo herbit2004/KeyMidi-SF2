@@ -4,7 +4,7 @@
 // Cross-checked against The University Society, 1910, pp. 976–980
 // (IMSLP #13991). Use the longer 1875 form, including the choral repeat
 // of the refrain and Carmen's second cadence in each stanza. The seating,
-// distribution, embellishment, articulation and tempo map are for this septet.
+// distribution, embellishment, articulation and tempo map are for this chamber reading.
 const score=require('../tools/phrasing.cjs');
 const title='Habanera';
 const form=[
@@ -13,67 +13,36 @@ const form=[
   [60,'弦乐间奏'],[64,'小提琴独唱'],[72,'木管接句'],[80,'高声部应答'],
   [88,'副歌再现'],[97,'双簧管回声'],[104,'全奏复唱'],[113,'最后的警告']
 ];
-// Choudens marks quarter = 72. The opening repeated bass sets the pace,
-// the reeds press on, the conductor waits for both written fermatas.
+// Choudens marks quarter = 72. Start there and take both fermatas.
+// The four-note pulse belongs to the whole group. Let the tempo follow
+// a complete four-bar thought or an actual fermata. A change of player
+// or the next bar alone is no reason to push or pull a note.
 const tempos=[
-  [2,73],[4,71],[5,73],[7,75],[8,71],[9,74],[11,76],[12,69],
-  [13,73],[15,75],[16,71],[17,74],[18,72,4],[19,69],[19,65,5],
-  [20,72],[22,74],[23,72,4],[24,75],[26,77],[27,74],[28,70],
-  [29,74],[31,76],[32,72],[34,75],[36,70],[37,74],[39,76],[40,70],
-  [41,72],[42,75],[43,66],[43,49,4],[43,39,5.5],[43,65,7],
-  [44,76],[46,78],[48,75],[50,77],[52,72],[53,74],[55,77],
-  [56,72],[57,74],[58,77],[59,69],[59,41,4],[59,64,6],
-  [60,72],[61,75],[62,73],[63,70],[64,68,4],
-  [65,74],[67,76],[68,73],[69,76],[71,77],[72,70],
-  [73,74],[75,76],[76,73],[77,76],[79,71],[79,66,5],
-  [80,74],[82,76],[84,77],[86,79],[87,75],[88,71],
-  [89,76],[91,78],[92,75],[94,77],[96,72],[97,76],[99,78],[100,71],
-  [101,74],[102,77],[103,64],[103,47,4],[103,36,5.5],[103,69,7],
-  [104,78],[106,80],[108,77],[110,79],[112,75],[113,77],[115,80],
-  [116,74],[117,76],[118,79],[119,70],[119,36,4],[119,54,6],
-  [120,61],[120,51,3],[120,44,5]
+  [6,74],[7,75],[8,72],[10,75],[11,72,4],[12,70],[13,73],[15,75],[16,72],
+  [17,74],[19,70],[19,64,5],[20,72],[22,74],[25,76],[27,72,4],
+  [28,73],[30,75],[32,73],[34,76],[36,72],[37,75],[40,72],[41,74],
+  [43,68],[43,56,3],[43,38,5],[43,61,7],[44,76],[47,78],[48,75],[50,78],
+  [52,73],[53,75],[56,72],[57,75],[59,69],[59,41,4],[59,64,6],
+  [60,73],[63,68,4],[64,72],[66,76],[68,74],[70,77],[72,72],[73,75],
+  [75,77],[76,74],[78,76],[79,70,4],[79,65,6],[80,75],[82,77],[85,78],
+  [87,73,4],[88,75],[90,77],[92,75],[94,78],[96,74],[97,77],[100,73],
+  [101,76],[103,67],[103,52,3],[103,34,5],[103,60,7],[104,78],[107,80],
+  [108,77],[110,79],[112,75],[113,78],[116,75],[117,78],[119,70],
+  [119,37,4],[119,59,6],[120,62],[120,48,3],[120,42,5]
 ];
 
-// Keep a dance pulse under the singer. Take a breath before a new
-// character answers, stretch the two cadenzas differently, and make
-// the second stanza a little more impatient than the first.
-function conducting(){
-  const rubato=[
-    [3,68,4],[3,64,7],[4,69,4],[5,76,4],[6,78,3],[7,68,6],[8,65,1.5],[8,74,4],
-    [10,78,4],[11,70,3],[11,66,6],[12,74,5],[15,74,4],[16,68,1],[16,73,4],
-    [18,70,7],[19,60,7],[20,65,6.5],[21,74,4],[22,69,5],[24,72,6],[26,80,4],
-    [27,68,5],[28,66,1.5],[28,74,3],[30,79,4],[31,68,4],[32,70,2],[33,79,5],
-    [35,79,4],[36,66,1],[36,74,3],[39,71,4],[40,77,3],[42,79,4],[43,58,2],
-    [43,33,6],[44,72,1.5],[44,77,3],[47,71,4],[51,80,4],[52,77,3],[55,70,4],
-    [58,81,4],[59,76,1.5],[59,36,5],[59,69,7.5],[60,67,3],[62,76,3],[63,65,5],
-    [63,58,7],[64,71],[65,77,4],[66,79,3],[67,69,6],[68,67,1.5],[68,75,4],
-    [70,79,4],[71,73,3],[71,66,6],[72,76,4],[75,71,6],[76,72,2],[76,76,4],
-    [78,74,6],[79,62,7],[80,69,6],[81,78,4],[82,72,6],[84,75,5],[86,82,4],
-    [87,71,5],[88,68,1.5],[88,75,3],[90,81,4],[91,70,4],[92,72,2],[93,81,5],
-    [95,79,4],[96,67,1],[96,77,3],[99,70,4],[100,78,3],[102,81,4],[103,54,2],
-    [103,31,6],[104,74,1.5],[104,78,3],[107,74,4],[111,81,4],[112,78,3],[115,72,4],
-    [118,83,4],[119,76,1.5],[119,31,5],[119,64,7],[120,49,2],[120,40,4]
-  ];
-  const position=([bar,,x=0])=>(bar-1)*8+x;
-  const ordered=[...tempos,...rubato].sort((a,b)=>position(a)-position(b));
-  return ordered.filter((point,i)=>point[1]!==ordered[i-1]?.[1]);
-}
-
-// Positions and written lengths are sixteenths in 2/4. The list of onset
-// displacements is in 480 PPQ ticks. A slur follows the actual next attack,
-// even through a triplet. A repeated pitch always gets a fresh tongue.
+// Durations here are sixteenths. A change of bow, breath or tongue
+// affects the release. All players share the same written attacks.
 function player({note,envelope},t){
-  const offset=[11,6,10,13,7,4,1][t.channel];
-  const turns=[2,0,4,1,-2,3,1,-1,5,0,2,-1,0,3];
   const bow=t.channel===1;
   return (b,rows,trim=0,octave=0)=>{
-    const onset=([x,,,,,lag=0],i)=>x+Math.max(0,offset+lag+turns[(b+3*i+t.channel)%turns.length])/120;
-    const times=rows.map(onset);
-    rows.forEach(([x,k,len,v,art],i)=>{
-      const on=times[i],next=rows[i+1],to=next && x+len===next[0]?times[i+1]:x+len;
+    rows.forEach(([on,k,len,v,art],i)=>{
+      const next=rows[i+1];
       const link=art==='legato',short=art==='short',long=len>=3;
-      const gap=short?.36*len:link?.045:long?.36:len<1?.08:len===1?.135:.23;
-      const d=Math.max(.25,to-on-gap),weight=v+trim+turns[(3*b+2*i+t.channel)%turns.length]-1;
+      const repeat=next&&next[1]===k&&len<2;
+      const gap=short?.36*len:link?.045:long?.36:len<1?.08:
+        repeat?(i===1?.34:i===2?.14:.22):len===1?.12:.19;
+      const d=Math.max(.25,len-gap),weight=v+trim;
       const before=t.notes.at(-1),n=note(t,b,on,k+octave,d,weight);
       n.release=short?62:link?30:Math.round(25+weight*.28);
       if(long){
@@ -84,8 +53,8 @@ function player({note,envelope},t){
       }else if(!short&&len>=1.25&&t.channel<4){
         const lean=link||art==='lean';
         // Swell inside the slur and lift gently before a repeated note.
-        envelope(t,11,b,[[on,lean?113:121],[on+d*(bow?.57:.34),126],
-          [on+d,link?112:98],[on+d+.025,127]]);
+        envelope(t,11,b,[[on,lean?102:114],[on+d*(bow?.57:.34),126],
+          [on+d,link?109:repeat?79:91],[on+d+.025,127]]);
       }
       if(art==='lean' || art==='port'){
         const amount=art==='port'?-880:-380;
@@ -103,44 +72,98 @@ function player({note,envelope},t){
 // The low D never leaves the first beat. The upper pair changes strings
 // at each shift of harmony. In the answering tutti the bassoon takes the
 // long D or E from the chorus while the cello keeps the dance in motion.
-function ground({note,envelope},cello){
-  const tide=[0,-1,2,4,1,0,2,-2,1,2,0,3,-1,1,2,0];
-  // Back off under the first breath. An answering bass rises again as
-  // the wind parts fall silent at the end of the interlude.
+function ground({note,envelope,cc},cello,hair){
+  // Four weights, three bow lengths. The middle pickup stays slurred
+  // into the F or G. Release the last A early where the singer breathes.
+  //                D    top   end    D  A  F  A
+  const strokes={
+    open:        [1.92,1.52,1.11,   79,59,73,61],
+    lift:        [1.44,1.70, .82,   69,56,77,54],
+    breath:      [2.12,1.15, .64,   74,51,64,48],
+    anchor:      [1.71,1.37,1.16,   78,55,70,59],
+    under:       [1.47,1.65, .89,   70,52,68,52],
+    urge:        [1.25,1.24,1.41,   73,58,77,65],
+    lean:        [2.02,1.74, .78,   77,60,75,52],
+    release:     [1.57,1.01, .69,   69,54,65,50],
+    call:        [1.98,1.22,1.15,   84,63,75,69],
+    bounce:      [1.24,1.41, .85,   76,56,81,56],
+    gather:      [1.53,1.18,1.58,   77,62,78,68]
+  };
+  // D, then one slur across the strings, then a separate up-bow. Do not
+  // re-accent the middle of the slur or add pitch slides to open D and A.
+  const verse=['under','anchor','lift','urge','lean','under','gather','breath'];
+  const reply=['anchor','lift','urge','release','lean','under','gather','breath'];
+  const chorus=['under','anchor','lift','urge','lean','under','bounce','gather','call'];
+  const warning=['release','bounce','gather','call','under','urge'];
+  const parts=['open','lift','breath',...verse,...reply,...reply,...chorus,...warning,
+    'stop',...chorus,...warning,'stop','call'];
+  const bridge=['bounce','under','breath'];
   const arc=[
-    [1,126],[3,122],[4,113],[7,120],[8,113],[11,121],[12,114],[15,121],[16,117],[19,110],
-    [20,119],[23,115],[26,122],[28,110],[31,119],[34,114],[36,122],[37,108],[39,116],
-    [40,122],[41,111],[43,121],[44,113],[47,121],[51,117],[52,124],[53,109],[56,120],
-    [57,112],[59,125],[60,120]
+    124,118,113,109,114,117,120,111,116,119,111,112,116,119,123,114,116,119,106,
+    116,115,117,112,117,120,123,110,111,115,119,121,111,118,114,119,125,104,114,117,
+    123,109,115,123,114,118,122,124,116,118,121,122,126,108,114,117,122,112,118,125,120
   ];
-  for(const shift of [0,60]){
-    const points=arc.map(([bar,v])=>[(bar-1)*8,v]);
-    if(shift)points[0][1]=122;
-    envelope(cello,11,1+shift,points);
-  }
-  for(let bar=1;bar<=120;bar++){
-    const b=bar>60?bar-60:bar;
-    const end=bar===120,first=bar<=3;
-    const stop=b===43 || b===59;
-    const major=bar>=20 && bar<=63 || bar>=80;
-    const shade=tide[(bar-1)%16]+(first?-5:b===43?4:b===59?8:
-      b>=44&&b<=52?5:b>=53?3:bar>63?2:0);
-    const play=(x,k,d,v,lag)=>note(cello,bar,x,k,d,v+shade,null,lag);
-    if(end){
-      play(0,50,1.55,90,0);play(3,38,.92,76,3);play(4,50,1.58,95,0);
-      continue;
+  const bow=(b,start,d,key,v,energy,colour,kind)=>{
+    const n=note(cello,b,start,key,d,v);
+    const join=kind==='join',up=kind==='up',low=kind==='root';
+    n.release=join?27:up?43:low?58:36;
+    const peak=join?energy-9:up?energy-5:energy;
+    const crest=join?.82:up?.28:low?.18:.52;
+    envelope(cello,11,b,[
+      [start,peak-(join?23:up?11:low?6:21)],[start+crest*d,peak],
+      [start+(join?.87:low?.53:.75)*d,peak-(join?0:low?11:14)],[start+d,peak-(join?3:up?35:low?55:49)]
+    ]);
+    // Let the pressure crest move forward on the down-bow. The
+    // stopped note sings inside the stroke, then darkens at the lift.
+    cc(cello,74,b,start,colour+(low?5:join?-2:-4));
+    if(!join){
+      cc(cello,74,b,start+d*crest,colour+(low?-3:up?1:7));
+      cc(cello,74,b,start+d*.80,colour-(low?12:8));
     }
-    play(0,38,stop?b===59?5.46:1.55:1.73+tide[bar%16]*.04,stop?82:76,first?0:bar%4);
-    if(stop)continue;
+    // The small GM cello sustains a single cycle on the A and F.
+    // Bring in the longer grain of a bowed section at the heel of the
+    // bow. Under the singer the cello takes the pickups alone.
+    // This layer has its own GM channel, including on SMF export.
+    const exposed=b<=3||b>=60&&b<=63||b===120;
+    if(exposed||low||kind==='top'||join&&v>=65){
+      const length=low?Math.min(d*.82,1.7):join?d*.77:d*.88;
+      const weight=Math.round((v+(join?-5:up?-6:low?0:-5))*energy/124);
+      const layer=note(hair,b,start,key,length,weight);
+      layer.release=low?49:31;
+    }
+    if(kind==='top'&&d>1.6){
+      envelope(cello,1,b,[[start+d*.29,0],[start+d*.62,12],[start+d,0]]);
+    }
+  };
+  for(let bar=1;bar<=120;bar++){
+    const second=bar>60,b=second?bar-60:bar;
+    const major=bar>=20&&bar<=63||bar>=80;
     const sub=major?[24,25,26,32,33,34,40,41,42,48,49,50,56,57,58].includes(b):
       [8,9,10,16,17,18].includes(b);
     const lower=sub?(major?47:46):45;
     const dominant=major?[27,35,51].includes(b):[11,19].includes(b);
-    const upper=sub || dominant?55:major?54:53;
-    play(3,lower,.96,57,3+bar%5);
-    play(4,upper,1.42+tide[bar%16]*.045,70,6+(bar*3)%7);
-    play(6,lower,1.12,60,bar%5);
+    const upper=sub||dominant?55:major?54:53;
+    const energy=arc[b-1],tutti=b>=44&&b<=59;
+    if(bar===120){
+      bow(bar,0,1.32,50,93,125,66,'root');
+      bow(bar,3,.88,38,71,118,57,'join');
+      bow(bar,4,1.86,50,98,127,68,'root');
+      continue;
+    }
+    const stroke=second&&b<=3?bridge[b-1]:parts[b-1];
+    if(stroke==='stop'){
+      bow(bar,0,b===43?1.53:5.51,38,b===43?83:89,energy,61,'root');
+      continue;
+    }
+    const [d,top,end,root,a,f,lift]=strokes[stroke];
+    const shade=tutti?5:second&&b<20?-2:second?2:0;
+    const weight=tutti?65:stroke==='breath'?56:stroke==='under'?58:62;
+    bow(bar,0,d+(second?-.02:.14),38,root+shade,energy,weight,'root');
+    bow(bar,3,.975,lower,a+shade,energy,weight-5,'join');
+    bow(bar,4,top+(second?.17:.11),upper,f+shade,energy,weight-1,'top');
+    bow(bar,6,end-(second?.08:0),lower,lift+shade,energy,weight-4,'up');
   }
+  cc(cello,74,120,7.5,64);
 }
 
 // The strings damp the chords before the next wind consonant. In the
@@ -149,8 +172,9 @@ function ground({note,envelope},cello){
 function pizzicato({note},pizz){
   return (b,x,keys,v,d=1.13)=>{
     keys.forEach((k,i)=>{
-      const lag=4+(b*7+x)%5+i*4;
-      note(pizz,b,x,k,d-i*.04,v+((b+3*i)%5)-2,null,lag);
+      const lift=x===6,lean=x===4;
+      const length=lift?d-.28:lean?d-.08:d+.09;
+      note(pizz,b,x,k,length,v-(lift?4:0)-(i===0?0:2));
     });
   };
 }
@@ -168,10 +192,8 @@ function verse(start,lead,other,pl,second){
       release(b,[[0,answer?64:62,j===1?2:4,79,answer?'lean':'port']]);
       pl(b,0,answer?[58,62]:[53,57],62);
     }
-    const pickup=(second?[15,7,12,5]:[18,10,3,14])[j];
-    sing(b,[[4,74,2,83,'lean',pickup],[6,73,2,76,'legato',pickup/2]],rise);
-    const stress=second?[5,-2,-5]:[7,1,-7];
-    sing(b+1,[[0,72,triplet,81,null,stress[0]],[triplet,72,triplet,70,null,stress[1]],[2*triplet,72,triplet,78,null,stress[2]],
+    sing(b,[[4,74,2,83,'lean'],[6,73,2,76,'legato']],rise);
+    sing(b+1,[[0,72,triplet,81],[triplet,72,triplet,70],[2*triplet,72,triplet,78],
       [4,71,2,80,'legato'],[6,70,2,74,'legato']],rise);
     // Tie the eighth to its sixteenth in 6 and 66. Elsewhere the
     // two tied sixteenths leave a sixteenth rest before the next A.
@@ -265,7 +287,7 @@ function answer(b,solo,pl,varied,second){
   sing(1,[[0,62,3,81],[3,64,1,68],[4,66,2,75],[6,67,2,78]]);
   sing(2,[[0,69,1,83],[1,69,1,73],[2,69,1,77],[3,69,1,75],[4,74,2,90],
     ...(varied?[[6,73,2/3,76,'legato'],[6+2/3,74,2/3,73,'legato'],[7+1/3,73,2/3,70,'legato']]:[[6,73,2,76]])]);
-  sing(3,varied?[[0,67,6,90,'lean']]:[[0,69,.45,68,'legato'],[.45,67,5.55,87,'lean']]);
+  sing(3,varied?[[0,67,6,90,'lean']]:[[0,69,.5,68,'legato'],[.5,67,5.5,87,'lean']]);
   sing(4,[[3,71,1,73],[4,67,2,79],[6,66,2,72]]);
   sing(5,[[0,64,2,81],[2,66,1,73],[4,67,2,84],[6,69,2,88]]);
   sing(6,varied?[[0,73,1,94,'legato'],[1,71,1,84,'legato'],[2,68,1,80],[3,69,1,84],
@@ -300,17 +322,21 @@ function choir(b,tenor,bass){
   }
 }
 function create(Project){
-  const writer=score(Project,{title,bars:120,form,bpm:72,tempos:conducting(),key:'Dm',meter:[2,4]});
+  const writer=score(Project,{title,bars:120,form,bpm:72,tempos,key:'Dm',meter:[2,4]});
   const {part}=writer;
   const tone=(color,attack,release,brightness)=>({color,tone:{attack,release,brightness,resonance:0}});
-  const clarinet=part('单簧管','0:71',0,1,103,57,.24,tone('#eda968',16,123,-10));
-  const violin=part('小提琴','0:40',1,.96,96,45,.24,tone('#ee85ab',31,143,-15));
+  const clarinet=part('单簧管','0:71',0,1,103,57,.24,tone('#eda968',30,202,-11));
+  const violin=part('小提琴','0:40',1,.96,96,45,.24,tone('#ee85ab',36,202,-15));
   const flute=part('长笛','0:73',2,.95,98,75,.26,tone('#73cfc4',13,114,-7));
   const oboe=part('双簧管','0:68',3,.96,102,70,.23,tone('#afa3ed',6,103,-4));
   const bassoon=part('巴松管','0:70',4,.99,101,78,.18,tone('#c2cd75',7,112,-4));
   const pizz=part('弦乐拨奏','0:45',5,.96,83,52,.16,tone('#7baaf0',0,148,-2));
-  const cello=part('大提琴','0:42',6,.99,105,66,.15,tone('#d89377',12,112,-3));
-  for(const [bar,level] of [[4,82],[20,80],[28,81],[44,80],[60,88],[64,82],[80,80],[88,82],[104,80],[119,88]]){
+  const cello=part('大提琴','0:42',6,.99,94,66,.22,tone('#d89377',43,337,-2));
+  const hair=part('低弦轻弓','0:44',7,.99,75,60,.20,tone('#c5a17a',3,196,2));
+  for(const [bar,level] of [[4,51],[20,54],[28,50],[44,55],[60,64],[64,48],[80,51],[88,49],[104,57],[119,66]]){
+    writer.cc(hair,7,bar,0,level);
+  }
+  for(const [bar,level] of [[4,76],[20,75],[28,76],[44,74],[60,79],[64,77],[80,75],[88,76],[104,74],[119,83]]){
     writer.cc(cello,7,bar,0,level);
   }
   // The chorus marked pp leggiero sits behind the sustained calls on
@@ -322,7 +348,7 @@ function create(Project){
   ])for(const [bar,value] of points)writer.cc(t,7,bar,0,value);
   const [cl,vn,fl,ob,bs]=[clarinet,violin,flute,oboe,bassoon].map(t=>player(writer,t));
   const pl=pizzicato(writer,pizz);
-  ground(writer,cello);
+  ground(writer,cello,hair);
   for(const shift of [0,60]){
     const second=shift===60,solo=second?vn:cl,partner=second?cl:vn;
     verse(4+shift,solo,second?ob:vn,pl,second);

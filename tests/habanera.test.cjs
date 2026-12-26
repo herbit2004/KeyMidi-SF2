@@ -6,7 +6,7 @@ const Midi=require('../js/midi'),Clips=require('../js/clips'),Sections=require('
 const SF2=require('../js/sf2'),score=require('../js/habanera'),serialize=require('../tools/score.cjs');
 const file=fs.readFileSync(path.join(__dirname,'../songs/habanera.json'),'utf8');
 const p=P.parse(JSON.parse(file)),clock=P.clock(p),performance=E.compile(p);
-const [cl,vn,fl,ob,bs,pizz,cello]=p.tracks;
+const [cl,vn,fl,ob,bs,pizz,cello,bows]=p.tracks;
 const bar=b=>2*(b-1),tick=q=>Math.round(q*p.ppq),end=bar(121);
 const notes=(t,b,stop=b+1)=>t.notes.filter(n=>n.startTime>=bar(b)&&n.startTime<bar(stop));
 const pitches=(...args)=>notes(...args).map(n=>n.midiNote);
@@ -32,7 +32,7 @@ test('Habanera · 1875 年初版的两段主歌、合唱复唱和三次调号变
 });
 
 test('Habanera · 附点低音、第二拍弱起、半音三连音和换气',()=>{
-  for(const t of p.tracks.slice(0,-1))assert.equal(notes(t,1,4).length,0);
+  for(const t of p.tracks.slice(0,6))assert.equal(notes(t,1,4).length,0);
   for(const b of [1,2,3,4,12,64,72]){
     const line=notes(cello,b);
     assert.deepEqual(line.map(n=>n.midiNote),[38,45,53,45]);
@@ -108,11 +108,11 @@ test('Habanera · 独唱与合唱交错，第二回应上行，保留两种华�
   assert.ok(p.tracks.every(t=>t.notes.at(-1).endTime<end));
 });
 
-test('Habanera · 七轨逐音匹配 TimGM，片段完整且换段时复位弯音和颤音',()=>{
+test('Habanera · 八轨逐音匹配 TimGM，片段完整且换段时复位弯音和颤音',()=>{
   const data=fs.readFileSync(path.join(__dirname,'../assets/TimGM6mb.sf2'));
   const sf=new SF2(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength));
   assert.deepEqual(p.tracks.map(t=>[t.channel,t.patch]),
-    [[0,'0:71'],[1,'0:40'],[2,'0:73'],[3,'0:68'],[4,'0:70'],[5,'0:45'],[6,'0:42']]);
+    [[0,'0:71'],[1,'0:40'],[2,'0:73'],[3,'0:68'],[4,'0:70'],[5,'0:45'],[6,'0:42'],[7,'0:44']]);
   assert.equal(new Set(p.tracks.map(t=>t.color)).size,p.tracks.length);
   for(const t of p.tracks){
     assert.equal(t.fontId,'builtin');
@@ -152,7 +152,7 @@ for(const format of [0,1])test('Habanera · SMF '+format+' 两次往返保留音
     const {project:q,warnings}=Midi.read(Midi.write(current,format).buffer,p.title);
     assert.deepEqual(warnings,[]);
     const read=P.clock(q);
-    assert.deepEqual([q.key,q.beatsPerMeasure,q.denominator,q.tracks.length],['Dm',2,4,7]);
+    assert.deepEqual([q.key,q.beatsPerMeasure,q.denominator,q.tracks.length],['Dm',2,4,8]);
     assert.deepEqual(keys(read),keys(clock));
     assert.deepEqual(Sections.passages(q,end),p.sections);
     assert.equal(E.compile(q).end,end);
@@ -184,5 +184,42 @@ test('Habanera · 轻声应答退后，第二遍呼吸和速度独立，长音�
       assert.ok(expression.length>=3);
       assert.ok(Math.max(...expression.map(e=>e.value))>expression.at(-1).value);
     }
+  }
+});
+
+test('Habanera · 同一舞步三种收弓，低弦只托住大提琴，进主歌后留出弱拍',()=>{
+  const first=[1,2,3].map(b=>notes(cello,b));
+  for(let i=0;i<4;i++){
+    const attacks=first.map(row=>row[i]);
+    assert.equal(new Set(attacks.map(n=>tick(n.endTime-n.startTime))).size,i===1?1:3);
+    assert.ok(new Set(attacks.map(n=>n.velocity)).size>1);
+  }
+  const lane=performance.lanes.get(cello);
+  for(const n of cello.notes){
+    const {cc,bend}=lane.at(n.endTime);
+    assert.equal(bend,0);
+    assert.equal(cc[1]??0,0);
+    if([38,45].includes(n.midiNote))assert.equal(lane.at(n.startTime).bend,0);
+    if(n.midiNote>=53){
+      assert.equal(lane.at(n.startTime).bend,0);
+      const crest=lane.at((n.startTime+n.endTime)*.5);
+      assert.ok(crest.cc[11]>cc[11]+15);
+      assert.ok(crest.cc[74]>cc[74]);
+    }
+  }
+  assert.ok(at(bows,1).cc[7]>at(bows,4).cc[7]+20);
+  assert.ok(at(bows,60).cc[7]>at(bows,64).cc[7]+10);
+  assert.deepEqual(pitches(bows,1),[38,45,53,45]);
+  assert.deepEqual(pitches(bows,4),[38,53]);
+  for(const n of bows.notes){
+    const partner=cello.notes.find(c=>c.midiNote===n.midiNote&&c.startTime<=n.startTime&&c.endTime>=n.endTime);
+    assert.ok(partner&&tick(n.startTime)===tick(partner.startTime));
+  }
+  assert.equal(lane.at(end).cc[74],64);
+  for(const part of [cello,bows,pizz]){
+    for(const n of part.notes)assert.ok([0,360,480,720].includes(tick(n.startTime)%960));
+  }
+  for(const ch of [cl,vn,fl,ob,bs]){
+    assert.ok(ch.notes.every(n=>tick(n.startTime)%40===0||tick(n.startTime)%60===0),'连音和三连音共用完整时值');
   }
 });
