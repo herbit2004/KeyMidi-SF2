@@ -275,11 +275,11 @@ const Lanes=(()=>{
   }
   function hit(r,p){
     let best,distance=11;
-    const handles=r.handles||[];
-    for(let i=E.upper(handles,p.x-distance,'x');i<handles.length;i++){
+    const handles=r.handles||[],x=p.x+(r.sheet?.ready?(r.left-r.sheet.left)*r.ppb:0);
+    for(let i=E.upper(handles,x-distance,'x');i<handles.length;i++){
       const q=handles[i];
-      if(q.x>p.x+distance)break;
-      const d=Math.hypot(p.x-q.x,p.y-q.y);
+      if(q.x>x+distance)break;
+      const d=Math.hypot(x-q.x,p.y-q.y);
       if(d<distance){distance=d;best=q.e;}
     }
     return best;

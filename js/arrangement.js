@@ -3,6 +3,13 @@
 const Arrangement=(()=>{
   const panel=$('clipsPane'),canvas=$('clipCanvas'),ctx=canvas.getContext('2d'),rail=$('tracks');
   const status=$('clipStatus'),scroll=$('clipScroll'),head=$('clipHead');
+  const camera=new TimelineFollow(),sheet=new TimeSurface(),back=$('returnHead');
+  back.onclick=()=>{
+    const now=performance.now();
+    if(visible())camera.resume(left,now);
+    else roll.camera.resume(roll.left,now);
+    back.hidden=true;
+  };
   let indexes=new Map(),rows=new Map(),picked=[],clipboard=[],left=0,ppb=40,width=0,height=0,bar=27,lane=64,bottom=0;
   let end=16,session=null,drag=null,hover=null,manual=false,drawing=0;
   const visible=()=>!panel.hidden && $('stage').hidden;
@@ -38,7 +45,7 @@ const Arrangement=(()=>{
   // The instrument list owns scrolling. Both columns share physical row
   // heights, including fractional CSS pixels. Never snap or pad the rail.
   let target=null;
-  function align(focus=false){
+  function align(focus=false,paint=true){
     if(!visible() || !rail.clientHeight || !lane || drag)return;
     const count=s.p.tracks.length;
     if(focus){
@@ -50,7 +57,7 @@ const Arrangement=(()=>{
     const last=Math.min(count,Math.ceil((rail.scrollTop+rail.clientHeight-.25)/lane));
     const text=first+'–'+last+' / '+count;
     if($('clipPage').textContent!==text)$('clipPage').textContent=text;
-    schedule();
+    if(paint)schedule();
   }
   function settle(){if(visible())align();}
   function highlight(t){
@@ -74,7 +81,7 @@ const Arrangement=(()=>{
     bar=parseFloat(getComputedStyle(panel).getPropertyValue('--clipRuler'))||27;
     bottom=Math.max(bar,height-$('clipFooter').offsetHeight);
     lane=parseFloat(getComputedStyle(rail.firstElementChild||rail).height)||64;
-    if(!sliding && !$('effects').classList.contains('rackSliding'))align();
+    if(!sliding && !$('effects').classList.contains('rackSliding'))align(false,false);
     if(!manual && (width!==oldWidth || !$('effects').classList.contains('rackSliding')))fit();else draw();
   }
   function fit(){
@@ -85,7 +92,9 @@ const Arrangement=(()=>{
     if(px<12||px>width-12)px=width/2;
     const keep=beat(px);
     manual=true;ppb=bound(ppb*factor,.00001,360);
-    left=Math.max(0,keep-(px-12)/ppb);draw();
+    left=Math.max(0,keep-(px-12)/ppb);
+    if(s.beat<left || s.beat>left+span())camera.hold(s);
+    draw();
   }
   // Resolve project text separately so a custom clip or instrument name
   // that matches a menu action is never treated as an interface string.
@@ -104,8 +113,7 @@ const Arrangement=(()=>{
     else if(n===1)label(displayMarker(solo.name)+'　'+I18n.t(formatted(solo.start)+' – '+formatted(solo.end)+' 拍　·　'+solo.notes.length+' 音符　'+solo.events.length+' 事件'));
     else label(I18n.t('已选 '+n+' 个片段 · '+formatted(Clips.duration(Clips.bounds(picked)))+' 拍'));
   }
-  function grid(){
-    const c=ctx;
+  function grid(c){
     c.fillStyle='#1d1e24';c.fillRect(0,0,width,bar);
     const last=left+span()+12/ppb;
     c.textBaseline='middle';c.font='11px system-ui';c.textAlign='left';
@@ -128,8 +136,8 @@ const Arrangement=(()=>{
       c.fillStyle='#c0a6ff';c.fillRect(x(range.start),bar-3,ppb*(range.end-range.start),3);
     }
   }
-  function paint(u,index,selected,ghost=false){
-    const c=ctx,t=atIndex(index);
+  function paint(u,index,selected,ghost=false,c=ctx){
+    const t=atIndex(index);
     if(!t)return;
     const top=y(index)+4,h=lane-8,l=x(u.start),w=Math.max(2,ppb*Clips.duration(u)-2);
     if(l>width || l+w<0)return;
@@ -179,13 +187,35 @@ const Arrangement=(()=>{
     }
     return p;
   }
-  function draw(){
-    if(!visible() || !width || !height)return;
-    const c=ctx;
+  function limits(){
     const max=Math.max(end+4,span()*.5+end,s.beat+4);
     left=bound(left,0,Math.max(0,max-span()));
-    scroll.max=Math.max(.001,max-span());scroll.value=left;
-    c.clearRect(0,0,width,height);grid();
+    if(Math.abs(+scroll.max-Math.max(.001,max-span()))>1e-7)scroll.max=Math.max(.001,max-span());
+    scroll.value=left;
+  }
+  function draw(){
+    sheet.ready=false;
+    if(!visible() || !width || !height)return;
+    limits();
+    if(s.running && manual && !drag && !Motion.sizing() && !Motion.docking() && canvas.width<12000)pan();
+    else{
+      if(!s.running && sheet.source.width>1)sheet.clear();
+      plot(ctx);
+    }
+    cursor();
+  }
+  function pan(){
+    if(!sheet.contains(left,ppb) || sheet.top!==rail.scrollTop){
+      sheet.render(canvas,width,height,left,ppb,(c,expanded)=>{
+        const original=width;
+        try{width=expanded;plot(c);}finally{width=original;}
+      });
+      sheet.top=rail.scrollTop;
+    }
+    sheet.show(ctx,left,0,true);
+  }
+  function plot(c){
+    c.clearRect(0,0,width,height);grid(c);
     c.save();c.beginPath();c.rect(0,bar,width,Math.max(0,bottom-bar));c.clip();
     const first=Math.max(0,Math.floor(rail.scrollTop/lane));
     const chosen=new Set(picked);
@@ -194,10 +224,10 @@ const Arrangement=(()=>{
       if(t===s.current){c.fillStyle=color(t,'08');c.fillRect(0,y(i),width,lane);}
       c.fillStyle='#ffffff0e';c.fillRect(0,y(i)+lane-1,width,1);
       const view=indexes.get(t)?.between(left-16/ppb,left+span()+12/ppb) || rows.get(t) || [];
-      for(const u of view)paint(u,i,chosen.has(u));
+      for(const u of view)paint(u,i,chosen.has(u),false,c);
     }
     if(drag?.shapes)for(const u of drag.shapes)paint(u,u.index,true,true);
-    c.restore();cursor();
+    c.restore();
   }
   function schedule(){
     if(!drawing && visible())drawing=requestAnimationFrame(()=>{drawing=0;draw();});
@@ -207,12 +237,18 @@ const Arrangement=(()=>{
     head.hidden=px<0||px>width;
     head.style.transform='translateX('+px+'px)';
   }
-  function follow(b,seek=false){
-    if(!visible())return;
-    if((s.running || seek) && !drag && (b<left || b>left+span())){
-      left=Math.max(0,b-span()*.12);
+  function follow(b,seek=false,now=performance.now()){
+    if(!visible() || !width || !height)return;
+    if(seek)camera.reset();
+    if(!manual && !s.recording){back.hidden=true;cursor(b);return;}
+    const next=camera.step(s,b,left,span(),now,!!drag,!Motion.enabled());
+    if(back.hidden===camera.manual)back.hidden=!camera.manual;
+    if((s.running || seek) && !drag && Math.abs(next-left)>1e-7){
+      left=next;
       if(s.recording)end=Math.max(end,b+span());
-      schedule();
+      if(s.running && manual && !Motion.sizing() && !Motion.docking()){
+        limits();pan();
+      }else if(seek || manual || s.recording)draw();
     }
     cursor(b);
   }
@@ -223,32 +259,39 @@ const Arrangement=(()=>{
     tools();settle();schedule();
   }
   function parts(on){
-    if(on && !panel.hidden)open(false);
+    if(!panel.hidden)return on?open(false,true):undefined;
+    if(roll.parts.on!==on)Motion.switchPlot(()=>chooseParts(on));
+  }
+  function chooseParts(on){
     roll.parts.open(on);
     active($('partView'),on);
     $('partView').title=on?'返回叠加卷帘':'分轨卷帘 · 按音轨分行编辑音符';
     roll.canvas.setAttribute('aria-label',on?'分轨卷帘，单击选择音轨，双击空白添加音符，滚动左侧小键盘改变音域':'钢琴卷帘，点击时间尺定位，拖动框选，双击空白添加音符');
   }
-  function open(on){
+  function open(on,split=false){
     if(panel.hidden!==on)return;
+    Motion.switchPlot(()=>show(on,split));
+  }
+  function show(on,split){
+    if(panel.hidden!==on)return;
+    back.hidden=true;camera.reset();roll.camera.reset();
     if(roll.down)roll.cancel();
     drag=null;
     highlight(null);
     $('score').classList.toggle('clipsMode',on);
-    roll.suspended=on;
-    if(on && roll.parts.on)parts(false);
+    roll.suspended=true;
+    if(roll.parts.on!==split)chooseParts(split);
     panel.hidden=!on;$('clipTools').hidden=!on;
     active($('clipView'),on);
     if(on){
       rebuild([]);
-      manual=false;measure();align(true);
       const t=s.current;
       if(s.selected.size)picked=rows.get(t).filter(c=>c.notes.some(n=>s.selected.has(n)));
-      tools();draw();
+      tools();measure();
     }else{
-      roll.resize();roll.draw();placeTool();
+      roll.suspended=false;
+      roll.resize();placeTool();
     }
-    Motion.switchPlot(on?panel:roll.canvas);
   }
   function run(op,opt={},units=picked){
     if(s.recording||drag)return;
@@ -436,7 +479,7 @@ const Arrangement=(()=>{
     if(drag)return;
     if(e.ctrlKey || e.metaKey)zoom(Math.exp(-bound(e.deltaY,-80,80)*.008),hit(e).px);
     else if(e.shiftKey || Math.abs(e.deltaX)>Math.abs(e.deltaY) || rail.scrollHeight<=rail.clientHeight){
-      left+=((e.shiftKey?e.deltaY:0)||e.deltaX||e.deltaY)/ppb;manual=true;draw();
+      camera.hold(s);left+=((e.shiftKey?e.deltaY:0)||e.deltaX||e.deltaY)/ppb;manual=true;draw();
     }else{
       rail.scrollTop+=e.deltaY*(e.deltaMode===1?18:e.deltaMode===2?bottom-bar:1);
       schedule();
@@ -446,7 +489,7 @@ const Arrangement=(()=>{
   canvas.addEventListener('pointerleave',()=>highlight(null));
   $('clipLocate').onclick=()=>align(true);
   new ResizeObserver(settle).observe(rail);
-  scroll.oninput=()=>{left=+scroll.value;manual=true;draw();};
+  scroll.oninput=()=>{camera.hold(s);left=+scroll.value;manual=true;draw();};
   scroll.onchange=()=>scroll.blur();
   $('partView').onclick=()=>parts(!roll.parts.on);
   $('clipView').onclick=()=>open(panel.hidden);
@@ -456,7 +499,7 @@ const Arrangement=(()=>{
   $('clipCycle').onclick=loop;
   $('clipJoin').onclick=()=>run('join');
   $('clipMore').onclick=()=>menuAt($('clipMore'));
-  new ResizeObserver(measure).observe(panel);
+  new ResizeObserver(()=>{if(width!==panel.clientWidth || height!==panel.clientHeight)measure();}).observe(panel);
   function key(e,command){
     if(!visible() || s.recording)return false;
     if(drag){if(e.code==='Escape')finish(null,true);return true;}

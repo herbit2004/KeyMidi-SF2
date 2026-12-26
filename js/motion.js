@@ -252,10 +252,58 @@ const Motion=(()=>{
     run(layer,[{...origin,opacity:1,transform:'scaleY(1)'},{...origin,opacity:0,transform:'scaleY('+factor+')'}],185,()=>{layer.remove();lastPlot=null;});
     run(c,[{...origin,opacity:.5,transform:'scaleY('+(1/factor)+')'},{...origin,opacity:1,transform:'scaleY(1)'}],230);
   }
-  function switchPlot(target){
+  // All score views have one physical viewport. Keep the stationary
+  // controls live. Blend the actual outgoing pixels (including an
+  // interrupted blend) instead of making a stop at an intermediate view.
+  function switchPlot(change){
+    const shell=$('rollPane'),tools=document.querySelector('.toolbar');
+    const clip=!$('clipsPane').hidden,source=$(clip?'clipCanvas':'roll');
+    if(!enabled() || !source.clientWidth || !source.clientHeight){
+      if(lastPlot)cancel(lastPlot);
+      change();return;
+    }
+    const children=[...tools.children].filter(el=>!el.classList.contains('spacer'));
+    const old=children.map(rect),bounds=rect(tools),view=rect(shell);
+    const layer=document.createElement('canvas');
+    layer.className='plotPrevious';layer.setAttribute('aria-hidden','true');
+    const ratio=Math.min(2,source.width/source.clientWidth);
+    layer.width=Math.round(shell.clientWidth*ratio);layer.height=Math.round(shell.clientHeight*ratio);
+    const p=layer.getContext('2d');
+    const copy=(el,b)=>{
+      if(!b)return;
+      p.globalAlpha=b.opacity;
+      p.drawImage(el,(b.x-view.x)*layer.width/view.w,(b.y-view.y)*layer.height/view.h,
+        b.w*layer.width/view.w,b.h*layer.height/view.h);
+    };
+    copy(source,rect(source));
+    if(lastPlot){copy(lastPlot,rect(lastPlot));cancel(lastPlot);}
+    for(const el of children)cancel(el);
     cancel($('roll'));cancel($('clipsPane'));
-    if(lastPlot)cancel(lastPlot);
-    if(enabled())run(target,[{opacity:.25,transform:'translateY(4px)'},{opacity:1,transform:'none'}],175);
+    change();
+    const next=children.map(rect);
+    const swapping=clip!==!$('clipsPane').hidden;
+    if(swapping){
+      // Read both layouts before starting anything. Outgoing buttons are
+      // out of flow, inert and never cloned, so rapid clicks can reverse.
+      children.forEach((el,i)=>{
+        const a=old[i],b=next[i];
+        if(a && !b){
+          for(const [key,v] of Object.entries({x:a.x-bounds.x,y:a.y-bounds.y,width:a.w,height:a.h}))
+            el.style.setProperty('--plot-'+key,v+'px');
+          el.classList.add('plotExit');el.inert=true;
+          run(el,[{opacity:a.opacity,translate:'0 0'},{opacity:0,translate:'0 -4px'}],125,()=>{
+            el.classList.remove('plotExit');el.inert=false;
+            for(const key of ['x','y','width','height'])el.style.removeProperty('--plot-'+key);
+          });
+        }else if(b && !a){
+          run(el,[{opacity:0,translate:'0 4px'},{opacity:0,offset:.16},{opacity:b.opacity,translate:'0 0'}],210);
+        }else if(b && a && Math.abs(a.x-b.x)+Math.abs(a.y-b.y)+Math.abs(a.opacity-b.opacity)>.001){
+          run(el,[{opacity:a.opacity,translate:(a.x-b.x)+'px '+(a.y-b.y)+'px'},{opacity:b.opacity,translate:'0 0'}],215);
+        }
+      });
+    }
+    lastPlot=layer;shell.append(layer);
+    run(layer,[{opacity:1},{opacity:0}],225,()=>{layer.remove();if(lastPlot===layer)lastPlot=null;},'cubic-bezier(.32,0,.18,1)');
   }
   function settleForEditing(){
     cancel($('clipsPane'));

@@ -16,7 +16,9 @@ window.workflow=async report=>{
   const key=(code,mods={})=>document.body.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true,...mods}));
   const rail9=$('tracks');
   const row=()=>rail9.firstElementChild.getBoundingClientRect().height;
-  rail9.scrollTop=34;
+  await frame();
+  rail9.scrollTop=34;const at=rail9.scrollTop;
+  report('进入片段前 '+at+' px · '+rail9.children.length+' 轨');
   $('clipView').click();await Motion.settled();await frame();await wait(200);
   const visibleRail=()=>rail9.getBoundingClientRect(),score=()=>$('clipCanvas').getBoundingClientRect();
   const checkRows=label=>{
@@ -27,7 +29,8 @@ window.workflow=async report=>{
   };
   const starts=()=>Math.abs(rail9.firstElementChild.getBoundingClientRect().top-visibleRail().top)<1.5 && rail9.scrollTop===0;
   checkRows('切换时');
-  assert(starts() && rail9.scrollTop===0,'片段首轨切换时被裁切');
+  assert(at>0 && Math.abs(rail9.scrollTop-at)<.5,'切换视图时改变了用户的滚动位置 '+at+' → '+rail9.scrollTop);
+  $('clipLocate').click();await frame();assert(starts(),'主动定位后片段首轨被裁切');
   assert(Math.abs(visibleRail().top-document.querySelector('.trackHead').getBoundingClientRect().bottom)<1.5,'左栏保留了对齐留白');
   rail9.scrollTop=row()*1.56;await wait(210);
   assert(Math.abs(rail9.scrollTop-row()*1.56)<1,'滚动后强制凑齐整行');

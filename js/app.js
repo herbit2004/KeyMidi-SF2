@@ -387,7 +387,7 @@ sectionJump.onkeydown=e=>{
   jumpMenu(sectionJump);
   if(!menu.hidden)(menu.querySelector('[aria-current]')||menu.querySelector('button'))?.focus();
 };
-function updateHead(){
+function updateHead(at=s.beat,now=performance.now()){
   const remaining=s.counting?Math.max(1,Math.ceil((s.anchorTime-audio.ctx.currentTime)/s.countStep-1e-8)):0;
   if(remaining!==updateHead.last){
     updateHead.last=remaining;
@@ -399,10 +399,10 @@ function updateHead(){
   // Recording and range loops have their own, possibly longer, timelines.
   const ppq=s.p.ppq,map=s.clock;
   const ending=s.running && !s.recording && !s.cycling;
-  const b=ending?Math.min(s.beat,Math.max(0,s.length-1e-8)):s.beat;
+  const b=ending?Math.min(at,Math.max(0,s.length-1e-8)):at;
   const tick=Math.round(b*ppq);
   const posInfo=map.locate((ending?Math.max(0,Math.min(tick,Math.ceil(s.length*ppq-1e-8)-1)):tick)/ppq);
-  Arrangement.follow(b);RecordUI.badge();updateSection(b);
+  Arrangement.follow(b,false,now);RecordUI.badge();updateSection(b);
   const pos=pad(posInfo.bar,3)+'.'+pad(posInfo.part)+'.'+pad(posInfo.tick,3);
   const meter=map.meter(b),tempo=map.tempo(b);
   const bpm=+tempo.bpm.toFixed(3);
@@ -489,7 +489,7 @@ function render(){
     $('patchNo').textContent=substitute?'GM 代奏 · 原 '+s.current.patch:(missing?'待重连 · ':'')+(fallback?'内置 · ':'')+'BANK '+pad(+s.current.patch.split(':')[0],3)+'   PATCH '+pad(+s.current.patch.split(':')[1],3);
     $('patchName').title=fontFor(s.current.patch)?.filename || '未找到音色';
     refreshKeyRanges();
-    renderTracks();
+    renderTracks(dirty.has('track') && !dirty.has('init') && !dirty.has('project'));
     lastKeys='';
   }
   if(velocity && !full){
@@ -525,9 +525,10 @@ let raf=0, recordFrame=0;
 function frame(now){
   raf=0;
   if(!s.running)return;
-  if($('stage').hidden)roll.follow();
-  updateHead();
+  const beat=s.beat;
   refreshLights();
+  if($('stage').hidden)roll.follow(beat,now);
+  updateHead(beat,now);
   if(s.recording && now-recordFrame>32){
     recordFrame=now;
     const pos=s.beat;
@@ -606,7 +607,10 @@ function refreshLights(force=false){
     active($('pedal'),s.pedals.size);
     roll.playNotes=new Set(heard.map(e=>e.n));
     roll.playKeys=new Set([...liveSet,...playSet]);
-    if(changed && $('stage').hidden)roll.draw();
+    if(changed && $('stage').hidden){
+      if(s.running)roll.lightDirty=true;
+      else roll.draw();
+    }
   }
   const sounding=new Set([...live.map(k=>k.track),...heard.map(e=>e.t)]);
   const tracks=s.p.tracks.map(t=>sounding.has(t)?1:0).join('');
@@ -644,15 +648,32 @@ function offerTrackHint(el,t){
 window.addEventListener('scroll',clearTrackHint,true);
 window.addEventListener('resize',clearTrackHint);
 window.addEventListener('blur',clearTrackHint);
-function renderTracks(){
+function renderTracks(selectionOnly=false){
   lastPlay='';
   clearTrackHint();
   roll.hotTrack=null;
   const box=$('tracks'), scroll=box.scrollTop;
+  // Retain the pointed or focused node while switching instruments. Its
+  // buttons, playing indicator and colour transitions can finish in place.
+  if(selectionOnly && box.children.length===s.p.tracks.length &&
+    s.p.tracks.every((t,i)=>box.children[i].sourceTrack===t)){
+    for(const el of box.children){
+      const selected=el.sourceTrack===s.current;
+      if(el.classList.contains('current')===selected)continue;
+      const name=el.querySelector('.trackName');
+      const initial=Motion.enabled()?parseFloat(getComputedStyle(name).fontSize):0;
+      el.classList.toggle('current',selected);
+      if(initial){
+        const factor=initial/parseFloat(getComputedStyle(name).fontSize);
+        if(factor!==1)name.animate([{scale:String(factor)},{scale:'1'}],{duration:205,easing:'cubic-bezier(.22,.75,.24,1)'});
+      }
+    }
+    return;
+  }
   box.replaceChildren();
   s.p.tracks.forEach((t,i)=>{
     const el=document.createElement('div');
-    el.dataset.index=i;
+    el.dataset.index=i;el.sourceTrack=t;
     el.className='track'+(t===s.current?' current':'')+(t.visible?'':' invisible');
     el.style.setProperty('--track',t.color);
     el.classList.toggle('unlinked',!!needsBank(t));

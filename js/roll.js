@@ -45,6 +45,8 @@ class PianoRoll {
     this.ruler=40;this.band=14;
     this.gutter=50;
     this.notes=[];
+    this.camera=new TimelineFollow();
+    this.sheet=new TimeSurface();
     this.auto=true;
     this.down=null;
     this.parts=typeof TrackRoll==='undefined'?null:new TrackRoll(this);
@@ -208,12 +210,14 @@ class PianoRoll {
       const ref=this.left+(origin-this.gutter)/this.ppb;
       this.ppb=bound(this.ppb*factor,.001,750);
       this.left=ref-(origin-this.gutter)/this.ppb;
+      if(point && (this.s.beat<this.left || this.s.beat>this.left+this.visible))this.camera.hold(this.s);
     }
     this.draw();
   }
   scrollbar(box,vertical){
     let start;
     box.onpointerdown=e=>{
+      if(!vertical)this.camera.hold(this.s);
       const r=box.getBoundingClientRect(), length=vertical?r.height:r.width;
       const pos=vertical?e.clientY:e.clientX;
       if(e.isTrusted)box.setPointerCapture(e.pointerId);
@@ -238,14 +242,102 @@ class PianoRoll {
     box.onpointerup=box.onpointercancel=()=>start=null;
   }
   draw(){
-    if(this.suspended)return;
+    if(this.suspended || !this.w || !this.h)return;
+    this.sheet.ready=false;
+    this.updatePitches();
+    this.parts?.on && this.parts.layout();
+    this.left=bound(this.left,0,Math.max(0,this.total-this.visible));
+    if(this.canScroll())this.scrollScene();
+    else{
+      if(!this.s.running && this.sheet.source.width>1)this.sheet.clear();
+      this.plot();
+      this.bars();
+    }
+    this.cursor();
+  }
+  canScroll(){
+    return this.s.running && !this.down && !Motion.sizing() && !Motion.docking() &&
+      this.canvas.width>0 && this.canvas.height>0 && this.canvas.width<12000;
+  }
+  scrollScene(){
+    const {ctx:c,s,gutter:g,sheet}=this;
+    if(!sheet.contains(this.left,this.ppb) || sheet.timeline!==s.timeline || this.highlight && sheet.key!==s.key){
+      // A view object isolates the overdraw width from the actual zoom,
+      // scrollbar range and pointer geometry. Its pitch index is shared.
+      sheet.render(this.canvas,this.w,this.h,this.left,this.ppb,(ctx,w)=>{
+        const view=Object.create(this);
+        Object.assign(view,{ctx,w,baking:true,playKeys:new Set(),playNotes:null});
+        view.plot();
+        this.notes=view.notes;this.stems=view.stems;this.curvePlot=view.curvePlot;this.handles=view.handles;
+        this.center=view.center;
+      });
+      sheet.timeline=s.timeline;sheet.key=s.key;
+    }
+    sheet.show(c,this.left,g);
+    this.sounding();
+    this.bars();
+    this.lightDirty=false;
+  }
+  sounding(){
+    const {ctx:c,s,gutter:g,w,ruler:r}=this,active=s.current;
+    const parts=this.parts?.on?this.parts:null;
+    const line=(x,y,xx,yy,color)=>{
+      c.fillStyle=color;c.fillRect(Math.floor(x),Math.floor(y),Math.max(1,xx-x),Math.max(1,yy-y));
+    };
+    const lit=new Set();
+    c.save();c.beginPath();c.rect(0,r,w,this.height);c.clip();
+    const key=(t,pitch)=>{
+      const part=parts?.byTrack.get(t);
+      if(parts && !part?.visible)return;
+      const y=this.y(pitch,t),row=part?.row||this.row;
+      if(!Number.isFinite(y) || y+row<r || y>r+this.height)return;
+      const id=parts?part.i*128+pitch:pitch;
+      if(lit.has(id))return;
+      lit.add(id);
+      const keys=parts?parts.keys:g;
+      const tone=NoteInk.tint(t.color);
+      c.fillStyle=tone.ice+'12';c.fillRect(g,y,w-g,row);
+      c.fillStyle=tone.ice;c.fillRect(g-keys,Math.floor(y),keys-1,Math.max(1,Math.floor(y+row)-Math.floor(y)-1));
+      if(!parts || row>=9){
+        c.fillStyle='#121927';c.font='600 '+bound(Math.floor(row*.77),9,12)+'px ui-monospace, monospace';
+        c.textAlign='center';c.textBaseline='middle';
+        c.fillText(Project.noteName(pitch),g-keys*.5,y+row*.5,keys-2);
+      }else{c.fillStyle=tone.body;c.fillRect(0,y,4,row);}
+    };
+    for(const {track,pitch} of s.live.values())key(track,pitch);
+    if(this.playNotes)for(const n of this.playNotes){
+      const t=s.owners.get(n);
+      if(t?.visible)key(t,n.midiNote);
+    }
+    c.beginPath();c.rect(g,r,w-g,this.height);c.clip();
+    if(this.playNotes)for(const n of this.playNotes){
+      const t=s.owners.get(n),part=parts?.byTrack.get(t);
+      if(!t?.visible || parts && !part?.visible || n.startTime>this.left+this.visible || n.endTime<this.left)continue;
+      const x=this.x(n.startTime),y=this.y(n.midiNote,t),row=part?.row||this.row;
+      if(y+row<r || y>r+this.height)continue;
+      const width=Math.max(4,(n.endTime-n.startTime)*this.ppb-1.6);
+      const lane=s.automation.lanes.get(t);
+      const focus=t===active && this.lane && ['cc','pressure','poly'].includes(Lanes.active.type)?Lanes.active:undefined;
+      this.glyph(c,n,t,x,y,width,row,parts,active,s.selected.has(n),1,lane,focus,NoteInk.tint(t.color),line);
+    }
+    c.restore();
+    if(this.lane && !Lanes.custom() && this.playNotes?.size){
+      c.fillStyle='#fff';
+      for(const n of this.playNotes){
+        const x=this.x(n.startTime)+2;
+        if(x<g || x>w || (!s.selected.has(n) && s.owners.get(n)!==active))continue;
+        c.beginPath();c.arc(x,this.h-4-(this.laneHeight-10)*n.velocity/127,3,0,Math.PI*2);c.fill();
+      }
+    }
+  }
+  plot(){
     this.updatePitches();
     const {s,ctx:c,w,h,row,gutter:g,ruler:r}=this;
     if(!w || !h)return;
     const bottom=h-this.laneHeight;
     const parts=this.parts?.on?this.parts:null;
     parts?.layout();
-    this.left=bound(this.left,0,Math.max(0,this.total-this.visible));
+    if(!this.baking)this.left=bound(this.left,0,Math.max(0,this.total-this.visible));
     const half=this.height/row/2;
     const count=this.pitchCount;
     this.center=half*2>=count?(count-1)/2:bound(this.center,half-.5,count-.5-half);
@@ -267,7 +359,7 @@ class PianoRoll {
       }
     }
     const current=ranges.length?Creative.scale(s.key):null;
-    if(parts)parts.draw(c,ranges);
+    if(parts)parts.draw(c,ranges,this);
     else for(let i=Math.min(count-1,Math.ceil(this.top));i>=Math.max(0,this.top-2*half-1);i--){
       const pitch=this.pitches?this.pitches[i]:i;
       const y=Math.floor(this.y(pitch)),end=Math.floor(this.ruler+(this.top-i+.5)*row);
@@ -374,61 +466,7 @@ class PianoRoll {
         if(showStems && (t===active || chosen))this.stems.push({x:x+2,y:h-4-(this.laneHeight-10)*n.velocity/127,t,n});
         if(y+row<r || y>bottom)continue;
         this.notes.push({x,y,width,n,t,row});
-        const prominent=parts || t===active || chosen || this.hotTrack===t;
-        const space=prominent?.68:Math.min(row*.31,2.8);
-        const height=Math.max(2,(row-space)*NoteInk.weight(n.velocity));
-        const profile=NoteInk.read(lane,n,focus);
-        const first=profile.points[0],cy=y+row*.5,left=x+.8;
-        const at=b=>(b-n.startTime)*width/(n.endTime-n.startTime);
-        const release=n.tail?at(Project.events.keyUp(n)):Infinity;
-        const drawLine=width>=9 && height>=3.2 && (profile.bent||profile.focused||profile.accent);
-        const shaped=width>=6 && (profile.changing || n.tail);
-        const points=drawLine||shaped?NoteInk.project(profile,at,width,release):null;
-        const body=Math.max(2,height*NoteInk.width(first.gain)),inset=(row-body)*.5;
-        const round=Math.min(3.5,body*.34);
-        if(shaped)NoteInk.path(c,points,0,left,cy,height,round);
-        else{c.beginPath();c.roundRect(left,y+inset,width,body,round);}
-        const intensity=n.muted?.085:NoteInk.opacity(n.velocity)*(.62+.38*Math.sqrt(first.gain))*(prominent?1:.76);
-        c.globalAlpha=dim*(this.down?.type==='hold' && n===this.down.n ? .6 : intensity);
-        c.fillStyle=tone.body;c.fill();
-        c.globalAlpha=dim;
-        if(this.hotTrack===t){c.lineWidth=1.6;c.strokeStyle=t.color;c.stroke();}
-        if(this.hotNote===n && !s.selected.size){c.fillStyle='#ffffff32';c.fill();}
-        c.lineWidth=chosen?1.5:1;
-        c.strokeStyle=chosen?'#ffd352':this.hotNote===n?'#ffffffcc':tone.ice+(n.muted?'38':'59');
-        c.stroke();
-        const sounding=this.playNotes?.has(n);
-        if(sounding){
-          c.fillStyle=tone.ice+'ac';c.fill();
-          c.strokeStyle=tone.ice;c.lineWidth=1.25;c.stroke();
-        }
-        if(n.tail && release<width){
-          c.save();c.clip();c.fillStyle='#13141a9c';c.fillRect(left+release,y,width-release,row);
-          if(!drawLine)line(left+release,cy,left+width,cy,t.color);
-          c.restore();
-        }
-        if(drawLine && !n.muted)NoteInk.lines(c,profile,points,0,left,cy,height,dim);
-        if(n.muted)line(left,cy,left+width,cy+1,'#f6f6fc99');
-        if(chosen && s.selected.size===1 && width>=10){
-          if(row>=9){
-            c.beginPath();
-            for(const px of [x+.8,x+width+.8])for(const py of [y+inset,y+row-inset]){
-              c.moveTo(px+2.5,py);c.arc(px,py,2.5,0,Math.PI*2);
-            }
-            c.fillStyle='#141518';c.fill();c.strokeStyle='#ffd352';c.lineWidth=1.3;c.stroke();
-          }else{
-            c.fillStyle='#ffd352';
-            c.fillRect(x-1,y-1,4,4);c.fillRect(x+width-1,y-1,4,4);
-          }
-        }
-        if(n.velocity>100 && !n.muted && width>5 && body>3){
-          c.fillStyle='#ffffffaa';
-          c.fillRect(x+2,cy-body*.5+.55,Math.max(0,Math.min(release,width)-3)*(n.velocity-100)/27,Math.min(1.6,height*.2));
-        }
-        if(row>=13 && width>27 && (!drawLine || !profile.bent && !profile.focused) && release>=24) {
-          c.fillStyle=intensity<.55?'#e6f4ff':'#0f1a23';c.textAlign='left';c.font='600 '+Math.min(12,Math.max(8,Math.floor(body*.78)))+'px ui-monospace,monospace';
-          c.fillText(Project.noteName(n.midiNote),x+5,y+row*.53);
-        }
+        this.glyph(c,n,t,x,y,width,row,parts,active,chosen,dim,lane,focus,tone,line);
       }
     }
     c.restore();
@@ -453,6 +491,68 @@ class PianoRoll {
       c.fillStyle='#54d8ff3d';c.strokeStyle='#5bdefa';
       c.fillRect(a.x,a.y,b.x-a.x,b.y-a.y);c.strokeRect(a.x,a.y,b.x-a.x,b.y-a.y);
     }
+  }
+  glyph(c,n,t,x,y,width,row,parts,active,chosen,dim,lane,focus,tone,line){
+    const s=this.s;
+    const prominent=parts || t===active || chosen || this.hotTrack===t;
+    const space=prominent?.68:Math.min(row*.31,2.8);
+    const height=Math.max(2,(row-space)*NoteInk.weight(n.velocity));
+    const profile=NoteInk.read(lane,n,focus);
+    const first=profile.points[0],cy=y+row*.5,left=x+.8;
+    const at=b=>(b-n.startTime)*width/(n.endTime-n.startTime);
+    const release=n.tail?at(Project.events.keyUp(n)):Infinity;
+    const drawLine=width>=9 && height>=3.2 && (profile.bent||profile.focused||profile.accent);
+    const shaped=width>=6 && (profile.changing || n.tail);
+    const points=drawLine||shaped?NoteInk.project(profile,at,width,release):null;
+    const body=Math.max(2,height*NoteInk.width(first.gain)),inset=(row-body)*.5;
+    const round=Math.min(3.5,body*.34);
+    if(shaped)NoteInk.path(c,points,0,left,cy,height,round);
+    else{c.beginPath();c.roundRect(left,y+inset,width,body,round);}
+    const intensity=n.muted?.085:NoteInk.opacity(n.velocity)*(.62+.38*Math.sqrt(first.gain))*(prominent?1:.76);
+    c.globalAlpha=dim*(this.down?.type==='hold' && n===this.down.n ? .6 : intensity);
+    c.fillStyle=tone.body;c.fill();
+    c.globalAlpha=dim;
+    if(this.hotTrack===t){c.lineWidth=1.6;c.strokeStyle=t.color;c.stroke();}
+    if(this.hotNote===n && !s.selected.size){c.fillStyle='#ffffff32';c.fill();}
+    c.lineWidth=chosen?1.5:1;
+    c.strokeStyle=chosen?'#ffd352':this.hotNote===n?'#ffffffcc':tone.ice+(n.muted?'38':'59');
+    c.stroke();
+    const sounding=this.playNotes?.has(n);
+    if(sounding){
+      c.fillStyle=tone.ice+'ac';c.fill();
+      c.strokeStyle=tone.ice;c.lineWidth=1.25;c.stroke();
+    }
+    if(n.tail && release<width){
+      c.save();c.clip();c.fillStyle='#13141a9c';c.fillRect(left+release,y,width-release,row);
+      if(!drawLine)line(left+release,cy,left+width,cy,t.color);
+      c.restore();
+    }
+    if(drawLine && !n.muted)NoteInk.lines(c,profile,points,0,left,cy,height,dim);
+    if(n.muted)line(left,cy,left+width,cy+1,'#f6f6fc99');
+    if(chosen && s.selected.size===1 && width>=10){
+      if(row>=9){
+        c.beginPath();
+        for(const px of [x+.8,x+width+.8])for(const py of [y+inset,y+row-inset]){
+          c.moveTo(px+2.5,py);c.arc(px,py,2.5,0,Math.PI*2);
+        }
+        c.fillStyle='#141518';c.fill();c.strokeStyle='#ffd352';c.lineWidth=1.3;c.stroke();
+      }else{
+        c.fillStyle='#ffd352';
+        c.fillRect(x-1,y-1,4,4);c.fillRect(x+width-1,y-1,4,4);
+      }
+    }
+    if(n.velocity>100 && !n.muted && width>5 && body>3){
+      c.fillStyle='#ffffffaa';
+      c.fillRect(x+2,cy-body*.5+.55,Math.max(0,Math.min(release,width)-3)*(n.velocity-100)/27,Math.min(1.6,height*.2));
+    }
+    if(row>=13 && width>27 && (!drawLine || !profile.bent && !profile.focused) && release>=24) {
+      c.fillStyle=intensity<.55?'#e6f4ff':'#0f1a23';c.textAlign='left';c.font='600 '+Math.min(12,Math.max(8,Math.floor(body*.78)))+'px ui-monospace,monospace';
+      c.fillText(Project.noteName(n.midiNote),x+5,y+row*.53);
+    }
+  }
+  bars(){
+    const {s,gutter:g,ruler:r}=this,parts=this.parts?.on?this.parts:null;
+    const half=this.height/this.row/2,count=this.pitchCount;
     this.horiz.style.left=g+'px';
     this.vert.style.top=r+'px';this.vert.style.bottom=this.laneHeight+'px';
     const xBar=this.horiz.firstElementChild.style,yBar=this.vert.firstElementChild.style;
@@ -463,20 +563,25 @@ class PianoRoll {
     }else{
       yBar.height=Math.min(100,200*half/count)+'%';yBar.top=Math.max(0,100*(count-.5-this.top)/count)+'%';
     }
-    this.cursor();
   }
-  cursor(){
-    const beat=this.s.beat,x=this.x(beat);
+  cursor(beat=this.s.beat){
+    const x=this.x(beat);
     if(this.lane && Lanes.custom())Lanes.follow(this,beat);
     this.head.hidden=x<this.gutter || x>this.w;
     this.head.style.transform='translateX('+x+'px)';
   }
-  follow(){
+  follow(beat=this.s.beat,now=performance.now()){
     if(this.suspended || !this.w || !this.h)return;
-    const beat=this.s.beat;
-    if(beat>this.left+this.visible || beat<this.left) {
-      this.left=Math.max(0,beat-this.visible*.12);this.draw();
-    }else this.cursor();
+    const next=this.camera.step(this.s,beat,this.left,this.visible,now,!!this.down,!Motion.enabled());
+    const resume=document.getElementById('returnHead');
+    if(resume.hidden===this.camera.manual)resume.hidden=!this.camera.manual;
+    const changed=Math.abs(next-this.left)>1e-7;
+    if(changed)this.left=next;
+    if(changed || this.lightDirty){
+      if(this.canScroll())this.scrollScene();
+      else{this.lightDirty=false;this.draw();}
+    }
+    this.cursor(beat);
   }
   point(e){
     const rect=this.canvas.getBoundingClientRect();
@@ -493,17 +598,17 @@ class PianoRoll {
       if(Lanes.custom())return;
       let closest,dist=Infinity;
       for(const stem of this.stems){
-        const dx=Math.abs(stem.x-p.x);
+        const x=this.x(stem.n.startTime)+2,dx=Math.abs(x-p.x);
         if(dx>8)continue;
         const d=dx*2+Math.abs(stem.y-p.y);
-        if(d<=dist){closest=stem;dist=d;}
+        if(d<=dist){closest={...stem,x};dist=d;}
       }
       return closest;
     }
     if(p.x<this.gutter || p.y<this.ruler)return;
     for(let k=this.notes.length-1;k>=0;k--){
-      const a=this.notes[k];
-      if(p.x>=a.x && p.x<=a.x+a.width+1 && p.y>=a.y && p.y<a.y+a.row)return a;
+      const a=this.notes[k],x=this.x(a.n.startTime);
+      if(p.x>=x && p.x<=x+a.width+1 && p.y>=a.y && p.y<a.y+a.row)return {...a,x};
     }
   }
   hover(p,hit,info){
@@ -586,7 +691,9 @@ class PianoRoll {
     }
     else{
       this.auto=false;
-      if(e.shiftKey || Math.abs(e.deltaX)>Math.abs(e.deltaY))this.left+=(e.deltaX||e.deltaY)/this.ppb;
+      if(e.shiftKey || Math.abs(e.deltaX)>Math.abs(e.deltaY)){
+        this.camera.hold(this.s);this.left+=(e.deltaX||e.deltaY)/this.ppb;
+      }
       else if(this.parts?.on){
         const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?this.height:1);
         if(p.part && !p.label && p.x<this.gutter && !p.part.pitches)this.parts.shift(p.part,delta);
@@ -805,7 +912,8 @@ class PianoRoll {
       const left=Math.min(a.x,p.x),right=Math.max(a.x,p.x),top=Math.min(a.y,p.y),bottom=Math.max(a.y,p.y);
       s.selected=new Set(d.saved);
       for(const obj of this.notes){
-        if(obj.x<=right && obj.x+obj.width>=left && obj.y<=bottom && obj.y+obj.row>=top)s.selected.add(obj.n);
+        const x=this.x(obj.n.startTime);
+        if(x<=right && x+obj.width>=left && obj.y<=bottom && obj.y+obj.row>=top)s.selected.add(obj.n);
       }
     }
     if(d.type==='add' && Math.abs(p.x-a.x)>3) d.n.endTime=Math.max(d.n.startTime+1/64,snap(p.beat));

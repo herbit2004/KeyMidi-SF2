@@ -1427,29 +1427,42 @@ dialog.library{width:min(692px,96vw);background:#202127}
  .trackHead button:is(#add,#clipView,#mix,#partView){width:25%;min-height:33px}
  .trackHead button svg{width:16px}
 }
-.clipsMode #rollPane>:not(#clipsPane){visibility:hidden}
+.clipsMode #rollPane>:not(#clipsPane,#returnHead,.plotPrevious){visibility:hidden}
 .clipsMode :is(#tools,#editNotes,.laneButtons,#selection){display:none!important}
 #clipLocate{color:#bbb5d3;font:11px var(--mono);padding:0 6px;min-height:27px;gap:6px}
 #clipLocate svg{width:14px;height:14px}
 #clipLocate:hover{color:#d3c7ff}
-.clipsMode #tracks{overflow-anchor:none;overscroll-behavior:contain}
+#score #tracks{overflow-anchor:none;overscroll-behavior:contain}
 .clipsMode #tracks .clipTarget{background-color:color-mix(in srgb,var(--track) 15%,transparent)}
 @media(max-width:700px){#clipPage{display:none}#clipLocate{width:25px;padding:0}}
-.clipsMode #tracks .track{height:clamp(55px,8vh,75px);min-height:0;margin:0;border-block:2px solid #1b1c21}
+#score #tracks .track{height:clamp(55px,8vh,75px);min-height:0;margin:0;border-block:2px solid #1b1c21}
 /* Shared dimensions, not empty spacers. The tools and ruler together
    take exactly the height of the track header. Narrow screens place the
    tools above both columns, so the ruler and the header match directly. */
-#score.clipsMode{--clipFoot:40px;--clipRuler:27px;--clipTools:clamp(38px,calc(7vh - 27px),49px)}
-#score.clipsMode .trackHead{height:calc(var(--clipTools) + var(--clipRuler))}
+#score{--clipFoot:40px;--clipRuler:27px;--clipTools:clamp(44px,calc(7vh - 27px),49px)}
+#score .trackHead{height:calc(var(--clipTools) + var(--clipRuler))}
 @media(min-width:446px){
-  #score.clipsMode #arrange{gap:0}
-  #score.clipsMode .toolbar{height:var(--clipTools);border-radius:var(--panel-radius) var(--panel-radius) 0 0}
-  #score.clipsMode #rollPane{border-radius:0 0 var(--panel-radius) var(--panel-radius)}
+  #score #arrange{gap:0}
+  #score .toolbar{height:var(--clipTools);border-radius:var(--panel-radius) var(--panel-radius) 0 0}
+  #score #rollPane{border-radius:0 0 var(--panel-radius) var(--panel-radius)}
 }
 @media(max-width:445px){
-  #score.clipsMode{--clipTools:0px;--clipRuler:40px}
+  #score{--clipTools:0px;--clipRuler:40px}
 }
-.clipsMode #bank{flex-basis:var(--clipFoot);min-height:0;padding-block:4px}
+#score #bank{flex-basis:var(--clipFoot);min-height:0;padding-block:4px}
+.plotPrevious{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none;background:#141518}
+#score .toolbar{position:relative}
+#tracks .trackName{transform-origin:left center}
+@media(min-width:1101px){
+  #score #tracks .track .trackIcon{width:38px;height:38px}
+}
+@media(hover:hover) and (pointer:fine) and (min-width:701px){
+  #score #tracks .track .trackDetails .row{top:calc(100% - 7px);margin-top:2px}
+}
+@media(hover:none), (pointer:coarse){
+  #score #tracks .trackDetails .row{margin-top:3px}
+}
+#score .toolbar>.plotExit{position:absolute;display:flex!important;left:var(--plot-x);top:var(--plot-y);width:var(--plot-width);height:var(--plot-height);pointer-events:none}
 #clipTools{gap:3px;color:#c7c8d4}
 #clipNotes{padding:0 10px;gap:6px;font-size:13px;margin-right:4px}
 #clipMore{gap:2px;padding:0 6px;font-size:13px}
@@ -2154,3 +2167,12 @@ dialog{border-color:#ffffff13;box-shadow:0 18px 70px #0007,0 3px 16px #0003}
 #stageInstrument,#stageNote{transition:color .16s var(--motion)}
 #stage.sheet .stageModes:before{transition:transform .23s var(--motion)}
 @media(prefers-reduced-motion:reduce){#flowPosition{translate:-50% 0}}
+
+#returnHead{position:absolute;z-index:4;right:13px;top:49px;gap:6px;min-height:29px;
+  background:#272731f5;color:#e7dbff;font-size:11.5px;border-radius:15px;padding:4px 11px 4px 9px;
+  box-shadow:inset 0 0 0 1px #c1afff24,0 3px 8px #0002;transition:opacity .17s,translate .2s var(--motion)}
+#returnHead:hover{background:#3a3549}
+#returnHead svg{width:15px;height:15px;color:#b9aff8}
+#returnHead[hidden]{opacity:0;translate:5px 0;pointer-events:none}
+@starting-style{#returnHead:not([hidden]){opacity:0;translate:5px 0}}
+@supports(transition-behavior:allow-discrete){#returnHead{transition:opacity .17s,translate .2s var(--motion),display .19s allow-discrete}}

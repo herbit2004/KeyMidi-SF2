@@ -27,7 +27,7 @@ class Session {
     this.recordGrid='follow';this.recordStrength=100;
     this.capture=null;
     this.metronome=false;
-    this.position=0;
+    this.position=0;this.viewSeek=0;
     this.snap=false;
     this.division=1;
     this.sensitivity=15;
@@ -614,6 +614,7 @@ class Session {
   }
   seek(beat){
     if(this.recording)return;
+    this.viewSeek++;
     this.position=Math.max(0,beat);
     if(this.running)this.replan(this.position);
     this.change('transport');

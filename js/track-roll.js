@@ -31,10 +31,9 @@ class TrackRoll {
       this.on=!!on;
       r.gutter=this.on?this.gutter:r.pianoGutter;
       if(this.on && r.w && r.h)this.focus(r.s.current);
-      r.draw();
+      if(!r.suspended)r.draw();
     };
-    if(r.suspended || !r.w || !r.h)update();
-    else Motion.lane(r,update);
+    update();
   }
   reset(){
     this.scale=1;this.offset=0;
@@ -165,8 +164,8 @@ class TrackRoll {
     return {part,pitch:part.pitches?part.pitches[j]:part.hi-j,
       label:x<r.gutter-this.keys,blank:!!part.pitches && raw!==j};
   }
-  draw(c,ranges){
-    const r=this.roll,{s,gutter:g,w}=r;
+  draw(c,ranges,r=this.roll){
+    const {s,gutter:g,w}=r;
     c.fillStyle='#131419';c.fillRect(0,r.ruler,w,r.height);
     if(!this.rows.length){
       c.fillStyle='#adb3c5';c.font='12px system-ui';c.textAlign='center';
@@ -179,7 +178,7 @@ class TrackRoll {
       if(!sounding.has(t))sounding.set(t,new Set());
       sounding.get(t).add(pitch);
     };
-    for(const {track,pitch} of s.live.values())add(track,pitch);
+    if(!r.baking)for(const {track,pitch} of s.live.values())add(track,pitch);
     for(const {t,n} of s.playing)if(r.playNotes?.has(n))add(t,n.midiNote);
     for(const p of this.rows){
       if(!p.visible)continue;

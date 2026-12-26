@@ -8,7 +8,7 @@ const NoteInk=(()=>{
   const cache=new WeakMap(),neutral=E.state();
   const clamp=v=>Math.max(0,Math.min(1,v));
   const weight=v=>.58+.42*Math.sqrt(clamp(v/127));
-  const opacity=v=>.33+.67*clamp(v/127);
+  const opacity=v=>.27+.73*clamp(v/127);
   const width=g=>.54+.46*Math.sqrt(clamp(g));
   const pitch=b=>Math.atan(b*1.04)*.54;
   // The project stores the original track colour. Only the highlights
