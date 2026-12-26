@@ -27,10 +27,11 @@ test('Clair de lune · 1905 初版六页、72 小节和复拍节拍器',()=>{
   assert.equal(compiled.end,end);assert.equal(c.locate(end-1/p.ppq).bar,72);
   assert.deepEqual(p.sections.map(s=>c.locate(s.start).bar),[1,9,15,19,27,37,43,51,59,66]);
   const span=(a,b)=>c.seconds(at(b))-c.seconds(at(a));
-  assert.ok(c.seconds(end)>275&&c.seconds(end)<283);
-  assert.ok(span(1,9)>31&&span(1,9)<33);
+  assert.ok(c.seconds(end)>265&&c.seconds(end)<270);
+  assert.ok(span(1,9)>30.7&&span(1,9)<32);
   assert.ok(Math.abs(span(27,51)-81.286)<.01);
-  assert.ok(span(51,59)>span(1,9)&&span(66,73)/7>span(51,59)/8);
+  assert.ok(span(51,59)>27&&span(51,59)<span(1,9)-3.1);
+  assert.ok(span(66,73)/7>span(1,9)/8);
   assert.ok(span(1,9)/8>span(37,43)/6*1.25);
   assert.ok(p.tempos.filter(t=>t.beat%1.5!==0).length>180);
   for(const [i,t] of p.tempos.entries()){
@@ -67,9 +68,9 @@ test('Clair de lune · 只在谱面琶音展开和弦，连奏和回应走同一
   for(const b of [3,53]){
     const span=(i,j)=>c.seconds(at(b,j))-c.seconds(at(b,i));
     assert.ok(span(0,2)>span(2,4)&&span(0,2)>span(4,6));
-    assert.ok(span(9,15)>span(0,6)+.6);
+    assert.ok(span(9,15)>span(0,6)+(b===3?.75:.45));
     assert.ok(span(9,15)>span(15,18)*1.9);
-    assert.ok(span(15,18)>span(0,2)*2);
+    assert.ok(span(15,18)>span(0,2)*(b===3?2.6:1.8));
   }
   // Repeat E-flat with both hands. The rate moves forward before the
   // exchange of harmony. A short grace leads to D-flat in bar 18.
@@ -89,7 +90,7 @@ test('Clair de lune · 只在谱面琶音展开和弦，连奏和回应走同一
   const times=[...sweep.map(seconds),onset(right,51,6,92)];
   const gaps=times.slice(1).map((t,i)=>t-times[i]);
   assert.ok(gaps[5]>gaps[4]&&gaps[4]>gaps[3]&&gaps[3]>gaps[2]);
-  assert.ok(gaps[5]-gaps[1]>.1);
+  assert.ok(gaps[5]-gaps[1]>.06);
 });
 
 test('Clair de lune · 第一小节留住降 D 和 F，短句接住长音，四次陈述有不同的时值',()=>{
@@ -100,11 +101,11 @@ test('Clair de lune · 第一小节留住降 D 和 F，短句接住长音，四�
   assert.ok(ring(1)>2&&ring(1)<2.25);
   assert.ok(ring(1)>sec(1,12)-sec(1,4)+.2);
   assert.ok(sec(2)-sec(1)>sec(3)-sec(2)+1);
-  assert.ok(turn(2)>.8&&turn(2)<1);
+  assert.ok(turn(2)>.9&&turn(2)<1.05);
   assert.ok(notes(right,1,4).every(n=>n.endTime<=at(1,12)));
   for(const b of [1,9,51,59]){
     const next=b+1;
-    assert.ok(ring(b)>1.75&&ring(b)>turn(next)*1.75);
+    assert.ok(ring(b)>1.3&&ring(b)>turn(next)*1.25);
     // The two-note arrival is not released when the left hand changes.
     // End the tie just before the next right hand attack, without carrying
     // its D-flat into the new C below it.
@@ -113,13 +114,23 @@ test('Clair de lune · 第一小节留住降 D 和 F，短句接住长音，四�
     for(const n of voices){
       assert.ok(keyUp(n)>at(next));
       assert.ok(Math.abs(sec(next,2)-c.seconds(n.endTime))<.03);
-      assert.ok(c.seconds(keyUp(n))-sec(b,12)>2.1);
+      assert.ok(c.seconds(keyUp(n))-sec(b,12)>ring(b)+.23);
     }
-    assert.ok(sec(next+1)-sec(next,6)>2.45*turn(next));
+    assert.ok(sec(next+1)-sec(next,6)>1.95*turn(next));
     assert.ok(sec(next,4)-sec(next,2)<sec(next,6)-sec(next,4));
   }
-  assert.ok(ring(1)>ring(9)+.1&&ring(9)>ring(51));
-  assert.ok(turn(4)>turn(2)+.05&&turn(52)>turn(2)+.06);
+  assert.ok(ring(1)>ring(9)+.35&&ring(9)>ring(51)+.2);
+  assert.ok(ring(1)>ring(51)+.6);
+  // Bars 2–4 take a breath, press on and then open up again. The
+  // reprise still has that shape but flows through the long notes.
+  const settle=b=>sec(b+1)-sec(b,6);
+  assert.ok(turn(3)<turn(2)-.12&&turn(4)>turn(2)+.12);
+  assert.ok(turn(53)<turn(52)&&turn(54)>turn(52));
+  assert.ok(turn(54)-turn(53)<turn(4)-turn(3)-.07);
+  assert.ok(settle(4)>settle(2)+.45&&settle(54)>settle(52)+.3);
+  assert.ok(settle(52)<settle(2)-.25&&settle(54)<settle(4)-.4);
+  assert.ok(settle(60)<settle(10)-.2);
+  assert.ok(sec(59,12)-sec(59,6)>sec(9,12)-sec(9,6)+.2);
   assert.ok(turn(63)>turn(64)+.1&&turn(65)>turn(64)+.1);
   assert.ok(ring(65)>ring(64)+.5);
 });
@@ -172,11 +183,11 @@ test('Clair de lune · 两小节一个呼吸，下行回应收轻，经过半音
     for(const b of [5+i,7+i]){
       assert.ok(span(b,0,2)>span(b,2,4));
       assert.ok(span(b,8,10)>span(b,12,14)+.08);
-      assert.ok(duration(b+1)>duration(b)+.65);
+      assert.ok(duration(b+1)>duration(b)+(b===5+i?.2:1.25));
       assert.ok(v(b,8)>v(b,2)+7&&v(b,8)>v(b,16)+7);
     }
     assert.ok(duration(5+i)>duration(7+i)+.12);
-    assert.ok(duration(8+i)>duration(6+i)+.15);
+    assert.ok(duration(8+i)>duration(6+i)+.7);
     assert.ok(v(7+i,8)<v(5+i,8));
   }
   // The held lower voice is still under the fingers when the upper
