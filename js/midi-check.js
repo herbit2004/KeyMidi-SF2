@@ -14,7 +14,7 @@ const MidiCheck=(()=>{
     return imports.get(s.documentRef)||null;
   }
   const keys={0:'bank',32:'bank',1:'mod',7:'volume',11:'expression',64:'damper',66:'sostenuto',67:'soft'};
-  const rank={patch:0,sample:1,binding:2,gm:3};
+  const rank={patch:0,sample:1,binding:2,gm:3,extension:4};
   function record(events,e,t){
     const kind=e.type==='cc'?keys[e.number]||'cc':e.type;
     const item=events[kind]??={kind,count:0,min:e.value,max:e.value,beat:e.beat,t,event:e};
@@ -39,15 +39,17 @@ const MidiCheck=(()=>{
       const k=Number.isInteger(pitch)?pitch*128+velocity:pitch+'/'+velocity;
       let matched=cache.get(preset);
       if(matched?.has(k))return matched.get(k);
-      const ok=sound.match(preset,pitch,velocity).length>0;
+      const hit=sound.match(preset,pitch,velocity);
+      const ok=!hit.length?false:hit.extendedFrom??true;
       if(cached<16384){
         if(!matched)cache.set(preset,matched=new Map());
         matched.set(k,ok);cached++;
       }
       return ok;
     };
-    function issue(r,kind,n,patch,pitch){
+    function issue(r,kind,n,patch,pitch,edge){
       const impact={kind,n,beat:n.startTime,t:r.t,requested:patch.requested,actual:patch.actual,pitch};
+      if(edge!=null)impact.edge=edge;
       const prior=r.issues[kind];
       if(!prior||earlier(impact,prior))r.issues[kind]={...impact,count:(prior?.count||0)+1};
       else prior.count++;
@@ -122,11 +124,12 @@ const MidiCheck=(()=>{
           r.min=Math.min(r.min,n.velocity);r.max=Math.max(r.max,n.velocity);
           const state=lane?.events.length?lane.at(n.startTime,n.onOrder):undefined;
           const requested=s.program(t,state),pitch=Project.pitch(t,n.midiNote);
-          let patch=patches.get(requested);
+          const cacheKey=requested==='128:56'?requested+'/'+pitch:requested;
+          let patch=patches.get(cacheKey);
           if(!patch){
-            const actual=s.resolve(t,state),sound=audio.bankFor(actual,t),preset=sound?.index.get(actual);
+            const actual=s.resolve(t,state,pitch),sound=audio.bankFor(actual,t),preset=sound?.index.get(actual);
             patch={requested,actual,sound,preset};
-            if(patches.size<64)patches.set(requested,patch);
+            if(patches.size<64)patches.set(cacheKey,patch);
             else r.more=true;
           }
           if(!r.patch||n===r.attack)r.patch=patch;
@@ -135,13 +138,15 @@ const MidiCheck=(()=>{
           }
           if(patch.actual!==requested)issue(r,'gm',n,patch,pitch);
           if(t.fontId&&audio.banks.get(t.fontId)!==patch.sound)issue(r,'binding',n,patch,pitch);
-          if(!possible(patch.sound,patch.preset,pitch,n.velocity)){
+          const match=possible(patch.sound,patch.preset,pitch,n.velocity);
+          if(match===false){
             issue(r,'sample',n,patch,pitch);return;
           }
+          if(match!==true)issue(r,'extension',n,patch,pitch,match);
           r.matched++;data.matched++;
         };
         for(const n of t.notes){check(n);yield;}
-        r.programs=patches.size;
+        r.programs=new Set(Array.from(patches.values(),x=>x.requested)).size;
         for(const issue of Object.values(r.issues))data.check.push({r,issue});
         if(r.active){
           data.parts++;

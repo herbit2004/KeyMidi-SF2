@@ -32,7 +32,7 @@ function auditionRows(rows,from,to,repeat,progress,ended,curves=s.automation.lan
         if(when+len<=now)continue;
         const duration=Math.min(len,epoch+length-when);
         const automation=curves.get(t)?.expression(start,end,map.seconds,n);
-        const program=s.resolve(t,automation?.initial);
+        const program=s.resolve(t,automation?.initial,Project.pitch(t,n.midiNote));
         const release=audio.play(t,n.midiNote,n.velocity,Math.max(now,when),duration,playback,null,automation,program,elapsed);
         held.add({release,until:when+duration});
       }

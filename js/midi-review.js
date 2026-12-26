@@ -14,7 +14,7 @@ const MidiReview=(()=>{
   const pitch=k=>k>=0&&k<=127&&Number.isInteger(k)?Project.noteName(k):'MIDI '+formatted(k);
   const labels={
     gm:['GM 代奏','GM fallback'],binding:['原库待匹配','Bank fallback'],patch:['缺少音色','Missing preset'],
-    sample:['无对应采样','No sample'],program:['程序消息','Program messages'],bank:['音色库选择','Bank select'],
+    extension:['同音色延展','Extended range'],sample:['无对应采样','No sample'],program:['程序消息','Program messages'],bank:['音色库选择','Bank select'],
     ump:['MIDI 2.0 控制器','MIDI 2.0 controls'],perNote:['逐音表情点','Per-note controls'],
     bend:['弯音','Pitch bend'],expression:['表情','Expression'],volume:['音量','Volume'],
     damper:['延音踏板','Sustain'],sostenuto:['选择延音','Sostenuto'],soft:['弱音踏板','Soft pedal'],
@@ -163,7 +163,7 @@ const MidiReview=(()=>{
     const src=v.job.result.source;
     if(src&&src.format!==2&&r.source!=null&&r.source<src.total)detail.push(tr('源 ','Src ')+(r.source+1));
     detail.push(chan(t)+(r.channel.count>1?' ↔':''),mapping);
-    if(focus)detail.push(pitch(focus.pitch)+' · V'+focus.n.velocity);
+    if(focus)detail.push((focus.edge!=null?pitch(focus.edge)+' → ':'')+pitch(focus.pitch)+' · V'+focus.n.velocity);
     else if(r.active)detail.push('V'+range(r.min,r.max));
     if(r.channel.events.program)detail.push('PC ×'+count(r.channel.events.program.count));
     if(!r.audible)detail.push(tr('静音','Muted'));
@@ -173,7 +173,8 @@ const MidiReview=(()=>{
     const b=item(title,detail.join(' · '),badge,t.color);
     b.dataset.trackIndex=r.index;
     if(focus){
-      b.dataset.issue=focus.kind;b.classList.add(focus.kind==='gm'||focus.kind==='binding'?'substitute':'missing');
+      b.dataset.issue=focus.kind;b.classList.add(focus.kind==='gm'||focus.kind==='binding'||focus.kind==='extension'?'substitute':'missing');
+      if(focus.kind==='extension')b.title+=' · '+tr('内置音色以边界采样演奏原音高，MIDI 不变','The built-in bank plays the original pitch using the edge sample. MIDI stays unchanged.');
       if(focus.kind==='binding')b.title+=' · '+(t.fontName||t.fontId);
     }
     if(r.programs>1)b.title+=' · '+count(r.programs)+(r.more?'+':'')+' '+tr('音色','presets');

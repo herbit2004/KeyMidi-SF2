@@ -197,7 +197,22 @@ class SoundFont {
     return this;
   }
   match(preset, pitch, velocity) {
-    return preset.regions.filter(r => pitch >= r.lo && pitch <= r.hi && velocity >= r.soft && velocity <= r.hard);
+    const hit=preset.regions.filter(r=>pitch>=r.lo&&pitch<=r.hi&&velocity>=r.soft&&velocity<=r.hard);
+    // TimGM has hard key limits even on chromatic GM programs. Extend the
+    // edge by at most a minor third. Sampler still plays the requested key.
+    // Never fill an internal split, a velocity gap, a kit or a user bank.
+    if(hit.length||this.id!=='builtin'||preset.bank!==0||preset.program>=120||pitch<0||pitch>127)return hit;
+    let lo=128,hi=-1;
+    for(const region of preset.regions){
+      lo=Math.min(lo,region.lo);
+      hi=Math.max(hi,region.hi);
+    }
+    const edge=pitch<lo?lo:pitch>hi?hi:null;
+    if(edge==null||Math.abs(edge-pitch)>3)return hit;
+    const near=preset.regions.filter(r=>edge>=r.lo&&edge<=r.hi&&velocity>=r.soft&&velocity<=r.hard);
+    if(!near.length||near.some(r=>r.scale!==100||r.fixedKey>=0))return hit;
+    near.extendedFrom=edge;
+    return near;
   }
   buffer(ctx, region) {
     const {start, end, sample} = region;

@@ -416,9 +416,9 @@ class Session {
     const drums=t.channel===9 || (t.channel==null && t.patch.startsWith('128:'));
     return (drums?128:state.bank)+':'+state.program;
   }
-  resolve(t,state){
+  resolve(t,state,pitch){
     const patch=this.program(t,state);
-    return this.audio.localPatch?.(patch,t)??patch;
+    return this.audio.localPatch?.(patch,t,pitch)??patch;
   }
   layerTargets(pitch,velocity=this.velocity){
     const layers=Project.keyLayers(this.p);
@@ -450,7 +450,7 @@ class Session {
   }
   startVoice(id,pitch,velocity,track,layered=false){
     if(pitch<0 || pitch>127 || this.live.has(id))return;
-    const state=this.controls.get(track),program=this.resolve(track,state);
+    const state=this.controls.get(track),program=this.resolve(track,state,Project.pitch(track,pitch));
     // Split zones see the incoming velocity. Apply one track-specific response
     // before sampling, MIDI Thru and capture. Playback reads the saved value.
     velocity=this.inputVelocity(track,velocity,program);
@@ -659,7 +659,7 @@ class Session {
     if(at>=until-1e-8)return;
     const from=Math.max(n.startTime,this.beginBeat,this.map.beat(at-base));
     const expression=lane?.expression(from,end,this.map.seconds,n);
-    const program=this.resolve(t,expression?.initial);
+    const program=this.resolve(t,expression?.initial,Project.pitch(t,n.midiNote));
     const font=this.audio.bankFor(program,t),patch=font?.index.get(program);
     if(!patch)return;
     const regions=font.match(patch,Project.pitch(t,n.midiNote),n.velocity);

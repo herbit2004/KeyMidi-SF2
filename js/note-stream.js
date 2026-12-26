@@ -77,7 +77,7 @@ class NoteStream {
       row={t,lane,from,state};
     }
     next.set(n,row);
-    const program=s.resolve(t,row.state);
+    const program=s.resolve(t,row.state,pitch);
     const font=s.audio.bankFor(program,t),preset=font?.index.get(program);
     if(!preset)return false;
     if(row.preset!==preset || row.pitch!==pitch || row.velocity!==n.velocity){

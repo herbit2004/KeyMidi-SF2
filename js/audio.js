@@ -278,10 +278,19 @@ class Sampler {
     this.mixers=new Map();
     this.fx=MasterMix.load();this.bypass=false;
   }
-  localPatch(patch,track){
+  localPatch(patch,track,pitch){
     // Imported GM/GS/XG variations may not exist in a small starter bank.
     // A monitoring fallback must never rewrite the original CC/PC stream.
     if(track?.midiSource==null || track.fontId || this.bankFor(patch,track))return patch;
+    // GS SFX (kit 57, zero-based PC 56) uses the key as an effect ID.
+    // Prefer sustained ambience for its train and wind, not a short
+    // timbale or triangle. A real SFX bank always wins above. The import
+    // inspector identifies these as GM approximations for each key.
+    if(track.channel===9&&patch==='128:56'&&pitch!=null){
+      const gmFX=({47:120,48:120,49:120,58:126,68:125,69:125,70:125,
+        72:127,75:127,78:123,79:122,81:122,82:122,83:122})[pitch];
+      if(gmFX!=null&&this.builtin?.index.has('0:'+gmFX))return '0:'+gmFX;
+    }
     const gm=track.channel===9?'128:0':'0:'+patch.split(':')[1];
     return this.builtin?.index.has(gm)?gm:patch;
   }
@@ -554,6 +563,17 @@ class Sampler {
       }
       // SFMod.prepare returns a voice-local copy. Tone settings therefore
       // leave shared samples, generators and other tracks on this bank intact.
+      if(font===this.builtin&&track.channel===9&&track.midiSource!=null&&
+        (track.patch==='128:56'&&expression?.initial?.program==null||expression?.initial?.program===56)){
+        if(program==='0:125'&&pitch===68){
+          // Slower rolling loop, without changing other helicopter voices.
+          r.tune-=1110;r.cutoff=9250;r.gain*=.75;
+        }
+        if(program==='0:122'){
+          r.attack=-1850;r.release=-840;r.gain*=.4;
+          if(pitch===81){r.tune-=385;r.cutoff=10800;}
+        }
+      }
       if(track.tone){
         r.cutoff+=100*(track.tone.brightness||0);
         r.resonance=(r.resonance||0)+10*(track.tone.resonance||0);

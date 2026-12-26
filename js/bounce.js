@@ -80,7 +80,7 @@ const Bounce=(()=>{
         const release=Math.min(p.end,lane?.soundingEnd(n)??n.endTime),len=seconds(release)-p.offset-at;
         if(len<=0)continue;
         const expr=lane?.expression(n.startTime,release,seconds,n);
-        const program=p.session.resolve(t,expr?.initial);
+        const program=p.session.resolve(t,expr?.initial,Project.pitch(t,n.midiNote));
         const file=engine.bankFor(program,t),preset=file?.index.get(program);
         const matches=preset && file.match(preset,Project.pitch(t,n.midiNote),n.velocity);
         if(!matches?.length){if(n.endTime>p.start)silent++;continue;}

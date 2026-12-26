@@ -148,3 +148,44 @@ test('Local catalog playback maps stock-bank attacks without reusing a previous 
     assert.equal(s.audio.voices.size,0,entry.id);
   }
 });
+
+test('Stock GM extends edge samples without altering the pitch, region table or personal SF2 banks',()=>{
+  const bank=new Font(Uint8Array.from(fs.readFileSync(path.join(__dirname,'../assets/TimGM6mb.sf2'))).buffer);
+  const bell=bank.index.get('0:113'),region=bell.regions[0];
+  assert.equal(bank.match(bell,92,80).length,0);
+  bank.id='builtin';
+  assert.equal(bank.match(bell,89,80).extendedFrom,undefined);
+  assert.equal(bank.match(bell,92,80).extendedFrom,89);
+  assert.equal(bank.match(bell,92,80)[0],region);
+  assert.equal(region.hi,89);
+  assert.equal(bank.match(bell,93,80).length,0);
+  for(const overrides of [{bank:128},{program:125},{regions:[{...region,fixedKey:60}]},
+      {regions:[{...region,hard:63}]},{regions:[region,{...region,lo:93,hi:96}]}]){
+    assert.equal(bank.match({...bell,...overrides},92,80).length,0);
+  }
+  const p=P.create();
+  p.tracks=[P.track('0:113',0,{midiSource:1,channel:8,notes:[note(92),note(92,1),note(93,2)]})];
+  const s=engine(p,bank),d=complete(s);
+  assert.equal(d.matched,2);assert.equal(d.problems.extension.count,2);
+  assert.equal(d.problems.sample.count,1);
+  assert.equal(d.tracks[0].issues.extension.edge,89);
+  assert.deepEqual(s.p.tracks[0].notes.map(n=>n.midiNote),[92,92,93]);
+});
+
+test('GS effect cues follow their actual keys and retain the original kit and controllers in the file',()=>{
+  const bank=new Font(Uint8Array.from(fs.readFileSync(path.join(__dirname,'../assets/TimGM6mb.sf2'))).buffer);
+  bank.id='builtin';
+  const p=P.create();
+  p.tracks=[P.track('128:56',0,{midiSource:1,channel:9,events:[pc(56),cc(11,53,1)],notes:[note(68),note(81,1),note(36,2)]})];
+  const s=engine(p,bank),t=s.p.tracks[0],d=complete(s);
+  assert.equal(d.matched,3);assert.equal(d.problems.gm.count,3);
+  assert.equal(d.tracks[0].programs,1);
+  assert.deepEqual(t.notes.map(n=>s.resolve(t,null,n.midiNote)),['0:125','0:122','128:0']);
+  const parts=Midi.read(Midi.write(s.p,1).buffer).project.tracks;
+  assert.deepEqual(parts.flatMap(t=>t.notes.map(n=>n.midiNote)),[68,81,36]);
+  assert.ok(parts.some(t=>t.events.some(e=>e.type==='program'&&e.value===56)));
+  assert.ok(parts.some(t=>t.events.some(e=>e.number===11&&e.value===53)));
+  assert.equal(s.resolve({...t,fontId:'pinned'},null,81),'128:56');
+  bank.index.set('128:56',{key:'128:56'});
+  assert.equal(s.resolve(t,null,81),'128:56');
+});
