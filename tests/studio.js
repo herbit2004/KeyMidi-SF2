@@ -116,7 +116,7 @@ window.workflow=async report=>{
     const reading=+$('laneReading').textContent;
     assert(s.playing.length===1 && reading<86 && reading>20,'回放追踪音量 '+reading);
   }finally{s.stop();}
-  $('clipView').click();await Motion.settled();
+  testView('clips');await Motion.settled();
   Lanes.list();$$('[data-go]')[0].click();await Motion.settled();await frame();
   assert(!Arrangement.visible() && roll.lane && $('laneName').textContent==='弯音','列表定位回到卷帘');
   report('正反向拖画、局部替换、撤销、长音中途定位、音量随动与跨视图编辑');

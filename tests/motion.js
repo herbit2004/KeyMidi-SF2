@@ -36,7 +36,7 @@ window.workflow=async report=>{
     for(const name of actions){
       await frame();
       const from=rect(reference),now=performance.now();
-      $(name).click();
+      if(name==='clips'||name==='roll')testView(name);else $(name).click();
       const to=rect(reference);
       timings.push(performance.now()-now);
       if(Motion.enabled())jumps.push({name,value:diff(from,to)});
@@ -56,7 +56,7 @@ window.workflow=async report=>{
     await sequence(['expand','expand'],'#editor');
     await sequence(['waveSize','waveSize'],'#scope');
     await sequence(['velocity','velocity','velocity','velocity'],'#editor');
-    await sequence(['clipView','clipNotes','clipView','clipNotes'],'#editor');
+    await sequence(['clips','roll','clips','roll'],'#editor');
     const max=jumps.sort((a,b)=>b.value-a.value)[0];
     const p95=a=>a.sort((a,b)=>a-b)[Math.floor(a.length*.95)].toFixed(2);
     report(timings.length+' 次切换 · '+(Motion.enabled()?'过渡中断最大位置跳变 '+max.value.toFixed(2)+' px ('+max.name+')':'减少动态效果'));

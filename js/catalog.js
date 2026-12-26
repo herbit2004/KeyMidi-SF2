@@ -41,7 +41,7 @@ const Catalog=(()=>{
   const viewing=[
     '#language','#views','#showFlow','#flowLight','#showRibbon','#position','#scope','#expand',
     '#rack','#mix','#closeMix','#harmony','#quickHarmony','#hideHarmony',
-    '#partView','#clipView','#project','#play','#stop','#home','#in','#out','#fit'
+    '#viewMode','#menu.viewModes','#project','#play','#stop','#home','#in','#out','#fit'
   ].join(',');
   const loading=()=>startup && startup.start===s.last && !s.running && !s.live.size;
   function endStartup(){

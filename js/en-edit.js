@@ -271,10 +271,10 @@ I18n.add({
     'Overdub keeps existing notes. Replace stops at B and replaces the entire range even if you stop early. Loop Takes saves each pass separately. Stop to audition the takes and choose one. Open Takes to return to the original. Project JSON includes alternate takes.',
   '多轨片段':
     'Split tracks and clips',
-  '「分轨」把各声部分成独立卷帘，时间尺共享。点左侧轨名选择音轨，双击轨名恢复音域。直接框选、画音、拖动和改力度，滚动每轨的小键盘可调整该轨音域。按住 Ctrl 或 ⌘ 滚动缩放时间，加 Shift 缩放轨高。再次点「分轨」回到叠加卷帘。':
-    'Split Tracks gives each part its own piano roll with a shared ruler. Click a track name on the left to select it or double-click to fit its pitch range. Select, draw and drag notes or edit velocity directly. Scroll over a track’s keyboard to change its pitch range. Ctrl/⌘-scroll to zoom in time. Add Shift to adjust track height. Click Split Tracks again to return to the overlay.',
-  '点音轨上方的「片段」图标。拖中央移动或换轨，按 Alt 拖动复制，拖两端裁剪。Shift 多选。点时间尺定位后用剪刀分割，同轨多选可拼接。双击打开卷帘。右键查看更多操作。':
-    'Click Clips above the track list. Drag a clip to move it in time or to another track. Alt-drag to copy, drag an edge to trim, or Shift-click to select more clips. Click the ruler and use the scissors to split at the playhead. Join multiple clips on the same track. Double-click to open the piano roll or right-click for more actions.',
+  '点音轨上方的视图按钮。选「合轨」在同一卷帘查看所有音符，音轨保持独立。选「分轨」把各声部分成独立卷帘，时间尺共享。点左侧轨名选择音轨，双击轨名恢复音域。直接框选、画音、拖动和改力度，滚动每轨的小键盘可调整该轨音域。按住 Ctrl 或 ⌘ 滚动缩放时间，加 Shift 缩放轨高。':
+    'Use the view button above the tracks. Overlay shows all notes in one piano roll while keeping the tracks separate. Split gives each part its own piano roll with a shared ruler. Click a track name on the left to select it or double-click to fit its pitch range. Select, draw and drag notes or edit velocity directly. Scroll over a track’s keyboard to change its pitch range. Ctrl/⌘-scroll to zoom in time. Add Shift to adjust track height.',
+  '在视图按钮中选「片段」。拖中央移动或换轨，按 Alt 拖动复制，拖两端裁剪。Shift 多选。点时间尺定位后用剪刀分割，同轨多选可拼接。双击打开卷帘。右键查看更多操作。':
+    'Choose Clips from the view button. Drag a clip to move it in time or to another track. Alt-drag to copy, drag an edge to trim, or Shift-click to select more clips. Click the ruler and use the scissors to split at the playhead. Join multiple clips on the same track. Double-click to open the piano roll or right-click for more actions.',
   '⌘ / Ctrl D 重复，⌘ / Ctrl L 循环试听。旧内容按小节显示，长音跟随起音。目标有片段时不会覆盖。⌘ / Ctrl Z 撤销。':
     'Press ⌘/Ctrl+D to duplicate or ⌘/Ctrl+L to preview a loop. Existing material appears in bars. Long notes stay with the bar where they start. Clips never overwrite other clips. Press ⌘/Ctrl+Z to undo.',
   '琴键与音轨':

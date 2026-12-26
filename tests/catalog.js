@@ -177,11 +177,11 @@ window.workflow=async(report,offline)=>{
   assert(s.owners.size && !$('mixer').hidden && !$('stage').hidden && !$('effects').hidden && !s.running,
     '切换视图取消了载入或重置了面板');
   press('rack');press('arrangeView');press('closeMix');await Motion.settled();
-  await delayed(async()=>{press('partView');press('play');await frame();
+  await delayed(async()=>{testView('parts');press('play');await frame();
     assert(!s.running && $('play').getAttribute('aria-pressed')==='true','未就绪时的播放请求丢失');
   });
   assert(roll.parts.on && s.running && s.owners.size && $('project').getAttribute('aria-busy')!=='true','提前播放后未开始');
-  press('stop');press('partView');
+  press('stop');testView('parts');
   await delayed(async()=>{press('play');press('stop');press('language');await frame();
     assert($('title').textContent==='Loading project…','未就绪时英文状态错误');
   });

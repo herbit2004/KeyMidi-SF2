@@ -19,7 +19,7 @@ window.workflow=async report=>{
   await frame();
   rail9.scrollTop=34;const at=rail9.scrollTop;
   report('进入片段前 '+at+' px · '+rail9.children.length+' 轨');
-  $('clipView').click();await Motion.settled();await frame();await wait(200);
+  testView('clips');await Motion.settled();await frame();await wait(200);
   const visibleRail=()=>rail9.getBoundingClientRect(),score=()=>$('clipCanvas').getBoundingClientRect();
   const checkRows=label=>{
     const mismatch=[...rail9.children].map((el,i)=>Math.abs(el.getBoundingClientRect().top-score().top-Arrangement.rowY(i)));
@@ -54,14 +54,14 @@ window.workflow=async report=>{
     rail9.scrollTop=0;
   }
   host.style.width=original;await frame();
-  $('clipView').click();await Motion.settled();
+  testView('clips');await Motion.settled();
   report('9 轨片段 · 5 种宽度首尾与中间逐行对齐、自由滚动、反向同步和定位');
   const p=sampleProject();
   p.tracks[0].events=[{beat:1,type:'bend',value:1024},{beat:3,type:'cc',number:7,value:84}];
   loadProject(p);await frame();
   s.snap=true;
   const before=s.snapshot().data;
-  $('clipView').click();await wait(260);
+  testView('clips');await wait(260);
   const canvas=$('clipCanvas'),rail=$('tracks'),step=(canvas.clientWidth-24)/20;
   assert(before===s.snapshot().data && Arrangement.visible(),'切换视图不能写入工程');
   const point=(b,i=0)=>{
@@ -109,7 +109,7 @@ window.workflow=async report=>{
   q.tracks.push(Project.track('0:4',1,{notes:[
     {midiNote:65,startTime:9,endTime:10,velocity:80},{midiNote:55,startTime:12,endTime:16,velocity:80}
   ]}));
-  loadProject(q);await frame();$('clipView').click();await Motion.settled();await frame();
+  loadProject(q);await frame();testView('clips');await Motion.settled();await frame();
   // A rapid pointer release can arrive before a pointermove event.
   fire('down',point(1,0));fire('up',point(1,1));await frame();
   assert(s.current===q.tracks[1] && s.current.events.at(-1).beat===4 &&

@@ -94,7 +94,7 @@ window.workflow=async report=>{
     assert(order()==='G13' && s.active===2 && s.snapshot().data===before && s.undoList.length===history,'折叠改变工程或活动轨');
     assert(s.audible(s.current)&&s.readFolds(s.p).includes(group().id),'折叠应仅保存本机偏好');
     s.selectAll();assert(s.selected.size===4,'叠加卷帘保留折叠组的音符');
-    $('clipView').click();await settle();$('fit').click();align();
+    testView('clips');await settle();$('fit').click();align();
     tap(1,1);await frame();assert(s.active===1,'折叠后点选错误');
     pointer('down',1,1);pointer('move',1,0);pointer('up',1,0);await frame();
     assert(notes()==='1111','拖到组标题必须取消移动');
@@ -114,7 +114,7 @@ window.workflow=async report=>{
       rail.scrollTop=70;await frame();align();rail.scrollTop=0;
     }
     host.style.cssText=styles;await settle();
-    $('partView').click();await settle();
+    testView('parts');await settle();
     const parts=()=>roll.parts.rows.map(r=>r.i).join('');
     assert(parts()==='0213','分轨顺序');
     s.selectAll();click('.folderToggle');await settle();
@@ -123,7 +123,7 @@ window.workflow=async report=>{
     click('.folderToggle');await settle();click('.folderEye');await frame();
     assert(parts()==='13'&&!s.audible(s.p.tracks[2]),'组眼睛控制显隐与回放');
     click('.folderEye');await frame();assert(parts()==='0213','显隐恢复');
-    $('partView').click();await settle();
+    testView('parts');await settle();
     report('多宽度组行同步 · 头部触控折叠 · 跨轨拖动 · 叠加和分轨的显隐与选区');
     click('.folderToggle');await settle();
     const source=row(1),a=source.getBoundingClientRect(),b=rail.firstElementChild.getBoundingClientRect();

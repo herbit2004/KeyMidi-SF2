@@ -48,8 +48,8 @@ window.workflow=async report=>{
     await next(350);assert(roll.left===manual && !$('returnHead').hidden,'手动查看被抢回');
     $('returnHead').click();await next(490);
     assert(Math.abs((roll.camera.beat-roll.left)/roll.visible-.38)<.001 && $('returnHead').hidden,'回到播放头失败');
-    $('partView').click();await Motion.settled();await next(500);await measure('分轨');
-    $('clipView').click();await Motion.settled();
+    testView('parts');await Motion.settled();await next(500);await measure('分轨');
+    testView('clips');await Motion.settled();
     Arrangement.zoom(24);await next(540);
     const from=+$('clipScroll').value;
     await next(600);const to=+$('clipScroll').value;

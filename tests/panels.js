@@ -78,12 +78,12 @@ window.workflow=async report=>{
     await cycle(['mix','closeMix']);
     await cycle(['harmony','hideHarmony','harmony','hideHarmony'],true);
     await cycle(['mix','harmony','mix','closeMix'],true);
-    $('partView').click();await settle();await resize(1050);
+    testView('parts');await settle();await resize(1050);
     await cycle(['harmony','hideHarmony']);
-    $('partView').click();await settle();
-    $('clipView').click();await settle();await resize(1280);
+    testView('parts');await settle();
+    testView('clips');await settle();await resize(1280);
     await cycle(['mix','closeMix']);
-    $('clipNotes').click();await settle();await resize(852);
+    testView('roll');await settle();await resize(852);
     await cycle(['harmony','hideHarmony']);
     await resize(750);await cycle(['harmony','hideHarmony','mix','closeMix'],true);
     $('performView').click();await settle();await resize(1440);

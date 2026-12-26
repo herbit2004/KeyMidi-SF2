@@ -63,7 +63,7 @@ window.workflow=async report=>{
     report('弹窗保护 · 关闭后重计时 · 按钮立即接回');
 
     wheel(roll.canvas);await wait(100);
-    $('partView').click();await settle();
+    testView('parts');await settle();
     check(roll.parts.on && !back.hidden,'切换分轨丢失手动状态');
     touch('pointerdown',true);await wait(80);
     const held=roll.left;await wait(4610);
@@ -72,7 +72,7 @@ window.workflow=async report=>{
     await idle('分轨卷帘 · 触控松开后',()=>roll.left,roll.head,start);
     check(s.snapshot().data===before,'卷帘浏览修改了工程');
 
-    $('clipView').click();await settle();
+    testView('clips');await settle();
     check(Arrangement.visible(),'未进入片段');
     s.setRange(40,42);s.seek(40);await wait(120);
     Arrangement.zoom(18);await wait(100);

@@ -208,8 +208,8 @@ window.workflow=async report=>{
     $('close').click();s.selected.clear();invalidate('selection');await paint();
     tap($('mix'));await Motion.settled();tap($('mixCC'));await paint();
     bounds(menu,'混音台自动化');outside();$('closeMix').click();await Motion.settled();
-    tap($('clipView'));await Motion.settled();tap($('clipMore'));await paint();
-    bounds(menu,'片段');outside();$('clipNotes').click();await Motion.settled();
+    testView('clips');await Motion.settled();tap($('clipMore'));await paint();
+    bounds(menu,'片段');outside();testView('roll');await Motion.settled();
     report('保存、音符、编辑和录音菜单键盘入口 · 鼠标跨区悬停 · 触控选音 · 两层菜单、混音台与片段');
   }
   function bounds(panel,label){

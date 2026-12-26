@@ -86,11 +86,11 @@ window.workflow=async report=>{
   assert($('smfScope').value==='loop','循环菜单');
   const loop=await save(),b=Midi.read(loop.bytes).project;
   assert(b.key==='D'&&b.tracks.length===1&&b.tracks[0].notes[0].endTime===2&&Project.events.compile(b).lanes.get(b.tracks[0]).at(0).cc[11]===78,'循环边界');
-  $('clipView').click();await Motion.settled();await paint();
+  testView('clips');await Motion.settled();await paint();
   $('clipMore').click();pick('导出选中片段…');await paint();assert($('smfScope').value==='clips','片段菜单');
   const clips=await save(),c=Midi.read(clips.bytes).project;
   assert(c.tracks.length===1&&c.tracks[0].notes[0].midiNote===64,'片段只导出所选轨');
-  $('clipView').click();await Motion.settled();await paint();
+  testView('clips');await Motion.settled();await paint();
   report('选中音符、A–B 与片段的 MIDI 0 / 1 数据 · 起拍、力度控制和调号');
   $('save').click();pick('MIDI 导出设置…','quick');await paint();
   set('smfScope','time');set('smfStart',6);set('smfEnd',5);

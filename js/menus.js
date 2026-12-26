@@ -67,6 +67,7 @@ function installMenus(){
   function hideMenu(){
     if(!menu.hidden && menu.classList.contains('curves'))$('laneMenu').setAttribute('aria-expanded','false');
     if(!menu.hidden && menu.classList.contains('passages'))$('sectionJump').setAttribute('aria-expanded','false');
+    $('viewMode').setAttribute('aria-expanded','false');
     $('project').setAttribute('aria-expanded','false');
     menu.hidden=true;
   }
@@ -193,13 +194,14 @@ function installMenus(){
   document.addEventListener('pointerdown',e=>{
     if(!menu.contains(e.target)&&!tones.contains(e.target)){
       hideTones();
-      if(!(menu.classList.contains('projectMenu') && $('project').contains(e.target)) &&
+      if(!(menu.classList.contains('viewModes') && $('viewMode').contains(e.target)) &&
+         !(menu.classList.contains('projectMenu') && $('project').contains(e.target)) &&
          !(menu.classList.contains('curves') && $('laneMenu').contains(e.target)) &&
          !(menu.classList.contains('passages') && $('sectionJump').contains(e.target)))hideMenu();
     }
     if(!quick.contains(e.target)&&!anchors[open]?.contains(e.target))hideQuick();
   });
-  for(const anchor of [$('project'),$('save'),$('editNotes'),$('actions'),$('take')]){
+  for(const anchor of [$('viewMode'),$('project'),$('save'),$('editNotes'),$('actions'),$('take')]){
     anchor.addEventListener('keydown',e=>{
       if(e.code!=='ArrowDown' && e.code!=='ArrowUp')return;
       e.stopPropagation();e.preventDefault();

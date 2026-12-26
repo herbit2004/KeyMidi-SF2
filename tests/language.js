@@ -205,11 +205,11 @@ window.workflow=async(report,bundled)=>{
   });
 
   await phase('Piano roll, clips, selection, edit tools, grid and sections',async()=>{
-    click('partView');await visit('Split Tracks',true);
+    testView('parts');await visit('Split Tracks',true);
     assert(roll.parts.on,'Split Tracks unavailable');
-    click('clipView');await visit('Clips',true);
+    testView('clips');await visit('Clips',true);
     click('clipMore');await visit('Clip menu');flyouts.close();
-    click('clipNotes');await visit('Overlay',true);
+    testView('roll');await visit('Overlay',true);
     click('grid');await visit('Grid');pick('调性与音高折叠','quick');await visit('Pitch folding');flyouts.close();
     click('meter');await visit('Meter editor');await close();
     click('take');await visit('Loop and count-in');pick('设置循环区间');await visit('Loop range');await close();

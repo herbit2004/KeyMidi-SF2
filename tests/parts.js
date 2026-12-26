@@ -25,7 +25,7 @@ window.workflow=async report=>{
   const wheel=(pos,dy,mods={})=>canvas.dispatchEvent(new WheelEvent('wheel',
     {bubbles:true,cancelable:true,deltaY:dy,...pos,...mods}));
   const show=async on=>{
-    if(parts.on!==on)$('partView').click();
+    if(parts.on!==on)testView('parts');
     await settle();
     assert(parts.on===on,'切换分轨按钮');
   };
@@ -117,9 +117,9 @@ window.workflow=async report=>{
   hidden.visible=true;s.commit();await frame();
   s.seek(0);s.start();await wait(160);await frame();
   assert(s.running && !roll.head.hidden && s.beat>0 && roll.playNotes.size,'播放头与响音');
-  $('clipView').click();await settle();
+  testView('clips');await settle();
   assert(!parts.on && Arrangement.visible() && s.running,'分轨与片段互斥且不断音');
-  $('clipView').click();await settle();s.stop();
+  testView('clips');await settle();s.stop();
   report('弯音与力度、独立音高折叠、隐藏音轨和播放中切换片段视图');
   const q=Project.create();q.tracks.push(Project.track('128:0',1));
   loadProject(q);await frame();await show(true);

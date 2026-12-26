@@ -55,7 +55,7 @@ window.workflow=async report=>{
         await step();await step();$('hideHarmony').click();await settle();
       }
       $('rack').click();await settle();await step();await step();$('rack').click();await settle();
-      $('clipView').click();await settle();await step();await step();$('clipView').click();await settle();
+      testView('clips');await settle();await step();await step();testView('clips');await settle();
     }
     assert(s.running && s.snapshot().data===before,'全屏切换影响播放或工程');
     report('展开/收起、Esc、连续反转、侧栏、控制台、片段，三种宽度。最大首帧差 '+Math.max(0,...jumps).toFixed(2)+' px · 单次画布高度种数 '+Math.max(0,...backings)+' · '+sizes.length+' 次完整过渡');

@@ -16,7 +16,7 @@ window.workflow=async report=>{
   p.tracks.push(Project.track('0:33',1,{name:'Part B',level:.4,notes:[{startTime:15,endTime:16,midiNote:47,velocity:71}]}));
   loadProject(p);await frame();s.snap=true;
   const before=s.snapshot().data;
-  $('clipView').click();await settle();$('fit').click();
+  testView('clips');await settle();$('fit').click();
   const canvas=$('clipCanvas'),host=window.frameElement,styles=host.style.cssText;
   function position(beat,index){
     const r=canvas.getBoundingClientRect(),h=$('tracks').children[index].getBoundingClientRect().height;
@@ -65,7 +65,7 @@ window.workflow=async report=>{
     const flat=Midi.read(Midi.write(again).buffer).project;
     assert(flat.tracks.reduce((n,t)=>n+t.notes.length,0)===4 && !flat.tracks.some(t=>t.clips.some(c=>c.link)),'MIDI 平铺');
     report('双击卷帘 · 键盘移调 · 事件列表同步 CC · 整体撤销重做 · JSON 与 MIDI');
-    $('clipView').click();await settle();$('fit').click();tap(5,1);
+    testView('clips');await settle();$('fit').click();tap(5,1);
     $('clipLink').click();await settle();
     assert($('linkOff'),'解除入口');$('linkOff').click();await settle();
     assert(!s.p.tracks[1].clips[0].link && s.p.tracks[1].clips[1].link,'只解除所选副本');

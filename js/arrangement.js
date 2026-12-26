@@ -355,12 +355,10 @@ const Arrangement=(()=>{
   }
   function parts(on){
     if(!panel.hidden)return on?open(false,true):undefined;
-    if(roll.parts.on!==on)Motion.switchPlot(()=>chooseParts(on),false);
+    if(roll.parts.on!==on)Motion.switchPlot(()=>{chooseParts(on);syncView();},false);
   }
   function chooseParts(on){
     roll.parts.open(on);
-    active($('partView'),on);
-    $('partView').title=on?'返回叠加卷帘':'分轨卷帘 · 按音轨分行编辑音符';
     roll.canvas.setAttribute('aria-label',on?'分轨卷帘，单击选择音轨，双击空白添加音符，滚动左侧小键盘改变音域':'钢琴卷帘，点击时间尺定位，拖动框选，双击空白添加音符');
   }
   function open(on,split=false){
@@ -381,7 +379,7 @@ const Arrangement=(()=>{
     roll.suspended=true;
     if(roll.parts.on!==split)chooseParts(split);
     panel.hidden=!on;$('clipTools').hidden=!on;
-    active($('clipView'),on);
+    syncView();
     if(on){
       rebuild([]);
       const t=s.current;
@@ -612,9 +610,46 @@ const Arrangement=(()=>{
   new ResizeObserver(settle).observe(rail);
   scroll.oninput=()=>{camera.hold(s);left=+scroll.value;manual=true;draw();};
   scroll.onchange=()=>scroll.blur();
-  $('partView').onclick=()=>parts(!roll.parts.on);
-  $('clipView').onclick=()=>open(panel.hidden);
-  $('clipNotes').onclick=()=>open(false);
+  const viewButton=$('viewMode'),views=[
+    ['roll','overlay','合轨','所有音轨共用一个卷帘'],
+    ['parts','parts','分轨','每条音轨单独显示音符'],
+    ['clips','clips','片段','按片段移动、复制和循环']
+  ];
+  const mode=()=>!panel.hidden?'clips':roll.parts.on?'parts':'roll';
+  function setView(target){
+    if(target===mode()||!views.some(([id])=>id===target))return;
+    if(target==='clips')open(true);
+    else if(!panel.hidden)open(false,target==='parts');
+    else parts(target==='parts');
+  }
+  function syncView(){
+    const [id,symbol,name]=views.find(([id])=>id===mode());
+    const label=viewButton.firstElementChild,animate=!!viewButton.dataset.view;
+    viewButton.dataset.view=id;
+    viewButton.setAttribute('aria-label','音轨视图 · '+name);
+    viewButton.title=viewButton.getAttribute('aria-label');
+    label.innerHTML=icon(symbol)+'<span>'+esc(name)+'</span>';
+    I18n.prepare(viewButton);
+    if(animate)Motion.reveal(label,2);
+  }
+  viewButton.onclick=e=>{
+    if(viewButton.getAttribute('aria-expanded')==='true'){flyouts.close();return;}
+    popup(viewButton,views.map(([id,,name,description])=>[name,()=>{
+      setView(id);viewButton.focus({preventScroll:true});
+    },description]),el=>{
+      viewButton.setAttribute('aria-expanded','true');
+      el.className='viewModes';el.setAttribute('aria-label','音轨视图');
+      [...el.children].forEach((b,i)=>{
+        const [id,symbol]=views[i];
+        b.role='menuitemradio';b.dataset.view=id;
+        b.setAttribute('aria-checked',String(id===mode()));
+        b.insertAdjacentHTML('afterbegin',icon(symbol));
+        b.insertAdjacentHTML('beforeend',icon('check'));
+      });
+    });
+    if(e.detail===0)menu.querySelector('[aria-checked=true]')?.focus({preventScroll:true});
+  };
+  syncView();
   $('clipRepeat').onclick=repeat;
   $('clipLink').onclick=linkedCopies;
   $('clipSlice').onclick=split;
@@ -642,5 +677,5 @@ const Arrangement=(()=>{
     return false;
   }
   function reset(){handoff=partsPosition=null;rail.scrollTop=0;picked=[];clipboard=[];left=0;manual=false;session=null;drag=null;if(visible()){rebuild();measure();}}
-  return {selection:()=>picked.slice(),open,parts,visible,follow,sync,key,menuAt,rowY:y,zoom,fit,measure,reset,cancel:()=>finish(null,true)};
+  return {mode,setView,selection:()=>picked.slice(),open,parts,visible,follow,sync,key,menuAt,rowY:y,zoom,fit,measure,reset,cancel:()=>finish(null,true)};
 })();

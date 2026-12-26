@@ -20,3 +20,17 @@ function sampleProject(){
     return p;
   }
 if(typeof module!=='undefined')module.exports=sampleProject;
+
+// Exercise the same menu and pointer paths as the track view button. The
+// repeated target in rapid-switch tests requests a return to the overlay.
+function testView(target,exact=false){
+  const id=!exact&&Arrangement.mode()===target?'roll':target;
+  const tap=b=>{
+    b.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
+    b.click();
+  };
+  tap($('viewMode'));
+  const item=document.querySelector('#menu.viewModes:not([hidden]) [data-view="'+id+'"]');
+  if(!item)throw Error('Missing view option '+id);
+  tap(item);
+}

@@ -76,7 +76,7 @@ window.workflow=async report=>{
   $('project').click();choose('跳到段落…');choose('结束');await frame();
   assert(s.position===12 && sectionName.textContent==='结束','窄屏从工程菜单定位');
   await size(1280);
-  $('clipView').click();await Motion.settled();await frame();
+  testView('clips');await Motion.settled();await frame();
   assert(Arrangement.visible(),'片段视图');
   sectionJump.click();choose('前半段');await frame();
   assert(s.position===4 && !$('clipHead').hidden,'片段视图定位');
@@ -84,7 +84,7 @@ window.workflow=async report=>{
   sectionJump.click();choose('吉他独奏');await wait(85);
   assert(s.running && !s.loop && !s.cycling && s.beat>=8 && s.p.range.start===4 && s.p.range.end===8,'区间外跳转保留原范围');
   s.stop();s.setRange(null);await frame();
-  $('clipNotes').click();await Motion.settled();await frame();
+  testView('roll');await Motion.settled();await frame();
   s.start(true);await frame();
   assert(sectionJump.disabled,'录制时禁用跳段');
   const position=s.position;

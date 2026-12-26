@@ -29,7 +29,7 @@ window.workflow=async report=>{
   assert(!dialog.open && s.current.notes.at(-1).startTime===16 && s.current.notes[0].endTime===11,'插入并延续长音');
   assert(Math.abs(s.p.range.start-10.03)<1e-9 && Math.abs(s.p.range.end-15.75)<1e-5,'插入移动范围');
   s.history();await settle();assert(s.snapshot().data===before,'撤销应该还原');
-  $('clipView').click();await settle();await menuOpen();
+  testView('clips');await settle();await menuOpen();
   $('barRange').click();$('barDelete').click();await settle();
   const host=window.frameElement;
   for(const width of [390,320,680,1400]){

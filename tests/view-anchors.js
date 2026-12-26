@@ -35,7 +35,7 @@ window.workflow=async report=>{
   }
   function firstFrame(){
     const source=rect(head),foot=rect(footer),top=rail.scrollTop;
-    press('partView');
+    testView('parts');
     assert(!Arrangement.visible()&&roll.parts.on&&!part.hidden,'后段播放头没有进入分轨');
     if(Motion.enabled()){
       const jump=Math.abs(rect(part).left-source.left);
@@ -64,7 +64,7 @@ window.workflow=async report=>{
     }
     const y=rect($('roll')).y;
     roll.ppb=31.25;roll.auto=false;roll.left=5;roll.draw();
-    press('clipView');await settle();clean();
+    testView('clips');await settle();clean();
     rail.scrollTop=rail.scrollHeight*.59+11;await paint();
     s.seek(208);await paint();
     Arrangement.zoom(8,clip.clientWidth*.5);
@@ -77,24 +77,24 @@ window.workflow=async report=>{
     assert(roll.x(314)>=roll.gutter&&roll.x(314)<roll.w,'播放头落在键盘下');
     assert(!roll.parts.byTrack.has(p.tracks[0])&&!roll.parts.byTrack.has(p.tracks[13]),'错误展示隐藏或折叠轨');
     roll.parts.scroll(roll.parts.max*.53);roll.draw();const offset=roll.parts.offset;
-    press('clipView');await settle();clean();
+    testView('clips');await settle();clean();
     assert(near(+scroll.value,origin,.01)&&near(clipScale(),scale,.1),'反向时改变片段视窗');
-    press('partView');await settle();
+    testView('parts');await settle();
     assert(near(roll.parts.offset,offset),'上一次的分轨音域位置丢失');
-    press('clipView');await settle();
+    testView('clips');await settle();
     scroll.value=112;scroll.dispatchEvent(new Event('input',{bubbles:true}));await paint();
     const center=+scroll.value+(clip.clientWidth-24)/(2*scale);
     assert(head.hidden,'测试应已浏览至播放头外');
-    press('partView');await settle();clean();
+    testView('parts');await settle();clean();
     assert(roll.left<=center&&center<roll.left+roll.visible,'未承接浏览区间中心 '+[center,roll.left,roll.visible]);
-    for(const id of ['clipView','partView','partView','clipView','partView']){
-      press(id);await frame();
+    for(const id of ['clips','parts','parts','clips','parts']){
+      testView(id);await frame();
       if(Motion.enabled())assert($('rollPane').querySelectorAll('.plotPrevious').length===1,'叠加了多个旧画面');
     }
     await settle();clean();
     assert(roll.parts.on&&near(roll.ppb,31.25,.001),'快速反向丢失分轨状态');
     assert(s.snapshot().data===before,'切换改变了工程');
-    press('partView');await settle();
+    testView('parts');await settle();
     report(w+' px · 轨道组与显隐 · 两套倍率 · 后段播放线 · 浏览中心 · 反向与清理');
   }
   host.style.width='1280px';host.style.height='840px';width=1280;await settle();
@@ -105,7 +105,7 @@ window.workflow=async report=>{
   s.commit();s.selected=new Set(tracks[4].notes);s.change('selection');await settle();
   const frozen=s.snapshot().data,readout=$('selection');
   const display=getComputedStyle(readout).display,readoutWidth=rect(readout).width;
-  press('clipView');
+  testView('clips');
   if(Motion.enabled()&&readoutWidth>1){
     assert(getComputedStyle(readout).display===display&&near(rect(readout).width,readoutWidth),'退出时选区文字排版发生变化');
   }
@@ -114,16 +114,16 @@ window.workflow=async report=>{
   rail.scrollTop=(s.trackView.lines.get(tracks[16])+.5)*rect(rail.firstElementChild).height-rail.clientHeight/2;
   await paint();
   const pos=rail.scrollTop;
-  press('partView');await settle();clean();
+  testView('parts');await settle();clean();
   assert(roll.parts.byTrack.get(tracks[22])?.visible&&near(pos,rail.scrollTop),'整屏隐藏轨时丢失邻近可见音轨');
   assert(s.snapshot().data===frozen,'查看相邻音轨改变了工程');
   report('整屏隐藏与邻轨 · 工具高亮宽度 · 选区文本排版');
   s.seek(205);s.start();await paint();
   try{
-    press('clipView');await settle();
+    testView('clips');await settle();
     scroll.value=80;scroll.dispatchEvent(new Event('input',{bubbles:true}));await paint();
     const at=s.beat;
-    press('partView');await settle();
+    testView('parts');await settle();
     assert(s.running&&s.beat>at&&roll.camera.manual&&!$('returnHead').hidden,'播放时浏览位置被强制拉回');
     $('returnHead').click();await new Promise(r=>setTimeout(r,460));await paint();
     assert(!roll.camera.manual&&!part.hidden,'回到播放头失败');

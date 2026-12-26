@@ -135,7 +135,7 @@ window.workflow=async report=>{
   assert(!sectionJump.getClientRects().length,'小屏入口收起');
   $('project').click();menuItem('跳到段落…');menuItem('全奏终曲');await frame();
   assert(s.position===504 && sectionName.textContent==='全奏终曲','小屏跳段');
-  await size(1280);$('clipView').click();await Motion.settled();await frame();
+  await size(1280);testView('clips');await Motion.settled();await frame();
   assert(Arrangement.visible(),'片段视图');
   sectionJump.click();menuItem('小调间奏');await frame();
   assert(s.position===136 && !$('clipHead').hidden,'片段视图跳段');
@@ -143,7 +143,7 @@ window.workflow=async report=>{
   sectionJump.click();menuItem('吉他独奏');await frame();
   assert(!s.loop && s.position===248 && s.p.range.start===136 && s.p.range.end===248,'区间外跳转保留原范围');
   s.setRange(null);await frame();
-  $('clipNotes').click();await frame();
+  testView('roll');await frame();
   const data=JSON.parse(projectData(true));
   assert(Project.parse(data).tracks.every(t=>t.fontId==='builtin'),'保存内置库信息');
   const copy=Midi.read(Midi.write(s.p).buffer,'MIDI').project;

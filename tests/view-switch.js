@@ -8,7 +8,7 @@ window.workflow=async report=>{
   const next=()=>new Promise(r=>requestAnimationFrame(r));
   const fs=async count=>{for(let i=0;i<count;i++)await next();};
   const rail=$('tracks'),host=window.frameElement;
-  const layout=()=>[document.querySelector('.trackHead'),$('partView'),$('clipView'),
+  const layout=()=>[document.querySelector('.trackHead'),$('viewMode'),
     $('bank'),rail,...rail.children,document.querySelector('.toolbar'),$('rollPane')]
     .flatMap(el=>{const {x,y,width,height}=el.getBoundingClientRect();return [x,y,width,height];});
   const diff=(a,b)=>Math.max(...a.map((n,i)=>Math.abs(b[i]-n)));
@@ -30,7 +30,7 @@ window.workflow=async report=>{
   const toggle=async(id,settle=false)=>{
     const a=layout();const label=host.style.width+' '+id;
     const t=performance.now();paints=0;
-    $(id).click();
+    testView(id);
     measured.push(performance.now()-t);count++;
     check('首帧',a,label);
     assert(paints<=1,label+' 同步重画 '+paints+' 次');
@@ -50,15 +50,15 @@ window.workflow=async report=>{
     for(const w of [1280,680,390,446,1440]){
       host.style.width=w+'px';await fs(4);
       rail.scrollTop=w===1440?rail.scrollHeight:46;await fs(2);originalPosition=rail.scrollTop;
-      await toggle('clipView');
-      await toggle('partView',true);
+      await toggle('clips');
+      await toggle('parts',true);
       assert(roll.parts.on && !Arrangement.visible(),'片段直接进入分轨');
-      await toggle('clipView');
-      await toggle('partView');
-      await toggle('clipView',true);
-      await toggle('clipView');
-      await toggle('partView');
-      await toggle('partView',true);
+      await toggle('clips');
+      await toggle('parts');
+      await toggle('clips',true);
+      await toggle('clips');
+      await toggle('parts');
+      await toggle('parts',true);
       assert(!roll.parts.on && !Arrangement.visible(),'回到叠加卷帘');
     }
   });
@@ -67,7 +67,7 @@ window.workflow=async report=>{
   const mute=ctx.createGain();mute.gain.value=0;audio.limiter.connect(mute).connect(ctx.destination);
   s.seek(36);s.start();
   try{
-    await fs(4);await toggle('clipView');await toggle('partView',true);
+    await fs(4);await toggle('clips');await toggle('parts',true);
     assert(s.running && s.beat>36,'切换干扰播放');
   }finally{s.stop();}
   measured.sort((a,b)=>a-b);
