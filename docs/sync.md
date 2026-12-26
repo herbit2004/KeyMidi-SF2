@@ -1,0 +1,55 @@
+# 个人同步与双人合编
+
+## 入口与工作副本
+
+在工程菜单或保存菜单中选择**同步与协作**。初始状态关闭，无需账号。选择当前工程副本后才能创建同步项目或分享。加入者需要单独确认接收，加入时不会发送自己原来的工程。
+
+同步期间，工程标题旁会显示状态。编辑器为副本保留独立的撤销、重做和剪贴板。撤销与重做也是编辑，会传给另一端。原工程及其自动草稿保留在本机，协作副本不会替换原工程的自动草稿。
+
+- **停止共享**或**断开文件夹**立即停止本页后续同步，当前副本可在本页继续编辑。
+- **返回原工程**恢复原工程对象、撤销与重做、选区和位置。当前副本和最近一次冲突双方的版本可在**本页恢复副本**中找回，也可以主动清除。恢复缓存仅存在于内存，刷新或关闭页面后失效。
+- **转为本地副本**结束同步，并把当前内容作为独立本地工程继续编辑。需要长期保留时，请保存本地版本、导出工程 JSON 或导出快照。
+
+## 个人文件夹
+
+1. 选中当前工程，选择自己信任的同步文件夹。可在用户已有的本地同步盘中使用。应用不登录第三方服务，不附带云服务客户端。
+2. 选择**新建同步副本**，或从文件夹中选中已有的工程。仅检查顶层中符合本应用命名规则的快照，目录名称和其他文件内容不会被发送给合作者。
+3. 页面可见时每 10 秒检查新版本，编辑后约 1.5 秒另存快照。支持暂停与手动同步。浏览器未提供目录选择能力时，可导出并导入 `.kmsync.json` 完整快照。直接打开快照会先显示概要，确认后打开独立副本。
+4. 每个新版本都写入一个带随机标识的新文件。并发写入形成两个版本，按共同祖先对比并合并不同修改。若两人修改同一个数值，需逐项选择。版本历史中的恢复会另存新版本。应用没有自动删除旧文件的策略，长期使用时请留意容量。
+5. 断开后页面不再持有目录句柄。浏览器曾保存的站点级目录授权需在站点设置中另行撤销。目录同步依赖本机同步盘把新文件传给另一台设备。
+
+## 双人合编
+
+**同机合编**适合同一浏览器、同源页面和同一存储分区的两个窗口。创建者选择工程并生成配对码，加入者输入配对码。核对双方显示的匹配码，各自确认后才会传输工程。等待确认的邀请三分钟后过期。每次只匹配一位合作者。配对码是本次房间的访问凭据，请勿公开。
+
+**手动直连**使用 WebRTC 有序数据通道。创建者先把邀请交给加入者，加入者手动交回应答，创建者再粘贴应答。连接信息包含本地网络候选地址。两端仍需单独核对匹配码和确认。没有信令服务器或外部 STUN / TURN 服务器，通常需要同一网络，受浏览器权限、防火墙和网络隔离影响。不要把邀请、应答或配对码交给不可信的人。
+
+**直连无法建立时**，浏览器可能没有提供可交换的本地候选地址，也可能已经交换地址但网络连通性检查失败。应用会在面板里说明原因，不会自动换用中继服务或请求摄像头、麦克风权限。若两端在同一浏览器，可点**改用同机合编**，重新选择副本、输入新配对码并分别确认。跨设备可改用个人同步目录或交换快照。
+
+收到修改时，若当前正在播放、录制、按键、拖动或使用其他编辑面板，修改会先排队。会话创建者在冲突时选择保留的内容，加入者的版本在此期间保留。可以在比较界面导出双方的快照。传输失败或版本差异超过可保留的历史时停止连接，可先导出快照再重新配对。
+
+## 内容范围
+
+仅同步通过工程解析器验证的乐谱、轨道混音字段、音符、控制器、工程结构与演奏数据。全局效果器、参考音频和文件名、音色库文件与引用、原始 SysEx、内嵌格式 2 序列、未识别的 UMP 扩展包及非调号的原始 SMF 元数据保留在本机。原始工程在整个会话中独立保留。乐谱中的工程名称、轨名和标记文字会共享，分享前请自行确认这些文字。
+
+单个同步副本上限为 8 MB。以不可变版本、唯一标识、格式校验、包序和大小限制保护数据。格式校验不会替代身份认证。此功能仅适用于互相信任的双方。
+
+## English
+
+Open **Sync & collaborate** from Project or Save. Select a project copy to start. No folder access or partner connection is enabled by default. **My folder** writes each version as a separate snapshot in a chosen directory. Use **Export snapshot** and **Import snapshot** if the browser lacks a directory picker. A restore appends a new version.
+
+**This device** uses a one-time invitation code between two same-origin windows. **Direct link** exchanges a WebRTC invitation and reply manually, with no discovery or relay service. Network candidates can reveal local addresses. Check the matching code and confirm on both sides. Only share invitations with a trusted partner. A direct route may be unavailable on isolated networks.
+
+If Direct link fails, the panel distinguishes missing local candidates from a failed connection attempt. **Use This device** opens the same-browser tab with a fresh consent check. Both windows must confirm again. To work across devices without a direct connection, use your sync folder or portable snapshots.
+
+The session edits a separate copy with its own undo stack. **Return to original** restores the previous score. **Keep as local copy** ends sharing and lets you continue locally. Disconnecting stops this page’s access. Previously granted browser permissions can be removed in site settings. Tab recovery copies vanish on reload or close. Export a snapshot for durable recovery. Snapshots are limited to 8 MB. Audio, bank files, raw device packets, private file references and local browser IDs remain on the original device.
+
+## 维护与回归
+
+原工程、同步工作副本与共享数据分别保存。`SyncUI.beforeLoad()` 在载入其他工程前退出分支，`queueDraft`、`storeDraft` 和 `LocalProjects.draft` 都检查分支，防止副本写入本机原件。普通工程、版本比较和便携包导出都会过滤同步标识。
+
+- `SyncCore.capture` 复用主线 `Project.parse`，保留解析器已验证的音轨组与链接片段、和弦轨和伴奏设置、力度曲线、演奏法、记谱字段和逐音数据。SMF 仅共享时间制，MIDI 2.0 保留数值与分组。新增加的原始文件、资源引用或二进制字段需在 `clean()` 明确过滤，并在 `localize()` 为当前工作副本按需回填。
+- 运行 `node --test tests/sync-plus.test.cjs tests/sync-e2e.test.cjs`。Node 端验证同步协议、撤销、冲突、目录分支和连接状态，网络端点使用模拟对象。
+- `tests/workflow.html?syncPlus` 在两个独立同源编辑器中运行真实 BroadcastChannel。目录接口为内存对象。
+- `tests/workflow.html?syncE2E` 使用两个同源编辑器。先用同一个内存目录验证自动订阅、同时写入、合并、暂停、三步撤销重做与授权撤回，再运行浏览器原生 WebRTC。测试只将目录轮询间隔从 10 秒缩短至 240 毫秒，其余处理与产品相同。保持页面可见，避免后台节流。直连不成功时严格模式报告失败。
+- `?syncE2E&directOnly` 跳过目录测试。`?syncE2E&fallback` 在浏览器拒绝直连且界面提供替代入口时，显式切换到同机合编，重新授权并验证 BroadcastChannel。此时报告会标明 WebRTC 未连通。可附加 `&en` 运行英文界面。诊断只输出状态枚举和计数，不记录地址、邀请、应答或配对码。测试不使用真实用户工程、音频文件、系统目录或剪贴板。

@@ -14,6 +14,7 @@ const LocalProjects=(()=>{
   const summary=row=>row.tracks+' 轨 · '+row.notes+' 音符 · '+size(row.bytes);
   let request=0;
   function draft(text){
+    if(s.documentRef.syncBranch)return Promise.resolve();
     const ref=s.documentRef;
     ref.draft??='draft-'+id();
     const meta=detail(s.p,text),key=ref.draft,work=ref.work;

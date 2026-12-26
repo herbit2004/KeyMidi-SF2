@@ -322,7 +322,10 @@ document.addEventListener('pointerdown',e=>{
 
 
 function invalidate(kind){
-  if(kind==='project' || kind==='velocity')queueDraft();
+  if(kind==='project' || kind==='velocity'){
+    if(s.documentRef.syncBranch)SyncUI.changed();
+    else queueDraft();
+  }
   pending.add(kind);
   if(!drawPending){
     drawPending=true;
@@ -813,21 +816,23 @@ async function initBank(){
 }
 let pendingLibrary=null;
 function projectData(compact=false){
-  const tracks=s.p.tracks.map(t=>{
+  const source=s.documentRef.syncBranch?Project.parse(s.p):s.p;
+  const tracks=source.tracks.map(t=>{
     const bank=fontFor(t.patch,t);
     return t.fontId || !bank || t.midiSource!=null && bank===audio.builtin? t : {...t,fontId:bank.id,fontName:bank.filename};
   });
-  return Project.json({...s.p,tracks},audio.builtin?.filename || audio.font?.filename,audio.fx,compact?0:2);
+  return Project.json({...source,tracks},audio.builtin?.filename || audio.font?.filename,audio.fx,compact?0:2);
 }
 function queueDraft(){
+  if(s.documentRef.syncBranch)return;
   savedDraft=false;
   clearTimeout(draftTimer);
   draftTimer=setTimeout(storeDraft,550);
 }
 function storeDraft(){
-  if(s.recording || savedDraft)return;
-  const blank=!s.p.smf && !s.p.meta?.length && !s.p.reference && !s.owners.size && !s.p.layers && !s.p.folders?.length && !s.p.sections.length &&
-    !s.p.tracks.some(t=>t.events.length||t.takes?.length||t.clips.length||t.tone) &&
+  if(s.documentRef.syncBranch || s.recording || savedDraft)return;
+  const blank=!s.p.smf && !s.p.midi2 && !s.p.meta?.length && !s.p.reference && !s.owners.size && !s.p.layers && !s.p.folders?.length && !s.p.sections.length &&
+    !s.p.tracks.some(t=>t.events.length||t.umpControls?.length||t.mpe||t.takes?.length||t.clips.length||t.tone||t.clefs) &&
     !s.p.markers.length && !s.p.tempos.length && !s.p.meters.length;
   if(blank && !s.documentRef.work && !s.documentRef.draft)return;
   if(roll.down){queueDraft();return;}
@@ -841,6 +846,7 @@ function getDraft(){
 }
 function loadProject(project,fx=null,notes=[],documentRef={}){
   if(typeof MidiReview!=='undefined')MidiReview.close();
+  if(typeof SyncUI!=='undefined')SyncUI.beforeLoad();
   storeDraft();
   clearTimeout(harmonyTimer);
   lastHarmony=[];harmonyState=[];lastHarmonyKey='';
@@ -880,6 +886,7 @@ async function importFile(file,opts=null){
       loadProject(project,null,warnings);
       ScoreEditor.show(true);
     }else if(ext==='json'){
+      if(/\.kmsync\.json$/i.test(file.name))return await SyncUI.importFile(file);
       const raw=JSON.parse(await file.text());
       await LocalProjects.openRaw(raw,{title});
     }else if(['mid','midi','midi2'].includes(ext)){
@@ -947,6 +954,7 @@ $('project').onclick=()=>{
     ['保存本地版本…',()=>LocalProjects.saveDialog(),'本机'],
     ['保存工程 JSON',()=>download(),'⌘ S'],
     ['便携工程包…',()=>Portable.open(),'ZIP'],
+    SyncUI.entry(),
     '工程库与草稿',
     [Catalog.label+'…',()=>Catalog.open(),'试听 · 载入'],
     ['随机打开一首',()=>Catalog.surprise()],

@@ -11,7 +11,7 @@ const actionIcons=new Map([
   ['plus','新建工程|添加事件|插入调号…|放大'],
   ['open','打开文件…|本地工程库…'],
   ['collection','云端工程库…|内置工程库…'],['shuffle','随机打开一首'],
-  ['archive','保存本地版本…'],['history','打开本地草稿|启动时优先恢复草稿|录音版本…'],
+  ['refresh','同步与协作…|Sync & collaborate…'],['archive','保存本地版本…'],['history','打开本地草稿|启动时优先恢复草稿|录音版本…'],
   ['pencil','重命名|重命名…|编辑事件|名称、音量和通道'],
   ['save','保存工程 JSON'],['midi','MIDI 2.0 与 MPE…|MIDI 2.0 & MPE…|MIDI 2.0 控制器…|MIDI 2.0 controls…|MIDI 导出设置…|导出 MIDI|导出单轨 MIDI|MIDI 事件'],
   ['wave','导出音频…'],['help','使用说明与快捷键'],
@@ -166,6 +166,7 @@ function installMenus(){
       action(quick,'保存本地版本…',()=>{close();LocalProjects.saveDialog();},'本机');
       action(quick,'保存工程 JSON',()=>{close();download();},'⌘ S');
       action(quick,'便携工程包…',()=>{close();Portable.open();},'ZIP');
+      action(quick,SyncUI.label(),()=>{close();SyncUI.open();},SyncUI.state());
       menuGroup(quick,'浏览工程');
       action(quick,Catalog.label+'…',()=>{close();Catalog.open();},'试听');
       action(quick,'本地工程库…',()=>{close();LocalProjects.open();},'历史');
