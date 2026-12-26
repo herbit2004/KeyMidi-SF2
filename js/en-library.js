@@ -171,7 +171,9 @@ const GM_NAMES = {
   // Sections, markers and preview cues.
   const sections = {
     '自由速度': 'Rubato',
+    '和弦应答': 'Chord dialogue',
     '左手琶音': 'Left-hand arpeggios',
+    '转入 E 大调': 'Into E major',
     '旋律起伏': 'Melody dynamics',
     '柔音再现': 'Soft pedal returns',
     '渐慢尾声': 'Slowing coda',

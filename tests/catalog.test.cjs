@@ -45,11 +45,13 @@ test('发布目录与原工程、版本生成器、试听起点、标准 MIDI �
   }
 });
 
-test('钢琴再现选中左手的力度，尾声选中渐慢段的速度曲线',()=>{
+test('钢琴选段定位到和弦、转调、再现和尾声各自的手与曲线',()=>{
   const {row}=Songbook.route(rows,'clair');
   const {project:p}=Songbook.decode(row,JSON.parse(read(row.file)));
   const clock=Project.clock(p);
-  for(const [id,bar,channel,lane] of [['reprise',51,1,'velocity'],['coda',70,0,'tempo']]){
+  for(const [id,bar,channel,lane] of [
+    ['chords',19,0,'tempo'],['bridge',36,1,'velocity'],['reprise',51,1,'velocity'],['coda',70,0,'tempo']
+  ]){
     const {row:owner,spot}=Songbook.route(rows,'clair-'+id);
     assert.equal(owner,row);
     assert.equal(clock.locate(spot.beat).bar,bar);
@@ -60,7 +62,7 @@ test('钢琴再现选中左手的力度，尾声选中渐慢段的速度曲线',
       const phrase=track.notes.filter(n=>clock.locate(n.startTime).bar===bar);
       assert.ok(phrase.length>1 && phrase[0].velocity>phrase.at(-1).velocity);
     }else{
-      const tail=p.tempos.filter(t=>t.beat>=spot.beat);
+      const tail=p.tempos.filter(t=>t.beat>=spot.beat&&t.beat<spot.beat+4.5);
       assert.ok(tail.some((t,i)=>i && t.bpm<tail[i-1].bpm));
     }
   }

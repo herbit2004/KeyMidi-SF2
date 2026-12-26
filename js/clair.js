@@ -1,7 +1,8 @@
 'use strict';
 // Claude Debussy, Suite bergamasque III. Clair de lune.
 // Transcribed from E. Fromont, Paris, 1905, plate E. 1404 F., pp. 14–19.
-// Sibley Music Library scan, IMSLP #83536. No sequencer file or recording.
+// IMSLP #83536. Cross-checked against the G. Schirmer engraving,
+// c. 1920, plate 45008, pp. 16–21 (#962690). No MIDI file or recording.
 // Positions and lengths below count sixteenths from zero within a 9/8 bar.
 // A colon overrides the default length, including ties across the barline.
 // Separate lines leave overlapping voices independent of the performed gates.
@@ -32,8 +33,10 @@ function notation(){
   L(2,0,18,'Gb4+A4'); R(2,2,2,'C5+Eb5 Db5+F5 C5+Eb5:14');
   L(3,0,18,'F4+Ab4'); R(3,2,2,'Bb4+Db5 C5+Eb5 Db5:3 F5:6 Db5:5'); r(3,6,14,'Bb4');
   L(4,0,18,'Eb4+Gb4'); R(4,2,2,'Ab4+C5 Bb4+Db5 Ab4+C5:14');
-  L(5,0,12,'Db4+Eb4 C4+Eb4:6'); r(5,0,18,'Gb4'); R(5,2,2,'Bb4 C5 Bb4 Eb5 Bb4 Ab4 Bb4 Ab4:4');
-  L(6,0,12,'Bb3+Db4 A3+C4:6'); r(6,0,18,'Eb4'); R(6,2,2,'Gb4 Ab4 Gb4:6 F4:8');
+  // Separate stemmed dotted quarters here. Only the following bar 7
+  // ties its inner note across the last pulse.
+  L(5,0,12,'Db4+Eb4 C4+Eb4:6'); r(5,0,12,'Gb4 Gb4:6'); R(5,2,2,'Bb4 C5 Bb4 Eb5 Bb4 Ab4 Bb4 Ab4:4');
+  L(6,0,12,'Bb3+Db4 A3+C4:6'); r(6,0,12,'Eb4 Eb4:6'); R(6,2,2,'Gb4 Ab4 Gb4:6 F4:8');
   L(7,0,12,'Ab3 Gb3:6'); L(7,0,18,'Bb3'); r(7,0,18,'Db4'); R(7,2,2,'F4 Gb4 F4 Bb4 F4 Eb4 F4 Eb4:4');
   L(8,0,12,'F3+Ab3 Eb3+Gb3:3 Ab2:5'); r(8,0,12,'Bb3 Ab3:6'); R(8,2,2,'Db4 Eb4 Db4:6 C4:6');
 
@@ -121,7 +124,10 @@ function notation(){
     l(bar,1,1,'Ab3 Db4 F4 Ab4 Db5 Ab3 C4 F4 Ab4 C5 F5');
   }
   R(35,12,4,'Ab5+Cb6 Db6:2'); B(35,12,6,'Ab3'); l(35,12,1,'Cb4 Fb4 Ab4 Cb5 Fb5 Ab5');
-  R(36,12,4,'G#5+Bb5 G#5:2'); B(36,12,6,'G#3'); l(36,12,1,'B3 D4 F#4 B4 - E5');
+  // Bass clef, second and third ledger lines. Schirmer p. 18 explicitly
+  // cancels the B-flat at the top of the chord. Its two outer voices
+  // match the sound of Ab–Cb in bar 28, now spelled G#–B before E major.
+  R(36,12,4,'G#5+B5 G#5:2'); B(36,12,6,'G#3'); l(36,12,1,'B3 E4 G#4 B4 - E5');
 
   // En animant, four sharps. The paired stems at 37–38 are a sustained
   // moving low voice and a shorter rising figure.
@@ -528,6 +534,7 @@ function interpret(a,lead){
   if(part==='B')return [roots[bar],bar===48?39:0,bar===15?41:19];
   if(part==='L')return chords[bar]?.[at]??lower[bar];
   if(part==='r'){
+    if((bar===5||bar===6) && at===12)return [inside[bar]-8,16];
     if(bar===30)return {8:[61,14],10:[51,-8],12:[57,38],15:[45,48]}[at];
     if(bar===43||bar===44)return {0:[46,23],4:[51,6],6:[56,-16],10:[51,12],12:[43,40],16:[43,17]}[at];
     if(bar===45||bar===46)return {6:[46,12],8:[49,-7],10:[53,3],12:[47,16],14:[50,-12],16:[42,23]}[at];

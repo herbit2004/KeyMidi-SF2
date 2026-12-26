@@ -323,3 +323,9 @@ python3 tools/serve.py
 - 钢琴保留谱面音符。第 27 小节左手琶音的相邻起音间隔从约 200–223 毫秒扩展到 155–329 毫秒。右手随句子先落后再略微提前。第 51 小节再次听到开头主题时，左手收轻。逐段检查主峰、弱奏再现、踏板抬起与尾声的余音。两首的速度、力度和控制器都写入工程，多次播放可复现。
 - [独奏回归](../tests/solos.js)检查每个变速点的 MIDI tick 和每四分音符微秒数。时间尺在七档缩放下保留小节号，消除密集变速标签与小节号的重叠。另测悬停不移动播放头、拖动显示实际落点、松开收起读数。[曲库检查](../tests/catalog.test.cjs)覆盖九首曲目和 29 个选段的定位与声部。
 - 201 项 Node 测试通过，无跳过。macOS AVAudioSequencer 逐一读回交付包的 18 份 MIDI。格式 0 和 1 各有 26,043 个音符、62 次 Program Change、23,019 条控制器消息（含 124 条 Bank Select）、11,844 条弯音和 946 个速度点（含各曲初速）。其他合成器的音色、弯音响应和空间效果可能不同。
+
+## v2.9.1 《月光》校谱
+
+- 对照 [Fromont 1905 年初版](../THIRD_PARTY.md)及 [Schirmer 45008 版第 18 页](https://s9.imslp.org/files/imglnks/usimg/a/ac/IMSLP962690-PMLP2397-debussy_suite_bergamasque_schirmer.pdf#page=18)。第 36 小节末组的第二、第三条上加线改为 E4、G♯4。右手高音按 Schirmer 的还原号改为 B♮5，双符干的 G♯5 只触键一次。保持相同的节奏、力度和音色渲染转调前后，单独核听和声。
+- 第 5、6 小节内声各补一次较轻的再起，第 7 小节保留连结。[逐音测试](../tests/clair.test.cjs)验证内声、两手六个时位的实际音高，另与第 28 小节对应音型核对。曲库新增[第 19 小节](https://herbit2004.github.io/KeyMidi-SF2/?demo=clair-chords)和[第 36 小节](https://herbit2004.github.io/KeyMidi-SF2/?demo=clair-bridge)入口。
+- 202 项 Node 测试通过。浏览器检查九首、31 个选段及 320–1440 px 曲库布局。校音版《月光》以 TimGM6mb 整曲渲染，1,492 个音均命中采样分区。项目内的时值含演奏处理，已保存在本机的个人副本不随曲库更新。

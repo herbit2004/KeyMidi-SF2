@@ -130,13 +130,35 @@ test('Clair de lune · 弱起、二连音、转部和再现均按谱面音区',(
   assert.ok(last.every(n=>n.endTime===at(72,12)));
 });
 
+test('Clair de lune · 内声重新落键，转调前的还原记号和两条上加线',()=>{
+  // Fromont p. 14, Schirmer p. 16. Two dotted values, with no tie.
+  for(const [bar,pitch] of [[5,66],[6,63]]){
+    const middle=notes(right,bar).filter(n=>n.midiNote===pitch);
+    assert.deepEqual(middle.map(n=>Math.round((n.startTime-at(bar))*4)),[0,12]);
+    assert.ok(middle[1].velocity<middle[0].velocity);
+  }
+  assert.equal(pitches(right,7).filter(k=>k===61).length,1);
+  // Fromont p. 16, Schirmer p. 18. Check each of the six slots against
+  // its printed notes. The double stem on G#5 is one attack.
+  for(const [i,[low,high]] of [
+    [[56,59],[80,83]],[[64],[]],[[68],[]],[[71],[]],[[],[80]],[[76],[]]
+  ].entries()){
+    assert.deepEqual(chord(left,36,i+12),low);
+    assert.deepEqual(chord(right,36,i+12),high);
+    const below=chord(left,28,i+12).concat(chord(right,28,i+12)).map(k=>k+12);
+    // Bar 36 also doubles the soprano two octaves below at the start.
+    if(!i)below.splice(1,0,high[1]-24);
+    assert.deepEqual(low.concat(high),below);
+  }
+});
+
 test('Clair de lune · 同一台钢琴、分手编辑、音头力度、踏板换气与长音补偿',()=>{
   assert.deepEqual(p.tracks.map(t=>[t.patch,t.channel]),[['0:0',0],['0:0',1]]);
   assert.notEqual(left.color,right.color);
   const data=fs.readFileSync(path.join(__dirname,'../assets/TimGM6mb.sf2'));
   const bank=new SF2(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength));
   const all=p.tracks.flatMap(t=>t.notes).sort((a,b)=>a.startTime-b.startTime),held=new Map();
-  assert.deepEqual(p.tracks.map(t=>t.notes.length),[660,830]);
+  assert.deepEqual(p.tracks.map(t=>t.notes.length),[662,830]);
   const used=new Set();
   for(const n of all){
     assert.ok(bank.match(bank.index.get('0:0'),n.midiNote,n.velocity).length);

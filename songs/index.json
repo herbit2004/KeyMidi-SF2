@@ -129,7 +129,9 @@
     "cue": 0,
     "spots": [
       {"id":"clair-rubato","title":"自由速度","beat":63,"patch":"0:0","channel":0,"lane":"tempo"},
+      {"id":"clair-chords","title":"和弦应答","beat":81,"patch":"0:0","channel":0,"lane":"tempo"},
       {"id":"clair-flow","title":"左手琶音","beat":117,"patch":"0:0","channel":1,"lane":"pedal"},
+      {"id":"clair-bridge","title":"转入 E 大调","beat":157.5,"patch":"0:0","channel":1,"lane":"velocity"},
       {"id":"clair-peak","title":"旋律起伏","beat":162,"patch":"0:0","channel":0,"lane":"velocity"},
       {"id":"clair-return","title":"柔音再现","beat":189,"patch":"0:0","channel":0,"lane":"soft"},
       {"id":"clair-reprise","title":"主题再现","beat":225,"patch":"0:0","channel":1,"lane":"velocity"},
