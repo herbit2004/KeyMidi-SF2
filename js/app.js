@@ -838,6 +838,7 @@ function getDraft(){
   try{return localStorage.getItem('keymidi.sf2.draft');}catch{return null;}
 }
 function loadProject(project,fx=null,notes=[],documentRef={}){
+  if(typeof MidiReview!=='undefined')MidiReview.close();
   storeDraft();
   clearTimeout(harmonyTimer);
   lastHarmony=[];harmonyState=[];lastHarmonyKey='';
@@ -871,8 +872,8 @@ async function importFile(file,opts=null){
       const raw=JSON.parse(await file.text());
       await LocalProjects.openRaw(raw,{title});
     }else if(['mid','midi'].includes(ext)){
-      const {project,warnings}=Midi.read(await file.arrayBuffer(),title);
-      loadProject(project,null,warnings);
+      const {project,warnings,source}=Midi.read(await file.arrayBuffer(),title);
+      loadProject(project,null,warnings,MidiCheck.remember({},source,warnings));
     }else throw Error('请选择 SF2、SF3、JSON 或 MIDI 文件');
   }catch(err){
     const message='导入失败 · '+err.message;
@@ -925,6 +926,7 @@ $('project').onclick=()=>{
   popup($('project'),[
     ['新建工程',$('new').onclick],['打开文件…',()=>$('open').click()],
     ['合并 MIDI…',()=>$('mergeFile').click(),'Shift 拖入'],
+    ['MIDI 导入检查…',()=>MidiReview.open()],
     '当前工程',
     ['重命名',()=>ask('工程名称','<input name="name" required maxlength="80" value="'+esc(s.p.title)+'">','确定',f=>{
       s.p.title=f.get('name').trim()||'未命名工程';s.commit();

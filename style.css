@@ -3028,3 +3028,83 @@ dialog.compSheet{width:min(735px,96vw);background:#202229}
 .deskValue::-webkit-inner-spin-button{appearance:none}
 @media(min-width:1061px) and (max-width:1350px){#deskPanes .deskValue{right:auto;left:0;top:13px;text-align:left}}
 @media(max-width:680px){#deskPlot{display:none}.deskPlot{padding:0}}
+
+/* On-demand MIDI report. Keep playback and keyboard input available. */
+#midiReview{
+  position:fixed;z-index:14;right:clamp(10px,3.5vw,70px);top:var(--miTop,68px);
+  width:min(512px,calc(100vw - 20px));max-height:min(652px,calc(100dvh - var(--miTop,68px) - 12px));
+  display:flex;flex-direction:column;overflow:hidden;background:#202229;border:1px solid #ffffff1b;
+  color:var(--ink);font-size:13px;border-radius:18px;outline:none;box-shadow:0 20px 64px #0008,0 2px 10px #0003
+}
+#midiReview :is(.miHeader,.miStatus,#miTabs,#miPager,#miFlow,#miFlow span){display:flex;align-items:center}
+#midiReview :is(.miHeader,.miTop,#miTabs,#miPager){flex:none}
+#midiReview button{font-size:13px;min-height:32px;padding-inline:9px}
+#midiReview button:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
+.miHeader{gap:5px;padding:9px 11px 8px 18px;background:#1b1c22;border-bottom:1px solid var(--rim)}
+.miHeader>svg{width:17px;height:17px;color:var(--cyan)}
+#miTitle{font-size:15px;font-weight:590;letter-spacing:0;margin-left:5px}
+#miRefresh,#miClose,#miNext,#miBack{width:32px;color:var(--dim)}
+#miRefresh:hover,#miClose:hover,#miNext:hover,#miBack:hover{color:var(--ink)}
+#miNotice{padding:18px 18px 14px;color:var(--dim);line-height:1.5}
+#miProgress{margin:0 18px 17px;width:calc(100% - 36px);height:4px;accent-color:var(--cyan)}
+#miResult{display:flex;flex-direction:column;min-height:0}
+.miTop{padding:14px 19px 6px;color:var(--dim);line-height:1.5;font-size:12px}
+#miInfo{font:11.5px var(--mono);color:#b8bdcd}
+#miFlow{gap:12px;margin:9px 0 11px;justify-content:space-between}
+#miFlow span{gap:8px;white-space:nowrap}
+#miFlow b{font:550 22px var(--mono);color:var(--ink)}
+#miFlow svg{color:#666a7b;width:13px;height:13px}
+#miScope,#miOrigin{line-height:1.55;overflow-wrap:anywhere}
+.miStatus{justify-content:space-between;gap:6px;min-height:33px;margin-top:2px}
+#miMapping{font-size:12px;font-variant-numeric:tabular-nums;color:#a8d7cd}
+#miMapping.miGap{color:#ffca90}
+#midiReview #miFirst{padding-inline:6px;gap:5px;color:#ffca90;font-size:12px}
+#miFirst svg{width:15px;height:15px}
+#miTabs{padding:4px 12px 7px;gap:3px;border-bottom:1px solid #ffffff0c}
+#miTabs button{color:var(--dim);font-weight:500;font-size:12px}
+#miTabs button.on{background:#b4a3ff1c;color:#d1c6ff}
+#miRows{min-height:0;overflow:auto;padding:5px 7px 7px;overscroll-behavior:contain;scrollbar-width:thin;
+  scrollbar-color:#ffffff30 transparent;background:#191b20}
+#miRows .miItem{width:100%;max-width:100%;gap:10px;min-height:54px;padding:6px 10px;border-radius:8px;
+  text-align:left;justify-content:flex-start;--part:#a29acf;transition:background .13s ease,scale .1s ease}
+#miRows .miItem:active{scale:.994}
+.miItem::before{content:'';display:block;width:3px;height:28px;background:var(--part);border-radius:2px;flex:none}
+.miItem>svg{flex:none;width:13px;height:13px;color:#808599}
+.miName{min-width:0;flex:1;display:grid;gap:3px}
+.miName strong,.miName small{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.miName strong{font-size:13px;font-weight:520;color:#e8e9ef;line-height:18px}
+.miName small,.miBadge{font-size:11.5px;line-height:16px;color:var(--dim);font-variant-numeric:tabular-nums}
+.miBadge{flex:none}
+.miItem.missing .miBadge{color:#ffa89e}
+.miItem.substitute .miBadge{color:#ffca90}
+.miWarn,.miEmpty{font-size:12.5px;padding:10px 12px;color:var(--dim)}
+#miPager{gap:4px;justify-content:flex-end;padding:4px 12px;border-top:1px solid var(--rim);color:var(--dim)}
+#miPage{font:11px var(--mono)}
+#miBack svg{rotate:180deg}
+@media(max-width:550px){
+  #midiReview{right:10px;border-radius:15px}
+  .miHeader{padding:7px 9px 7px 13px}
+  .miTop{padding:11px 13px 3px}
+  #miFlow{gap:4px;margin:9px 0}
+  #miFlow span{align-items:flex-start!important;flex-direction:column;gap:1px;font-size:11px}
+  #miFlow b{font-size:18px}
+  #miRows .miItem{gap:7px;padding-inline:6px}
+  .miName small,.miBadge{font-size:11px}
+  #miRows [data-issue] small{white-space:normal;overflow-wrap:anywhere}
+  #miTabs{padding-inline:8px}
+  #miTabs button{flex:1;padding-inline:6px}
+  #miMapping{font-size:11px}
+  #midiReview #miFirst{font-size:11px;padding-inline:2px}
+}
+@media(max-height:500px){
+  #midiReview{top:8px;max-height:calc(100dvh - 16px)}
+  .miHeader{padding-block:4px}
+  .miTop{padding-block:6px 0}
+  #miFlow{margin-block:3px}
+  #miFlow b{font-size:16px}
+  #miScope,#miOrigin,.miStatus{line-height:1.25}
+  .miStatus{margin:0}
+  #miTabs{padding-block:0 4px}
+  #miPager{padding-block:2px}
+}
+@media(prefers-reduced-motion:reduce){#miRows .miItem{transition:none}}

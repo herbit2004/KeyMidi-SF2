@@ -297,6 +297,10 @@ const Midi = (() => {
     p.tracks=[];p.ppq=ppq;p.meta=[];
     const raw=[],names=[],ends=[],rests=new Map(),E=Project.events;
     const tempos=new Map(),meters=new Map();
+    // The editor splits channels/programs and omits conductor-only chunks.
+    // Count the original MTrk roles while parsing, without retaining bytes
+    // or adding diagnostic fields to a project or its undo snapshots.
+    const source={format:fmt,total:tracks,division:v.getUint16(12),notes:0,controls:0,timing:0,other:0};
     for(let tr=0;tr<tracks;tr++){
       limit=v.byteLength;
       let tag=text(4);
@@ -308,7 +312,7 @@ const Midi = (() => {
       const length=size();
       check(i+length<=limit);
       limit=i+length;
-      let tick=0, running;
+      let tick=0,running,role='other';
       while(i<limit) {
         const delta=variable();
         tick+=delta;
@@ -318,6 +322,7 @@ const Midi = (() => {
         if(status===255){
           const type=byte(), len=variable(), next=i+len;
           check(next<=limit);
+          if(role==='other'&&(type===81||type===88||type===89))role='timing';
           const beat=tick/ppq;
           if(type===3)names[tr]=text(Math.min(len,256));
           else if(type===81 && len===3){
@@ -349,8 +354,11 @@ const Midi = (() => {
         const type=status>>4;
         const a=byte(),b=type===12||type===13?0:byte();
         check(a<128 && b<128);
+        if(type===9&&b)role='notes';
+        else if(type>9&&role!=='notes')role='controls';
         raw.push({tr,tick,status,a,b});
       }
+      source[role]++;
       ends.push(tick);
       i=limit;
     }
@@ -438,7 +446,7 @@ const Midi = (() => {
     // Format 1 can carry the loop end solely on its conductor track.
     for(const beat of rests.values())if(beat>musicEnd)p.midiEnd=Math.max(beat,p.midiEnd||0);
     check(p.tracks.length,'未找到音符');
-    return {project:Project.parse(p,title),warnings:[...warnings]};
+    return {project:Project.parse(p,title),warnings:[...warnings],source};
   }
   return {read,write,exchange,assign,messages,preset};
 })();
