@@ -152,7 +152,13 @@ window.workflow=async report=>{
       assert(passages.get(69)>passages.get(77)*1.25,'回到小调的尾声应收弱');
     }else if(id==='clair'){
       assert(levels(buffer,0,.4).peak===0,'谱面开头须留八分休止');
-      assert(passages.get(37)>1.8*passages.get(51),'主峰与极弱再现需要动态对比');
+      assert(passages.get(37)>3*passages.get(51)&&passages.get(37)>3*passages.get(1),'主峰与首尾需要动态对比');
+      assert(passages.get(51)>1.15*passages.get(66),'尾声需要比主题再现更轻');
+      const start=s.clock.seconds(3),next=s.clock.seconds(4.5);
+      const tail=levels(buffer,next-.21,next-.035).rms;
+      const strike=levels(buffer,start,start+.18).rms;
+      assert(next-start>2&&tail>strike*.027&&tail<strike*.10,'开头双音应自然衰减到第二小节');
+      report('第一小节末双音到左手入句 '+(next-start).toFixed(2)+' s，余音相对起音 '+(20*Math.log10(tail/strike)).toFixed(1)+' dB');
     }else if(id==='dorma'){
       assert(passages.get(29)>1.5*passages.get(22),'吉他高潮应强于远处应答');
       // Assess the actual TimGM mix, including thumb strokes that share

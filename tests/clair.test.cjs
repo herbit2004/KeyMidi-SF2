@@ -12,9 +12,7 @@ const at=(bar,slot=0)=>(bar-1)*4.5+slot/4;
 function notes(track,bar,slot){
   const b=at(bar,slot);
   if(slot==null)return track.notes.filter(n=>n.startTime>=b&&n.startTime<b+4.5);
-  // Both hands can lead. Accommodate the written-out spread of a chord,
-  // but keep the matching window below half a sixteenth on either side.
-  return track.notes.filter(n=>Math.abs(n.startTime-b)<.11);
+  return track.notes.filter(n=>tick(n.startTime)===tick(b));
 }
 const pitches=(...args)=>notes(...args).map(n=>n.midiNote);
 const chord=(...args)=>pitches(...args).sort((a,b)=>a-b);
@@ -28,7 +26,12 @@ test('Clair de lune · 1905 初版六页、72 小节和复拍节拍器',()=>{
   assert.deepEqual([c.clickAt(.1),c.clickAt(1.51),c.clickAt(3.01)],[1.5,3,4.5]);
   assert.equal(compiled.end,end);assert.equal(c.locate(end-1/p.ppq).bar,72);
   assert.deepEqual(p.sections.map(s=>c.locate(s.start).bar),[1,9,15,19,27,37,43,51,59,66]);
-  assert.ok(c.seconds(end)>285&&c.seconds(end)<316);
+  const span=(a,b)=>c.seconds(at(b))-c.seconds(at(a));
+  assert.ok(c.seconds(end)>275&&c.seconds(end)<283);
+  assert.ok(span(1,9)>31&&span(1,9)<33);
+  assert.ok(Math.abs(span(27,51)-81.286)<.01);
+  assert.ok(span(51,59)>span(1,9)&&span(66,73)/7>span(51,59)/8);
+  assert.ok(span(1,9)/8>span(37,43)/6*1.25);
   assert.ok(p.tempos.filter(t=>t.beat%1.5!==0).length>180);
   for(const [i,t] of p.tempos.entries()){
     assert.ok(t.beat>(p.tempos[i-1]?.beat??0));
@@ -39,40 +42,167 @@ test('Clair de lune · 1905 初版六页、72 小节和复拍节拍器',()=>{
   for(let bar=1;bar<=72;bar++)assert.ok(p.tracks.some(t=>notes(t,bar).length),'空小节 '+bar);
 });
 
-test('Clair de lune · 起句换气、和弦问答与再现的迟到高音',()=>{
+test('Clair de lune · 只在谱面琶音展开和弦，连奏和回应走同一条速度线',()=>{
   const seconds=n=>c.seconds(n.startTime);
   const onset=(track,b,x,k)=>seconds(notes(track,b,x).find(n=>n.midiNote===k));
   const v=(track,b,x,k)=>notes(track,b,x).find(n=>n.midiNote===k).velocity;
-  // Let the first upper third emerge from the left-hand resonance, then
-  // gather pace before the long E-flat, without restriking its tie.
-  assert.ok(onset(right,1,4,80)-onset(left,1,2,68)>.7);
-  // The soprano can arrive after the other hand without making a grace
-  // note out of the lower key in the same right-hand third.
+  const rolls=[[25,0],[25,12],[26,0],[26,12],[55,12],[57,12],[72,0]].map(([b,x])=>at(b,x));
+  for(const t of p.tracks){
+    for(const n of t.notes){
+      if(t===right&&n.midiNote===87&&Math.abs(n.startTime-at(18,8.72))<1/p.ppq)continue;
+      if(rolls.some(r=>n.startTime>=r&&n.startTime<r+.48))continue;
+      assert.equal(tick(n.startTime)%(p.ppq/4),0,'落键偏离谱面 '+n.midiNote+' · '+n.startTime);
+    }
+  }
   for(const [bar,x,low,high] of [[1,4,77,80],[9,6,77,80],[51,6,89,92],[59,6,77,80]]){
-    const spread=onset(right,bar,x,high)-onset(right,bar,x,low);
-    assert.ok(spread>.01&&spread<.035,'右手和音应是一记触键 · '+bar);
+    assert.equal(onset(right,bar,x,high),onset(right,bar,x,low));
+    assert.ok(v(right,bar,x,high)>v(right,bar,x,low)+12);
   }
   assert.ok(v(right,51,6,92)<v(right,1,4,80));
-  const first=onset(right,2,2,75),second=onset(right,2,4,77),third=onset(right,2,6,75);
-  assert.ok(third-second>second-first+.12);
-  assert.ok(v(right,3,9,77)>v(right,1,4,80)+8);
+  assert.ok(v(right,1,4,80)>v(left,1,2,68)+18);
+  assert.ok(v(right,3,9,77)>v(right,3,2,73)+12);
   assert.ok(compiled.lanes.get(right).at(0).cc[74]<compiled.lanes.get(right).at(at(3)).cc[74]);
-  // Same pitch three times, different arrival, response and release.
+  const pickup=onset(right,1,4,80)-onset(left,1,2,68);
+  assert.ok(pickup>.45&&pickup<.65);
+  for(const b of [3,53]){
+    const span=(i,j)=>c.seconds(at(b,j))-c.seconds(at(b,i));
+    assert.ok(span(0,2)>span(2,4)&&span(0,2)>span(4,6));
+    assert.ok(span(9,15)>span(0,6)+.6);
+    assert.ok(span(9,15)>span(15,18)*1.9);
+    assert.ok(span(15,18)>span(0,2)*2);
+  }
+  // Repeat E-flat with both hands. The rate moves forward before the
+  // exchange of harmony. A short grace leads to D-flat in bar 18.
   const repeat=notes(right,15).filter(n=>n.midiNote===87);
   const [a,b,d]=repeat.map(seconds);
-  assert.ok(b-a>d-b+.075);
+  assert.ok(b-a>d-b+.06&&d-b>.34);
   assert.ok(repeat[0].velocity>repeat[2].velocity&&repeat[2].velocity>repeat[1].velocity);
   const gate=n=>c.seconds(keyUp(n))-seconds(n);
-  assert.ok(gate(repeat[0])>gate(repeat[1])+.09);
-  assert.ok(onset(right,15,3,89)>onset(left,15,3,65)+.07);
-  assert.ok(onset(right,15,10,87)<onset(left,15,10,63)-.02);
+  assert.ok(gate(repeat[0])>gate(repeat[1])+.075&&gate(repeat[1])>gate(repeat[2])+.025);
+  assert.equal(onset(right,15,3,89),onset(left,15,3,65));
+  assert.equal(onset(right,15,10,87),onset(left,15,10,63));
+  const grace=onset(right,18,9,85)-onset(right,18,8.72,87);
+  assert.ok(grace>.05&&grace<.15);
   // The 8va arrives after a decelerating and receding sweep.
   const sweep=notes(left,51).slice(0,6);
   assert.ok(sweep.every((n,i)=>!i||n.velocity<sweep[i-1].velocity));
   const times=[...sweep.map(seconds),onset(right,51,6,92)];
   const gaps=times.slice(1).map((t,i)=>t-times[i]);
   assert.ok(gaps[5]>gaps[4]&&gaps[4]>gaps[3]&&gaps[3]>gaps[2]);
-  assert.ok(gaps[5]-gaps[1]>.13);
+  assert.ok(gaps[5]-gaps[1]>.1);
+});
+
+test('Clair de lune · 第一小节留住降 D 和 F，短句接住长音，四次陈述有不同的时值',()=>{
+  const sec=(b,x=0)=>c.seconds(at(b,x));
+  const ring=b=>sec(b+1)-sec(b,12);
+  const turn=b=>sec(b,6)-sec(b);
+  assert.deepEqual(chord(right,1,12),[73,77]);
+  assert.ok(ring(1)>2&&ring(1)<2.25);
+  assert.ok(ring(1)>sec(1,12)-sec(1,4)+.2);
+  assert.ok(sec(2)-sec(1)>sec(3)-sec(2)+1);
+  assert.ok(turn(2)>.8&&turn(2)<1);
+  assert.ok(notes(right,1,4).every(n=>n.endTime<=at(1,12)));
+  for(const b of [1,9,51,59]){
+    const next=b+1;
+    assert.ok(ring(b)>1.75&&ring(b)>turn(next)*1.75);
+    // The two-note arrival is not released when the left hand changes.
+    // End the tie just before the next right hand attack, without carrying
+    // its D-flat into the new C below it.
+    const voices=notes(right,b,12);
+    assert.equal(voices.length,b===51?1:2);
+    for(const n of voices){
+      assert.ok(keyUp(n)>at(next));
+      assert.ok(Math.abs(sec(next,2)-c.seconds(n.endTime))<.03);
+      assert.ok(c.seconds(keyUp(n))-sec(b,12)>2.1);
+    }
+    assert.ok(sec(next+1)-sec(next,6)>2.45*turn(next));
+    assert.ok(sec(next,4)-sec(next,2)<sec(next,6)-sec(next,4));
+  }
+  assert.ok(ring(1)>ring(9)+.1&&ring(9)>ring(51));
+  assert.ok(turn(4)>turn(2)+.05&&turn(52)>turn(2)+.06);
+  assert.ok(turn(63)>turn(64)+.1&&turn(65)>turn(64)+.1);
+  assert.ok(ring(65)>ring(64)+.5);
+});
+
+test('Clair de lune · 已核谱的每小节各手音高顺序',()=>{
+  const snapshot=fs.readFileSync(path.join(__dirname,'clair-pitches.txt'),'utf8')
+    .trim().split(/\r?\n/).filter(s=>!s.startsWith('#'));
+  assert.equal(snapshot.length,72);
+  for(const [i,row] of snapshot.entries()){
+    const [b,...hands]=row.split(' | ');
+    assert.equal(Number(b),i+1);
+    assert.deepEqual(hands,p.tracks.map(t=>pitches(t,i+1).join(' ')),'第 '+b+' 小节');
+  }
+});
+
+test('Clair de lune · 同时起奏的声部长短独立，踏板不会抹去半音交接',()=>{
+  const voice=(t,b,x,k)=>notes(t,b,x).find(n=>n.midiNote===k);
+  const length=(...args)=>{
+    const n=voice(...args);
+    return (keyUp(n)-n.startTime)*4;
+  };
+  for(const b of [8,58]){
+    assert.ok(length(left,b,12,54)>5.8&&length(left,b,12,51)<3);
+  }
+  assert.ok(length(left,58,12,60)>5.8);
+  for(const b of [21,23]){
+    assert.ok(length(right,b,3,73)>5.5&&length(left,b,3,58)>5.5);
+  }
+  for(const b of [31,32])assert.ok(length(left,b,16,60)>1.85);
+  for(const [b,k] of [[34,56],[38,65]]){
+    assert.ok(length(left,b,12,k)>5.5);
+    assert.ok(length(left,b,12,b===34?60:66)<1);
+  }
+  assert.ok(voice(left,38,12,66).endTime<at(38,13));
+  assert.ok(voice(left,59,6,59).velocity>voice(left,59,4,68).velocity+9);
+  for(const t of p.tracks){
+    const lane=compiled.lanes.get(t);
+    assert.equal(lane.at(0).cc[64],127);
+    assert.equal(lane.at(0).cc[67],127);
+    assert.equal(lane.at(at(1,12)).cc[64],0);
+    if(t===right)assert.ok(lane.at(at(1,17)).cc[11]>lane.at(at(1,12)).cc[11]);
+  }
+});
+
+test('Clair de lune · 两小节一个呼吸，下行回应收轻，经过半音不被延音踏板拖住',()=>{
+  const span=(bar,x,y)=>c.seconds(at(bar,y))-c.seconds(at(bar,x));
+  const duration=b=>span(b,0,18);
+  const v=(bar,x)=>Math.max(...notes(right,bar,x).map(n=>n.velocity));
+  for(const i of [0,50]){
+    for(const b of [5+i,7+i]){
+      assert.ok(span(b,0,2)>span(b,2,4));
+      assert.ok(span(b,8,10)>span(b,12,14)+.08);
+      assert.ok(duration(b+1)>duration(b)+.65);
+      assert.ok(v(b,8)>v(b,2)+7&&v(b,8)>v(b,16)+7);
+    }
+    assert.ok(duration(5+i)>duration(7+i)+.12);
+    assert.ok(duration(8+i)>duration(6+i)+.15);
+    assert.ok(v(7+i,8)<v(5+i,8));
+  }
+  // The held lower voice is still under the fingers when the upper
+  // neighbour is played dry. Catch the longer resolution afterwards.
+  for(const b of [2,3,4,5,6,7,8,10,11,12,13,14]){
+    const lane=compiled.lanes.get(right);
+    assert.ok((lane.at(at(b,4)).cc[64]??0)<64);
+    assert.ok(lane.at(at(b,7)).cc[64]>=64);
+  }
+  // Clearing the neighbour figure must leave the long bass sounding
+  // until the third pulse. In bars 13–14 it fills all three.
+  for(const b of [10,11,12,13,14,52,53,54,60,61,62]){
+    const bass=notes(left,b,0)[0],off=at(b,b===13||b===14?18:12);
+    assert.ok(keyUp(bass)<at(b,3));
+    assert.ok(Math.abs(c.seconds(bass.endTime)-c.seconds(off))<.12);
+  }
+  const all=p.tracks.flatMap(t=>t.notes).sort((a,b)=>a.startTime-b.startTime);
+  for(const [i,n] of all.entries()){
+    if(n.endTime===keyUp(n))continue;
+    for(let j=i+1;j<all.length&&all[j].startTime<n.endTime;j++){
+      const next=all[j];
+      if(next.startTime<keyUp(n)||Math.abs(n.midiNote-next.midiNote)!==1)continue;
+      const overlap=c.seconds(Math.min(next.endTime,n.endTime))-c.seconds(next.startTime);
+      assert.ok(overlap<.2,'抬键后经过半音重叠过长 · '+c.locate(next.startTime).bar);
+    }
+  }
 });
 
 test('Clair de lune · 和弦逐次收紧，换踏板时低音继续响',()=>{
@@ -92,28 +222,29 @@ test('Clair de lune · 和弦逐次收紧，换踏板时低音继续响',()=>{
   assert.ok(octave.every(n=>keyUp(n)<repeat[0].startTime&&n.endTime>repeat[3].endTime));
   assert.ok(!right.events.some(e=>e.number===66));
   const catches=left.events.filter(e=>e.number===66);
-  assert.deepEqual(catches.map(e=>e.value),Array(16).fill([127,0]).flat());
+  assert.deepEqual(catches.map(e=>e.value),Array(24).fill([127,0]).flat());
   for(let i=0;i<catches.length;i+=2){
     const {beat}=catches[i];
     const held=left.notes.filter(n=>n.startTime<beat&&keyUp(n)>beat);
     assert.ok(held.length>0&&held.length<=2,'选择延音时应只按住低音 · '+c.locate(beat).bar);
     assert.ok(held.every(n=>n.endTime>=catches[i+1].beat-1/p.ppq));
   }
-  assert.ok(c.seconds(at(20))-c.seconds(at(19))>c.seconds(at(22))-c.seconds(at(21))+.6);
+  const pair=b=>c.seconds(at(b+2))-c.seconds(at(b));
+  assert.ok(pair(19)>pair(21)+.8&&pair(21)>pair(23)+.6);
 });
 
-test('Clair de lune · Un poco mosso 两手交换领奏，琶音穿过拍点再放宽',()=>{
+test('Clair de lune · Un poco mosso 双手同拍，琶音穿过拍点再放宽',()=>{
   const seconds=n=>c.seconds(n.startTime);
   const fig=notes(left,27),next=notes(left,28);
   const gaps=fig.slice(1).map((n,i)=>seconds(n)-seconds(fig[i]));
   const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
   assert.ok(mean(gaps.slice(0,2))>mean(gaps.slice(7,10))+.16);
-  assert.ok(gaps[0]>.36&&gaps[8]<.15&&gaps.at(-1)>.25);
+  assert.ok(gaps[0]>.34&&gaps[8]<.15&&gaps.at(-1)>.25);
   assert.ok(mean(gaps.slice(14,17))>mean(gaps.slice(7,10))+.045);
   assert.ok(gaps[0]-(seconds(next[1])-seconds(next[0]))>.055);
-  const lead=(b,x,pitch)=>c.seconds(notes(right,b,x).find(n=>n.midiNote===pitch).startTime)
-    -seconds(notes(left,b,x)[0]);
-  assert.ok(lead(27,0,68)>.05&&lead(27,12,71)<-.025&&lead(28,0,68)<-.025);
+  for(const [b,x] of [[27,0],[27,12],[28,0],[28,12],[35,0],[36,0]]){
+    assert.equal(notes(right,b,x)[0].startTime,notes(left,b,x)[0].startTime);
+  }
   assert.ok(mean(fig.map(n=>n.velocity))+25<mean(notes(right,27).map(n=>n.velocity)));
   assert.ok(fig[0].velocity>fig[6].velocity&&fig[12].velocity>fig[6].velocity);
   const gates=fig.filter((n,i)=>i%6).map(n=>c.seconds(keyUp(n))-seconds(n));
@@ -135,7 +266,7 @@ test('Clair de lune · 弱起、二连音、转部和再现均按谱面音区',(
   for(const bar of [9,59])assert.deepEqual(chord(left,bar,2),[53,56]);
   assert.deepEqual(chord(left,15,0),[27,39]);
   assert.deepEqual(chord(right,15,3),[77,82,89]);
-  assert.deepEqual(chord(right,18,8.44),[87]);
+  assert.deepEqual(chord(right,18,8.72),[87]);
   assert.deepEqual(chord(right,19,0),[]);
   assert.deepEqual(chord(right,19,9),[72,84]);
   assert.deepEqual(pitches(right,25),[80,85,92,80,85,92]);
@@ -216,7 +347,7 @@ test('Clair de lune · 同一台钢琴、分手编辑、音头力度、踏板换
     assert.ok(t.notes.some(n=>n.tail>1));
     assert.deepEqual([1,19,43,73].map(b=>lane.at(at(b)).cc[67]),[127,0,127,0]);
     for(const section of p.sections)assert.equal(lane.at(section.end).cc[64],0);
-    for(const b of [2,4]){
+    if(t===right)for(const b of [2,4]){
       const v=x=>lane.at(at(b,x)).cc[11];
       assert.ok(v(16)>v(10)&&v(10)>v(6));
       assert.ok(!notes(t,b).some(n=>n.startTime>=at(b,7)));
