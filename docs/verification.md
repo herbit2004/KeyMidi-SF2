@@ -329,3 +329,9 @@ python3 tools/serve.py
 - 对照 [Fromont 1905 年初版](../THIRD_PARTY.md)及 [Schirmer 45008 版第 18 页](https://s9.imslp.org/files/imglnks/usimg/a/ac/IMSLP962690-PMLP2397-debussy_suite_bergamasque_schirmer.pdf#page=18)。第 36 小节末组的第二、第三条上加线改为 E4、G♯4。右手高音按 Schirmer 的还原号改为 B♮5，双符干的 G♯5 只触键一次。保持相同的节奏、力度和音色渲染转调前后，单独核听和声。
 - 第 5、6 小节内声各补一次较轻的再起，第 7 小节保留连结。[逐音测试](../tests/clair.test.cjs)验证内声、两手六个时位的实际音高，另与第 28 小节对应音型核对。曲库新增[第 19 小节](https://herbit2004.github.io/KeyMidi-SF2/?demo=clair-chords)和[第 36 小节](https://herbit2004.github.io/KeyMidi-SF2/?demo=clair-bridge)入口。
 - 202 项 Node 测试通过。浏览器检查九首、31 个选段及 320–1440 px 曲库布局。校音版《月光》以 TimGM6mb 整曲渲染，1,492 个音均命中采样分区。项目内的时值含演奏处理，已保存在本机的个人副本不随曲库更新。
+
+## v2.10.0 《月光》的速度与踏板
+
+- 继承第 36 小节校音，沿用 1,492 个起音。以 72 小节的分句速度为锚点，在时值域平滑过渡，最终写入 1,233 次可编辑的速度变化。按[和弦应答](https://herbit2004.github.io/KeyMidi-SF2/?demo=clair-chords)进入，第 20 小节右手四次重复和弦的高音间隔约 567、416、319 毫秒。左手按住低音八度时踩下选择延音踏板 CC66，中间两次换 CC64 不截断低音。
+- [第 27 小节](https://herbit2004.github.io/KeyMidi-SF2/?demo=clair-flow)的左手从首个间隔 406 毫秒推进至 127 毫秒，再转为 304 毫秒。右手先晚到，随后抢在左手之前。[逐音测试](../tests/clair.test.cjs)检查这两段的实际起音、每次选择延音抓取的琴键，以及两种 SMF 回读的实际松键和响音结束时间。
+- 203 项 Node 测试通过。浏览器中两首独奏均通过修改撤销、复制粘贴、JSON 及 MIDI 0 / 1 重载、逐个变速点、七档时间尺和整曲渲染检查。TimGM6mb 的《月光》乐谱长 298.74 秒，峰值 −2.98 dBFS，RMS −28.50 dBFS。另以 44.1 kHz 导出试听，无未命中分区的音符。其他播放器对 CC66 的支持会影响低音延续。

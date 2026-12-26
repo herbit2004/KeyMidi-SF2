@@ -75,12 +75,40 @@ test('Clair de lune · 起句换气、和弦问答与再现的迟到高音',()=>
   assert.ok(gaps[5]-gaps[1]>.13);
 });
 
+test('Clair de lune · 和弦逐次收紧，换踏板时低音继续响',()=>{
+  const time=n=>c.seconds(n.startTime);
+  const repeat=notes(right,20).filter(n=>n.midiNote===78).slice(0,4);
+  assert.equal(repeat.length,4);
+  const [a,b,d]=repeat.slice(1).map((n,i)=>time(n)-time(repeat[i]));
+  assert.ok(a>b+.10&&b>d+.06&&d>.27);
+  const [v1,v2,v3,v4]=repeat.map(n=>n.velocity);
+  assert.ok(v1>v2+10&&v2<v3&&v3<v4);
+  // Only the first two attacks share this damper. The player moves from
+  // a bass octave to the chords, leaving that octave on the middle pedal.
+  assert.equal(repeat[0].endTime,repeat[1].endTime);
+  assert.ok(repeat[1].endTime<repeat[2].startTime);
+  const octave=notes(left,20,0);
+  assert.deepEqual(chord(left,20,0),[33,45]);
+  assert.ok(octave.every(n=>keyUp(n)<repeat[0].startTime&&n.endTime>repeat[3].endTime));
+  assert.ok(!right.events.some(e=>e.number===66));
+  const catches=left.events.filter(e=>e.number===66);
+  assert.deepEqual(catches.map(e=>e.value),Array(16).fill([127,0]).flat());
+  for(let i=0;i<catches.length;i+=2){
+    const {beat}=catches[i];
+    const held=left.notes.filter(n=>n.startTime<beat&&keyUp(n)>beat);
+    assert.ok(held.length>0&&held.length<=2,'选择延音时应只按住低音 · '+c.locate(beat).bar);
+    assert.ok(held.every(n=>n.endTime>=catches[i+1].beat-1/p.ppq));
+  }
+  assert.ok(c.seconds(at(20))-c.seconds(at(19))>c.seconds(at(22))-c.seconds(at(21))+.6);
+});
+
 test('Clair de lune · Un poco mosso 两手交换领奏，琶音穿过拍点再放宽',()=>{
   const seconds=n=>c.seconds(n.startTime);
   const fig=notes(left,27),next=notes(left,28);
   const gaps=fig.slice(1).map((n,i)=>seconds(n)-seconds(fig[i]));
   const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
-  assert.ok(mean(gaps.slice(0,2))>mean(gaps.slice(7,10))+.085);
+  assert.ok(mean(gaps.slice(0,2))>mean(gaps.slice(7,10))+.16);
+  assert.ok(gaps[0]>.36&&gaps[8]<.15&&gaps.at(-1)>.25);
   assert.ok(mean(gaps.slice(14,17))>mean(gaps.slice(7,10))+.045);
   assert.ok(gaps[0]-(seconds(next[1])-seconds(next[0]))>.055);
   const lead=(b,x,pitch)=>c.seconds(notes(right,b,x).find(n=>n.midiNote===pitch).startTime)
@@ -117,7 +145,9 @@ test('Clair de lune · 弱起、二连音、转部和再现均按谱面音区',(
   assert.deepEqual(chord(right,30,8),[65]);assert.deepEqual(chord(right,30,10),[61]);
   assert.deepEqual(chord(right,37,0),[85]);assert.deepEqual(chord(right,39,16),[97]);
   assert.deepEqual(chord(left,41,12),[64]);
-  assert.ok(keyUp(notes(left,41,0)[0])>at(41,16));
+  const tiedBass=notes(left,41,0)[0];
+  assert.ok(tiedBass.endTime>at(41,16));
+  assert.ok(keyUp(tiedBass)<at(41,3));
   assert.deepEqual(pitches(left,43),Array(9).fill([44,51]).flat());
   // pp. 18–19. The 8va covers only the upper staff, then stops at 54.
   assert.deepEqual(pitches(right,51),[89,92,89]);assert.deepEqual(pitches(left,51),[65,68,72,77,80,84,65]);
