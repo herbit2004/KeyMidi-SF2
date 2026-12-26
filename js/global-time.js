@@ -1,0 +1,206 @@
+'use strict';
+
+// Every edit is in musical time (quarter notes). Resolve bar numbers once
+// against the original map, including short bars before a meter change.
+const GlobalTime=(()=>{
+  const local=typeof module!=='undefined',P=local?require('./project'):Project,E=P.events;
+  const R=local?require('./midi-region'):MidiRegion;
+  const eps=1e-8;
+  const fail=(zh,en)=>{throw Error(typeof I18n!=='undefined' && I18n.lang==='en'?en:zh);};
+  function plan(p,{action,bar,count,hold=false}){
+    if(!['insert','delete'].includes(action) || !Number.isInteger(bar) || bar<1 || !Number.isInteger(count) || count<1 || count>4096)
+      fail('请填写有效的起始小节与数量','Enter a valid first bar and count');
+    const start=R.bars(p,bar),insert=action==='insert',clock=P.clock(p);
+    const end=insert?start+count*clock.meter(start).bar:R.bars(p,bar+count);
+    if(end>1e7 || end<=start)fail('小节范围超出限制','Bar range out of bounds');
+    const delta=(insert?1:-1)*(end-start);
+    const move=b=>b<start?b:insert?b+delta:Math.max(start,b+delta);
+    const last=b=>insert && b===start?start:move(b);
+    return {start,end,count,bar,insert,delta,move,last,hold:!!hold};
+  }
+  const between=(b,a,z)=>b>=a&&b<z;
+  function spans(rows,d,min=1/480){
+    const list=[];
+    for(const r of rows||[]){
+      const start=d.move(r.start),end=d.last(r.end);
+      if(end-start>=min)list.push({...r,start,end});
+    }
+    return list;
+  }
+  function conductor(p,d){
+    const {start:a,end:z,move,insert}=d,clock=P.clock(p);
+    const shift=rows=>(rows||[]).filter(e=>insert || !between(e.beat,a,z)).map(e=>({...e,beat:move(e.beat)}));
+    p.markers=shift(p.markers);p.sections=spans(p.sections,d);
+    if(p.range){
+      const r=spans([p.range],d,1/16)[0];
+      if(r)p.range=r;else delete p.range;
+    }
+    if(p.chords)p.chords=spans(p.chords,d);
+    if(p.smf?.sysex)p.smf.sysex=shift(p.smf.sysex);
+    const time=(rows,names)=>{
+      const old=rows.filter(e=>e.beat<a);
+      const region=rows.filter(e=>insert?e.beat===a:e.beat>=a && e.beat<=z);
+      if(region.length){
+        const state=region.at(-1);
+        if(a)old.push({...state,beat:a});
+        else for(const k of names){if(k in state)p[k]=state[k];else delete p[k];}
+      }
+      for(const e of rows)if(e.beat>(insert?a:z))old.push({...e,beat:move(e.beat)});
+      return old;
+    };
+    p.tempos=time(p.tempos,['bpm']);
+    p.meters=time(p.meters,['beatsPerMeasure','denominator','clickClocks','notated32']);
+    const meta=p.meta||[],signature=meta.filter(m=>E.signature(m)).sort(E.compare);
+    const tags=meta.filter(m=>!E.signature(m));
+    // Keep document-level copyright and instrument credits at the start.
+    const header=m=>m.beat===0 && [2,4].includes(m.type);
+    const items=[...tags.filter(header),...shift(tags.filter(m=>!header(m)))];
+    const key=clock.signature(insert?a:z).key;
+    if(!a)p.key=key;
+    const signatures=time(signature,[]);
+    if(!a && signature.some(e=>e.beat<=(insert?a:z)))signatures.unshift({beat:0,type:89,data:E.keyBytes(key)});
+    if(p.meta || signatures.length)p.meta=[...items,...signatures].sort(E.compare);
+    if(p.midiEnd!=null)p.midiEnd=move(p.midiEnd);
+    if(insert)p.midiEnd=Math.max(p.midiEnd||0,z);
+  }
+  function notes(row,d,stats){
+    const {insert,move,start:a,end:z,hold}=d;
+    const result=[];
+    for(const original of row.notes){
+      if(!insert && between(original.startTime,a,z)){if(stats)stats.removed++;continue;}
+      if(original.endTime<=a){result.push(original);continue;}
+      const crossing=original.startTime<a,cut=insert && crossing && !hold;
+      const n=R.mapped(original,cut?b=>Math.min(b,a):move);
+      if(n.endTime<=n.startTime)continue;
+      if(stats){
+        if(crossing)stats.crossing++;
+        else stats.moved++;
+      }
+      if(crossing && (cut || !insert)){
+        const adjust=q=>Math.max(0,Math.min(1,(move(original.startTime+q*(original.endTime-original.startTime))-n.startTime)/(n.endTime-n.startTime)));
+        const keep=q=>{
+          const at=original.startTime+q*(original.endTime-original.startTime);
+          return cut?at<=a:!between(at,a,z);
+        };
+        if(n.expression){
+          n.expression.points=n.expression.points.filter(e=>keep(e.at)).map(e=>({...e,at:adjust(e.at)}));
+          if(!n.expression.points.length)delete n.expression;
+        }
+      }
+      // Release on the left edge before any events in the new interval.
+      if(crossing && (cut || !insert && E.keyUp(original)<=z))delete n.offOrder;
+      result.push(n);
+    }
+    row.notes=result;
+    if(row.midiEnd!=null)row.midiEnd=move(row.midiEnd);
+    if(row.clips)row.clips=spans(row.clips,d);
+    if(row.umpControls)row.umpControls=row.umpControls.filter(e=>insert||!between(e.beat,a,z)).map(e=>({...e,beat:move(e.beat)}));
+  }
+  // Compress ordinary automation to the last value at the splice. Bank,
+  // program, RPN / NRPN and reset operations must keep their original order.
+  function controls(group,d,bounded){
+    const {insert,move,start:a,end:z}=d;
+    if(!group.events.length)return;
+    const joins=new Map(),pending=[],owners=new Map();
+    for(const t of group.parts){
+      for(const e of t.events)owners.set(e,t);
+      t.events=[];
+    }
+    const pedal=new Map(),important=new Set([0,32,6,38,96,97,98,99,100,101]);
+    for(const e of group.events){
+      const t=owners.get(e);
+      if(!t)continue;
+      if(e.beat<a){
+        t.events.push(e);
+        if(e.type==='cc'){
+          if(e.number===121)pedal.clear();
+          if([64,66,69].includes(e.number))pedal.set(e.number,e);
+        }
+      }else if(!insert && e.beat<z){
+        if(e.type==='cc' && [120,123].includes(e.number))continue;
+        if(e.type==='cc' && e.number===121)joins.clear();
+        else if(e.type!=='program' && (e.type!=='cc'||!important.has(e.number))){
+          const k=e.type+':'+(e.number??'');
+          if(joins.has(k))pending[joins.get(k)]=null;
+          joins.set(k,pending.length);
+        }
+        pending.push(e);
+      }else t.events.push(R.eventAt(e,move(e.beat)));
+    }
+    if(insert && !d.hold && !bounded){
+      for(const [number,e] of pedal){
+        if(e.value<64)continue;
+        const t=owners.get(e);
+        t.events.push({type:'cc',number,value:0,beat:a});
+        pending.push(e);
+      }
+    }
+    const k=insert?z:a,carry=pending.filter(Boolean);
+    if(carry.length && (!bounded || k<bounded.end)){
+      // Re-rank only this one simultaneous group. Orders must fit uint32.
+      const ties=[];
+      for(const t of group.parts){
+        for(const e of t.events)if(e.beat===k)ties.push([e,'midiOrder',E.orderAt(e.midiOrder,k)]);
+        for(const n of t.notes){
+          if(n.startTime===k && E.orderAt(n.onOrder,k))ties.push([n,'onOrder',n.onOrder[1]]);
+          if(E.keyUp(n)===k && E.orderAt(n.offOrder,k))ties.push([n,'offOrder',n.offOrder[1]]);
+        }
+      }
+      let rank=0;
+      for(const e of carry)owners.get(e).events.push({...e,beat:k,midiOrder:[k,++rank]});
+      for(const [o,key] of ties.sort((a,b)=>a[2]-b[2]))o[key]=[k,++rank];
+    }
+    for(const t of group.parts)t.events.sort(E.compare);
+  }
+  function takes(t,d){
+    if(!t.takes?.length)return;
+    const keep=[];
+    for(const r of t.takes){
+      const out=spans([r],d,1/16)[0];
+      if(!out)continue;
+      for(const v of out.versions){
+        notes(v,d);
+        controls({parts:[v],events:v.events.slice().sort(E.compare)},d,out);
+        if(v.comp){
+          const parts=spans(v.comp,d,eps);
+          for(let i=1;i<parts.length;i++)parts[i-1].end=parts[i].start;
+          if(parts.length)parts.at(-1).end=out.end;
+          if(parts.length)v.comp=parts;else delete v.comp;
+        }
+      }
+      keep.push(out);
+    }
+    t.takes=keep;
+  }
+  function edit(source,d){
+    const p=typeof structuredClone==='function'?structuredClone(source):JSON.parse(JSON.stringify(source));
+    const stats={moved:0,removed:0,crossing:0};
+    const oldDuration=P.clock(p).seconds(d.start);
+    const links=typeof ClipLinks!=='undefined'?ClipLinks:null;
+    links?.beforeTimeEdit(p,d.start,d.insert?undefined:d.end);
+    conductor(p,d);
+    for(const g of R.groups(p,new Set(p.tracks))){
+      for(const t of g.parts){notes(t,d,stats);takes(t,d);}
+      controls(g,d);
+    }
+    if(p.reference && p.reference.offset>=oldDuration){
+      const before=P.clock(source),after=P.clock(p);
+      p.reference.offset=after.seconds(d.move(before.beat(p.reference.offset)));
+    }
+    const project=P.parse(p);
+    return {project,stats};
+  }
+  function apply(s,options){
+    if(s.recording)fail('请先结束录制','Finish recording first');
+    const d=plan(s.p,options),out=edit(s.p,d);
+    if(s.running)s.stop(false);
+    s.allOff();s.selected.clear();s.controls.clear();
+    s.p=out.project;
+    if(!s.p.range)s.loop=false;
+    s.position=d.start;s.viewSeek++;
+    s.commit('',false,'time');s.change('transport');
+    return out;
+  }
+  return {plan,edit,apply,spans};
+})();
+if(typeof module!=='undefined')module.exports=GlobalTime;

@@ -366,6 +366,7 @@ const Arrangement=(()=>{
       ['在播放头分割',split,'',empty],
       ['拼接选中片段',()=>run('join'),'',picked.length<2 || picked.some(u=>u.t!==solo.t)],
       ['循环试听',loop,'⌘ L',empty],
+      ['导出选中片段…',()=>midiExport('clips'),'MIDI',empty],
       ['重复…',()=>ask('重复片段','<label>追加次数<input name="count" type="number" min="1" max="64" value="1" required></label><p>按选区总长度向后重复，保留各轨之间的间隔。每份都能独立修改。</p>','重复',f=>run('repeat',{count:+f.get('count')})),'1 – 64 次',empty],
       ['重命名…',()=>ask('片段名称','<input name="name" maxlength="56" value="'+esc(solo.name)+'" required>','应用',f=>run('rename',{name:f.get('name')})),'',!one],
       '剪贴板',
@@ -375,6 +376,7 @@ const Arrangement=(()=>{
       ['删除所选片段和内容',()=>run('delete'),'Delete',empty],
       '标记与视图',
       ['段落与片段标记…',()=>solo?.mark?Sections.open(solo.mark,solo.t):Sections.open()],
+      ['插入或删除小节…',()=>BarEditor.open(b),'所有音轨'],
       ['适应工程范围',fit,'缩放']
     ]);
   }
@@ -520,5 +522,5 @@ const Arrangement=(()=>{
     return false;
   }
   function reset(){rail.scrollTop=0;picked=[];clipboard=[];left=0;manual=false;session=null;drag=null;if(visible()){rebuild();measure();}}
-  return {open,parts,visible,follow,sync,key,menuAt,rowY:y,zoom,fit,measure,reset,cancel:()=>finish(null,true)};
+  return {selection:()=>picked.slice(),open,parts,visible,follow,sync,key,menuAt,rowY:y,zoom,fit,measure,reset,cancel:()=>finish(null,true)};
 })();

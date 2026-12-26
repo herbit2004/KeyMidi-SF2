@@ -124,6 +124,7 @@ const Project = (() => {
         for(const [key,[label,lo,hi]] of Object.entries(toneFields))
           tr.tone[key]=number(t.tone[key]??0,lo,hi,label,true);
       }
+      if(t.independentDrum&&patch.startsWith('128:'))tr.independentDrum=true;
       if(t.midiSource!=null)tr.midiSource=number(t.midiSource,0,65534,'MIDI 原轨号',true);
       if(t.midiEnd!=null)tr.midiEnd=number(t.midiEnd,0,1e7,'MIDI 轨尾');
       tr.clips=segments(t.clips);

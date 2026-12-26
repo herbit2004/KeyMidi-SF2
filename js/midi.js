@@ -35,6 +35,8 @@ const Midi = (() => {
       group.push(t);
     }
     for(const [ch,group] of channels){
+      if(ch===9&&group.length>1&&group.some(t=>t.independentDrum&&t.channel==null))
+        throw Error('独立鼓组共用第 10 通道，请单轨或分轨 ZIP 导出');
       // An imported program-change stream may have several editable parts.
       // Unrelated static instruments, however, cannot own one MIDI channel.
       if(new Set(group.map(t=>t.patch)).size<=1)continue;

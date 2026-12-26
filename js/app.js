@@ -726,6 +726,7 @@ function trackMenu(el,i){
     ['分区与音色…',()=>Layers.open(track),track.zone && s.p.layers?'已启用':'叠奏'],
     '音轨设置',
     ['鼓组步进…',()=>Drums.open(track)],
+    ['导出本轨 MIDI…',()=>midiExport('current',track)],
     ['MIDI 事件',()=>{s.choose(i);Lanes.list();},track.channel==null?'自动':'CH '+(track.channel+1)],
     ['名称、音量和通道',()=>{
       ask('音轨设置','<label>名称<input name="name" maxlength="64" value="'+esc(track.name)+'" placeholder="'+esc(toneName(track.patch,track))+'"></label>'+
@@ -887,7 +888,11 @@ document.addEventListener('drop',e=>{
   if(e.dataTransfer.files.length){
     e.preventDefault();
     if(dialog.open)dialog.close();
-    importFiles([...e.dataTransfer.files]);
+    const files=[...e.dataTransfer.files];
+    if(e.shiftKey&&files.some(f=>/\.midi?$/i.test(f.name))){
+      if(files.length!==1)return toast(I18n.t('一次只能合并一个 MIDI 文件'));
+      MidiRegions.open(files[0]);
+    }else importFiles(files);
   }
 });
 $('new').onclick=()=>loadProject(Project.create());
@@ -903,6 +908,7 @@ $('project').onclick=()=>{
   const draft=getDraft();
   popup($('project'),[
     ['新建工程',$('new').onclick],['打开文件…',()=>$('open').click()],
+    ['合并 MIDI…',()=>$('mergeFile').click(),'Shift 拖入'],
     '当前工程',
     ['重命名',()=>ask('工程名称','<input name="name" required maxlength="80" value="'+esc(s.p.title)+'">','确定',f=>{
       s.p.title=f.get('name').trim()||'未命名工程';s.commit();
@@ -945,6 +951,7 @@ function loopMenu(el){
     '循环回放',
     [s.loop?'关闭循环':'开启循环',()=>$('loop').click(),r?'A–B':'整曲'],
     ['循环选区',loopSelection,'⌘ L',!s.selected.size],
+    ['导出循环区间…',()=>midiExport('loop'),'MIDI',!r],
     ['设置循环区间',()=>{
       ask('循环区间','<label>起点（拍）<input type="number" step="any" min="0" name="a" value="'+formatted(r?.start??s.beat)+'" required></label><label>终点（拍）<input type="number" step="any" min="0" name="b" value="'+formatted(r?.end??(s.beat+s.clock.meter(s.beat).bar))+'" required></label><p>从第 0 拍开始计数。开启区间循环后录制可逐圈叠加。</p>','应用',data=>{
         const a=+data.get('a'),b=+data.get('b');
@@ -976,9 +983,11 @@ function noteTools(el,beat=s.beat){
     [roll.parts.on?'返回叠加卷帘':'分轨卷帘',()=>Arrangement.parts(!roll.parts.on),'分行编辑'],
     ['多轨片段视图',()=>Arrangement.open(true),'拖拽与拼接'],
     ['段落与片段…',()=>Sections.open(),'编排'],
+    ['插入或删除小节…',()=>BarEditor.open(beat),'所有音轨'],
     ['鼓组步进…',()=>Drums.open(),s.current.patch.startsWith('128:')?'当前鼓组':'当前音轨'],
     ['调性与音高折叠',()=>Compose.pitchMenu(el),s.key+(roll.fold?' · 折叠':'')],
     '编辑所选音符',
+    ['导出选中音符…',()=>midiExport('notes'),'MIDI',none],
     ['连续复制',duplicate,'⌘ D',none],
     ['从此处切割',()=>Edits.split(s,beat),formatted(beat)+' 拍',none],
     ['合并同音高',()=>Edits.glue(s),'',s.selected.size<2],
@@ -1028,6 +1037,7 @@ function editMenu(el,beat=s.beat){
     [roll.parts.on?'返回叠加卷帘':'分轨卷帘',()=>Arrangement.parts(!roll.parts.on),'分行编辑'],
     ['多轨片段视图',()=>Arrangement.open(true),'拖拽与拼接'],
     ['段落与片段…',()=>Sections.open(),'编排'],
+    ['插入或删除小节…',()=>BarEditor.open(beat),'所有音轨'],
     ['鼓组步进…',()=>Drums.open(),'当前音轨'],
     '曲线与事件',
     ['控制曲线',()=>Lanes.menu(el),'CC · 弯音'],

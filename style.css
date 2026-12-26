@@ -2176,3 +2176,108 @@ dialog{border-color:#ffffff13;box-shadow:0 18px 70px #0007,0 3px 16px #0003}
 #returnHead[hidden]{opacity:0;translate:5px 0;pointer-events:none}
 @starting-style{#returnHead:not([hidden]){opacity:0;translate:5px 0}}
 @supports(transition-behavior:allow-discrete){#returnHead{transition:opacity .17s,translate .2s var(--motion),display .19s allow-discrete}}
+
+/* Merge and export share a compact track selector and a fixed action row. */
+#dialog.midiDialog{width:min(630px,96vw);overflow:hidden;padding:0;background:#202229;transition-property:opacity,scale,translate,overlay}
+#dialog.midiDialog[open]{display:flex;flex-direction:column}
+.midiDialog .dialogTitle{padding:15px 20px 12px;margin:0;flex:none}
+#mergeForm,#smfExport{min-height:0;display:flex;flex-direction:column}
+.midiBody{flex:1 1 auto;min-height:0;max-height:calc(90dvh - 123px);overflow:auto;overscroll-behavior:contain;
+  scrollbar-width:thin;padding:0 20px 11px}
+.midiDialog .midiActions{margin:0;gap:8px;flex:none;border-top:1px solid var(--rim);background:#1c1d23;padding:11px 18px 14px}
+.midiActions button{height:34px;padding-inline:15px}
+.midiSource,.midiCount,.midiListHead{display:flex;align-items:center;gap:12px;justify-content:space-between;min-width:0}
+.midiSource{padding:4px 10px 4px 4px;background:#17181d;border-radius:10px}
+.midiSource button{flex:0 1 auto;min-width:0;justify-content:flex-start;color:var(--ink);font-size:13px}
+.midiSource button span,.midiTracks label span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.midiSource small,.midiCount small,.midiListHead small{flex:none;font:11px var(--mono)}
+.midiSource svg{color:var(--cyan);width:16px;height:16px}
+#mergeGrid,#smfRange{display:grid;grid-template-columns:1fr 1fr auto;align-items:end;gap:11px;margin:12px 0 6px}
+#mergeGrid.byBar{grid-template-columns:1fr 68px 1fr auto}
+#smfRange{grid-template-columns:1fr 1fr;margin-top:0}
+#mergeGrid label,#smfRange label,#smfExport .smfOptions label{
+  display:grid;grid-template-columns:minmax(0,1fr);min-width:0;font-size:12px;color:#c0c3d0;gap:6px;margin:0
+}
+.midiBody :is(input[type=number],select){min-width:0;max-width:100%;width:100%;background:#17181d;height:34px;border-radius:8px;font-size:13px;color:var(--ink);padding:0 8px}
+#mergeGrid #mergeTempoField{display:flex;align-items:center;justify-content:flex-start;gap:7px;height:34px;white-space:nowrap}
+.midiDialog input[type=checkbox]{width:15px;min-width:15px;height:15px;margin:0;accent-color:var(--part,var(--cyan));cursor:pointer}
+#mergeMap{height:18px;position:relative;margin:10px 0 7px;background:#17181d;border-radius:5px;overflow:hidden}
+#mergeMap i,#mergeMap span,#mergeMap b{position:absolute;display:block}
+#mergeMap i{top:4px;left:0;width:var(--old);height:3px;background:#898fa5;border-radius:2px}
+#mergeMap span{bottom:4px;left:var(--where);width:var(--size);height:4px;background:var(--cyan);border-radius:3px}
+#mergeMap b{top:0;bottom:0;left:var(--where);width:1px;background:#d8d2ff}
+.midiCount output{font:500 12px var(--mono);color:#cbc2ff}
+.midiListHead{margin-top:7px}
+.midiListHead label{height:34px;font-size:12px;font-weight:500;margin:0;gap:8px;cursor:pointer}
+.midiTracks{max-height:min(32dvh,264px);overflow:auto;scrollbar-width:thin;border-radius:11px;background:#17181d;overscroll-behavior:contain}
+.midiTracks label{
+  display:grid;grid-template-columns:15px 7px minmax(0,1fr) max-content minmax(102px,auto);gap:9px;align-items:center;
+  min-height:38px;margin:0;padding:5px 11px;font-size:13px;cursor:pointer;transition:background .12s ease
+}
+.midiTracks label+label{border-top:1px solid #ffffff08}
+.midiTracks label:hover,.midiTracks label:focus-within{background:#ffffff09}
+.midiTracks label:has(input:not(:checked)) :is(span,i,small,b){opacity:.57}
+.midiTracks label i{width:7px;height:7px;background:var(--part);border-radius:50%}
+.midiTracks label b{font:500 11px var(--mono);text-align:right;color:#bfc4d3}
+.midiTracks label b.changed{color:var(--part)}
+.midiMessage{display:block;color:var(--dim);line-height:1.55;font-size:12px;margin-top:10px;overflow-wrap:anywhere}
+.midiMessage.risk{color:#f2bc88}
+#smfExport .smfOptions{margin:1px 0 10px;grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,1.23fr)}
+#smfExport .smfHead{margin-top:8px}
+#smfExport .smfHead strong{overflow-wrap:anywhere}
+#smfBody .smfScroll{min-width:0;background:#17181d;max-height:31dvh;scrollbar-width:thin}
+#smfBody .smfScroll table{min-width:0}
+#smfBody .smfScroll td:first-child span{display:inline-block;vertical-align:middle;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:calc(100% - 23px)}
+#smfBody .smfScroll :is(td,th){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#smfChoice .midiTracks{max-height:min(22dvh,156px)}
+#smfChoice:not([hidden])~.smfScroll{max-height:min(20dvh,139px)}
+#smfChoice .midiTracks label{grid-template-columns:15px 7px minmax(0,1fr) max-content minmax(58px,auto)}
+@media(max-width:560px){
+  #smfExport .smfOptions{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  #smfExport .smfOptions label:last-child{grid-column:1/-1}
+  .midiDialog .dialogTitle{padding:12px 14px 10px}
+  .midiBody{padding-inline:14px}
+  #mergeGrid,#mergeGrid.byBar{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #mergeGrid:not(.byBar) #mergeTempoField{grid-column:1/-1;height:26px}
+  .midiTracks label{min-height:42px;gap:7px;grid-template-columns:15px 6px minmax(0,1fr) max-content minmax(83px,auto);padding-inline:8px}
+  #smfBody .smfScroll :is(td,th){padding-inline:5px;font-size:11px}
+  #smfBody .smfScroll td:first-child i{margin-inline:1px 5px}
+  #smfBody .smfScroll td:first-child span{max-width:calc(100% - 14px)}
+  #smfBody .smfScroll th:first-child{width:32%}
+  #smfBody .smfScroll th:nth-child(2){width:16%}
+}
+@media(max-width:415px){
+  .midiSource{flex-wrap:wrap;padding:3px 4px 8px;gap:0}
+  .midiSource button{max-width:100%}
+  .midiSource small{padding-left:10px}
+  .midiTracks label,#smfChoice .midiTracks label{grid-template-columns:15px 6px minmax(0,1fr) auto;gap:2px 8px;min-height:49px}
+  .midiTracks label small{grid-row:2;grid-column:3/-1}
+  .midiTracks label b{grid-row:1;grid-column:4}
+  .midiDialog .midiActions{padding-inline:12px}
+  .midiCount{gap:5px;flex-wrap:wrap}
+  .midiCount output{font-size:11px}
+  #smfBody .smfScroll :is(th,td){font-size:10px;padding-inline:3px}
+}
+@media(prefers-reduced-motion:reduce){.midiTracks label{transition:none}}
+/* Editing the conductor and all tracks together */
+#barEditor{width:100%;--ink:#c3b3ff;display:grid;gap:14px}
+#barEditor.deleting{--ink:#ff9e9c}
+#barEditor :is(.barSwitch,.barInputs){display:grid;grid-template-columns:1fr 1fr;gap:9px}
+#barEditor .barSwitch{padding:4px;gap:3px;border-radius:13px;background:#16171b}
+#barEditor .barSwitch button{font-size:13px;transition:background-color .2s,color .19s}
+#barEditor .barSwitch button.on{color:var(--ink);background:color-mix(in srgb,var(--ink) 14%,#16171b)}
+#barEditor label{display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch;gap:6px;margin:0;font-size:13px;color:#c3c4ce}
+#barEditor .barInputs input{min-width:0;width:100%;font:16px var(--mono)}
+#barEditor .barPresets{gap:8px;margin-top:-5px}
+#barEditor .barPresets button{font-size:12px;color:#bfb9d5;min-height:26px}
+#barEditor #barHoldLabel{display:flex;justify-content:flex-start;align-items:center;gap:8px}
+#barHoldLabel input{width:15px;height:15px;accent-color:var(--ink);margin:0}
+#barPreview{background:#16171c;border-radius:12px;padding:14px;display:grid;gap:8px}
+#barPreview>div{display:flex;gap:4px;margin-bottom:6px}
+#barPreview i{flex:1;height:12px;background:#393b44;border-radius:4px;transition:background .18s,flex-basis .25s var(--motion)}
+#barPreview i:nth-child(2){flex:0 0 calc(var(--bar-size,.18) * 100%);background:var(--ink)}
+.deleting #barPreview i:nth-child(2){background:repeating-linear-gradient(120deg,#ff928855 0px 4px,#ff928896 4px 6px)}
+#barOutcome{color:var(--ink);font:600 15px var(--mono);transition:color .2s}
+#barEditor :is(small,#barHint){font:12px/1.6 system-ui;color:#b1b4c1;margin:0}
+#barEditor .buttons{margin-top:0}
+#barEditor #barApply{background:var(--ink);color:#141419;transition:background-color .2s}

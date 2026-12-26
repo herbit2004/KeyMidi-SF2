@@ -315,7 +315,12 @@ const Motion=(()=>{
     await Promise.resolve();
     return Promise.allSettled([...active.values()].map(a=>a.animation.finished));
   };
-  window.addEventListener('resize',finish);
+  // A viewport resize moves the dialog's origin. Its old coordinates are
+  // no longer a content transition, and can be wholly outside the window.
+  window.addEventListener('resize',()=>{
+    finish();
+    if(dialogTarget)lastBox.delete(dialogTarget);
+  });
   reduced.addEventListener('change',finish);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)finish();});
   return {move,dock,docking,sizing,lane,reveal,replacing,switchPlot,finish,settled,settleForEditing,enabled};

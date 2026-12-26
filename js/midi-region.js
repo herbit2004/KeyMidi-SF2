@@ -1,0 +1,415 @@
+'use strict';
+
+// Half-open ranges in quarter notes. Keep all edits on a separate projection:
+// a channel can have controller data on a track the user did not select.
+const MidiRegion=(()=>{
+  const local=typeof module!=='undefined',P=local?require('./project'):Project,E=P.events;
+  const M=local?require('./midi'):Midi;
+  const eps=1e-8,limit=1e7;
+  const copy=obj=>typeof structuredClone==='function'?structuredClone(obj):JSON.parse(JSON.stringify(obj));
+  const has=t=>t.notes.some(n=>!n.muted&&n.velocity>0)||t.events.length>0;
+  const clip=(n,a,b)=>Math.max(a,Math.min(b,n));
+  const channel=t=>t.channel??t;
+  const stamp=(e,k,from,to)=>{
+    const index=E.orderAt(e[k],from);
+    if(index)e[k]=[to,index];else delete e[k];
+  };
+  function bounds(notes){
+    let start=Infinity,end=0;
+    for(const n of notes){start=Math.min(start,n.startTime);end=Math.max(end,n.endTime);}
+    return {start,end};
+  }
+  function duration(p){
+    let end=p.midiEnd||0;
+    for(const t of p.tracks){
+      for(const n of t.notes)end=Math.max(end,n.endTime);
+      for(const e of t.events)end=Math.max(end,e.beat);
+      end=Math.max(end,t.midiEnd||0);
+    }
+    return end;
+  }
+  function bars(p,number){
+    if(!Number.isInteger(number)||number<1)throw Error('小节编号无效');
+    const map=P.clock(p),m=map.meters[E.upper(map.meters,number,'first')-1];
+    return m.beat+(number-m.first)*m.bar;
+  }
+  function groups(p,tracks){
+    const buckets=new Map();
+    for(const t of p.tracks)if(tracks.has(t)){
+      const key=channel(t);
+      if(!buckets.has(key))buckets.set(key,{parts:[],events:[],source:[],key});
+      buckets.get(key).parts.push(t);
+    }
+    for(const t of p.tracks){
+      const group=buckets.get(channel(t));
+      if(!group)continue;
+      group.source.push(t);
+      for(const e of t.events)group.events.push(e);
+    }
+    for(const g of buckets.values())g.events.sort(E.compare);
+    return [...buckets.values()];
+  }
+  function shell(t){
+    const {notes,events,clips,takes,...rest}=t;
+    return {...copy(rest),notes:[],events:[],clips:[]};
+  }
+  function eventAt(e,beat){
+    const out={...e,beat};stamp(out,'midiOrder',e.beat,beat);
+    return out;
+  }
+  function mapped(n,map){
+    const out=copy(n),up=E.keyUp(n);
+    out.startTime=map(n.startTime);out.endTime=map(n.endTime);
+    if(out.tail)out.tail=Math.max(0,out.endTime-map(up));
+    stamp(out,'onOrder',n.startTime,out.startTime);
+    stamp(out,'offOrder',up,map(up));
+    return out;
+  }
+  function trimMarks(rows,start,end){
+    const out=[];
+    for(const r of rows||[]){
+      const a=Math.max(r.start,start),b=Math.min(r.end,end);
+      if(b-a>=1/480)out.push({...copy(r),start:a-start,end:b-start});
+    }
+    return out;
+  }
+  function conductor(p,start,end){
+    const map=P.clock(p),meter=map.meter(start);
+    const entries=(xs,strict=false)=>(xs||[]).filter(x=>(strict?x.beat>start:x.beat>=start)&&x.beat<end)
+      .map(x=>({...copy(x),beat:x.beat-start}));
+    const q={...P.create(),title:p.title,tracks:[],ppq:p.ppq,key:map.signature(start).key,bpm:map.tempo(start).bpm,
+      beatsPerMeasure:meter.beatsPerMeasure,denominator:meter.denominator,
+      tempos:entries(p.tempos,true),meters:entries(p.meters,true),markers:entries(p.markers),meta:entries(p.meta),
+      sections:trimMarks(p.sections,start,end),midiEnd:end-start};
+    if(meter.clickClocks!=null)q.clickClocks=meter.clickClocks;
+    if(meter.notated32!=null)q.notated32=meter.notated32;
+    if(!start)for(const name of ['clickClocks','notated32'])if(p[name]!=null)q[name]=p[name];
+    if(start>0&&!q.meta.some(m=>!m.beat&&E.signature(m)))q.meta.unshift({type:89,beat:0,data:E.keyBytes(q.key)});
+    if(p.chords)q.chords=trimMarks(p.chords,start,end);
+    return q;
+  }
+  // Reproduce parameter values, rather than chasing CC6 on its own. RPN and
+  // NRPN can share data-entry bytes but have independent selected parameters.
+  function chase(events,start,base,carry=[]){
+    const state=E.state(),opaque=new Map(),first=[];
+    const set=new Set([6,38,96,97,98,99,100,101]);
+    let pedal=null,sequence=0;
+    for(const e of events){
+      if(e.beat>=start)break;
+      const k=e.number,v=e.value;
+      if(e.type==='cc'){
+        if(k===66&&v>=64&&!(state.cc[66]>=64))pedal=e;
+        if(k===121||k===66&&v<64)pedal=null;
+        if([6,38,96,97].includes(k)&&state.selector){
+          const [hi,lo]=state.selector==='nrpn'?[99,98]:[101,100];
+          const a=state.cc[hi]??127,b=state.cc[lo]??127;
+          if(!(hi===101&&a===0&&b<=2)&&!(a===127&&b===127)){
+            const key=hi+'/'+a+'/'+b;
+            if(!opaque.has(key))opaque.set(key,[[hi,a],[lo,b]]);
+            const data=opaque.get(key);
+            if(k===6||k===38){
+              const last=data.findLastIndex(pair=>pair[0]===k);
+              if(last>=0&&!data.slice(last+1).some(pair=>pair[0]===96||pair[0]===97))data.splice(last,1);
+            }
+            data.push([k,v]);
+          }
+        }
+      }
+      E.apply(state,e);
+    }
+    const send=e=>first.push({...e,beat:0,midiOrder:[0,++sequence]});
+    const cc=(number,value)=>send({type:'cc',number,value});
+    const patch=(st,t=base)=>{
+      if(st.program!=null)return st.bank+':'+st.program;
+      return t.patch.startsWith('128:')?'0:'+t.patch.slice(4):t.patch;
+    };
+    let active;
+    function preset(key){
+      if(active===key)return;
+      const [bank,program]=key.split(':').map(Number);
+      cc(0,bank>>7);cc(32,bank&127);send({type:'program',value:program});active=key;
+    }
+    const current=patch(state);
+    preset(current);
+    for(const [number,value] of Object.entries(state.cc)){
+      const k=+number;
+      if(value!=null&&k<120&&k!==0&&k!==32&&k!==66&&!set.has(k))cc(k,value);
+    }
+    const parameters=E.resumeParameters(state);
+    for(const [k,v] of parameters)cc(k,v);
+    for(const data of opaque.values())for(const [k,v] of data)cc(k,v);
+    if(opaque.size){
+      const [hi,lo]=state.selector==='nrpn'?[99,98]:[101,100];
+      cc(hi,state.cc[hi]??127);cc(lo,state.cc[lo]??127);
+    }
+    if(state.bend)send({type:'bend',value:state.bend});
+    if(state.pressure)send({type:'pressure',value:state.pressure});
+    for(const [k,v] of Object.entries(state.poly))send({type:'poly',number:+k,value:v});
+    // A sostenuto press captures only keys down when it went down. Give
+    // resumed notes their original patches before chasing the current patch.
+    const captured=({n})=>pedal && (n.startTime<pedal.beat||n.startTime===pedal.beat&&
+      (E.orderAt(n.onOrder,n.startTime)||Infinity)<E.orderAt(pedal.midiOrder,pedal.beat))&&
+      (E.keyUp(n)>pedal.beat||E.keyUp(n)===pedal.beat&&
+        (E.orderAt(n.offOrder,pedal.beat)||Infinity)>=E.orderAt(pedal.midiOrder,pedal.beat));
+    function attack(a){
+      preset(patch(a.onset,a.t));a.out.onOrder=[0,++sequence];
+    }
+    carry.sort((a,b)=>a.n.startTime-b.n.startTime||a.n.midiNote-b.n.midiNote);
+    for(const a of carry)if(captured(a))attack(a);
+    if(state.cc[66]!=null)cc(66,state.cc[66]);
+    for(const a of carry)if(!captured(a))attack(a);
+    preset(current);
+    // Bank Select after the last Program Change is pending for the next one.
+    if(state.cc[0]!=null&&state.cc[0]!==state.bank>>7)cc(0,state.cc[0]);
+    if(state.cc[32]!=null&&state.cc[32]!== (state.bank&127))cc(32,state.cc[32]);
+    return {events:first,state,sequence};
+  }
+  function sliceChannel(g,targets,start,end,origin,notes,ppq){
+    const gate=end-start,offset=start-origin,body=[],carry=[],boundary=[];
+    const curve=g.curve??=E.lane(g.events);
+    const endPoint=beat=>beat-origin;
+    let owns=false;
+    for(const t of g.parts){
+      const target=targets.get(t);
+      for(const n of t.notes){
+        if(notes&&!notes.has(n)||n.startTime>=end||n.endTime<=start)continue;
+        const sounding=curve.soundingEnd(n);
+        if(sounding<=start)continue;
+        const up=E.keyUp(n),first=Math.max(start,n.startTime),last=Math.min(sounding,end);
+        if(last<=first)continue;
+        const out=copy(n);
+        out.startTime=endPoint(first);out.endTime=endPoint(last);
+        // If the cut begins in a pedal tail, trigger a short key and leave
+        // the actual release to the chased pedal rather than losing the tail.
+        const release=Math.min(last,up>first?up:first+1/ppq);
+        delete out.tail;
+        if(release<last-eps)out.tail=last-release;
+        if(first===n.startTime)stamp(out,'onOrder',first,out.startTime);else delete out.onOrder;
+        if(release===up)stamp(out,'offOrder',up,endPoint(up));else delete out.offOrder;
+        if(first===start&&n.startTime<start)carry.push({n,out,t,onset:curve.at(n.startTime,n.onOrder)});
+        else if(first===start)boundary.push(out);
+        target.notes.push(out);owns=true;
+      }
+    }
+    for(const e of g.events)if(e.beat>=start&&e.beat<end)body.push(eventAt(e,e.beat-start));
+    if(!owns&&!body.length)return;
+    const target=targets.get(g.parts[0]);
+    const need=start>0 && (g.events[0]?.beat<start||carry.length&&g.events[0]?.beat===start);
+    // No controllers means a static patch. Keep its channel reusable, even
+    // in a project with more than 15 tracks sharing the same instrument.
+    const prior=need?chase(g.events,start,g.parts[0],carry):{events:[],sequence:0,state:E.state()};
+    if(g.parts.length>1&&(prior.sequence&&carry.length||body.some(e=>e.midiOrder))){
+      // SMF 1 has no cross-track event order. Only coalesce this channel's
+      // export chunks when attacks must interleave with same-tick controls.
+      // The editable tracks and per-track ZIP projections remain separate.
+      const key=g.parts[0].midiSource??0;
+      for(const t of g.parts)targets.get(t).midiSource=key;
+    }
+    if(prior.sequence){
+      // Shift original same-tick order behind the pre-roll, including events
+      // with no explicit order. Unmarked attacks remain after controllers.
+      for(const e of body){
+        if(e.beat)break;
+        e.midiOrder=[0,prior.sequence+1+E.orderAt(e.midiOrder,0)];
+      }
+      for(const n of boundary)if(n.onOrder)n.onOrder=[offset,prior.sequence+1+n.onOrder[1]];
+    }
+    const state=prior.state;
+    for(const e of body)E.apply(state,e);
+    for(const number of [64,66,67])if(state.cc[number]>=64)body.push({beat:gate,type:'cc',number,value:0});
+    for(const e of [...prior.events,...body])target.events.push(eventAt(e,e.beat+offset));
+    for(const a of carry)if(a.out.onOrder)a.out.onOrder[0]=offset;
+  }
+  function cut(p,{tracks=p.tracks,start=0,end=duration(p),notes=null}={}){
+    if(!Number.isFinite(start)||start<0||!Number.isFinite(end)||end<=start||end>limit)throw Error('请先选择有效的时间范围');
+    const requested=new Set(tracks),chosen=notes==null?null:new Set(notes);
+    if(chosen)for(const t of requested)if(!t.notes.some(n=>chosen.has(n)))requested.delete(t);
+    const q=conductor(p,start,end),targets=new Map();
+    for(const t of p.tracks)if(requested.has(t)){
+      const target=shell(t);target.midiEnd=end-start;target.clips=trimMarks(t.clips,start,end);
+      targets.set(t,target);q.tracks.push(target);
+    }
+    for(const g of groups(p,requested))sliceChannel(g,targets,start,end,start,chosen,p.ppq||480);
+    if(!q.tracks.some(has))throw Error('没有可导出的音符或事件');
+    return q;
+  }
+
+  function pick(p,tracks,preview=false){
+    const chosen=new Set(tracks),{tracks:omit,...info}=p;
+    const q={...(preview?info:copy(info)),tracks:[]},targets=new Map();
+    for(const t of p.tracks)if(chosen.has(t)){
+      const target=shell(t);
+      target.notes=preview?t.notes:copy(t.notes);target.clips=preview?t.clips:copy(t.clips||[]);
+      q.tracks.push(target);targets.set(t,target);
+    }
+    for(const g of groups(p,chosen)){
+      // A MIDI 1 file may keep all automation on a separate conductor part.
+      // Import those controls once if any original owner was omitted.
+      const missing=g.source.some(t=>!chosen.has(t)&&t.events.length);
+      if(missing)targets.get(g.parts[0]).events=preview?g.events:copy(g.events);
+      else for(const t of g.parts)targets.get(t).events=preview?t.events:copy(t.events);
+    }
+    return q;
+  }
+  function clips(p,units){
+    if(!units?.length)throw Error('请先选择片段');
+    const byTrack=new Map();
+    let start=Infinity,end=0;
+    for(const c of units){
+      if(!byTrack.has(c.t))byTrack.set(c.t,[]);
+      byTrack.get(c.t).push(c);
+      start=Math.min(c.start,start);end=Math.max(c.end,end);
+    }
+    if(!Number.isFinite(start)||start<0||!Number.isFinite(end)||end<=start||end>limit)throw Error('片段范围无效');
+    const q=conductor(p,start,end),targets=new Map();
+    for(const t of p.tracks)if(byTrack.has(t)){
+      const target=shell(t);target.midiEnd=end-start;
+      target.clips=trimMarks(byTrack.get(t).map(c=>({start:c.start,end:c.end,name:c.name})),start,end);
+      targets.set(t,target);q.tracks.push(target);
+    }
+    for(const g of groups(p,new Set(byTrack.keys()))){
+      const list=g.parts.flatMap(t=>byTrack.get(t)).sort((a,b)=>a.start-b.start);
+      const combined=[];
+      for(const c of list){
+        if(!combined.length||c.start>combined.at(-1).end+eps)combined.push({start:c.start,end:c.end,notes:new Set()});
+        const span=combined.at(-1);span.end=Math.max(span.end,c.end);
+        for(const n of c.notes)span.notes.add(n);
+      }
+      for(const u of combined)sliceChannel(g,targets,u.start,u.end,start,u.notes,p.ppq||480);
+    }
+    if(!q.tracks.some(has))throw Error('没有可导出的音符或事件');
+    return q;
+  }
+  function selection(p,notes){
+    const chosen=new Set(notes);
+    if(!chosen.size)throw Error('请先选择音符');
+    return cut(p,{...bounds(chosen),notes:chosen});
+  }
+  function scope(p,mode,options={}){
+    switch(mode){
+      case 'heard':case 'all':return p;
+      case 'current':return pick(p,[options.current]);
+      case 'tracks':return pick(p,options.tracks);
+      case 'notes':return selection(p,options.notes);
+      case 'loop':
+        if(!p.range)throw Error('请先设置循环区间');
+        return cut(p,p.range);
+      case 'clips':return clips(p,options.clips);
+      case 'time':return cut(p,{start:options.start,end:options.end,tracks:options.tracks||p.tracks});
+      default:throw Error('请选择导出范围');
+    }
+  }
+  function exportParts(p,options={}){
+    const max=duration(p),out=[];
+    for(const t of p.tracks){
+      if(!has(t))continue;
+      if(options.audible && (!t.visible||t.mute||t.level<=0||!t.solo&&p.tracks.some(t=>t.solo&&t.visible)))continue;
+      const q=pick(p,[t]);
+      q.midiEnd=max;
+      q.tracks[0].midiEnd=max;
+      const data=M.exchange(q,{mix:options.mix});
+      out.push({...data,source:t});
+    }
+    if(!out.length)throw Error('没有可导出的音符或事件');
+    return out;
+  }
+  function overlayTempo(dest,source,at,end){
+    const clock=P.clock(dest),was=clock.tempo(end).bpm;
+    const bpm=at===0?source.bpm:dest.bpm;
+    const list=dest.tempos.filter(e=>e.beat<at||e.beat>=end).map(e=>({...e}));
+    if(at)list.push({beat:at,bpm:source.bpm});
+    for(const t of source.tempos)if(t.beat>0&&t.beat+at<end)list.push({beat:t.beat+at,bpm:t.bpm});
+    if(duration(dest)>end&&!list.some(e=>e.beat===end))list.push({beat:end,bpm:was});
+    return {bpm,tempos:list.sort(E.compare)};
+  }
+  function sourceRows(p){
+    const map=new Map();
+    for(const [i,t] of p.tracks.entries()){
+      const key=t.midiSource==null?String(i):t.midiSource+'|'+String(t.channel);
+      let row=map.get(key);
+      if(!row){
+        row={parts:[],notes:0,events:0,channel:t.channel,name:t.name||'',patch:t.patch,color:t.color};
+        map.set(key,row);
+      }
+      row.parts.push(t);row.notes+=t.notes.length;row.events+=t.events.length;
+    }
+    return [...map.values()];
+  }
+  function plan(dest,source,{tracks=source.tracks,at=0,timing='beats',tempo=false,preview=false}={}){
+    if(!Number.isFinite(at)||at<0||at>=limit)throw Error('合并位置超出范围');
+    if(!['beats','seconds'].includes(timing))throw Error('请选择对齐方式');
+    const selected=new Set(tracks),src=pick(source,selected,preview);
+    if(!src.tracks.some(has))throw Error('请选择含音符或事件的轨道');
+    const span=duration(src),from=P.clock(source),to=P.clock(dest),origin=to.seconds(at);
+    const map=timing==='seconds'&&!tempo?beat=>!beat?at:to.beat(origin+from.seconds(beat)):beat=>at+beat;
+    const end=map(span);
+    if(!Number.isFinite(end)||end>limit)throw Error('合并位置超出范围');
+    const tempoPatch=tempo&&span>0?overlayTempo(dest,source,at,end):null;
+    const reserved=new Set(dest.tracks.map(t=>t.channel).filter(ch=>ch!=null)),ids=new Set();
+    for(const t of dest.tracks)if(t.midiSource!=null)ids.add(t.midiSource);
+    const used=dest.tracks.filter(has);
+    try{for(const ch of M.assign(used).values())reserved.add(ch);}catch{
+      // An overfull local session remains fully editable. Avoid imposing any
+      // external-channel sharing on unrelated tracks already in the project.
+      for(const t of used)if(t.channel==null){
+        if(t.patch.startsWith('128:'))reserved.add(9);
+        else for(let i=0;i<16;i++)if(i!==9&&!reserved.has(i)){reserved.add(i);break;}
+      }
+    }
+    const mapping=new Map(),fixed=groups(src,new Set(src.tracks)),isolated=[],renumbered=[];
+    for(const g of fixed){
+      const t=g.parts[0],drums=t.patch.startsWith('128:')||t.channel===9;
+      let ch=drums?9:t.channel;
+      if(ch==null||reserved.has(ch)||!drums&&ch===9){
+        ch=null;
+        if(!drums)for(let i=0;i<16;i++)if(i!==9&&!reserved.has(i)){ch=i;break;}
+      }
+      if(ch!=null)reserved.add(ch);
+      const row={from:t.channel,to:ch,drums,parts:g.parts};
+      if(ch==null)isolated.push(row);
+      else if(t.channel!==ch)renumbered.push(row);
+      for(const v of g.parts){
+        mapping.set(v,row);
+        if(ch==null){
+          // Null channels are private lanes in the local sampler. Duplicate
+          // the one source stream for each independent program part.
+          if(!preview)v.events=g.events.map(e=>({...e}));
+          if(drums)v.independentDrum=true;
+        }
+      }
+    }
+    const idMap=new Map();
+    let fresh=0;
+    for(const t of src.tracks){
+      t.channel=mapping.get(t).to;
+      if(t.midiSource!=null){
+        if(!idMap.has(t.midiSource)){
+          while(ids.has(fresh))fresh++;
+          if(fresh>65534)throw Error('MIDI 原轨编号已用尽');
+          ids.add(fresh);idMap.set(t.midiSource,fresh++);
+        }
+        t.midiSource=idMap.get(t.midiSource);
+      }
+      if(preview)continue;
+      t.notes=t.notes.map(n=>mapped(n,map));
+      t.events=t.events.map(e=>eventAt(e,map(e.beat)));
+      if(t.clips)t.clips=t.clips.map(c=>({...c,start:map(c.start),end:map(c.end)})).filter(c=>c.end-c.start>=1/480);
+      const tail=Math.max(src.midiEnd||0,t.midiEnd||0);
+      if(tail)t.midiEnd=map(tail);
+    }
+    const original=source.tracks.filter(t=>selected.has(t));
+    const routes=new Map(original.map((t,i)=>[t,mapping.get(src.tracks[i])]));
+    const borrowed=groups(source,selected).filter(g=>g.source.some(t=>!selected.has(t)&&t.events.length)).length;
+    return {dest,source,tracks:src.tracks,at,end,tempoPatch,mapping:routes,preview,isolated,renumbered,borrowed,
+      notes:src.tracks.reduce((a,t)=>a+t.notes.length,0)};
+  }
+  function apply(s,proposal){
+    if(proposal.preview||proposal.dest!==s.p||s.recording)throw Error('工程已变化，请重试');
+    const first=s.p.tracks.length;
+    if(proposal.tempoPatch)Object.assign(s.p,proposal.tempoPatch);
+    for(const t of proposal.tracks)s.p.tracks.push(t);
+    s.active=first;s.selected.clear();s.commit();
+  }
+  return {bounds,duration,bars,groups,has,conductor,chase,cut,pick,clips,selection,scope,exportParts,sourceRows,plan,apply,mapped,eventAt};
+})();
+if(typeof module!=='undefined')module.exports=MidiRegion;
