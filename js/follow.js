@@ -12,6 +12,25 @@ class TimelineFollow {
   static shoulder(x,w){
     return x<=-w?0:x>=w?x:(x+w)**2/(4*w);
   }
+  // A handoff carries a beat and its screen position, never the zoom of
+  // another editor. A manually browsed range can exclude the playhead.
+  static anchor(left,span,beat,gutter,ppb,width,held=false,unit=null){
+    if(!(span>0&&ppb>0&&width>0))return null;
+    const end=left+span;
+    let at=beat;
+    if(unit&&unit.start<end&&unit.end>left&&(beat<unit.start||beat>=unit.end||beat<left||beat>end)){
+      at=(Math.max(left,unit.start)+Math.min(end,unit.end))/2;
+    }else if(held||beat<left||beat>end)at=left+span/2;
+    return {beat:at,x:(gutter+(at-left)*ppb)/width,held};
+  }
+  static land(anchor,gutter,ppb,width,right=0){
+    const edge=Math.max(gutter,width-right);
+    // Keep a little context around a beat that would fall under piano
+    // keys after a change of gutter, particularly in portrait layouts.
+    const inset=Math.min(18,(edge-gutter)*.12);
+    const px=Math.min(edge-inset,Math.max(gutter+inset,anchor.x*width));
+    return Math.max(0,anchor.beat-(px-gutter)/ppb);
+  }
   hold(s){
     if(s.running){
       this.doc=s.p;this.run=true;this.manual=true;this.rejoin=null;

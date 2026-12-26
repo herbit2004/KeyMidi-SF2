@@ -286,9 +286,69 @@ const Arrangement=(()=>{
       align(false,false);draw();
     }else settle();
   }
+  // Preserve each editor's own magnification and vertical scale. Reversing
+  // an unchanged switch restores the exact former origin, including when
+  // a fitted song had no room to pan to the other editor's anchor.
+  let handoff=null,partsPosition=null;
+  function viewpoint(){
+    return panel.hidden?
+      {mode:roll.parts.on?'parts':'roll',left:roll.left,ppb:roll.ppb,width:roll.w,
+        gutter:roll.gutter,span:roll.visible,held:roll.camera.manual}:
+      {mode:'clips',left,ppb,width,gutter:12,span:span(),held:camera.manual,selection:picked};
+  }
+  function focusAt(from,mode){
+    const reversing=handoff&&handoff.from===mode&&handoff.project===s.p&&handoff.to===from.mode&&
+      handoff.seek===s.viewSeek&&handoff.track===s.current&&handoff.left===from.left&&
+      handoff.ppb===from.ppb&&handoff.selection===from.selection;
+    if(reversing&&!s.running&&handoff.cursor===s.beat)return null;
+    if(reversing&&s.running&&handoff.held&&!manual&&from.mode==='clips')return {restore:true,held:true};
+    const clip=!s.running&&from.selection?.at(-1);
+    return TimelineFollow.anchor(from.left,from.span,s.beat,from.gutter,from.ppb,from.width,
+      s.running&&from.held,clip);
+  }
+  function remember(from){
+    const to=viewpoint();
+    handoff={from:from.mode,to:to.mode,left:to.left,ppb:to.ppb,selection:to.selection,held:from.held,
+      project:s.p,cursor:s.beat,seek:s.viewSeek,track:s.current};
+  }
+  function partAnchor(){
+    const h=rail.clientHeight,top=rail.scrollTop;
+    if(!h||!lane)return;
+    const a=Math.floor(top/lane),b=Math.ceil((top+h)/lane);
+    let best=null,distance=Infinity;
+    for(let i=a;i<b;i++){
+      const t=s.trackView.rows[i]?.t;
+      if(!t?.visible)continue;
+      const center=(i+.5)*lane-top;
+      const d=Math.abs(center-h/2);
+      if(t===s.current&&center>=0&&center<=h)return {t,ratio:center/h};
+      if(d<distance){best={t,ratio:bound(center/h,0,1)};distance=d;}
+    }
+    // An entire screen can consist of collapsed folders and eye-off rows.
+    // Continue from the nearer adjacent instrument without unfolding a
+    // folder, changing the active track, or jumping to a stale part.
+    if(!best){
+      const list=s.trackView.rows,mid=(top+h/2)/lane;
+      let prev=a-1,next=b;
+      while(prev>=0&&!list[prev]?.t?.visible)prev--;
+      while(next<list.length&&!list[next]?.t?.visible)next++;
+      if(prev>=0&&(next>=list.length||mid-prev-.5<=next+.5-mid))return {t:list[prev].t,ratio:0};
+      if(next<list.length)return {t:list[next].t,ratio:1};
+    }
+    return best;
+  }
+  function alignParts(anchor){
+    const p=roll.parts,saved=partsPosition;
+    if(saved&&saved.view===s.trackView&&saved.top===rail.scrollTop&&saved.current===s.current&&
+      saved.height===roll.height&&saved.scale===p.scale){p.scroll(saved.offset);return;}
+    const item=anchor&&p.byTrack.get(anchor.t);
+    if(!item)return;
+    const center=item.start+item.height/2,edge=Math.min(roll.height,item.height)/2;
+    p.scroll(center-bound(anchor.ratio*roll.height,edge,roll.height-edge));
+  }
   function parts(on){
     if(!panel.hidden)return on?open(false,true):undefined;
-    if(roll.parts.on!==on)Motion.switchPlot(()=>chooseParts(on));
+    if(roll.parts.on!==on)Motion.switchPlot(()=>chooseParts(on),false);
   }
   function chooseParts(on){
     roll.parts.open(on);
@@ -302,6 +362,10 @@ const Arrangement=(()=>{
   }
   function show(on,split){
     if(panel.hidden!==on)return;
+    const from=viewpoint(),point=focusAt(from,on?'clips':split?'parts':'roll');
+    const track=!on&&split&&partAnchor();
+    if(on)partsPosition=roll.parts.on?{view:s.trackView,top:rail.scrollTop,current:s.current,
+      height:roll.height,offset:roll.parts.offset,scale:roll.parts.scale}:null;
     back.hidden=true;camera.reset();roll.camera.reset();
     if(roll.down)roll.cancel();
     drag=null;
@@ -315,11 +379,17 @@ const Arrangement=(()=>{
       rebuild([]);
       const t=s.current;
       if(s.selected.size)picked=(rows.get(t)||[]).filter(c=>c.notes.some(n=>s.selected.has(n)));
+      if(point&&manual)left=TimelineFollow.land(point,12,ppb,panel.clientWidth,12);
+      if(point?.held&&manual){camera.hold(s);back.hidden=false;}
       tools();measure();
     }else{
+      if(point&&!point.restore&&roll.ppb>0)roll.left=TimelineFollow.land(point,roll.gutter,roll.ppb,roll.w);
+      if(point?.held){roll.camera.hold(s);back.hidden=false;}
+      if(split)alignParts(track);
       roll.suspended=false;
       roll.resize();placeTool();
     }
+    remember(from);
   }
   function run(op,opt={},units=picked){
     if(s.recording||drag)return;
@@ -564,6 +634,6 @@ const Arrangement=(()=>{
     }
     return false;
   }
-  function reset(){rail.scrollTop=0;picked=[];clipboard=[];left=0;manual=false;session=null;drag=null;if(visible()){rebuild();measure();}}
+  function reset(){handoff=partsPosition=null;rail.scrollTop=0;picked=[];clipboard=[];left=0;manual=false;session=null;drag=null;if(visible()){rebuild();measure();}}
   return {selection:()=>picked.slice(),open,parts,visible,follow,sync,key,menuAt,rowY:y,zoom,fit,measure,reset,cancel:()=>finish(null,true)};
 })();

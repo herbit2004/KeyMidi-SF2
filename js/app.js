@@ -1077,6 +1077,7 @@ function editMenu(el,beat=s.beat){
 }
 function placeTool(){
   const el=$(roll.tool);
+  if(!el.offsetWidth)return;
   $('tools').style.setProperty('--tool-x',el.offsetLeft+'px');
   $('tools').style.setProperty('--tool-width',el.offsetWidth+'px');
 }

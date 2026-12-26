@@ -276,55 +276,124 @@ const Motion=(()=>{
   // All score views have one physical viewport. Keep the stationary
   // controls live. Blend the actual outgoing pixels (including an
   // interrupted blend) instead of making a stop at an intermediate view.
-  function switchPlot(change){
+  const blend='cubic-bezier(.32,0,.18,1)';
+  function switchTools(children,old,bounds,next){
+    children.forEach((el,i)=>{
+      const a=old[i],b=next[i];
+      if(a&&!b){
+        // An ellipsized text item must remain a block. Forcing flex here
+        // changed the shape of the selection readout as it faded away.
+        const style={x:a.x-bounds.x-a.mx,y:a.y-bounds.y-a.my,width:a.w,height:a.h};
+        for(const [key,v] of Object.entries(style))el.style.setProperty('--plot-'+key,v+'px');
+        el.style.setProperty('--plot-display',a.display);
+        el.classList.add('plotExit');el.inert=true;
+        run(el,[{opacity:a.opacity,translate:'0 0'},{opacity:0,translate:'0 -3px'}],100,()=>{
+          el.classList.remove('plotExit');el.inert=false;
+          for(const key of ['x','y','width','height','display'])el.style.removeProperty('--plot-'+key);
+        });
+      }else if(b&&!a){
+        // Clear the departing labels before the next set becomes legible.
+        run(el,[{opacity:0,translate:'0 3px'},{opacity:0,translate:'0 3px',offset:.25},
+          {opacity:b.opacity,translate:'0 0'}],210,null,'cubic-bezier(.3,.16,.23,1)');
+      }else if(b&&a&&Math.abs(a.x-b.x)+Math.abs(a.y-b.y)+Math.abs(a.opacity-b.opacity)>.001){
+        run(el,[{opacity:a.opacity,translate:(a.x-b.x)+'px '+(a.y-b.y)+'px'},
+          {opacity:b.opacity,translate:'0 0'}],205);
+      }
+    });
+  }
+  function switchFooter(panel,footer,alpha){
+    const out=panel.hidden;
+    if(out&&!alpha)return;
+    if(out){panel.classList.add('clipRetiring');panel.inert=true;}
+    footer.classList.add('plotFoot');
+    run(footer,[{opacity:alpha},{opacity:out?0:1}],out?155:205,()=>{
+      footer.classList.remove('plotFoot');
+      if(out){panel.classList.remove('clipRetiring');panel.inert=false;}
+    },blend);
+  }
+  function switchPlot(change,swapTools=true){
     const shell=$('rollPane'),tools=document.querySelector('.toolbar');
-    const clip=!$('clipsPane').hidden,source=$(clip?'clipCanvas':'roll');
-    if(!enabled() || !source.clientWidth || !source.clientHeight){
+    const panel=$('clipsPane'),footer=$('clipFooter'),clip=!panel.hidden;
+    const source=$(clip?'clipCanvas':'roll'),cursor=$(clip?'clipHead':'head');
+    const children=swapTools?[...tools.children].filter(el=>!el.classList.contains('spacer')):[];
+    const stop=()=>{
       if(lastPlot)cancel(lastPlot);
-      change();return;
+      for(const el of [$('roll'),$('clipCanvas')]){
+        const prior=surfaces.get(el);
+        if(prior)cancel(prior);
+      }
+      for(const el of children)cancel(el);
+      if(swapTools)cancel(footer);
+      cancel($('head'));cancel($('clipHead'));cancel($('roll'));cancel(panel);
+    };
+    if(!enabled()||!source.clientWidth||!source.clientHeight){
+      stop();change();return;
     }
-    const children=[...tools.children].filter(el=>!el.classList.contains('spacer'));
-    const old=children.map(rect),bounds=rect(tools),view=rect(shell);
+    const old=children.map(el=>{
+      const box=rect(el);
+      if(!box)return null;
+      const style=getComputedStyle(el);
+      return {...box,display:style.display,mx:parseFloat(style.marginLeft)||0,my:parseFloat(style.marginTop)||0};
+    });
+    const bounds=swapTools&&rect(tools),view=rect(shell);
+    const oldHead=rect(cursor),alpha=swapTools?(rect(footer)?.opacity||0):0;
+    const details=swapTools?['chordReveal','chordRail','staffPanel'].map(id=>$(id))
+      .filter(el=>el&&!el.hidden&&el.clientWidth):[];
+    const detailAlpha=details.map(el=>{
+      const style=getComputedStyle(el);
+      return style.visibility==='hidden'?0:+style.opacity;
+    });
+    details.forEach(cancel);
     const layer=document.createElement('canvas');
     layer.className='plotPrevious';layer.setAttribute('aria-hidden','true');
+    layer.style.background='transparent';
     const ratio=Math.min(2,source.width/source.clientWidth);
     layer.width=Math.round(shell.clientWidth*ratio);layer.height=Math.round(shell.clientHeight*ratio);
     const p=layer.getContext('2d');
-    const copy=(el,b)=>{
+    p.scale(layer.width/view.w,layer.height/view.h);
+    const copy=(el,b,fill)=>{
       if(!b)return;
       p.globalAlpha=b.opacity;
-      p.drawImage(el,(b.x-view.x)*layer.width/view.w,(b.y-view.y)*layer.height/view.h,
-        b.w*layer.width/view.w,b.h*layer.height/view.h);
+      if(fill){
+        // Clips paint on a transparent canvas. Bake its real background
+        // into the retained pixels before compositing a rapid reversal.
+        p.fillStyle=fill;p.fillRect(b.x-view.x,b.y-view.y,b.w,b.h);
+      }
+      p.drawImage(el,b.x-view.x,b.y-view.y,b.w,b.h);
     };
-    copy(source,rect(source));
-    if(lastPlot){copy(lastPlot,rect(lastPlot));cancel(lastPlot);}
-    for(const el of children)cancel(el);
-    cancel($('roll'));cancel($('clipsPane'));
-    change();
-    const next=children.map(rect);
-    const swapping=clip!==!$('clipsPane').hidden;
-    if(swapping){
-      // Read both layouts before starting anything. Outgoing buttons are
-      // out of flow, inert and never cloned, so rapid clicks can reverse.
-      children.forEach((el,i)=>{
-        const a=old[i],b=next[i];
-        if(a && !b){
-          for(const [key,v] of Object.entries({x:a.x-bounds.x,y:a.y-bounds.y,width:a.w,height:a.h}))
-            el.style.setProperty('--plot-'+key,v+'px');
-          el.classList.add('plotExit');el.inert=true;
-          run(el,[{opacity:a.opacity,translate:'0 0'},{opacity:0,translate:'0 -4px'}],125,()=>{
-            el.classList.remove('plotExit');el.inert=false;
-            for(const key of ['x','y','width','height'])el.style.removeProperty('--plot-'+key);
-          });
-        }else if(b && !a){
-          run(el,[{opacity:0,translate:'0 4px'},{opacity:0,offset:.16},{opacity:b.opacity,translate:'0 0'}],210);
-        }else if(b && a && Math.abs(a.x-b.x)+Math.abs(a.y-b.y)+Math.abs(a.opacity-b.opacity)>.001){
-          run(el,[{opacity:a.opacity,translate:(a.x-b.x)+'px '+(a.y-b.y)+'px'},{opacity:b.opacity,translate:'0 0'}],215);
+    copy(source,rect(source),getComputedStyle(clip?panel:shell).backgroundColor);
+    const previous=surfaces.get(source);
+    if(previous)copy(previous,rect(previous));
+    if(lastPlot)copy(lastPlot,rect(lastPlot));
+    stop();change();
+    const next=children.map(rect),head=$(panel.hidden?'head':'clipHead'),to=rect(head);
+    if(swapTools&&clip!==!panel.hidden){
+      switchTools(children,old,bounds,next);
+      switchFooter(panel,footer,alpha);
+      details.forEach((el,i)=>{
+        if(!panel.hidden){
+          el.classList.add('detailExit');el.inert=true;
+          run(el,[{opacity:detailAlpha[i]},{opacity:0}],160,()=>{
+            el.classList.remove('detailExit');el.inert=false;
+          },blend);
         }
       });
     }
+    if(to){
+      // Playback continues updating transform every frame. The temporary
+      // translate and scale compose with it, including during a reversal.
+      const a=oldHead||to;
+      head.classList.add('plotCursor');
+      run(head,[{opacity:oldHead?.opacity||0,translate:(a.x-to.x)+'px '+(a.y-to.y)+'px',
+        scale:'1 '+a.h/to.h,transformOrigin:'top left'},
+        {opacity:to.opacity,translate:'0 0',scale:'1 1',transformOrigin:'top left'}],
+        225,()=>head.classList.remove('plotCursor'),blend);
+    }else if(oldHead){
+      p.globalAlpha=oldHead.opacity;p.fillStyle=getComputedStyle(cursor).backgroundColor;
+      p.fillRect(oldHead.x-view.x,oldHead.y-view.y,oldHead.w,oldHead.h);
+    }
     lastPlot=layer;shell.append(layer);
-    run(layer,[{opacity:1},{opacity:0}],225,()=>{layer.remove();if(lastPlot===layer)lastPlot=null;},'cubic-bezier(.32,0,.18,1)');
+    run(layer,[{opacity:1},{opacity:0}],225,()=>{layer.remove();if(lastPlot===layer)lastPlot=null;},blend);
   }
   // Keep the previous viewport only for structural changes, such as
   // adding or removing a lane. Pointer drawing stays fully synchronous.
@@ -368,7 +437,7 @@ const Motion=(()=>{
     run(prior,[{opacity:1},{opacity:0}],175,()=>prior.remove());
   }
   function settleForEditing(){
-    cancel($('clipsPane'));
+    for(const id of ['clipsPane','clipFooter','head','clipHead'])cancel($(id));
     for(const el of [$('clipCanvas'),$('roll')]){
       const old=surfaces.get(el);
       if(old)cancel(old);

@@ -1464,7 +1464,12 @@ dialog.library{width:min(692px,96vw);background:#202127}
 @media(hover:none), (pointer:coarse){
   #score :is(#tracks,.retiredTracks) .trackDetails .row{margin-top:3px}
 }
-#score .toolbar>.plotExit{position:absolute;display:flex!important;left:var(--plot-x);top:var(--plot-y);width:var(--plot-width);height:var(--plot-height);pointer-events:none}
+#score .toolbar>.plotExit{position:absolute;display:var(--plot-display,flex)!important;left:var(--plot-x);top:var(--plot-y);width:var(--plot-width);height:var(--plot-height);pointer-events:none}
+#clipsPane.clipRetiring[hidden]{display:block!important;background:transparent;pointer-events:none}
+#clipsPane.clipRetiring>:not(#clipFooter){visibility:hidden}
+#clipFooter.plotFoot{z-index:5}
+#rollPane .detailExit{visibility:visible!important;pointer-events:none;z-index:5}
+#head.plotCursor,#clipHead.plotCursor{z-index:6}
 #clipTools{gap:3px;color:#c7c8d4}
 #clipNotes{padding:0 10px;gap:6px;font-size:13px;margin-right:4px}
 #clipMore{gap:2px;padding:0 6px;font-size:13px}
