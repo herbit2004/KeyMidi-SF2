@@ -282,7 +282,7 @@ window.workflow=async(report,bundled)=>{
     for(const id of rows){
       document.querySelector('#songList [data-song="'+id+'"]').click();
       await until(()=>chosen(id),'Open '+id);await visit('Catalog '+id);
-      if(['clair','dorma','georgia','james','swan'].includes(id)){
+      if(['clair','dorma','georgia','james','swan','bells'].includes(id)){
         const host=window.frameElement,old=host.style.width;
         try{
           for(const width of [320,390,440,441,491,549,666,758,811,1024]){
@@ -299,7 +299,7 @@ window.workflow=async(report,bundled)=>{
     }
     input('songFilter','no song xyz');await visit('No songs');
     assert($('songDetail').hidden,'Empty search retained old song');
-    for(const [id,query] of [['dorma','classical guitar'],['dorma','今夜无人如睡'],['dorma','图兰朵'],['clair','Debussy'],['clair','月光'],['swan','The Swan'],['swan','圣桑']]){
+    for(const [id,query] of [['dorma','classical guitar'],['dorma','今夜无人如睡'],['dorma','图兰朵'],['clair','Debussy'],['clair','月光'],['swan','The Swan'],['swan','圣桑'],['bells','Jingle Bells'],['bells','夜雪来信'],['bells','Letters in Snow']]){
       if(!rows.includes(id))continue;
       input('songFilter',query);await until(()=>chosen(id),'Song search '+query);
       await visit('Found '+id);

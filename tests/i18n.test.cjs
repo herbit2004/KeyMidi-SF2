@@ -51,7 +51,7 @@ test('真实 TimGM6mb 的每个 bank:program 都有对应中英文名称，旧�
 });
 test('内置工程的曲名、声部、段落及试听位置可用英文显示，不改动项目',()=>{
   const {I18n}=locale('?lang=en');
-  const known=new Set(['rhythm','ferry','st-louis','georgia','aint','basin','james','dorma','clair']);
+  const known=new Set(['rhythm','ferry','st-louis','georgia','aint','basin','james','dorma','clair','swan','bells']);
   for(const row of require('../songs/index.json')){
     if(!known.has(row.id))continue; // Adding a third-party score needs no dictionary edit.
     const p=Project.parse(require('../songs/'+row.file)),original=JSON.stringify(p);

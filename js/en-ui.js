@@ -51,6 +51,7 @@ I18n.add({
   '确定':'OK',
   '未命名工程':'Untitled Project',
   '未命名工程 · KeyMidi SF2':'Untitled Project · KeyMidi SF2',
+  '夜雪来信 · KeyMidi SF2':'Letters in Snow · KeyMidi SF2',
   '末班渡轮 · KeyMidi SF2':'Last Ferry · KeyMidi SF2',
   '本地工程库…':'Local Library…',
   '工程与历史':'Projects & History',
@@ -439,11 +440,11 @@ I18n.add({
   [/^([A-G][b#]?m?) · 折叠$/,'$1 · Folded'],
   [/^(已选 \d+ 个音符|[A-G]#?-?\d+) +· +力度 (\d+(?:–\d+)?) +· +([\d.]+ → [\d.]+) 拍 +· +([\d.]+ → [\d.]+ s) +· +(.+)$/,
     (_,selection,velocity,beats,seconds,preset)=>I18n.en(selection)+'  ·  Velocity '+velocity+'  ·  Beats '+beats+'  ·  '+seconds+'  ·  '+I18n.en(preset)],
-  [/^已打开 (.+) · (\d+ 个音符)$/,(_,name,notes)=>'Opened '+(name==='未命名工程'||name==='末班渡轮'?I18n.en(name):name)+' · '+I18n.en(notes)],
+  [/^已打开 (.+) · (\d+ 个音符)$/,(_,name,notes)=>'Opened '+(name==='未命名工程'||(typeof Catalog!=='undefined' && Catalog.hasOriginalTitle?.(name))?I18n.en(name):name)+' · '+I18n.en(notes)],
   [/^(录制中 · )?(.+?) +· +(\d+ 个音符)$/,(_,recording,track,notes)=>
     (recording?'Recording · ':'')+I18n.en(track)+' · '+I18n.en(notes)],
   [/^(.+) · (菜单可打开本地草稿|工程名称和选项)$/,(_,name,action)=>
-    (name==='未命名工程'||name==='末班渡轮'?I18n.en(name):name)+' · '+I18n.en(action)],
+    (name==='未命名工程'||(typeof Catalog!=='undefined' && Catalog.hasOriginalTitle?.(name))?I18n.en(name):name)+' · '+I18n.en(action)],
   [/^跳到段落 · (.+)$/,(_,name)=>'Jump to Section · '+I18n.en(name)],
 
   // Track labels and the keyboard monitor

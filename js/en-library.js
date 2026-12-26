@@ -176,6 +176,18 @@ const GM_NAMES = {
     '长弓渐强': 'Long bow',
     '渐慢与留白': 'Slowing phrase',
     '高八度尾声': 'Octave coda',
+    '雪夜前奏': 'Snow at dusk',
+    '弱音小号主题': 'Muted trumpet',
+    '次中音变奏': 'Tenor variation',
+    '小号即兴': 'Trumpet solo',
+    '次中音独奏': 'Tenor solo',
+    '颤音琴独奏': 'Vibes solo',
+    '钢琴独奏': 'Piano solo',
+    '低音提琴与刷鼓': 'Bass and brushes',
+    '原声贝斯独奏': 'Bass solo',
+    '刷鼓独奏': 'Brush solo',
+    '双管接力': 'Trading horns',
+    '雪后尾声': 'After the snow',
     '自由速度': 'Rubato',
     '和弦应答': 'Chord dialogue',
     '左手琶音': 'Left-hand arpeggios',
@@ -269,7 +281,7 @@ const GM_NAMES = {
 
   const projectTitle = name => {
     // A local file can happen to have the same title as a public song.
-    const original = typeof Catalog === 'undefined' ? name === '末班渡轮' : Catalog.hasOriginalTitle?.(name);
+    const original = typeof Catalog === 'undefined' ? ['末班渡轮','夜雪来信'].includes(name) : Catalog.hasOriginalTitle?.(name);
     return original || name === '未命名工程' ? I18n.en(name) : name;
   };
   const trackPattern = '(' + Object.keys(instruments).join('|') + ')';
@@ -586,6 +598,8 @@ const GM_NAMES = {
     '工程没有可试听的音符': 'This project has no audible notes to preview.',
 
     // Catalog metadata. The source title, marker and track data stay unchanged.
+    '夜雪来信': 'Letters in Snow',
+    '雪夜摇摆 · 爵士六重奏': 'Night swing · Jazz sextet',
     '末班渡轮': 'Last Ferry',
     'KeyMidi 原创': 'A KeyMidi original',
     '天鹅 · 大提琴与钢琴': 'The Swan · Cello & piano',
@@ -719,7 +733,7 @@ const GM_NAMES = {
     [new RegExp('^' + sectionPattern + '((?: · 2)+)$'), (_, name, suffix) => I18n.en(name) + suffix],
 
     // Song browser. Translate only the display strings, never the project.
-    [/^正在读取 (.+)…$/, (_, name) => 'Loading ' + (name === '末班渡轮' ? I18n.en(name) : name) + '…'],
+    [/^正在读取 (.+)…$/, (_, name) => 'Loading ' + (['末班渡轮','夜雪来信'].includes(name) ? I18n.en(name) : name) + '…'],
     [/^(KeyMidi 原创|传统曲调 · 1927 年收录版|[A-Za-z .&]+ · \d{4}(?: 年印本)?)　·　([^　]+)$/, (_, credit, style) => I18n.en(credit) + '　·　' + I18n.en(style)],
     [/^(\d+) 轨　(\d+) 小节　([\d.]+ BPM)　([A-G][#b]?) (大调|小调)$/, (_, tracks, bars, tempo, key, mode) =>
       [I18n.en(tracks + ' 轨'), bars + (bars === '1' ? ' bar' : ' bars'), tempo, key + (mode === '大调' ? ' major' : ' minor')].join('　')],

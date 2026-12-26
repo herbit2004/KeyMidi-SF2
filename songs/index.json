@@ -157,5 +157,25 @@
       {"id":"swan-lento","title":"渐慢与留白","beat":138,"patch":"0:42","channel":0,"lane":"tempo"},
       {"id":"swan-coda","title":"高八度尾声","beat":150,"patch":"0:0","channel":1,"lane":"velocity"}
     ]
+  },
+  {
+    "id": "bells",
+    "file": "bells.json",
+    "title": "夜雪来信",
+    "credit": "KeyMidi 原创",
+    "style": "雪夜摇摆 · 爵士六重奏",
+    "tags": "Jingle Bells Pierpont Letters in Snow 铃儿响叮当 圣诞 雪橇 爵士 摇摆 即兴 弱音小号 次中音萨克斯 颤音琴 三角钢琴 原声贝斯 刷鼓 Christmas swing jazz sextet",
+    "accent": "#f8c879",
+    "cue": 16,
+    "spots": [
+      {"id":"bells-theme","title":"弱音小号主题","beat":16,"patch":"0:59","channel":0,"lane":"expression"},
+      {"id":"bells-horn","title":"小号即兴","beat":80,"patch":"0:59","channel":0,"lane":"bend"},
+      {"id":"bells-sax","title":"次中音独奏","beat":112,"patch":"0:66","channel":1,"lane":"bend"},
+      {"id":"bells-vibes","title":"颤音琴独奏","beat":144,"patch":"0:11","channel":2,"lane":"velocity"},
+      {"id":"bells-piano","title":"钢琴独奏","beat":176,"patch":"0:0","channel":3,"lane":"pedal"},
+      {"id":"bells-bass","title":"原声贝斯独奏","beat":208,"patch":"0:32","channel":4,"lane":"bend"},
+      {"id":"bells-brushes","title":"刷鼓独奏","beat":224,"patch":"128:40","channel":9,"lane":"velocity"},
+      {"id":"bells-trade","title":"双管接力","beat":240,"patch":"0:59","channel":0,"lane":"expression"}
+    ]
   }
 ]

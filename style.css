@@ -1724,7 +1724,9 @@ dialog.library{width:min(692px,96vw);background:#202127}
 #songSpots button{display:grid;grid-template-columns:38px minmax(0,1fr);align-items:center;gap:1px 8px;min-height:53px;
   background:#ffffff06;text-align:left;padding:7px 10px;border-radius:9px;min-width:0;color:#ededf7}
 #songSpots button time{grid-row:1 / span 2;font:12px var(--mono);color:var(--voice)}
-#songSpots button strong,#songSpots button small{overflow:hidden;text-overflow:ellipsis}
+/* Multi-word translated instrument names must fit beside the cue time.
+   Let the row grow for longer names, including user-supplied catalog data. */
+#songSpots button strong,#songSpots button small{min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.24}
 #songSpots button strong{font-size:13px;font-weight:550}
 #songSpots button small{font-size:11px;color:#a6a9bb}
 #songSpots button em{font-style:normal;color:#828699}
@@ -1771,8 +1773,8 @@ dialog.library{width:min(692px,96vw);background:#202127}
   #songSpots button small{text-align:right}
 }
 @media(max-width:440px){
-  #songSpots button{grid-template-columns:34px minmax(0,1.12fr) minmax(0,1fr);min-height:38px;padding-block:4px}
-  #songSpots button small span{display:block;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+  #songSpots button{grid-template-columns:34px minmax(0,1fr) minmax(0,1.07fr);min-height:38px;padding-block:4px}
+  #songSpots button small span{display:block;line-height:1.25}
   #songSpots button small em{display:none}
 }
 @media(min-width:491px) and (max-width:548px), (min-width:758px) and (max-width:810px){

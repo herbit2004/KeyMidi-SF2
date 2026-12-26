@@ -32,7 +32,7 @@ test('发布目录与原工程、版本生成器、试听起点、标准 MIDI �
       if(spot.id)assert.equal(Songbook.route(rows,spot.id).spot,spot);
     }
     if(row.file===row.id+'.json' &&
-       ['rhythm','ferry','james','georgia','st-louis','aint','basin','dorma','clair','swan'].includes(row.id)){
+       ['rhythm','ferry','james','georgia','st-louis','aint','basin','dorma','clair','swan','bells'].includes(row.id)){
       assert.equal(serialize(require('../js/'+row.id)),read(row.file));
     }
     const original=JSON.stringify(p);
