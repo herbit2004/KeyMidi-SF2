@@ -3112,3 +3112,89 @@ dialog.compSheet{width:min(735px,96vw);background:#202229}
   #miPager{padding-block:2px}
 }
 @media(prefers-reduced-motion:reduce){#miRows .miItem{transition:none}}
+
+/* Compact desktop chrome. Keep the editor, drop targets, canvases, waveform
+   and keys in unscaled viewport coordinates. The two sides of the track
+   view consume the same ruler, row, and footer metrics. */
+@media(min-width:901px){
+  :root{
+    --side:clamp(170px,13.2vw,232px);
+    --seam:clamp(8px,.8vw,14px);
+    --pad:clamp(13px,1.64vw,34px);
+    --panel-radius:clamp(13px,1.16vw,20px);
+  }
+  #studio{min-height:510px}
+  #studio>header{height:clamp(59px,7.68vh,90px);gap:11px}
+  #studio>header>.row{zoom:.8}
+  #studio>header :is(#project,#views,#save,#examples,#open,#help,#language){font-size:14px}
+  #studio>header #title{max-width:16vw}
+  .conductor #position{font-size:clamp(20px,1.55vw,27px)}
+  .conductor .lcd label,.conductor #meter{font-size:13px}
+  .conductor .lcd small{font-size:11px}
+  #score{--clipFoot:32px;--clipRuler:23px;--clipTools:clamp(36px,calc(5.6vh - 23px),40px)}
+  #score .toolbar{gap:6px;padding-inline:12px;font-size:11px}
+  #score .toolbar button,#score #clipLink{height:27px;min-height:27px;font-size:11px}
+  #score .toolbar :is(button[data-icon],.history button,.zoom button,#clipLink){width:27px}
+  #score .toolbar button svg{width:14px;height:14px}
+  #score .toolbar :is(#tools,.grid-controls){gap:4px;padding:2px 0}
+  #score .toolbar :is(.seg,.grid-controls,#clipTools){border-radius:6px}
+  #score .toolbar .rule{margin-inline:3px}
+  #score #tracks,#score .retiredTracks{padding-inline:7px}
+  #score .trackHead{padding-inline:10px 6px;gap:2px;font-size:11px}
+  #score .trackHead :is(#add,#clipView,#mix,#partView){min-height:25px;width:25px;padding-inline:4px;font-size:11px;gap:3px}
+  #score .trackHead button svg{width:15px;height:15px}
+  #score :is(#tracks,.retiredTracks) .track{height:clamp(45px,6.4vh,60px);padding:4px 5px 4px 8px;gap:8px;border-radius:10px}
+  #score :is(#tracks,.retiredTracks) .track .trackIcon{width:30px;height:30px;border-radius:9px}
+  #score .track .trackIcon svg{width:17px;height:17px}
+  #score :is(#tracks,.retiredTracks) .trackName{font-size:11.5px}
+  #score :is(#tracks,.retiredTracks) .track.current .trackName{font-size:clamp(14px,1vw,16px)}
+  #score .track .more{width:23px;min-height:24px}
+  #score #bank{padding:3px 12px;gap:8px}
+  #score #bank svg{width:15px;height:15px}
+  #score #fontTitle{font-size:10px}
+  #score #clipFooter{font-size:10px;padding-inline:12px}
+  .controls{gap:11px;min-height:clamp(58px,8.4vh,93px)}
+  .controls #tone{font-size:clamp(19px,1.68vw,30px);gap:8px}
+  .controls #chordName{font-size:clamp(17px,1.36vw,25px)}
+  .controls #chordSource,.controls #harmony:has(#lastPitch:empty) #chordSource{font-size:11px}
+  .controls #harmony{padding-left:13px}
+  .controls :is(.step,#pedal,#rack){zoom:.84}
+  .controls .scopeSlot{height:clamp(36px,5.2vh,59px)}
+  #stage.sheet #stageInstrument{font-size:clamp(22px,min(2.5vw,4vh),43px)}
+  .noteFlow .controls{min-height:clamp(52px,6.72vh,74px)}
+  #effects{margin-top:9px;border-radius:14px;padding-block:9px}
+  #effects .performanceOptions{gap:5px}
+  #effects .performanceOptions>*{zoom:.9}
+  #effects .deskHead{margin-bottom:7px}
+}
+@media(min-width:1480px){
+  #score .trackHead :is(#partView,#clipView){width:auto;min-width:26px}
+}
+@media(min-width:901px) and (max-width:1479px){
+  #score .trackHead :is(#partView,#clipView) span{display:none}
+}
+@media(min-width:901px) and (max-width:1160px){
+  #score .trackHead #count{display:none}
+  #score .toolbar{gap:3px;padding-inline:6px}
+  #score .toolbar :is(#velocity,#editNotes,#grid){padding-inline:5px}
+  #score :is(#tracks,.retiredTracks) .track{gap:5px;padding-left:5px}
+}
+@media(min-width:701px){
+  #keyboard{height:clamp(79px,10.8vh,137px)}
+  .performing #keyboard,.noteFlow #keyboard{height:clamp(86px,12.4vh,155px)}
+  #keyboard .key.white{padding-bottom:7px;border-bottom-left-radius:7px;border-bottom-right-radius:7px}
+  #keyboard .key.white span{font-size:12px}
+  #keyboard .key.black{height:57%;padding-bottom:6px;border-radius:0 0 6px 6px}
+  #keyboard .key.black span{font-size:10.5px}
+  #keyboard .key small{bottom:22px;font-size:9px}
+  #keyboard .key.white:is(.live,.sounding):before{top:36%}
+}
+@media(max-width:700px){
+  #keyboard,.performing #keyboard,.noteFlow #keyboard{height:clamp(70px,11.6dvh,98px)}
+  #keyboard .key.white{padding-bottom:6px}
+  #keyboard .key.black{height:57%;padding-bottom:4px}
+  #keyboard .key small{bottom:20px}
+}
+@media(pointer:coarse) and (min-width:901px){
+  #score :is(#tracks,.retiredTracks) .track{height:clamp(54px,6.4vh,60px)}
+}

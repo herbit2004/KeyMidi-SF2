@@ -72,7 +72,7 @@ class PianoRoll {
   // Ease between the two screen densities instead of dropping eight beats
   // in one frame as a drawer passes the old 430 px breakpoint.
   autoScale(span){
-    const beats=bound(8+(this.w-330)*.08,8,16);
+    const beats=bound(8+(this.w-330)*.08,8,this.w>=700?20:16);
     return bound((this.w-this.gutter-10)/Math.min(beats,span),3,160);
   }
   get visible(){return (this.w-this.gutter)/this.ppb;}
