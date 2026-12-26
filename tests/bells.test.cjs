@@ -12,29 +12,45 @@ const bar=b=>(b-1)*4,tick=b=>Math.round(b*p.ppq),end=bar(81);
 const inBars=(ch,b,until=b+1)=>get(ch).notes.filter(n=>n.startTime>=bar(b) && n.startTime<bar(until));
 const pitches=(...args)=>inBars(...args).map(n=>n.midiNote);
 
-test('夜雪来信 · 1857 年副歌开头同音动机，变和声、次中音接力与尾声',()=>{
+test('夜雪来信 · 1888 年的完整副歌在小号与合奏中各唱八小节，关系小调自然转回',()=>{
   assert.equal(p.title,'夜雪来信');
-  assert.equal(p.key,'Gm');
+  assert.deepEqual(clock.keys.map(x=>[clock.locate(x.beat).bar,x.key]),[[1,'Bb'],[29,'Gm'],[39,'Bb']]);
   assert.deepEqual(p.sections.map(s=>clock.locate(s.start).bar),[1,5,13,21,29,37,45,53,61,69,77]);
-  assert.ok(Math.abs(clock.seconds(end)-188.636)<.001);
-  assert.ok(clock.tempo(bar(41)).bpm>clock.tempo(bar(5)).bpm);
+  assert.ok(clock.seconds(end)>133&&clock.seconds(end)<137);
+  assert.equal(clock.tempo(bar(5)).bpm,140);
+  assert.equal(clock.tempo(bar(68)).bpm,clock.tempo(bar(69)).bpm);
   assert.ok(clock.tempo(bar(80)+2).bpm<clock.tempo(bar(79)).bpm);
-  for(const [ch,b,key] of [[0,5,74],[0,6,74],[0,69,74],[1,70,62],[1,77,62]]){
-    const phrase=inBars(ch,b);
-    assert.deepEqual(phrase.map(n=>n.midiNote),[key,key,key]);
-    assert.deepEqual(phrase.map(n=>Math.round(n.startTime-bar(b))),[0,1,2]);
-    assert.ok(phrase[0].velocity>phrase[1].velocity && phrase[2].velocity>phrase[0].velocity);
-    assert.ok(phrase[2].endTime-phrase[2].startTime>1);
+  const bells=[74,74,74,74,74,74],answer=[74,77,70,72,74];
+  const next=[75,75,75,75,75,74,74,74,74];
+  for(const start of [5,69]){
+    const theme=Array.from({length:8},(_,i)=>pitches(0,start+i));
+    assert.deepEqual(theme,[bells,answer,next,[74,72,72,70,72,77],
+      bells,answer,next,[77,77,75,72,70]]);
+    const notes=inBars(0,start);
+    assert.deepEqual(notes.map(n=>tick(n.startTime-bar(start))),[0,288,480,960,1248,1440]);
+    assert.ok(notes[0].velocity>notes[1].velocity&&notes[2].velocity>notes[0].velocity);
+    assert.ok(notes[2].endTime-notes[2].startTime>notes[0].endTime-notes[0].startTime);
   }
-  assert.deepEqual([pitches(4,5)[0],pitches(4,6)[0]],[31,39]);
-  assert.deepEqual(pitches(0,7),[72,69,65,67]);
-  assert.deepEqual(pitches(1,13),[62,62,62]);
-  assert.ok(inBars(1,13)[1].startTime-bar(13)>1.5);
-  // Plate 18200, p. 4. Preserve the printed upper line across the handoff.
-  assert.deepEqual([pitches(0,69),pitches(2,70),pitches(1,71),pitches(1,72)],
-    [[74,74,74],[77,77,77],[62,62,67,67],[66]]);
-  assert.deepEqual(pitches(2,80),[69,74]);
+  assert.deepEqual(pitches(1,13),[53,62,60,58,53]);
+  assert.deepEqual([27,28,29,37,38,39,67,68,69].map(b=>pitches(4,b)[0]),
+    [33,38,31,36,41,34,41,41,34]);
+  assert.deepEqual(pitches(2,80),[65,74,77,82]);
   assert.equal(inBars(2,80).at(-1).endTime,end);
+});
+
+test('夜雪来信 · 小号、次中音、颤音琴、钢琴和低音提琴都接过副歌的跳进',()=>{
+  for(const [ch,b,until,k] of [[2,1,2,74],[0,21,22,74],[1,29,31,62],[2,37,38,75],
+    [3,45,46,74],[4,54,55,50],[1,63,65,63],[2,78,79,74]]){
+    const phrase=pitches(ch,b,until).filter(n=>ch!==3||n>=70);
+    const motif=k===75||k===63?[k,k+4,k-3,k-1,k]:[k,k+3,k-4,k-2,k];
+    assert.ok(phrase.some((_,i)=>motif.every((x,j)=>phrase[i+j]===x)),ch+' / '+b);
+  }
+  assert.equal(inBars(1,5).length,0);
+  assert.ok(inBars(1,6)[0].startTime>=inBars(0,6).at(-1).startTime+.5);
+  assert.deepEqual(pitches(1,28).slice(-3),[57,60,61]);
+  assert.equal(pitches(1,29)[0],62);
+  assert.equal(pitches(1,36).at(-1),59);
+  assert.equal(pitches(4,37)[0],36);
 });
 
 test('夜雪来信 · 六人轮流即兴、两小节对答、半小节交接和摇摆拍',()=>{
@@ -46,17 +62,31 @@ test('夜雪来信 · 六人轮流即兴、两小节对答、半小节交接和�
     assert.ok(line.some(n=>n.startTime%1>.58 && n.startTime%1<.72));
     assert.ok(line.some(n=>n.startTime%1>.32 && n.startTime%1<.4));
   }
-  for(const ch of [0,1])assert.equal(inBars(ch,37,61).length,0);
+  // Two short interjections answer the vibraphone, then the winds
+  // clear the next two choruses completely.
+  assert.deepEqual(pitches(1,37,45),[58,60,62]);
+  assert.deepEqual(pitches(0,37,45),[65,69,72]);
+  for(const ch of [0,1])assert.equal(inBars(ch,45,61).length,0);
   assert.equal(inBars(1,61,63).length,0);
   assert.equal(inBars(0,63,65).length,0);
   for(const b of [65,66]){
     assert.equal(inBars(0,b).length,3);
     assert.equal(inBars(1,b).length,3);
     assert.ok(inBars(0,b).at(-1).endTime<=bar(b)+2);
-    assert.ok(inBars(1,b)[0].startTime>bar(b)+2);
+    assert.equal(inBars(1,b)[0].startTime,bar(b)+2);
   }
-  assert.equal(inBars(4,58).length,0);
-  assert.equal(inBars(3,58).length,0);
+  for(const b of [57,58,59]){
+    assert.deepEqual(pitches(4,b),[34,41,46,41]);
+    assert.ok(inBars(3,b).length>=3);
+  }
+  const drum=inBars(9,57).filter(n=>n.midiNote===38);
+  assert.deepEqual(drum.map(n=>tick(n.startTime-bar(57))),
+    inBars(0,5).map(n=>tick(n.startTime-bar(5))));
+  for(const ch of [0,1,2,3,4,9]){
+    assert.ok(inBars(ch,68).some(n=>tick(n.startTime-bar(68))===768));
+    assert.ok(inBars(ch,68).every(n=>n.endTime<=bar(68)+2||ch===0&&n.startTime>=bar(68)+3));
+    assert.equal(inBars(ch,69)[0]?.startTime,ch===2?undefined:bar(69));
+  }
   assert.deepEqual(pitches(9,58).filter(k=>[43,45,47].includes(k)),[47,45,43]);
   for(const [ch,b] of [[0,21],[1,29],[4,53]]){
     const bends=get(ch).events.filter(e=>e.type==='bend' && e.beat>=bar(b) && e.beat<bar(b+1));
@@ -84,11 +114,11 @@ test('夜雪来信 · 伴奏收轻、鼓独奏保持力度，双管长音留出�
   const ride=inBars(9,13,53).filter(n=>n.midiNote===51);
   const inner=ride.filter(n=>n.startTime%1>.32 && n.startTime%1<.36);
   assert.ok(inner.length>=8 && inner.every(n=>n.velocity<60));
-  for(const b of [8,20,34,35,43,44,72,74]){
+  for(let b=1;b<=80;b++){
     const lead=[0,1,2].flatMap(ch=>inBars(ch,b));
     for(const p of inBars(3,b))for(const n of lead){
       const overlap=Math.min(p.endTime,n.endTime)-Math.max(p.startTime,n.startTime);
-      if(overlap>.5)assert.notEqual(Math.abs(p.midiNote-n.midiNote),1,'bar '+b);
+      if(overlap>.28)assert.notEqual(Math.abs(p.midiNote-n.midiNote),1,'bar '+b);
     }
   }
 });
@@ -135,7 +165,7 @@ for(const format of [0,1])test('夜雪来信 · SMF '+format+' 两次导出读�
   for(let i=0;i<2;i++){
     const {project:q,warnings}=Midi.read(Midi.write(current,format).buffer,p.title);
     assert.deepEqual(warnings,[]);
-    assert.equal(q.key,p.key);
+    assert.deepEqual(Project.clock(q).keys.map(k=>[k.beat,k.key]),clock.keys.map(k=>[k.beat,k.key]));
     assert.equal(q.tracks.length,p.tracks.length);
     assert.deepEqual(Sections.passages(q,end),p.sections);
     assert.ok(Math.abs(Project.clock(q).seconds(end)-clock.seconds(end))<.0002);
