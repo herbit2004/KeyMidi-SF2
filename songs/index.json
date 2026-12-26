@@ -197,5 +197,25 @@
       {"id":"habanera-jazz-alto","title":"中音萨克斯独奏","beat":208,"patch":"0:65","channel":0,"lane":"bend"},
       {"id":"habanera-jazz-return","title":"主题换手","beat":239,"patch":"0:73","channel":1,"lane":"bend"}
     ]
+  },
+  {
+    "id": "habanera",
+    "file": "habanera.json",
+    "title": "Habanera",
+    "credit": "Georges Bizet · 1875",
+    "style": "卡门 · 室内乐七重奏",
+    "tags": "比才 哈巴涅拉 古典 歌剧 咏叹调 单簧管 小提琴 弦乐拨奏 木管 长笛 巴松 双簧管 大提琴 Carmen L’amour est un oiseau rebelle chamber septet opera aria pizzicato strings clarinet violin flute oboe bassoon cello",
+    "accent": "#eca768",
+    "cue": 0,
+    "spots": [
+      {"id":"habanera-clarinet","title":"单簧管独唱","beat":6,"patch":"0:71","channel":0,"lane":"bend"},
+      {"id":"habanera-answer","title":"弦乐应答","beat":38,"patch":"0:40","channel":1,"lane":"velocity"},
+      {"id":"habanera-refrain","title":"大调副歌","beat":54,"patch":"0:71","channel":0,"lane":"expression"},
+      {"id":"habanera-choir","title":"木管复唱","beat":86,"patch":"0:68","channel":3,"lane":"expression"},
+      {"id":"habanera-interlude","title":"弦乐间奏","beat":118,"patch":"0:42","channel":6,"lane":"expression"},
+      {"id":"habanera-violin","title":"小提琴独唱","beat":126,"patch":"0:40","channel":1,"lane":"bend"},
+      {"id":"habanera-tutti","title":"全奏复唱","beat":206,"patch":"0:73","channel":2,"lane":"velocity"},
+      {"id":"habanera-cadenza","title":"最后的警告","beat":224,"patch":"0:40","channel":1,"lane":"tempo"}
+    ]
   }
 ]

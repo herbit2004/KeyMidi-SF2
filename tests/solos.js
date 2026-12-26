@@ -74,7 +74,8 @@ window.workflow=async report=>{
   const scores=ensemble?[
     ['swan',['0:42','0:0','0:0'],'swan-bow',0,120],
     ['bells',['0:59','0:66','0:11','0:0','0:32','128:40'],'bells-piano',3,176],
-    ['habanera-jazz',['0:65','0:73','0:24','0:4','0:32','128:0'],'habanera-jazz-alto',0,208]
+    ['habanera-jazz',['0:65','0:73','0:24','0:4','0:32','128:0'],'habanera-jazz-alto',0,208],
+    ['habanera',['0:71','0:40','0:73','0:68','0:70','0:45','0:42'],'habanera-violin',1,126]
   ]:[
     ['dorma',Array(3).fill('0:24'),'dorma-bass',2,92],
     ['clair',['0:0','0:0'],'clair-flow',1,117]
@@ -142,6 +143,13 @@ window.workflow=async report=>{
       const window=(start,end)=>levels(buffer,s.clock.seconds(start),s.clock.seconds(end)).rms;
       assert(window(124,125)>window(120.4,121.4)*1.08,'长弓渐强未能穿过钢琴声部');
       assert(passages.get(21)>passages.get(26)*1.4,'尾声应比长弓段落轻');
+    }else if(id==='habanera'){
+      assert(passages.get(4)>passages.get(1)*1.08,'单簧管加入后应比大提琴序奏饱满');
+      assert(passages.get(113)>passages.get(4)*1.5,'末次合奏应有明显的强弱对比');
+    }else if(id==='habanera-jazz'){
+      const solos=[29,37,45,53].map(bar=>passages.get(bar));
+      assert(Math.max(...solos)/Math.min(...solos)<1.25,'独奏交替时整体响度跳变');
+      assert(passages.get(69)>passages.get(77)*1.25,'回到小调的尾声应收弱');
     }else if(id==='clair'){
       assert(levels(buffer,0,.4).peak===0,'谱面开头须留八分休止');
       assert(passages.get(37)>1.8*passages.get(51),'主峰与极弱再现需要动态对比');

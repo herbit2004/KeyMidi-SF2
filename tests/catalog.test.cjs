@@ -32,7 +32,7 @@ test('发布目录与原工程、版本生成器、试听起点、标准 MIDI �
       if(spot.id)assert.equal(Songbook.route(rows,spot.id).spot,spot);
     }
     if(row.file===row.id+'.json' &&
-       ['rhythm','ferry','james','georgia','st-louis','aint','basin','dorma','clair','swan','bells','habanera-jazz'].includes(row.id)){
+       ['rhythm','ferry','james','georgia','st-louis','aint','basin','dorma','clair','swan','bells','habanera-jazz','habanera'].includes(row.id)){
       assert.equal(serialize(require('../js/'+row.id)),read(row.file));
     }
     const original=JSON.stringify(p);
@@ -132,4 +132,23 @@ test('同一个音色的不同声部按通道定位，兼容旧目录和不完�
   assert.deepEqual(cases.rows[0].spots.map(x=>x.channel),[null,null,null]);
   assert.equal(Songbook.spotTrack({tracks},{channel:0}),2);
   assert.equal(Songbook.spotTrack({tracks},{beat:1}),-1);
+});
+
+test('卡门两个编制的选段链接分别定位到正确的拍号、发声通道和演奏曲线',()=>{
+  for(const [id,beats,length] of [['habanera',2,240],['habanera-jazz',4,320]]){
+    const {row}=Songbook.route(rows,id);
+    const {project:p}=Songbook.decode(row,JSON.parse(read(row.file)));
+    assert.equal(Project.bar(p),beats);
+    assert.equal(Project.events.compile(p).end,length);
+    assert.equal(row.spots.length,8);
+    for(const spot of row.spots){
+      const track=p.tracks[Songbook.spotTrack(p,spot)];
+      const window=beat=>beat>=spot.beat&&beat<spot.beat+beats*4;
+      assert.ok(track.notes.some(n=>window(n.startTime)),spot.id);
+      const number={pedal:64,expression:11}[spot.lane];
+      if(number)assert.ok(track.events.some(e=>window(e.beat)&&e.number===number&&e.value>0),spot.id);
+      if(spot.lane==='bend')assert.ok(track.events.some(e=>window(e.beat)&&e.type==='bend'&&e.value),spot.id);
+      if(spot.lane==='tempo')assert.ok(p.tempos.some(e=>window(e.beat)),spot.id);
+    }
+  }
 });
