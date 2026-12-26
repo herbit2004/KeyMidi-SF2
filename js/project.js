@@ -106,6 +106,11 @@ const Project = (() => {
       try{p.chords=chordEngine().parse(obj.chords);}
       catch{throw Error('和弦标记数据有误');}
     }
+    const tech=()=>typeof module!=='undefined'?require('./techniques'):Technique;
+    try{
+      if(obj.velocityProfiles!=null)p.velocityProfiles=tech().profiles(obj.velocityProfiles);
+      if(obj.articulations!=null)p.articulations=tech().presets(obj.articulations);
+    }catch{throw Error('演奏预设数据有误');}
     if(obj.range){
       const start=number(obj.range.start,0,1e7,'循环起点'),end=number(obj.range.end,start,1e7,'循环终点');
       if(end-start>=1/16)p.range={start,end};
@@ -142,6 +147,9 @@ const Project = (() => {
       if(t.midiSource!=null)tr.midiSource=number(t.midiSource,0,65534,'MIDI 原轨号',true);
       if(t.midiEnd!=null)tr.midiEnd=number(t.midiEnd,0,1e7,'MIDI 轨尾');
       tr.clips=segments(t.clips,true);
+      if(t.velocityCurve!=null){
+        try{tr.velocityCurve=tech().curve(t.velocityCurve);}catch{throw Error('力度响应曲线有误');}
+      }
       if(t.chordPart!=null){
         try{if(!t.chordPart.style)throw Error();tr.chordPart=chordEngine().settings(t.chordPart);}
         catch{throw Error('和弦伴奏参数有误');}
@@ -153,6 +161,9 @@ const Project = (() => {
         const startTime=number(n.startTime,0,1e7,'起拍');
         const endTime=number(n.endTime ?? startTime+.25,startTime,1e7,'结束拍');
         const extras={};
+        if(n.stroke!=null){
+          try{extras.stroke=tech().stroke(n.stroke);}catch{throw Error('鼓点设置有误');}
+        }
         if(n.onOrder!=null)extras.onOrder=events.parseOrder(n.onOrder,number);
         if(n.offOrder!=null)extras.offOrder=events.parseOrder(n.offOrder,number);
         if(n.tail)extras.tail=number(n.tail,0,endTime-startTime,'踏板时长');

@@ -438,9 +438,17 @@ class Session {
     if(voices.length)this.layerKeys.set(id,voices);
     else this.notify('此音高或力度没有可用分区');
   }
+  inputVelocity(track,velocity,program=track.patch){
+    if(!track.velocityCurve&&!this.p.velocityProfiles?.length)return velocity;
+    const tech=typeof module!=='undefined'?require('./techniques'):Technique;
+    return tech.velocity(this.p,track,velocity,program);
+  }
   startVoice(id,pitch,velocity,track,layered=false){
     if(pitch<0 || pitch>127 || this.live.has(id))return;
     const state=this.controls.get(track),program=this.resolve(track,state);
+    // Split zones see the incoming velocity. Apply one track-specific response
+    // before sampling, MIDI Thru and capture. Playback reads the saved value.
+    velocity=this.inputVelocity(track,velocity,program);
     const font=this.audio.bankFor(program,track), patch=font?.index.get(program);
     if(!patch){if(!layered)this.notify('请选择可用的音色');return;}
     const regions=font.match(patch,Project.pitch(track,pitch),velocity);

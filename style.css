@@ -2846,3 +2846,79 @@ dialog.compSheet{width:min(735px,96vw);background:#202229}
 @media(prefers-reduced-motion:reduce){
   #melodySteps,#compEditor button,dialog.compSheet,#recentCapture button{animation:none;transition:none}
 }
+
+/* Instrument articulation and response editors use the same track color. */
+#dialog.techDialog{width:min(648px,calc(100vw - 24px));background:#202229;padding:0;overflow:hidden;border-color:#ffffff1c}
+#dialog.techDialog[open]{display:flex;flex-direction:column;transition-property:opacity,scale,translate,overlay}
+.techDialog .dialogTitle{flex:none;padding:13px 17px 12px 21px;margin:0;border-bottom:1px solid #ffffff0d}
+.techDialog h2{font-size:16px}
+#techBody{max-height:calc(90dvh - 120px);min-height:0;padding:17px 21px;overflow:auto;overscroll-behavior:contain;font-size:12px;scrollbar-width:thin}
+#techBody .techHead{min-height:29px;gap:10px}
+#techBody .techFields+.techHead{margin-top:9px}
+#techBody .techHead+.techFields{margin-top:10px}
+#techTrack{color:var(--part);font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#techCount,#velocityPair{font:11px var(--mono);color:#c8c0ee;white-space:nowrap}
+#techBody .techFields,#velocityNodes,#strokeFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+#techBody .techFields.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+#techBody #techFields.custom{grid-template-columns:repeat(3,minmax(0,1fr))}
+#techBody label,#strokeFields label{display:grid;min-width:0;gap:6px;align-items:center;color:#bfc3d3}
+#techBody input:not([type=checkbox],[type=range]),#techBody select,#strokeFields :is(input,select){display:block;height:34px;min-width:0;width:100%;padding:6px 8px;color:var(--ink);background:#17181d;border-color:#ffffff16;text-overflow:ellipsis}
+#techBody select,#strokeFields select{cursor:pointer}
+#techBody input:invalid,#strokeFields input:invalid{outline:1px solid var(--red)}
+#techBody .techCheck{display:flex;gap:6px;min-height:34px;cursor:pointer}
+#techBody .techCheck input{width:15px;height:15px;margin:0}
+.techPresetRow{display:flex;gap:9px;align-items:end;grid-column:span 2;min-width:0}
+.techPresetRow label{flex:none}
+#techPlot,#velocityPlot{display:block;background:#17181d;width:100%;height:clamp(110px,21dvh,188px);margin:7px 0 13px;border-radius:10px}
+#velocityPlot{height:clamp(130px,24dvh,220px);margin-top:14px;touch-action:none;cursor:ns-resize}
+#techSupport,#techMessage,#techCaution{font-size:12px;display:block;color:#b2b6c9;line-height:1.5;margin-top:10px;overflow-wrap:anywhere}
+#techSupport{color:var(--tech)}
+#techCaution.risk,#techMessage.warn{color:#ffc18c}
+#techMessage{min-height:18px}
+#techFoot{padding:12px 16px;border-top:1px solid #ffffff0d;gap:7px;margin:0;flex:none}
+#techFoot button{font-size:13px;min-height:34px;padding:0 13px}
+#techListen{color:#cdbcff}
+#velocityNodes{grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+#velocityNodes label{font:11px var(--mono)}
+#velocityNodes input{text-align:center;font-size:13px}
+.velocityActions{margin:13px 0 0;gap:18px}
+.velocityActions label{flex:1}
+#velocityTest{min-height:34px;padding:0;margin:0;accent-color:var(--tech)}
+#stepAdvanced{font-size:12px;background:#191a20;padding:11px 13px 5px;margin-bottom:9px;border-radius:11px}
+#strokeFields{grid-template-columns:1.25fr repeat(6,minmax(0,1fr));gap:10px}
+#strokeFields :disabled{opacity:.35}
+#stepAdvanced .strokeActions{gap:5px;margin-top:7px}
+.strokeActions button{padding:0 8px;min-height:33px}
+#strokeTarget{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#strokeReroll,#stepExpand[aria-expanded=true]{color:#d6c5ff}
+.stepCell[data-stroke]{position:relative}
+.stepCell[data-stroke]:after{content:attr(data-stroke);position:absolute;inset:0;display:grid;place-items:center;color:#fff;font:600 10px var(--mono);text-shadow:0 1px 3px #060713bf}
+.stepCell.skipped:before{opacity:.17;border:1px dashed var(--kit);background:none}
+.stepCell.strokeChosen{outline:2px solid #eadbff;outline-offset:-2px}
+.stepEditor:has(#stepAdvanced:not([hidden])) #drumGrid{max-height:clamp(125px,calc(90dvh - 350px),490px)}
+.stepEditor .stepFoot #stepReadout{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(max-width:730px){
+  #strokeFields{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+  #stepAdvanced{padding:9px}
+  #stepAdvanced .strokeActions{flex-wrap:wrap}
+  #stepAdvanced .strokeActions small{flex-basis:100%}
+  #stepAdvanced .strokeActions button{font-size:11px}
+  .stepEditor:has(#stepAdvanced:not([hidden])) #drumGrid{max-height:clamp(135px,calc(90dvh - 395px),410px)}
+}
+@media(max-width:530px){
+  #techBody{padding:12px 14px}
+  #techBody .techFields.three,#techBody #techFields.custom{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #techBody .techFields.three label:last-child{grid-column:1/-1}
+  .techPresetRow{grid-column:1/-1}
+  #techFoot{padding:10px;gap:3px}
+  #techFoot button{font-size:12px;padding:0 8px}
+  #velocityNodes{gap:5px}
+  #techBody #velocityNodes input{padding-inline:3px}
+  .velocityActions{gap:9px}
+  #strokeFields{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #strokeFields label{font-size:11px}
+  #strokeFields label:first-child{grid-column:span 2}
+  #strokeFields :is(input,select){padding:5px}
+  #stepAdvanced .strokeActions button{padding:0 5px}
+  .stepEditor .buttons button{padding:0 6px}
+}

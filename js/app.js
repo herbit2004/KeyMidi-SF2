@@ -739,6 +739,8 @@ function trackMenu(el,i){
     '音轨设置',
     ...FolderUI.trackActions(track),
     ['鼓组步进…',()=>Drums.open(track)],
+    ['乐器演奏法…',()=>TechniqueUI.open(track)],
+    ['力度响应…',()=>TechniqueUI.response(track)],
     ['条件筛选…',()=>selectEditor(track)],
     ['导出本轨 MIDI…',()=>midiExport('current',track)],
     ['MIDI 事件',()=>{s.choose(i);Lanes.list();},track.channel==null?'自动':'CH '+(track.channel+1)],
@@ -1003,6 +1005,8 @@ function noteTools(el,beat=s.beat){
     ['段落与片段…',()=>Sections.open(),'编排'],
     ['插入或删除小节…',()=>BarEditor.open(beat),'所有音轨'],
     ['和弦轨…',()=>ChordLane.menuAt(el),'分析 · 伴奏'],
+    ['乐器演奏法…',()=>TechniqueUI.open(),'弦乐 · 吉他 · 装饰音'],
+    ['力度响应…',()=>TechniqueUI.response(),'演奏与录制'],
     ['鼓组步进…',()=>Drums.open(),s.current.patch.startsWith('128:')?'当前鼓组':'当前音轨'],
     ['调性与音高折叠',()=>Compose.pitchMenu(el),s.key+(roll.fold?' · 折叠':'')],
     '编辑所选音符',
@@ -1062,6 +1066,7 @@ function editMenu(el,beat=s.beat){
     ['插入或删除小节…',()=>BarEditor.open(beat),'所有音轨'],
     ['和弦轨…',()=>ChordLane.menuAt(el),'分析 · 伴奏'],
     ['鼓组步进…',()=>Drums.open(),'当前音轨'],
+    ['乐器演奏法…',()=>TechniqueUI.open(),'装饰音 · 弯音'],
     '曲线与事件',
     ['控制曲线',()=>Lanes.menu(el),'CC · 弯音'],
     ['MIDI 事件列表',()=>Lanes.list(),'当前通道'],
@@ -1180,7 +1185,7 @@ function refreshKeyRanges(){
   for(const el of $('keyboard').children){
     const pitch=+el.dataset.pitch;
     const voices=layers.length?layerMatches(pitch):[];
-    const usable=layers.length?voices.length:preset && bank.match(preset,Project.pitch(s.current,pitch),s.velocity).length;
+    const usable=layers.length?voices.length:preset && bank.match(preset,Project.pitch(s.current,pitch),s.inputVelocity(s.current,s.velocity)).length;
     el.classList.toggle('outside',!!(layers.length||preset) && !usable);
     let line=el.querySelector('.keyLayers');
     if(!voices.length)line?.remove();
@@ -1196,7 +1201,7 @@ function refreshKeyRanges(){
 function layerMatches(pitch){
   return s.layerTargets(pitch).filter(t=>{
     const preset=patchFor(t.patch,t);
-    return preset && fontFor(t.patch,t).match(preset,Project.pitch(t,pitch),s.velocity).length;
+    return preset && fontFor(t.patch,t).match(preset,Project.pitch(t,pitch),s.inputVelocity(t,s.velocity)).length;
   });
 }
 function describeKey(note,element=null){
@@ -1208,7 +1213,7 @@ function describeKey(note,element=null){
     label.title='';
     return;
   }
-  const regions=bank.match(preset,Project.pitch(t,pitch),note.velocity || s.velocity);
+  const regions=bank.match(preset,Project.pitch(t,pitch),note.velocity || s.inputVelocity(t,s.velocity));
   const samples=[...new Set(regions.map(r=>r.sample.name).filter(Boolean))];
   const partial=regions.length>1?' · '+I18n.t(regions.length+' 层'):'';
   const sound=note.soundingPitch??Project.pitch(t,pitch);

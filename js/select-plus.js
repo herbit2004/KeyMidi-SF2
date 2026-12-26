@@ -162,6 +162,7 @@ const SelectPlus=(()=>{
             if(source[k]!=null)clone[k]=source[k];
           }
           if(source.tone)clone.tone={...source.tone};
+          if(source.velocityCurve)clone.velocityCurve=[...source.velocityCurve];
           if(source.independentDrum)clone.independentDrum=true;
           const base=o.label||source.name||'#'+(index+1);
           clone.name=String(base).slice(0,52)+(o.label?' · '+(index+1):' · '+(o.suffix||'Split'));

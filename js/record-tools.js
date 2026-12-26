@@ -383,7 +383,7 @@ const RecordTools=(()=>{
   window.addEventListener('pagehide',()=>{remembering(false);clock.configure();steps.enable(false);});
   return s.recordTools={
     sync,menu,comp,recover,steps,ring,clockPanel,syncClock,cancelHeld,document:switchDocument,
-    down(id,pitch,v){if(steps.enabled&&!dialog.open)steps.down(id,pitch,v);},
+    down(id,pitch,v){if(steps.enabled&&!dialog.open)steps.down(id,pitch,s.inputVelocity(s.current,v,s.resolve(s.current,s.controls.get(s.current))));},
     up(id){if(steps.enabled)steps.up(id);},
     voice(event,k,release){if(ring.enabled&&!s.recording&&!steps.enabled)ring.voice(event,k,now(),release);},
     event(t,e){if(ring.enabled&&!s.recording&&!steps.enabled)ring.event(t,e,now());},

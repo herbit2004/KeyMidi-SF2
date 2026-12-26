@@ -31,8 +31,8 @@ const Drums=(()=>{
     }
     modal('鼓组步进','<div class="row stepTools"><button id="stepBack" title="上一小节">‹</button><output id="stepBar"></output>'+
       '<button id="stepNext" title="下一小节">›</button><select id="subdivision" aria-label="每拍步数"></select>'+
-      '<button id="stepRows">全部鼓件</button><button id="stepBrush" aria-pressed="false" title="轻触切换，滑动滚动。开启连画后滑动可一次写入多个鼓点。">连画</button><span class="spacer"></span><small id="stepBank" translate="no"></small></div>'+
-      '<div id="drumGrid" translate="no"></div><div class="stepFoot row"><small id="stepReadout" translate="no"></small><button id="stepClear">清空本小节</button></div>'+
+      '<button id="stepRows">全部鼓件</button><button id="stepBrush" aria-pressed="false" title="轻触切换，滑动滚动。开启连画后滑动可一次写入多个鼓点。">连画</button><button id="stepExpand" aria-expanded="false" aria-controls="stepAdvanced">高级步进</button><span class="spacer"></span><small id="stepBank" translate="no"></small></div>'+
+      '<div id="stepAdvanced" hidden></div><div id="drumGrid" translate="no"></div><div class="stepFoot row"><small id="stepReadout" translate="no"></small><button id="stepClear">清空本小节</button></div>'+
       '<div class="buttons"><button id="stepPlay">'+icon('play')+' 循环试听</button><span class="spacer"></span>'+
       '<button id="stepCancel">取消</button><button id="stepSave" class="primary">应用</button></div>',true);
     dialog.classList.add('stepEditor');
@@ -57,11 +57,13 @@ const Drums=(()=>{
       return labels.get(p);
     }
     const cellId=(p,i)=>p+'/'+i;
-    const within=n=>n.startTime>=from-1e-8 && n.startTime<end-1e-8;
+    const anchor=n=>Math.max(0,Technique.anchor(n));
+    const within=n=>anchor(n)>=from-1e-8 && anchor(n)<end-1e-8;
+    const advanced=TechniqueUI.drumEditor((cell,on)=>write(cell,on,null,true));
     function index(){
       byPitch=new Map();
       for(const n of notes)if(within(n)){
-        const i=bound(Math.round((n.startTime-from)/step),0,steps-1);
+        const pos=(anchor(n)-from)/step,i=bound(n.stroke?Math.floor(pos+1e-7):Math.round(pos),0,steps-1);
         const key=cellId(n.midiNote,i);
         if(!byPitch.has(key))byPitch.set(key,[]);
         byPitch.get(key).push(n);
@@ -97,6 +99,7 @@ const Drums=(()=>{
       el.style.setProperty('--vel',Math.max(.12,v/127).toFixed(2));
       el.setAttribute('aria-pressed',!!hits?.length);
       el.title=desc(p)+' · '+columns[i]+(hits?.length?' · '+I18n.t('力度')+' '+v+(hits.length>1?' · '+I18n.t(hits.length+' 音'):''):'');
+      advanced.paint(el,hits);
       el.setAttribute('aria-label',el.title);
     }
     // A circle occupies more than one grid cell. Show its span without
@@ -108,7 +111,7 @@ const Drums=(()=>{
       const active=new Int32Array(steps+1);
       for(const n of notes){
         if(!swirl(n.midiNote) || n.muted || n.endTime<=from || n.startTime>=end)continue;
-        const a=Math.max(0,Math.round((n.startTime-from)/step));
+        const a=Math.max(0,Math.round((anchor(n)-from)/step));
         const z=Math.min(steps,Math.ceil((n.endTime-from)/step-1e-8));
         if(a<z){active[a]++;active[z]--;}
       }
@@ -116,6 +119,7 @@ const Drums=(()=>{
       cells.forEach((el,i)=>el.classList.toggle('sweep',(held+=active[i])>0));
     }
     function render(){
+      advanced.focus(null);
       const m=map.meter(from);
       end=Math.min(m.until,from+m.bar);step=m.unit/division;
       steps=Math.max(1,Math.ceil((end-from)/step-1e-7));
@@ -152,16 +156,48 @@ const Drums=(()=>{
           cell.className='stepCell'+(i%division===0?' strong':'');
           cell.dataset.pitch=p;cell.dataset.step=i;
           cellPaint(cell);grid[i].push(cell);
-          cell.onclick=e=>{if(e.detail===0 || (e.pointerType==='touch' && !root.classList.contains('painting')))write(cell,!byPitch.has(cellId(p,i)),e.shiftKey?122:s.velocity);};
+          cell.onclick=e=>{
+            if(e.detail!==0&&!(e.pointerType==='touch'&&!root.classList.contains('painting')))return;
+            if(inspect(cell,e))return;
+            write(cell,!byPitch.has(cellId(p,i))||e.shiftKey,e.shiftKey?122:s.velocity);
+          };
           content.append(cell);
         }
       }
       root.replaceChildren(content);paintSweeps();
     }
-    function write(cell,on,velocity){
+    function inspect(cell,e){
+      const pitch=+cell.dataset.pitch,i=+cell.dataset.step,hits=byPitch.get(cellId(pitch,i));
+      if(!advanced.open||!hits||swirl(pitch)||e.shiftKey||e.altKey)return false;
+      advanced.focus(cell,hits,true);
+      if(!tickId)auditionStep(hits,from+i*step);
+      return true;
+    }
+    function auditionStep(hits,at){
+      const now=audio.start().currentTime;
+      for(const ref of offs)if(ref.until<=now)offs.delete(ref);
+      for(const n of hits)if(!n.muted&&n.velocity>0){
+        const delta=n.stroke?Math.max(0,map.seconds(n.startTime)-map.seconds(at)):0;
+        sound(n.midiNote,n.velocity,n,now+delta,n.startTime);
+      }
+    }
+    function write(cell,on,velocity,replace=false,adjust=false){
       const p=+cell.dataset.pitch,i=+cell.dataset.step,key=cellId(p,i),hits=byPitch.get(key)||[];
-      const v=level(p,bound(velocity,1,127));
-      if(!on){
+      const v=level(p,bound(velocity??s.velocity,1,127));
+      const old=hits[0]?.stroke;
+      if(on&&!swirl(p)&&(advanced.open||old)){
+        if(!matrix.has(p))return;
+        const cfg=adjust&&old?{...old}:advanced.open?advanced.read():{...old};
+        if(!cfg)return;
+        if(adjust||stroke?.accent)cfg.velocity=v;
+        const at=from+i*step,remove=new Set(hits);
+        const fresh=Technique.hits(map,p,at,Math.min(end,at+step),cfg,level);
+        notes=notes.filter(n=>!remove.has(n));notes.push(...fresh);
+        fresh.forEach(n=>added.add(n));byPitch.set(key,fresh);
+        if(advanced.open)advanced.focus(cell,fresh,adjust);
+        if(!tickId)auditionStep(fresh,at);
+      }else if(!on){
+        if(replace)advanced.focus(null);
         const remove=new Set(hits);notes=notes.filter(n=>!remove.has(n));byPitch.delete(key);
       }else{
         if(!matrix.has(p))return;
@@ -189,9 +225,11 @@ const Drums=(()=>{
     root.onpointerdown=e=>{
       const cell=e.target.closest('.stepCell');
       if(!cell || e.button!==0 || (e.pointerType==='touch' && !root.classList.contains('painting')))return;
-      e.preventDefault();if(e.isTrusted)root.setPointerCapture(e.pointerId);
+      e.preventDefault();
+      if(inspect(cell,e))return;
+      if(e.isTrusted)root.setPointerCapture(e.pointerId);
       const on=!cell.classList.contains('hit') || e.shiftKey || e.altKey;
-      stroke={id:e.pointerId,on,v:e.shiftKey?122:s.velocity,cell};write(cell,on,stroke.v);
+      stroke={id:e.pointerId,on,v:e.shiftKey?122:s.velocity,cell,accent:e.shiftKey};write(cell,on,stroke.v);
     };
     root.onpointermove=e=>{
       if(!stroke){
@@ -210,7 +248,7 @@ const Drums=(()=>{
       if(!cell || !e.deltaY || Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
       e.preventDefault();
       const n=byPitch.get(cellId(+cell.dataset.pitch,+cell.dataset.step))[0];
-      write(cell,true,n.velocity-Math.sign(e.deltaY)*(e.shiftKey?1:5));
+      write(cell,true,(n.stroke?.velocity??n.velocity)-Math.sign(e.deltaY)*(e.shiftKey?1:5),false,true);
     },{passive:false});
     function mark(i){
       if(i===previous)return;
@@ -240,7 +278,8 @@ const Drums=(()=>{
           if(when<now-.025)continue;
           for(const el of grid[i].slice(1)){
             for(const n of byPitch.get(cellId(+el.dataset.pitch,i))||[]){
-              if(!n.muted && n.velocity)sound(n.midiNote,n.velocity,n,when,from+i*step);
+              const offset=n.stroke?map.seconds(n.startTime)-map.seconds(from+i*step):0;
+              if(!n.muted && n.velocity)sound(n.midiNote,n.velocity,n,when+offset,n.stroke?n.startTime:from+i*step);
             }
           }
         }

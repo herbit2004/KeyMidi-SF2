@@ -43,6 +43,7 @@ const ClipLinks=(()=>{
     if(n.onOrder)copy.onOrder=shifted(n.onOrder,delta);
     if(n.offOrder)copy.offOrder=shifted(n.offOrder,delta);
     if(n.midi2)copy.midi2={...n.midi2};
+    if(n.stroke)copy.stroke={...n.stroke};
     if(n.expression)copy.expression={...n.expression,points:n.expression.points.map(e=>{
       const point={...e};
       if(e.midiOrder)point.midiOrder=shifted(e.midiOrder,delta);
@@ -103,7 +104,7 @@ const ClipLinks=(()=>{
   // tracks have different automation. Compare key-up, not that derived tail.
   function noteData(n,base,velocity=true){
     return [tick(n.startTime-base),tick(E.keyUp(n)-base),n.midiNote,velocity?n.velocity:0,n.release,!!n.muted,
-      n.choke?tick(n.endTime-base):null,rank(n.onOrder,n.startTime),rank(n.offOrder,E.keyUp(n)),n.midi2,
+      n.choke?tick(n.endTime-base):null,rank(n.onOrder,n.startTime),rank(n.offOrder,E.keyUp(n)),n.midi2,n.stroke,
       n.expression && [n.expression.range,n.expression.points.map(e=>[e.at,e.type,e.number,e.value,e.midiOrder?.[1]])]];
   }
   const eventData=(e,base)=>[tick(e.beat-base),e.type,e.number,e.value,rank(e.midiOrder,e.beat),e.midi2];
