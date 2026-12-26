@@ -23,14 +23,18 @@ const TakeBank=(()=>{
     t.events=events.concat(outside).sort((a,b)=>a.beat-b.beat);
     r.choice=index;
   }
+  // Build candidates separately so opening/previewing a comp never alters history.
+  function candidates(t,r){
+    const versions=r.versions.slice(),current=capture(t,r,'切换前的编辑'),old=versions[r.choice];
+    if(JSON.stringify(current.notes)!==JSON.stringify(old.notes) || JSON.stringify(current.events)!==JSON.stringify(old.events)){
+      if(versions.length>=512)throw Error('备选录音太多，请先导出工程');
+      versions.push(current);
+    }
+    return {versions,choice:versions.length===r.versions.length?r.choice:versions.length-1};
+  }
   function choose(t,r,index){
     if(!t.takes?.includes(r) || !r.versions[index])throw Error('请重新打开录音列表');
-    const initial=capture(t,r,'切换前的编辑');
-    const old=r.versions[r.choice];
-    if(JSON.stringify(initial.notes)!==JSON.stringify(old.notes) || JSON.stringify(initial.events)!==JSON.stringify(old.events)){
-      if(r.versions.length>=512)throw Error('备选录音太多，请先导出工程');
-      r.versions.push(initial);
-    }
+    r.versions=candidates(t,r).versions;
     apply(t,r,index);
   }
   function position(s,b){
@@ -96,15 +100,29 @@ const TakeBank=(()=>{
       const end=number(item.end,start+1/16,1e7,'录音终点');
       if(!Array.isArray(item.versions)||!item.versions.length)throw Error('缺少录音版本');
       const choice=number(item.choice,0,item.versions.length-1,'录音选择',true);
-      const versions=item.versions.map(v=>{
+      const versions=item.versions.map((v,i)=>{
         if(!Array.isArray(v.notes))throw Error('录音内容有误');
         const notes=v.notes.map(parseNote),cc=events.normalize({events:v.events},number).events;
         if(notes.some(n=>!inside(item,n.startTime)) || cc.some(e=>!owns(item,e)))throw Error('录音超出区间');
-        return {name:String(v.name||'录音').slice(0,56),notes,events:cc};
+        const result={name:String(v.name||'录音').slice(0,56),notes,events:cc};
+        if(v.comp!=null)result.comp=validateComp(v.comp,item,i);
+        return result;
       });
       return {start,end,choice,versions};
     });
   }
-  return {begin,position,add,finish,apply,choose,parse,inside,owns};
+  function validateComp(parts,r,count){
+    if(!Array.isArray(parts)||!parts.length||parts.length>256)throw Error('拼接段数有误');
+    let position=r.start;
+    const result=parts.map(({start,end,source})=>{
+      if(start!==position || !Number.isFinite(end) || end-start<1e-8 || end>r.end ||
+        !Number.isInteger(source)||source<0||source>=count)throw Error('拼接区间或版本有误');
+      position=end;
+      return {start,end,source};
+    });
+    if(position!==r.end)throw Error('拼接区间或版本有误');
+    return result;
+  }
+  return {begin,position,add,finish,apply,choose,parse,inside,owns,candidates,validateComp};
 })();
 if(typeof module!=='undefined')module.exports=TakeBank;

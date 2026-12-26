@@ -25,7 +25,7 @@ const FeelUI=(()=>{
   const practiceEntry=()=>[tr('练习倍速…','Practice speed…'),()=>phrase('practice')];
   function rateBadge(){
     const button=$('click');
-    if(s.practiceRate!==1 && !s.recording){
+    if(s.practiceRate!==1 && !s.recording && s.externalClock?.mode!=='follow'){
       button.dataset.practice=formatted(s.practiceRate)+'×';
       button.title=tr('练习倍速 ','Practice speed ')+button.dataset.practice+tr(' · 右键调节',' · Right-click to adjust');
     }else{
@@ -450,7 +450,9 @@ const FeelUI=(()=>{
         $('feelCount').textContent=duration(clock).toFixed(2)+' → '+duration(preview).toFixed(2)+' s';
         ui.info(message);
         $('feelBefore').disabled=$('feelAfter').disabled=!s.length;
-        $('feelApply').disabled=!practice && (!result || mode==='bars' && marks.length<3);
+        const locked=practice && s.externalClock?.mode==='follow';
+        if(locked)ui.info(tr('当前跟随外部 MIDI 时钟。关闭跟随后可设置练习倍速。','Following the MIDI clock. Disable clock follow to set practice speed.'));
+        $('feelApply').disabled=locked || !practice && (!result || mode==='bars' && marks.length<3);
         draw();
       }catch(error){
         preview=clock;result=null;ui.info(msg(error),true);

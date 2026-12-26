@@ -120,7 +120,7 @@ function installMenus(){
     if(open==='click'){
       $('tickState').textContent=s.metronome?'节拍器已开启':'节拍器已关闭';
       active($('tickState'),s.metronome);
-      for(const id of ['quickPractice','quickRateReset','quickPhrase'])if($(id))$(id).disabled=s.recording;
+      for(const id of ['quickPractice','quickRateReset','quickPhrase'])if($(id))$(id).disabled=s.recording || (id!=='quickPhrase' && s.externalClock?.mode==='follow');
     }
   }
   function show(id,pinned=false){

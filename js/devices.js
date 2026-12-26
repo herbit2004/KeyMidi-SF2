@@ -144,6 +144,7 @@ function channelOptions(ch){
 }
 function midiMessage(event){
   const [status,key,value]=event.data,type=status>>4,ch=status&15;
+  if(type===15){s.externalClock?.receive(event);return;}
   if(type<8 || type>14 || key>127 || value>127)return;
   const src='midi-'+event.target.id+'-'+ch,id=src+'-'+key;
   if(type===11 && key<120){
@@ -189,11 +190,16 @@ function midiInputs(){
   const inputs=[...midiAccess.inputs.values()].filter(t=>t.state!=='disconnected');
   if(!inputs.some(t=>t.id===portId))portId='';
   for(const d of inputs)d.onmidimessage=(!portId||d.id===portId)?midiMessage:null;
-  if(s.output && !midiAccess.outputs.has(s.output.port.id)){s.output.stop();s.output=null;}
+  if(s.output && (!midiAccess.outputs.has(s.output.port.id)||s.output.port.state==='disconnected')){
+    if(s.externalClock?.mode==='send')s.externalClock.configure();
+    s.output.stop();s.output=null;
+  }
+  if(s.externalClock?.mode==='follow' && s.externalClock.port!==midiAccess.inputs.get(portId))s.externalClock.configure();
   $('midi').title=inputs.filter(d=>d.onmidimessage).map(d=>d.name).join(' · ') || '等待 MIDI 输入设备';
   active($('midi'),!!inputs.length || !!s.output);
 }
 function disconnectMidi(){
+  s.externalClock?.configure();
   learning=null;
   if(midiAccess){
     midiAccess.onstatechange=null;
@@ -239,14 +245,17 @@ function devicePanel(){
   $('doneMidi').onclick=()=>dialog.close();
   $('connectMidi').onclick=()=>midiAccess?(disconnectMidi(),devicePanel()):connectMidi();
   if(!midiAccess)return;
-  $('inputDevice').onchange=e=>{portId=e.target.value;midiInputs();};
+  s.recordTools?.clockPanel();
+  $('inputDevice').onchange=e=>{portId=e.target.value;midiInputs();s.recordTools?.syncClock();};
   $('routeMode').value=route;
   $('routeMode').onchange=e=>{s.allOff();route=e.target.value;};
   $('outputDevice').onchange=e=>{
+    if(s.externalClock?.mode==='send')s.externalClock.configure();
     s.output?.stop();
     const port=midiAccess.outputs.get(e.target.value);
     s.output=port?new MidiPort(port,toast):null;
     if(s.output)s.output.thru=thru;
+    s.recordTools?.syncClock();
     if(s.running)s.replan(s.beat);
     active($('midi'),!!s.output || midiAccess.inputs.size>0);
   };

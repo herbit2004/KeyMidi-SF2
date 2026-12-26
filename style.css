@@ -2752,3 +2752,97 @@ dialog{border-color:#ffffff13;box-shadow:0 18px 70px #0007,0 3px 16px #0003}
 }
 @media(max-width:360px){#ctFoot #ctPlay svg{display:none}#ctFoot button{padding-inline:6px}}
 @media(prefers-reduced-motion:no-preference){#chordReveal i{transition:transform .15s ease}}
+
+/* Recording tools share the transport, with no permanent extra toolbar. */
+#take.remembering:after{content:"";position:absolute;right:-2px;bottom:1px;width:6px;height:6px;border-radius:50%;background:var(--aqua);box-shadow:0 0 0 2px var(--base)}
+#recOffsetLabel span{display:flex;gap:8px;align-items:center;font:12px var(--mono);color:var(--dim)}
+#recOffset{width:8ch;max-width:none;color:var(--ink);text-align:right}
+#recordForm>small{display:block;margin-top:-6px;line-height:1.6}
+#takeBrowser .buttons{gap:5px;flex-wrap:wrap}
+#takeBrowser .buttons button{font-size:13px;padding-inline:10px}
+#takeBrowser #takeInfo{min-width:0;font-size:12px;max-width:26%}
+#deviceOptions #midiClockRate{font:12px var(--mono);color:var(--aqua)}
+#midiClockHelp{font-size:12px;color:var(--dim)}
+#editor>[hidden].railLeaving{display:flex!important;position:absolute;bottom:0;left:0;right:0;pointer-events:none}
+#melodySteps{
+  flex:none;margin-top:8px;padding:5px 8px 5px 14px;gap:5px;border-radius:13px;border:1px solid var(--rim);
+  background:linear-gradient(95deg,color-mix(in srgb,var(--track) 10%,#17181d),#17181d 50%);font-size:13px
+}
+#melodySteps strong,#stepTrack{color:var(--track)}
+#melodySteps button,#melodySteps select{min-height:33px;height:33px;font-size:13px}
+#melodySteps :is(#stepClose,#stepUndo){width:33px;padding:0}
+#melodySteps button.on{background:color-mix(in srgb,var(--track) 18%,transparent);color:var(--track)}
+#stepTrack,#compTrack{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#stepAt{margin:0 8px;color:var(--ink);font:12px var(--mono)}
+#stepValue{font-family:var(--mono);padding:4px 6px}
+#recentCapture label{gap:8px;font-weight:600;margin-bottom:10px}
+#recentEnable{width:17px;height:17px;margin:0}
+#recentCapture .row{gap:9px}
+#recentStatus{color:var(--dim);font-size:12px;flex:1}
+#recentClear{font-size:12px;color:var(--red)}
+#recentPlot{display:block;width:100%;height:74px;border-radius:10px;background:repeating-linear-gradient(90deg,#ffffff0d 0 1px,transparent 1px 12.5%),#17181d;margin:10px 0}
+#recentCapture .buttons{gap:5px}
+#recentCapture .buttons button{font-size:13px;padding-inline:10px}
+dialog.compSheet{width:min(735px,96vw);background:#202229}
+.compHead,#compEditor .buttons,.compFields{gap:7px;min-width:0}
+.compHead{margin-bottom:10px}
+#compTrack{color:var(--track);flex:1;font-weight:600}
+#compEditor button{padding-inline:10px;font-size:13px}
+#compEditor #compUndo{width:33px;padding:0}
+#compMap{
+  position:relative;margin-left:clamp(86px,21vw,154px);margin-right:8px;overflow:hidden;height:52px;background:#17181d;border-radius:8px
+}
+#compRuler{width:100%;height:100%;display:block}
+#compParts{position:absolute;inset:20px 0 0;display:flex}
+#compParts button{
+  min-height:32px;border-radius:5px;color:var(--source);padding:0;min-width:0;font:600 12px var(--mono);overflow:hidden;
+  background:color-mix(in srgb,var(--source) 18%,#17181d);border-inline-end:1px solid #17181d
+}
+#compParts button:hover{background:color-mix(in srgb,var(--source) 30%,#17181d)}
+#compPlayhead,#compRange,.compLane i{position:absolute;inset:0;pointer-events:none}
+#compRange{border-inline:1px solid var(--ink)}
+#compPlayhead{width:2px;background:white}
+#compRows{max-height:clamp(108px,30dvh,300px);overflow-y:auto;margin-top:6px;scrollbar-gutter:stable;overscroll-behavior:contain}
+.compLane{display:grid;grid-template-columns:clamp(86px,21vw,154px) minmax(0,1fr);align-items:center;padding-block:3px}
+.compLane>div{position:relative;overflow:hidden;border-radius:7px;background:#17181d}
+.compLane canvas{display:block;width:100%;height:43px;touch-action:none;cursor:crosshair}
+.compLane i{background:color-mix(in srgb,var(--source) 14%,transparent);border-inline:1px solid var(--source)}
+#compEditor .compLane button{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left;margin-right:6px;color:var(--source);font-size:12px}
+#compEditor .compLane button.on{background:color-mix(in srgb,var(--source) 13%,transparent)}
+#compHelp{color:var(--dim);font-size:12px;margin:9px 0}
+.compFields+.compFields{margin-top:7px}
+.compFields label{flex:1;margin:0;min-width:0;gap:6px;color:var(--dim);font:12px var(--mono)}
+.compFields :is(input,select){height:34px;padding-block:5px;font-size:13px;color:var(--ink)}
+.compFields input{flex:1;max-width:none;width:100%}
+#compSource{flex:1}
+#compEditor .buttons{margin-top:14px;flex-wrap:wrap}
+@media(max-width:680px){
+  #stepTrack{display:none}
+  #melodySteps{padding:4px;gap:2px}
+  #melodySteps :is(button,select){font-size:12px;padding-inline:6px}
+  #stepAt{font-size:11px;margin-inline:4px}
+  #compEditor .buttons{display:grid;grid-template-columns:1fr 1fr}
+  #compEditor .buttons .spacer{display:none}
+  #compEditor .buttons button{font-size:12px;padding-inline:5px}
+}
+@media(max-width:510px){
+  #melodySteps :is(strong,.rule){display:none}
+  #melodySteps :is(#stepUndo,#stepClose){width:30px}
+  #takeBrowser #takeInfo{max-width:100%;flex-basis:100%;margin-bottom:4px}
+  #takeBrowser .buttons button,#recentCapture .buttons button{font-size:12px;padding-inline:6px}
+  dialog.compSheet{padding:15px}
+  #compAdd svg{display:none}
+  #compEditor #compAdd{font-size:12px;padding-inline:5px}
+  .compFields input{padding-inline:5px}
+}
+@media(max-width:414px){
+  #stepAt{display:none}
+  #melodySteps .spacer{display:none}
+  #melodySteps{justify-content:space-between}
+}
+@media(prefers-reduced-motion:no-preference){
+  #melodySteps{animation:appear .14s ease-out}
+}
+@media(prefers-reduced-motion:reduce){
+  #melodySteps,#compEditor button,dialog.compSheet,#recentCapture button{animation:none;transition:none}
+}

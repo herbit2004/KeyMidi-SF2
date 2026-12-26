@@ -406,7 +406,7 @@ function updateHead(at=s.beat,now=performance.now()){
   const pos=pad(posInfo.bar,3)+'.'+pad(posInfo.part)+'.'+pad(posInfo.tick,3);
   const meter=map.meter(b),tempo=map.tempo(b);
   // The editable field owns the score BPM, even while a practice clock runs.
-  const bpm=+(s.practiceRate!==1 && !s.recording?s.timing.tempo(b).bpm:tempo.bpm).toFixed(3);
+  const bpm=+((s.practiceRate!==1 || s.externalClock?.locked) && !s.recording?s.timing.tempo(b).bpm:tempo.bpm).toFixed(3);
   if(document.activeElement!==$('bpm') && +$('bpm').value!==bpm)$('bpm').value=bpm;
   const signature=meter.beatsPerMeasure?meter.beatsPerMeasure+'/'+meter.denominator:I18n.t('自由');
   if($('meter').textContent!==signature)$('meter').textContent=signature;
@@ -533,7 +533,7 @@ function frame(now){
   updateHead(beat,now);
   if(s.recording && now-recordFrame>32){
     recordFrame=now;
-    const pos=s.beat;
+    const pos=s.recordBeat;
     for (const k of s.live.values())if(k.record)k.record.endTime=Math.max(k.record.startTime+1/64,pos);
     if($('stage').hidden)roll.draw();
   }
@@ -963,6 +963,7 @@ function loopMenu(el){
     '录制',
     ['录音设置…',RecordUI.settings,RecordUI.modes[s.recordMode]],
     ['录音版本…',()=>RecordUI.review(),'试听与择优',!s.p.tracks.some(t=>t.takes?.length)],
+    ...RecordTools.menu(),
     '循环回放',
     [s.loop?'关闭循环':'开启循环',()=>$('loop').click(),r?'A–B':'整曲'],
     ['循环选区',loopSelection,'⌘ L',!s.selected.size],

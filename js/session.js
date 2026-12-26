@@ -26,7 +26,7 @@ class Session {
     this.loop=false;
     this.countIn=0;
     this.recordMode='overdub';
-    this.recordGrid='follow';this.recordStrength=100;
+    this.recordGrid='follow';this.recordStrength=100;this.recordOffset=0;
     this.capture=null;
     this.metronome=false;
     this.position=0;this.viewSeek=0;
@@ -53,7 +53,7 @@ class Session {
       seconds:b=>timing.seconds(b)/rate,beat:sec=>timing.beat(sec*rate)};
   }
   playbackClock(){
-    const rate=this.recording?1:this.practiceRate;
+    const rate=this.recording||this.externalClock?.mode==='follow'?1:this.practiceRate;
     if(rate===1)return this.timing;
     const source=this.timing,cached=this.practiceClock;
     if(cached?.source===source && cached.rate===rate)return cached.clock;
@@ -62,7 +62,7 @@ class Session {
     return clock;
   }
   setPracticeRate(rate){
-    if(this.recording || !Number.isFinite(rate) || rate<.25 || rate>2)return false;
+    if(this.recording || this.externalClock?.mode==='follow' || !Number.isFinite(rate) || rate<.25 || rate>2)return false;
     if(this.practiceRate===rate)return true;
     const at=this.beat;
     this.practiceRate=rate;this.practiceClock=null;
@@ -73,6 +73,10 @@ class Session {
   get clock(){return this.running?this.map:this.playbackClock();}
   get key(){return this.clock.signature(this.beat).key;}
   get counting(){return this.recording && this.audio.ctx.currentTime<this.anchorTime;}
+  // Compensation belongs to captured events only. The transport, monitoring
+  // audio and outgoing MIDI continue to use the unmodified hardware clock.
+  get recordTime(){return Math.max(this.anchorTime,this.audio.ctx.currentTime-this.recordOffset/1000);}
+  get recordBeat(){return this.recording?this.clockBeat(this.recordTime):this.beat;}
   passAt(time){
     return this.cycling?Math.max(0,Math.floor((time-this.origin-this.map.seconds(this.beginBeat)+1e-8)/this.cycleSeconds)):0;
   }
@@ -201,6 +205,7 @@ class Session {
     this.last=from.pop();
     const prevRange=this.p.range;
     this.p=JSON.parse(this.last.data);this.documentRef=this.last.documentRef;this.controls.clear();
+    this.recordTools?.document(this.documentRef);
     if(JSON.stringify(this.p.range)!==JSON.stringify(prevRange))this.loop=!!this.p.range;
     this.active=this.last.active;
     this.linkState=LinkedData.sync(this.p).state;
@@ -215,6 +220,7 @@ class Session {
     this.allOff();
     this.p=p;this.documentRef=documentRef;this.controls.clear();
     this.practiceRate=1;this.practiceClock=null;
+    this.recordTools?.document(documentRef);
     this.loop=!!p.range;
     this.active=0;
     this.selected.clear();
@@ -357,11 +363,11 @@ class Session {
     }
     t.events=(lane?.events||t.events).filter(keep).map(e=>({...e}));
   }
-  writeEvent(t,e,at=this.beat){
+  writeEvent(t,e,at=this.recordBeat){
     if(!this.recording || this.counting)return;
     const closing=e.type==='cc' && [64,66,67].includes(e.number) && e.value<64;
     const beat=bound(at,this.beginBeat,this.endBeat-(this.capture&&!closing?1/480:0));
-    const pass=this.passAt(this.audio.ctx.currentTime);
+    const pass=this.passAt(this.recordTime);
     const last=t.events.at(-1);
     if(last && (!this.capture || this.capture.seen.get(last)===pass) && last.type===e.type && last.number===e.number && last.beat===beat && e.type!=='program'){
       last.value=e.value;return;
@@ -371,7 +377,7 @@ class Session {
     this.length=Math.max(this.length,beat);
   }
   control(t,e,write=true){
-    if(write)this.writeEvent(t,e);
+    if(write){this.recordTools?.event(t,e);this.writeEvent(t,e);}
     if(!this.controls.has(t))this.controls.set(t,Project.events.state());
     const state=Project.events.apply(this.controls.get(t),e);
     this.audio.control?.(t,state,e);
@@ -421,6 +427,7 @@ class Session {
   }
   noteOn(id,pitch,velocity=this.velocity,track){
     if(this.live.has(id) || this.layerKeys.has(id))return;
+    this.recordTools?.down(id,pitch,velocity);
     if(track || !this.p.layers)return this.startVoice(id,pitch,velocity,track||this.current);
     const voices=[];
     for(const t of this.layerTargets(pitch,velocity)){
@@ -444,15 +451,16 @@ class Session {
         this.release(other);
       }
     }
-    const start=this.beat;
+    const start=this.recordBeat;
     const off=this.audio.play(track,pitch,velocity,undefined,undefined,false,regions,
       state?{initial:state,changes:[]}:undefined,program);
     this.output?.liveOn(id,track,pitch,velocity,this.program(track,state),layered?this.layerTargets():undefined);
     const k={track,pitch,soundingPitch:Project.pitch(track,pitch),velocity,off,held:false};
     this.live.set(id,k);
     this.traceVoice?.('on',k,this.audio.ctx.currentTime);
+    this.recordTools?.voice('on',k);
     if(this.recording && !this.counting){
-      k.pass=this.passAt(this.audio.ctx.currentTime);
+      k.pass=this.passAt(this.recordTime);
       const at=bound(RecordingData.position(this,start),this.beginBeat,this.endBeat-1/480);
       k.record={midiNote:pitch,startTime:at,endTime:at+1/480,velocity};
       track.visible=true;
@@ -470,7 +478,7 @@ class Session {
   }
   extendTake(k){
     if(!k.record || !this.cycling)return;
-    const pass=this.passAt(this.audio.ctx.currentTime);
+    const pass=this.passAt(this.recordTime);
     if(pass<=k.pass)return;
     this.closeTake(k,this.endBeat);
     k.pass=pass;
@@ -488,10 +496,11 @@ class Session {
     const k=this.live.get(id);
     if(!k)return;
     this.traceVoice?.('off',k,this.audio.ctx.currentTime);
+    this.recordTools?.voice('off',k);
     k.off();this.output?.liveOff(k.outputId??id);
     if(k.record){
       this.extendTake(k);
-      this.closeTake(k,Math.max(k.record.startTime+1/64,RecordingData.position(this,this.beat)));
+      this.closeTake(k,Math.max(k.record.startTime+1/64,RecordingData.position(this,this.recordBeat)));
     }
     this.live.delete(id);
     this.change('live');
@@ -504,6 +513,7 @@ class Session {
     return false;
   }
   noteOff(id,velocity=0){
+    this.recordTools?.up(id);
     if(this.layerKeys.has(id)){
       const ids=this.layerKeys.get(id);this.layerKeys.delete(id);
       for(const voice of ids)this.noteOff(voice,velocity);
@@ -511,9 +521,10 @@ class Session {
     }
     const k=this.live.get(id);
     if(!k)return;
+    this.recordTools?.voice('up',k,velocity);
     if(k.record){
       this.extendTake(k);
-      k.keyUp=Math.max(k.record.startTime+1/480,RecordingData.position(this,this.beat));
+      k.keyUp=Math.max(k.record.startTime+1/480,RecordingData.position(this,this.recordBeat));
       if(velocity)k.record.release=velocity;
     }
     if(this.damped(k.track)||k.captured){
@@ -546,6 +557,7 @@ class Session {
     if(cut)this.audio.cutTrack?.(t);
   }
   allOff(){
+    this.recordTools?.cancelHeld();
     for(const source of [...this.pedals])this.sustain(source,false);
     for(const t of [...this.sostenuto])this.control(t,{type:'cc',number:66,value:0});
     this.layerKeys.clear();
@@ -560,6 +572,7 @@ class Session {
     try{this.capture=record?RecordingData.begin(this):null;}
     catch(err){this.notify(err.message);return;}
     if(this.capture)this.position=this.capture.start;
+    this.recordTools?.beforeStart();
     this.audio.start();
     this.recording=record;
     this.running=true;
@@ -571,6 +584,7 @@ class Session {
   replan(start,count=0){
     this.timing=Project.clock(this.p);
     this.map=this.playbackClock();
+    this.map=this.externalClock?.map(this.map)??this.map;
     const range=this.p.range;
     this.cycling=this.capture?this.capture.mode==='passes':this.loop && (!this.recording || !!range);
     this.beginBeat=this.capture?.start ?? (this.cycling && range?range.start:0);
@@ -589,6 +603,7 @@ class Session {
       this.queues.push({t,idx,cursor:0});
     }
     this.output?.prepare(this);
+    this.externalClock?.prepare(start);
     this.resetPass(0,start);
     const meter=this.map.meter(start);
     // Match the metronome's compound beat (e.g. three dotted quarters in
@@ -650,11 +665,11 @@ class Session {
     if(horizon<this.anchorTime)return;
     if(!this.recording && !this.cycling && now-this.origin>=this.map.seconds(this.length)){
       this.running=false;clearInterval(this.timer);this.position=0;this.playing=[];this.queues=[];this.due=[];
-      this.output?.stop();
+      this.output?.stop();this.externalClock?.halt();
       this.change('transport');return;
     }
     const pass=this.passAt(now);
-    if(this.capture && (this.cycling?pass>=128:now>=this.origin+this.map.seconds(this.endBeat))){
+    if(this.capture && (this.cycling?this.passAt(this.recordTime)>=128:Math.min(now,this.recordTime)>=this.origin+this.map.seconds(this.endBeat))){
       this.stop(false);
       if(pass>=128)this.notify('已保存 128 遍循环录音');
       return;
@@ -674,6 +689,7 @@ class Session {
     for(;;){
       const base=this.origin+this.iteration*this.cycleSeconds;
       const limit=Math.min(this.endBeat,this.map.beat(horizon-base));
+      this.externalClock?.schedule(limit,base,this.map,now);
       this.output?.schedule(limit,base,this.map,now);
       if(this.map.seconds(this.nextClick)+base<now-.05)this.nextClick=this.map.clickAt(this.map.beat(now-base));
       while(this.nextClick<limit-1e-8){
@@ -706,6 +722,7 @@ class Session {
     this.viewSeek++;
     this.position=Math.max(0,beat);
     if(this.running)this.replan(this.position);
+    else this.externalClock?.point(this.position);
     this.change('transport');
   }
   stop(reset=true){
@@ -715,7 +732,7 @@ class Session {
     this.running=this.recording=false;
     clearInterval(this.timer);
     this.audio.silence(true);
-    this.playing=[];this.queues=[];this.due=[];this.takes=[];this.output?.stop();
+    this.playing=[];this.queues=[];this.due=[];this.takes=[];this.output?.stop();this.externalClock?.halt();
     if(record){
       let results;
       const mode=this.capture?.mode;

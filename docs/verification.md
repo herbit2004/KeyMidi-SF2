@@ -480,3 +480,7 @@ python3 tools/serve.py
 ### v2.26
 
 353 项自动测试通过。chordsPlus 验证和弦轨收放、候选修订、转位、延伸音、联动伴奏、触控拖边、取消与撤销。新增全局插入静音与手工伴奏保护。libraryPlus 在中英浏览器分别载入全部 13 首，逐一保存与回读 26 个隔离快照。每首通过实际 TimGM6mb 渲染一个音符，合计 517473 帧双声道音频。抽样用于确认发声，没有据此评价整曲听感。另测 view-switch、parts、follow 和 folders。
+
+### v2.27
+
+362 项自动测试通过。recordPlus 中英与单文件模式验证步进输入、追溯开关及清空、延迟校正与拼接；takes 覆盖 Web Audio 录音、自动结束和历史，另测 feel、flow-seek、view-switch。MIDI Clock 使用模拟端口检查 24 PPQN、SPP、开始、继续、停止、跟随和断开，跟随期间临时倍速不生效。没有进行实体设备联调。

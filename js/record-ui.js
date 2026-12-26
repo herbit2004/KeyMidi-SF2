@@ -12,6 +12,7 @@ const RecordUI=(()=>{
     button.setAttribute('aria-label',s.recording?'结束录制':armed?'录制 · '+modes[s.recordMode]:'录制 / 完成录制');
     $('take').dataset.bars=s.countIn||'';
     $('take').classList.toggle('hasTakes',!!s.current.takes?.length);
+    s.recordTools?.sync();
   }
   function badge(){
     const el=$('takeCounter');
@@ -32,10 +33,12 @@ const RecordUI=(()=>{
       '<label>录音量化<select id="recGrid"><option value="follow">跟随卷帘吸附</option><option value="0">关闭，保留原始时间</option>'+
       [1,2,3,4,6,8,12,16].map(n=>'<option value="'+n+'">1/'+n+' 拍</option>').join('')+'</select></label>'+
       '<label id="recAmount">量化强度<input type="range" min="0" max="100" step="1" id="recStrength"><output id="recPercent"></output></label>'+
+      '<label id="recOffsetLabel">录音补偿<span><input type="number" min="-250" max="500" step="1" id="recOffset" required> ms</span></label>'+
+      '<small>录晚了就填正值，录早了填负值。本次会话有效。</small>'+
       '<p id="recTip"></p><div class="buttons"><button type="button" id="recHistory">录音版本</button><span class="spacer"></span>'+
       '<button type="button" id="recCancel">取消</button><button class="primary">应用设置</button></div></form>');
     const a=$('recA'),b=$('recB'),grid=$('recGrid'),strength=$('recStrength');
-    a.value=r.start;b.value=r.end;
+    a.value=r.start;b.value=r.end;$('recOffset').value=s.recordOffset;
     grid.value=s.recordGrid;strength.value=s.recordStrength;$('recCount').value=s.countIn;
     let mode=s.recordMode;
     const update=()=>{
@@ -59,7 +62,7 @@ const RecordUI=(()=>{
         if(s.running)s.stop(false);
         s.setRange(start,end);
       }
-      s.recordMode=mode;s.countIn=+$('recCount').value;
+      s.recordMode=mode;s.countIn=+$('recCount').value;s.recordOffset=$('recOffset').valueAsNumber;
       s.recordStrength=+strength.value;s.recordGrid=grid.value==='follow'?'follow':+grid.value;
       sync();dialog.close();toast('已设置'+modes[mode]+' · 点红圆开始');
     };
@@ -75,14 +78,14 @@ const RecordUI=(()=>{
     modal('选择录音','<div id="takeBrowser"><select id="takeGroup" aria-label="音轨与录音区间"></select>'+
       '<p>点播放按钮试听，选中一遍后点「采用」。原录音和其他版本都会保留。</p>'+
       '<div id="takeList"></div><div class="buttons"><span id="takeInfo" translate="no"></span><span class="spacer"></span>'+
-      '<button id="takeClose">关闭</button><button id="takeUse" class="primary">采用</button></div></div>');
+      '<button id="takeComp">'+icon('join')+' 分段拼接</button><button id="takeClose">关闭</button><button id="takeUse" class="primary">采用</button></div></div>');
     const list=$('takeList'),select=$('takeGroup');
     groups.forEach(({t,r},i)=>{
       const info=I18n.t(formatted(r.start)+' – '+formatted(r.end)+' 拍 · 录音组 '+(t.takes.indexOf(r)+1));
       const option=new Option(displayTrackName(t)+' · '+info,i);
       option.translate=false;select.add(option);
     });
-    const takeName=({name})=>/^(?:录音|原录音|替换录音|切换前的编辑|第 \d+ 遍)$/.test(name)?I18n.t(name):name;
+    const takeName=({name})=>/^(?:拼接录音|录音|原录音|替换录音|切换前的编辑|第 \d+ 遍)$/.test(name)?I18n.t(name):name;
     select.value=groups.indexOf(picked);
     let stop=null,selected=r.choice;
     select.onchange=()=>{stop?.();const item=groups[+select.value];review(item.t,item.r);};
@@ -113,12 +116,13 @@ const RecordUI=(()=>{
       row.lastElementChild.onclick=()=>{stop?.();choose(i);};
     });
     choose(selected);
+    $('takeComp').onclick=()=>{stop?.();RecordTools.comp(t,r,selected);};
     $('takeClose').onclick=()=>dialog.close();
     $('takeUse').onclick=()=>{
       stop?.();if(s.running)s.stop(false);
       try{TakeBank.choose(t,r,selected);}catch(err){$('takeInfo').textContent=I18n.t(err.message);return;}
       s.choose(s.p.tracks.indexOf(t));s.commit();s.seek(r.start);
-      dialog.close();toast('已采用'+r.versions[selected].name+' · 可撤销');
+      dialog.close();toast(I18n.t('已采用')+' '+takeName(r.versions[selected])+' · '+I18n.t('可撤销'));
     };
     disposeModal($('takeBrowser'),()=>stop?.());
     list.children[selected].scrollIntoView({block:'nearest'});
