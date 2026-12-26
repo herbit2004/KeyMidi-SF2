@@ -181,7 +181,8 @@ function notation(){
   B(53,0,12,'F4 F4:6'); l(53,1,1,'Ab4 Bb4 Db5 F5 Ab5');
   R(54,2,2,'Ab5+C6 Bb5+Db6 Ab5+C6:12'); B(54,0,12,'Eb4 Eb4:6'); l(54,1,1,'Gb4 Ab4 C5 Eb5 Gb5');
 
-  R(55,2,2,'Gb5+Bb5 Ab5+C6 Bb5 Db6 Bb5 Ab5 Bb5 Ab5:4'); r(55,6,6,'Gb5 F5:8');
+  // Third ledger line (Fromont p. 18, Schirmer p. 20). Bar 5 returns an octave up.
+  R(55,2,2,'Gb5+Bb5 Ab5+C6 Bb5 Eb6 Bb5 Ab5 Bb5 Ab5:4'); r(55,6,6,'Gb5 F5:8');
   B(55,0,12,'Db4'); l(55,1,1,'Eb4 Gb4 Bb4 Db5 Eb5'); L(55,12,6,'C4+Eb4+F4+Ab4+C5');
   R(56,2,2,'Eb5+Gb5 F5+Ab5 Eb5+Gb5:6 F5:8'); r(56,12,6,'A4');
   B(56,0,12,'C3'); l(56,1,1,'Gb3 Bb3 C4 Eb4 Gb4'); L(56,6,6,'Bb4 F3+C4+Eb4');

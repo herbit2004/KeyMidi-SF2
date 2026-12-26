@@ -152,6 +152,11 @@ test('Clair de lune · 弱起、二连音、转部和再现均按谱面音区',(
   // pp. 18–19. The 8va covers only the upper staff, then stops at 54.
   assert.deepEqual(pitches(right,51),[89,92,89]);assert.deepEqual(pitches(left,51),[65,68,72,77,80,84,65]);
   assert.deepEqual(chord(right,54,2),[80,84]);assert.deepEqual(chord(right,55,2),[78,82]);
+  // The whole answer in 55, including the peak, is bar 5 one octave up.
+  const tune=(bar)=>[2,4,6,8,10,12,14,16].map(x=>Math.max(...chord(right,bar,x)));
+  assert.deepEqual(tune(55),[82,84,82,87,82,80,82,80]);
+  assert.deepEqual(tune(55),tune(5).map(n=>n+12));
+  assert.deepEqual(tune(57),tune(7).map(n=>n+12));
   assert.deepEqual(pitches(left,63),[41]);assert.ok(keyUp(notes(left,63)[0])>at(63,17));
   assert.deepEqual(pitches(left,71),[37,44,49,53,56,61,65,68,73,77,80,85]);
   const last=[...notes(left,72),...notes(right,72)];
