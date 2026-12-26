@@ -180,7 +180,7 @@ test('夜雪来信的十个选段和末班渡轮的旧链接定位到当前乐�
 });
 
 test('卡门两个编制的选段链接分别定位到正确的拍号、发声通道和演奏曲线',()=>{
-  for(const [id,beats,length] of [['habanera',2,240],['habanera-jazz',4,320]]){
+  for(const [id,beats,length] of [['habanera',2,240],['habanera-jazz',4,416]]){
     const {row}=Songbook.route(rows,id);
     const {project:p}=Songbook.decode(row,JSON.parse(read(row.file)));
     assert.equal(Project.bar(p),beats);

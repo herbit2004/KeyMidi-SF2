@@ -191,19 +191,19 @@
     "file": "habanera-jazz.json",
     "title": "Habanera · After Hours",
     "credit": "Georges Bizet · 1875",
-    "style": "卡门 · 波萨诺瓦六重奏",
-    "tags": "哈巴涅拉 夜场 比才 拉丁 爵士 Bossa Nova Latin Jazz Carmen Habanera After Hours 尼龙吉他 电钢琴 Rhodes 中音萨克斯 长笛 原声贝斯 康加鼓 打击乐 congas",
+    "style": "卡门 · 波萨诺瓦与摇摆",
+    "tags": "哈巴涅拉 夜场 比才 波萨诺瓦 摇摆 拉丁 爵士 七重奏 钢琴 Bossa Nova Latin Jazz swing piano septet Carmen Habanera After Hours 尼龙吉他 电钢琴 Rhodes 中音萨克斯 长笛 原声贝斯 康加鼓 打击乐 congas",
     "accent": "#eaa071",
     "cue": 0,
     "spots": [
-      {"id":"habanera-jazz-theme","title":"半音下行","beat":15,"patch":"0:65","channel":0,"lane":"bend"},
+      {"id":"habanera-jazz-theme","title":"半音下行","beat":15,"patch":"0:0","channel":0,"lane":"velocity"},
       {"id":"habanera-jazz-major","title":"大调副歌","beat":64,"patch":"0:73","channel":1,"lane":"expression"},
       {"id":"habanera-jazz-conga","title":"贝斯与康加鼓","beat":96,"patch":"128:0","channel":9,"lane":"velocity"},
-      {"id":"habanera-jazz-nylon","title":"尼龙弦独奏","beat":112,"patch":"0:24","channel":2,"lane":"velocity"},
-      {"id":"habanera-jazz-rhodes","title":"电钢琴独奏","beat":144,"patch":"0:4","channel":3,"lane":"pedal"},
-      {"id":"habanera-jazz-flute","title":"长笛独奏","beat":176,"patch":"0:73","channel":1,"lane":"expression"},
-      {"id":"habanera-jazz-alto","title":"中音萨克斯独奏","beat":208,"patch":"0:65","channel":0,"lane":"bend"},
-      {"id":"habanera-jazz-return","title":"主题换手","beat":239,"patch":"0:73","channel":1,"lane":"bend"}
+      {"id":"habanera-jazz-nylon","title":"尼龙弦独奏","beat":111,"patch":"0:24","channel":2,"lane":"velocity"},
+      {"id":"habanera-jazz-rhodes","title":"电钢琴独奏","beat":175,"patch":"0:4","channel":3,"lane":"pedal"},
+      {"id":"habanera-jazz-flute","title":"长笛独奏","beat":239,"patch":"0:73","channel":1,"lane":"expression"},
+      {"id":"habanera-jazz-alto","title":"中音萨克斯独奏","beat":303,"patch":"0:65","channel":5,"lane":"bend"},
+      {"id":"habanera-jazz-return","title":"主题换手","beat":335,"patch":"0:73","channel":1,"lane":"expression"}
     ]
   },
   {
