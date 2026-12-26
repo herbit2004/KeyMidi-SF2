@@ -3455,3 +3455,60 @@ html[lang=en] body.dropping:after{content:'Drop SF2 / SF3 / MIDI / JSON / ZIP to
   #shortcutRows{height:30dvh}
   #compareRows{height:32dvh}
 }
+
+/* Independent sequences, file-only device data and timed lyrics. */
+#sequencePanel .seqCaption{gap:9px;color:var(--cyan)}
+#seqCount,.seqCaption small,#sequenceList small,#lyricList small,#lyricCount{font:12px var(--mono);white-space:nowrap}
+#sequencePanel p{font-size:13px;color:var(--dim)}
+#sequenceList,#lyricList{border-radius:12px;padding:5px;overflow-y:auto;overscroll-behavior:contain;background:#17181d;scrollbar-gutter:stable}
+#sequenceList{max-height:42dvh}
+#sequenceList button,#lyricList button{width:100%;min-width:0;min-height:36px;gap:12px;justify-content:flex-start;font-size:13px}
+#sequenceList span,#lyricList span,#lyricLine :is(span,strong){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+#sequenceList span{flex:1}
+#sequenceList .on,#lyricList .on{color:#dfd7ff;background:#b899ff20}
+#sequenceList button:focus-visible,#lyricList button:focus-visible{outline-offset:-2px}
+#sequencePanel .buttons,#smfExport .buttons{flex-wrap:wrap;gap:5px}
+#sequencePanel .buttons button,#smfExport .buttons button{padding-inline:10px;font-size:13px}
+#smfOriginal{margin-right:auto}
+#smfExport .smfExtra{padding:10px 12px;border-radius:10px;background:#17181d;font-size:12px;display:grid;gap:6px}
+.smfExtra output{color:var(--aqua);font:12px var(--mono)}
+#smfExport .smfExtra label{justify-content:flex-start;gap:8px;margin:0}
+#smfKeepSysex,#lyricShow{width:16px;height:16px;margin:0;accent-color:var(--cyan)}
+#lyricFollow{
+  padding:4px 7px;margin-top:8px;gap:4px;min-width:0;flex:none;background:#17181d;border:1px solid var(--rim);border-radius:13px
+}
+#lyricFollow button:not(#lyricLine){width:33px;min-height:33px;padding:0;color:var(--dim)}
+#lyricFollow button:not(#lyricLine) svg{width:16px;height:16px}
+#lyricFollow #lyricNext svg{transform:scaleX(-1)}
+#lyricFollow #lyricLine{flex:1;min-width:0;gap:20px;font-size:14px}
+#lyricLine strong{color:var(--track);font-weight:600}
+#lyricLine span{color:var(--dim);font-size:12px;max-width:40%}
+dialog.lyricSheet{background:#202229;width:min(570px,95vw)}
+#lyricsEditor :is(button,input,textarea,label){font-size:13px}
+#lyricsEditor .lyricToolbar{gap:8px;flex-wrap:wrap;justify-content:space-between;margin-bottom:10px}
+#lyricsEditor .lyricToolbar label{margin:0;gap:6px;color:var(--dim)}
+#lyricList{height:clamp(83px,24dvh,245px);color:var(--dim);font-size:13px}
+#lyricList:empty{display:grid;place-items:center}
+#lyricList button:not(.on){color:var(--ink)}
+.lyricPages,.lyricFields,.lyricTools{gap:7px}
+.lyricPages button{padding:0;width:33px}
+#lyricsEditor .lyricFields{align-items:end}
+#lyricsEditor .lyricFields label{display:grid;min-width:0;flex:1;gap:5px;margin:0;font-size:12px;color:var(--dim)}
+#lyricsEditor .lyricFields input{width:100%;max-width:none;font-family:var(--mono);color:var(--ink)}
+#lyricText{
+  width:100%;resize:vertical;min-height:55px;max-height:22dvh;margin-top:9px;font-family:inherit;
+  color:var(--ink);background:#17181d;border:1px solid #ffffff1f;line-height:1.5;border-radius:9px;padding:9px 11px
+}
+#lyricMessage{display:block;color:var(--aqua);min-height:18px;font-size:12px;margin-top:4px}
+#lyricDelete{color:#ff9595}
+#lyricsEditor .buttons{margin-top:8px;gap:6px;flex-wrap:wrap}
+#lyricsEditor .buttons button{padding-inline:10px}
+@media(max-width:500px){
+  dialog.lyricSheet{padding:15px}
+  #lyricFollow #lyricLine span{display:none}
+  #lyricsEditor .buttons button,#sequencePanel .buttons button,#smfExport .buttons button,#lyricsEditor .lyricTools button{padding-inline:6px;font-size:12px}
+  #lyricDelete svg,#sequenceRaw svg,#lyricSeek svg{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  #lyricFollow button,#lyricsEditor button,#sequenceList button{animation:none;transition:none}
+}

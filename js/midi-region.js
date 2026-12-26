@@ -87,6 +87,11 @@ const MidiRegion=(()=>{
     if(!start)for(const name of ['clickClocks','notated32'])if(p[name]!=null)q[name]=p[name];
     if(start>0&&!q.meta.some(m=>!m.beat&&E.signature(m)))q.meta.unshift({type:89,beat:0,data:E.keyBytes(q.key)});
     if(p.chords)q.chords=trimMarks(p.chords,start,end);
+    if(p.smf?.division)q.smf={division:p.smf.division};
+    if(p.smf?.sysex){
+      const sysex=entries(p.smf.sysex);
+      if(sysex.length)q.smf={...q.smf,sysex};
+    }
     if(p.folders)q.folders=copy(p.folders);
     return q;
   }

@@ -86,9 +86,15 @@ const Project = (() => {
       const refs=typeof module!=='undefined'?require('./reference-audio').ReferenceAudio:ReferenceAudio;
       p.reference=refs.parse(obj.reference);
     }
+    if(obj.smf!=null){
+      const extra=typeof module!=='undefined'?require('./smf-extra'):SmfExtra;
+      p.smf=extra.parse(obj.smf,number,parse);
+    }
     if(Array.isArray(obj.meta))p.meta=obj.meta.map(e=>{
-      if(![1,2,4,5,89].includes(e.type)||!Array.isArray(e.data)||e.data.length>8192)throw Error('扩展元数据有误');
-      return {beat:number(e.beat,0,1e7,'元数据位置'),type:e.type,data:e.data.map(v=>number(v,0,255,'元数据',true))};
+      if(![0,1,2,4,5,84,89].includes(e.type)||!Array.isArray(e.data)||e.data.length>8192)throw Error('扩展元数据有误');
+      const entry={beat:number(e.beat,0,1e7,'元数据位置'),type:e.type,data:e.data.map(v=>number(v,0,255,'元数据',true))};
+      if(e.type===5 && e.source!=null)entry.source=number(e.source,0,65534,'歌词音轨',true);
+      return entry;
     });
     // Legacy imports can carry an initial FF 59 event and a placeholder C.
     // The last valid signature at beat zero is the one MIDI export preserves.

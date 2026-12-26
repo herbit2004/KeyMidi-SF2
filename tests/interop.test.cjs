@@ -48,7 +48,7 @@ test('SMF · 允许额外块，坏长度、坏通道、坏格式不能吞掉整�
   assert.equal(ok.project.tracks[0].notes.length,1);assert.match(ok.warnings[0],/扩展块/);
   const short=file.slice();short[21]=1;assert.throws(()=>Midi.read(short.buffer),/MIDI/);
   const bad=file.slice();bad[23]=128;bad[24]=0xff;assert.throws(()=>Midi.read(bad.buffer),/MIDI/);
-  file[9]=2;assert.throws(()=>Midi.read(file.buffer),/格式/);
+  file[9]=3;assert.throws(()=>Midi.read(file.buffer),/格式/);
   const p=P.create();
   p.tracks.forEach(t=>{t.channel=1;t.notes=[note(0)];});
   p.tracks.push(P.track('0:33',1,{channel:1,notes:[note(1)]}));

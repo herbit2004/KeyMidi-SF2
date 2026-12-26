@@ -43,6 +43,7 @@ const GlobalTime=(()=>{
       p.chords=spans(rows,d);
     }
     if(p.smf?.sysex)p.smf.sysex=shift(p.smf.sysex);
+    if(p.smf?.orphanOffs)p.smf.orphanOffs=shift(p.smf.orphanOffs);
     const time=(rows,names)=>{
       const old=rows.filter(e=>e.beat<a);
       const region=rows.filter(e=>insert?e.beat===a:e.beat>=a && e.beat<=z);

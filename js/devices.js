@@ -8,7 +8,9 @@ class MidiPort {
     this.touched=new Set();this.live=new Map();this.patches=new Map();
   }
   send(data,time){
-    if(this.failed)return;
+    // This path only accepts channel messages. Opaque SMF packets are file
+    // data and cannot enter a MIDI endpoint, including F7 escape packets.
+    if(this.failed || !(data?.[0]>=0x80 && data[0]<0xf0))return;
     try{
       this.port.send(data,time);
       this.touched.add(data[0]&15);

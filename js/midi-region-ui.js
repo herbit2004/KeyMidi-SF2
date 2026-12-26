@@ -181,6 +181,7 @@ const MidiRegions=(()=>{
         '<th title="CC 0 / CC 32">'+tr('Bank 键值','Bank')+'</th><th>Program</th></tr></thead><tbody id="smfParts"></tbody></table></div>'+
       '<output id="smfStatus" class="midiMessage" role="status"></output></div>'+buttons('smf',tr('导出 .mid','Export .mid'))+'</form>',true);
     dialog.classList.add('midiDialog');
+    ExchangePlus.exportOptions();
     const form=$('smfExport'),save=$('smfSave'),status=$('smfStatus'),table=$('smfParts'),selector=$('smfScope');
     selector.value=scope;
     const choice=collection('smf',p.tracks,t=>({name:displayTrackName(t),title:displayTone(t.patch,t),
@@ -215,11 +216,11 @@ const MidiRegions=(()=>{
     }
     function review(){
       const mix=$('smfMix').value==='mix',mode=selector.value,audible=mode==='heard',type=$('smfType').value;
-      const chosen=choice.read(),pick=mode==='tracks';
+      const chosen=choice.read(),all=type==='2',pick=!all&&mode==='tracks';
       $('smfChoice').hidden=!pick;
       $('smfPicked').textContent=chosen.length+' / '+p.tracks.length;
-      $('smfRange').hidden=mode!=='time';
-      $('smfStart').disabled=$('smfEnd').disabled=mode!=='time';
+      $('smfRange').hidden=all||mode!=='time';
+      $('smfStart').disabled=$('smfEnd').disabled=all||mode!=='time';
       const hint=mix?tr('写入移调，并近似写入 CC 7、10、91、93。','Applies transpose and approximates the mix with CC 7, 10, 91 and 93.'):
         tr('保留音高、弯音和控制器，不写入本机混音。','Keeps pitch, bends and controllers. Local mix excluded.');
       $('smfHint').textContent=hint+(type==='zip'?tr('各文件从同一时刻开始。',' Files share the same time origin.'):'');
@@ -227,7 +228,12 @@ const MidiRegions=(()=>{
       $('smfSummary').textContent='';save.disabled=true;data=zipParts=null;
       save.textContent=tr('导出 ','Export ')+(type==='zip'?'.zip':'.mid');
       try{
-        const raw=R.scope(p,mode,{current,clips,notes,tracks:pick?chosen:undefined,start:+$('smfStart').value,end:+$('smfEnd').value});
+        if(ExchangePlus.exportMode()){data={project:p};return;}
+        let raw=R.scope(p,mode,{current,clips,notes,tracks:pick?chosen:undefined,start:+$('smfStart').value,end:+$('smfEnd').value});
+        if(raw.smf?.sysex && !$('smfKeepSysex')?.checked){
+          const smf={...raw.smf};delete smf.sysex;
+          raw={...raw,smf};
+        }
         const total=R.duration(raw);
         if(type==='zip'){
           zipParts=R.exportParts(raw,{mix,audible});
@@ -244,7 +250,7 @@ const MidiRegions=(()=>{
         const sliced=['notes','clips','loop','time'].includes(mode);
         const start=mode==='notes'?R.bounds(notes).start:mode==='clips'?Math.min(...clips.map(c=>c.start)):
           mode==='loop'?p.range.start:mode==='time'?+$('smfStart').value:0;
-        $('smfSummary').textContent=summary+' · '+(sliced?time(clock,start)+' → '+time(clock,start+total):count(countCH,'通道','channels'))+' · '+p.ppq+' PPQ';
+        $('smfSummary').textContent=summary+' · '+(sliced?time(clock,start)+' → '+time(clock,start+total):count(countCH,'通道','channels'))+' · '+ExchangePlus.division(raw);
         render();
         status.textContent=data.warnings.length?data.warnings.map(t=>I18n.t(t)).join(' · '):sliced?
           tr('从第 0 拍开始，带入起点的速度、调号、音色和控制器。','Starts at zero with tempo, key, program and live controller values.'):

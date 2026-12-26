@@ -1,6 +1,8 @@
 'use strict';
 
 const Midi = (() => {
+  const extra=typeof module!=='undefined'?require('./smf-extra'):SmfExtra;
+  const fileEvents=(p,offs=p.smf?.orphanOffs)=>p.smf?.sysex?.length||offs?.length||p.meta?.some(e=>e.type===5);
   const ascii = str => [...str].map(c=>c.charCodeAt(0));
   const be16 = n => [n>>8,n&255];
   const be32 = n => [...be16(n>>>16),...be16(n&65535)];
@@ -124,8 +126,15 @@ const Midi = (() => {
     return result;
   }
   const hasData=t=>t.notes.some(n=>!n.muted && n.velocity>0)||t.events?.length;
-  // Optional projection of *local* strip settings. Leave native SMF export
-  // lossless by default and never alter automation, notes or history in place.
+  // This is an export projection. Keep the editable source intact for undo.
+  function projectOffs(p,channels,warnings,omit=false){
+    const original=p.smf?.orphanOffs;
+    if(!original?.length)return p;
+    const safe=omit?[]:extra.safeOffs(p,channels,extra.ticks(p,Project.clock(p)).at,Project.events);
+    if(safe.length===original.length)return p;
+    warnings.add(omit?'局部、混音或通道重排导出已略过孤立抬键':'已略过可能截断新音符或失去原轨的孤立抬键');
+    return {...p,smf:{...p.smf,orphanOffs:safe}};
+  }
   function exchange(p,{mix=false,audible=false}={}){
     const selected=p.tracks.filter(hasData);
     const buses=Project.folders.mix(p);
@@ -133,7 +142,7 @@ const Midi = (() => {
     const keep=audible?selected.filter(included):selected;
     const controls=sharedEvents(keep,selected);
     const tracks=keep.map(t=>({...t,events:controls.get(t).slice()}));
-    if(!tracks.length)throw Error('没有可导出的音符或事件');
+    if(!tracks.length && !fileEvents(p))throw Error('没有可导出的音符或事件');
     const byChannel=new Map(),warnings=new Set();
     for(const t of tracks){
       const ch=t.channel??t;
@@ -184,29 +193,32 @@ const Midi = (() => {
       if(ch===9 && !t.patch.startsWith('128:'))warnings.add('第 10 通道会被 GM 乐器识别为鼓组');
       if(ch!==9 && t.patch.startsWith('128:'))warnings.add('GM 播放器通常只在第 10 通道敲鼓');
     }
-    return {project:{...p,tracks},channels,warnings:[...warnings]};
+    const project=projectOffs({...p,tracks},channels,warnings,mix||audible);
+    if(!tracks.length && !fileEvents(project))throw Error('没有可导出的音符或事件');
+    return {project,channels,warnings:[...warnings]};
   }
-  function write(p,format=1){
+  function write(p,format=1,pattern=false){
+    if(format===2)return extra.writePatterns(p,read,write);
     const tracks=p.tracks.filter(hasData);
-    if(!tracks.length)throw Error('没有可导出的音符或事件');
+    if(!tracks.length && !pattern && !fileEvents(p))throw Error('没有可导出的音符或事件');
     if(format!==0 && format!==1)throw Error('请选择 MIDI 0 或 1');
-    const ppq=p.ppq||480,rows=outputTracks(tracks,format);
+    const {division,at}=extra.ticks(p,Project.clock(p)),rows=outputTracks(tracks,format);
     if(rows.length>=65535 && format)throw Error('超过 MIDI 文件的音轨数限制');
-    const bytes=[...ascii('MThd'),0,0,0,6,0,format,...be16(format?rows.length+1:1),...be16(ppq)];
+    const bytes=[...ascii('MThd'),0,0,0,6,0,format,...be16(format?rows.length+1:1),...be16(division)];
     const encode=new TextEncoder();
     const text=(type,name)=>{const b=encode.encode(name);return [255,type,...vlq(b.length),...b];};
     function chunk(events,midiEnd=0){
       const data=[];let last=0;
       for(const e of events){
-        e.tick=Math.round(e.beat*ppq);
-        if(e.off)e.tick=Math.max(e.tick,Math.round(e.off.startTime*ppq)+1);
+        e.tick=at(e.beat);
+        if(e.off)e.tick=Math.max(e.tick,at(e.off.startTime)+1);
       }
       for(const e of events.sort((a,b)=>a.tick-b.tick||a.order-b.order)){
         data.push(...vlq(e.tick-last));
         for(const b of e.data)data.push(b);
         last=e.tick;
       }
-      data.push(...vlq(Math.max(0,Math.round(midiEnd*ppq)-last)),255,47,0);
+      data.push(...vlq(Math.max(0,at(midiEnd)-last)),255,47,0);
       bytes.push(...ascii('MTrk'),...be32(data.length));
       for(const b of data)bytes.push(b);
     }
@@ -222,7 +234,7 @@ const Midi = (() => {
     // Standard MIDI has cue points but no section spans. Derive the names
     // at export so moving or renaming a section cannot leave a stale marker.
     if(p.sections?.length){
-      const markerKey=(beat,name)=>Math.round(beat*ppq)+'/'+name;
+      const markerKey=(beat,name)=>at(beat)+'/'+name;
       const written=new Set((p.markers||[]).filter(m=>m.type!==7).map(m=>markerKey(m.beat,m.text)));
       for(const {start,name} of p.sections){
         const key=markerKey(start,name);
@@ -236,7 +248,34 @@ const Midi = (() => {
     if(p.key && p.key!=='C' && !p.meta?.some(m=>m.beat===0 && Project.events.signature(m))){
       conductor.push({beat:0,order:-1,data:[255,89,2,...Project.events.keyBytes(p.key)]});
     }
-    for(const m of p.meta||[])conductor.push({beat:m.beat,order:-1,data:[255,m.type,...vlq(m.data.length),...m.data]});
+    const bySource=new Map();
+    if(format)for(const row of rows)if(row.t.midiSource!=null && !bySource.has(row.t.midiSource))bySource.set(row.t.midiSource,row.events);
+    for(const m of p.meta||[]){
+      const dest=m.type===5 && m.source!=null?bySource.get(m.source)||conductor:conductor;
+      dest.push({beat:m.beat,order:m.type===0?-3:m.type===84?-2:-1,data:[255,m.type,...vlq(m.data.length),...m.data]});
+    }
+    if(p.smf?.orphanOffs?.length){
+      // Recheck even a direct write, including after an export preview. Device
+      // playback and Midi.messages() never see these file-only key releases.
+      const target=new Map();
+      if(format)for(const row of rows)if(row.t.midiSource!=null && row.t.channel===row.ch)
+        target.set(row.t.midiSource*16+row.ch,row.events);
+      const safe=extra.safeOffs(p,assign(tracks),at,Project.events);
+      if(!rows.length && !pattern && !fileEvents(p,safe))throw Error('没有可导出的音符或事件');
+      for(const e of safe){
+        const events=target.get(e.source*16+e.channel)||bySource.get(e.source)||conductor;
+        events.push({beat:e.beat,order:e.order+2,data:[(e.zeroOn?144:128)|e.channel,e.key,e.release]});
+      }
+    }
+    // File output is the only place that decodes opaque F0/F7 bytes.
+    // Keep packet boundaries, source track, status and simultaneous order.
+    for(const packet of p.smf?.sysex||[]){
+      if(![240,247].includes(packet.status))throw Error('MIDI SysEx 类型有误');
+      const bytes=extra.decode(packet.data),prefix=[packet.status,...vlq(bytes.length)];
+      const data=new Uint8Array(prefix.length+bytes.length);
+      data.set(prefix);data.set(bytes,prefix.length);
+      (bySource.get(packet.source)||conductor).push({beat:packet.beat,order:packet.order+2,data});
+    }
     let end=p.midiEnd||0;
     if(format)chunk(conductor,end);
     for(const {t,events,midiEnd} of rows){
@@ -248,23 +287,34 @@ const Midi = (() => {
         for(const e of events)conductor.push(e);
       }
     }
-    if(!format)chunk(conductor,end);
+    if(!format){
+      if(pattern && p.tracks[0]?.name)conductor.push({beat:0,order:-2,data:text(3,p.tracks[0].name)});
+      chunk(conductor,end);
+    }
     return Uint8Array.from(bytes);
   }
   // Mark only ties whose playback depends on order. Keep these anchors
   // across a split into program parts, without tagging every note in a song.
-  function markTies(raw,ppq){
+  function markTies(raw,toBeat){
+    // If a key release has no owner, retain the whole same-channel tie,
+    // including a re-attack that follows it at the exact same tick.
+    const down=new Uint32Array(16*128);
     for(let i=0,j=0;i<raw.length;i=j){
       let on=0,off=0,damper=0,sostenuto=0,marked=0;
       while(j<raw.length && raw[j].tick===raw[i].tick){
-        const {status,a,b}=raw[j++],type=status>>4,bit=1<<(status&15);
-        if(type===9 && b)on|=bit;
-        else if(type===8 || type===9)off|=bit;
+        const {status,a,b,packet}=raw[j++],type=status>>4,bit=1<<(status&15);
+        if(packet){marked=65535;packet.order=j-i;continue;}
+        const offset=(status&15)*128;
+        if(type===9 && b){on|=bit;down[offset+a]++;}
+        else if(type===8 || type===9){
+          off|=bit;
+          if(down[offset+a])down[offset+a]--;else marked|=bit;
+        }
         else{
           // A control or program following Note On must not be hoisted.
           marked|=on&bit;
           if(type===11){
-            if(a===120 || a===123)off|=bit;
+            if(a===120 || a===123){off|=bit;down.fill(0,offset,offset+128);}
             if(a===64)damper|=bit;
             if(a===66 || a===121)sostenuto|=bit; // Reset also lifts CC66.
           }
@@ -274,10 +324,10 @@ const Midi = (() => {
       // before the other pedal lifts, even with no note at that tick.
       marked|=(off&damper)|((on|off|damper)&sostenuto);
       if(!marked)continue;
-      for(let k=i;k<j;k++)if(marked&(1<<(raw[k].status&15)))raw[k].midiOrder=[raw[k].tick/ppq,k-i+1];
+      for(let k=i;k<j;k++)if(marked&(1<<(raw[k].status&15)))raw[k].midiOrder=[toBeat(raw[k].tick),k-i+1];
     }
   }
-  function read(buffer,title) {
+  function read(buffer,title,pattern=false) {
     const v=new DataView(buffer), p=Project.create(), warnings=new Set();
     let i=0, limit=v.byteLength;
     const check=(ok,msg='文件损坏')=>{if(!ok) throw Error('MIDI · '+msg);};
@@ -290,11 +340,15 @@ const Midi = (() => {
       throw Error('MIDI 时间值异常');
     };
     check(text(4)==='MThd','缺少 MThd');
-    const h=size(), fmt=word(), tracks=word(), ppq=word();
-    check(h>=6 && h+8<=limit && fmt<=1 && tracks>0 && (fmt!==0 || tracks===1) && ppq>0 && ppq<32768,'支持格式 0 / 1 和 PPQN 时间制');
+    const h=size(),fmt=word(),tracks=word(),division=word();
+    check(h>=6 && h+8<=limit && fmt<=2 && tracks>0 && (fmt!==0 || tracks===1),'格式或音轨数有误');
+    const tc=extra.timecode(division),ppq=tc?.rate||division;
+    if(fmt===2)return extra.readPatterns(buffer,title,read,Number.isInteger(pattern)?pattern:0);
+    if(tc)p.smf={division};
     i=8+h;
     p.title=title;
-    p.tracks=[];p.ppq=ppq;p.meta=[];
+    p.tracks=[];p.ppq=tc?480:division;p.meta=[];
+    let bytesSeen=0;
     const raw=[],names=[],ends=[],rests=new Map(),E=Project.events;
     const tempos=new Map(),meters=new Map();
     // The editor splits channels/programs and omits conductor-only chunks.
@@ -337,8 +391,8 @@ const Midi = (() => {
             if(power<=7 && beatsPerMeasure)meters.set(beat,{beat,beatsPerMeasure,denominator:2**power,clickClocks,notated32});
             else warnings.add('异常拍号已跳过');
           }else if(type===6 || type===7)p.markers.push({beat,type,text:text(Math.min(1024,len))});
-          else if([1,2,4,5,89].includes(type) && len<=8192){
-            p.meta.push({type,beat,data:[...new Uint8Array(buffer,i,len)]});
+          else if([0,1,2,4,5,84,89].includes(type) && len<=8192){
+            p.meta.push({type,beat,data:[...new Uint8Array(buffer,i,len)],...(type===5&&tr?{source:tr}:{})});
             if(type===89 && !tick)p.key=E.signature(p.meta.at(-1))||p.key;
           }else if(type!==47)warnings.add('部分扩展元数据已跳过');
           i=next;
@@ -348,7 +402,15 @@ const Midi = (() => {
           }
           continue;
         }
-        if(status===240 || status===247){warnings.add('已跳过 SysEx 设备专用数据');const len=variable();i+=len;check(i<=limit);running=null;continue;}
+        if(status===240 || status===247){
+          const len=variable();check(i+len<=limit);bytesSeen+=len;
+          p.smf??={};p.smf.sysex??=[];
+          check(bytesSeen<=extra.maxPacketBytes && p.smf.sysex.length<extra.maxPackets,'SysEx 附加数据过大');
+          const packet={beat:tick/ppq,source:tr,status,data:extra.encode(new Uint8Array(buffer,i,len))};
+          p.smf.sysex.push(packet);raw.push({tr,tick,status,packet});
+          warnings.add('已保留 SysEx，仅供文件往返');
+          i+=len;running=null;continue;
+        }
         check(status<240);
         running=status;
         const type=status>>4;
@@ -367,6 +429,9 @@ const Midi = (() => {
       const {beat,...initial}=meters.get(0);Object.assign(p,initial);meters.delete(0);
     }
     p.tempos=[...tempos.values()];p.meters=[...meters.values()];
+    const timing=tc?extra.remap(p,rests,E.clock):null;
+    const toBeat=timing?tick=>timing.beat(tick/ppq):tick=>tick/ppq;
+    const nextTick=timing?beat=>timing.beat(timing.seconds(beat)+1/ppq):beat=>beat+1/ppq;
     const states=Array.from({length:16},E.state),parts=new Map(),down=new Map(),data=new Map();
     const make=(tr,ch,patch)=>{
       const id=tr+'-'+ch+'-'+patch;
@@ -376,9 +441,10 @@ const Midi = (() => {
     // MIDI channels span chunks. Preserve the original track order for ties,
     // and split separate instruments for editing while sharing channel controls.
     raw.sort((a,b)=>a.tick-b.tick);
-    markTies(raw,ppq);
-    for(const {tr,tick,status,a,b,midiOrder} of raw){
-      const type=status>>4,ch=status&15,c=states[ch],beat=tick/ppq;
+    markTies(raw,toBeat);
+    for(const {tr,tick,status,a,b,midiOrder,packet} of raw){
+      if(packet)continue;
+      const type=status>>4,ch=status&15,c=states[ch],beat=toBeat(tick);
       const e=E.fromBytes(status,a,b);
       if(e){
         if(midiOrder)e.midiOrder=midiOrder;
@@ -391,7 +457,7 @@ const Midi = (() => {
             const q=down.get(id);
             if(!q)continue;
             for(const {n} of q){
-              n.endTime=Math.max(n.startTime+1/ppq,beat);
+              n.endTime=Math.max(nextTick(n.startTime),beat);
               if(midiOrder)n.offOrder=midiOrder;
             }
             down.delete(id);
@@ -415,14 +481,19 @@ const Midi = (() => {
         const q=down.get(key);
         const item=q?.length?q.splice(Math.max(0,q.findIndex(x=>x.tr===tr)),1)[0]:null;
         if(item){
-          item.n.endTime=Math.max(item.n.startTime+1/ppq,beat);
+          item.n.endTime=Math.max(nextTick(item.n.startTime),beat);
           if(midiOrder)item.n.offOrder=midiOrder;
           if(b)item.n.release=b;
+        }else{
+          p.smf??={};p.smf.orphanOffs??=[];
+          check(p.smf.orphanOffs.length<extra.maxPackets,'孤立抬键数量过多');
+          p.smf.orphanOffs.push({beat,source:tr,channel:ch,key:a,release:b,order:midiOrder[1],...(type===9?{zeroOn:true}:{})});
+          warnings.add('孤立抬键仅保留在文件中，不参与播放');
         }
       }
     }
     for(const q of down.values())for(const {tr,n} of q){
-      n.endTime=Math.max(n.startTime+1/ppq,ends[tr]/ppq);warnings.add('缺少抬键的音符已在轨尾结束');
+      n.endTime=Math.max(nextTick(n.startTime),toBeat(ends[tr]));warnings.add('缺少抬键的音符已在轨尾结束');
     }
     const index=new Map();
     for(const {tr,t} of parts.values()){
@@ -433,6 +504,10 @@ const Midi = (() => {
       const c=states[ch];
       const t=index.get(id)||make(tr,ch,(ch===9?128:c.bank)+':'+(c.program??0));
       t.events=events;
+    }
+    for(const e of p.smf?.orphanOffs||[]){
+      const id=e.source+'-'+e.channel;
+      if(!index.has(id)&&!data.has(id))e.detached=true;
     }
     p.tracks=[...parts.values()].sort((a,b)=>a.tr-b.tr).map(x=>x.t);
     // Store only genuine trailing silence. An ordinary zero-delta EOT
@@ -445,9 +520,11 @@ const Midi = (() => {
     }
     // Format 1 can carry the loop end solely on its conductor track.
     for(const beat of rests.values())if(beat>musicEnd)p.midiEnd=Math.max(beat,p.midiEnd||0);
-    check(p.tracks.length,'未找到音符');
-    return {project:Project.parse(p,title),warnings:[...warnings],source};
+    check(p.tracks.length||fileEvents(p)||pattern,'未找到音符');
+    if(!p.tracks.length)p.tracks.push(Project.track('0:0',0,{name:names[0]||''}));
+    return {project:Project.parse(p,title),warnings:[...warnings],source,...(pattern?{patternName:names[0]}:{})};
   }
-  return {read,write,exchange,assign,messages,preset};
+  const selectSequence=(p,index)=>extra.select(p,index,read,Project.parse);
+  return {read,write,exchange,assign,messages,preset,selectSequence,original:extra.original};
 })();
 if(typeof module!=='undefined') module.exports=Midi;

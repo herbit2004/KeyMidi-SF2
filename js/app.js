@@ -402,7 +402,7 @@ function updateHead(at=s.beat,now=performance.now()){
   const b=ending?Math.min(at,Math.max(0,total-1e-8)):at;
   const tick=Math.round(b*ppq);
   const posInfo=map.locate((ending?Math.max(0,Math.min(tick,Math.ceil(total*ppq-1e-8)-1)):tick)/ppq);
-  Arrangement.follow(b,false,now);RecordUI.badge();updateSection(b);ReferenceTrack.head(b);
+  Arrangement.follow(b,false,now);RecordUI.badge();updateSection(b);ReferenceTrack.head(b);ExchangePlus.follow(b);
   const pos=pad(posInfo.bar,3)+'.'+pad(posInfo.part)+'.'+pad(posInfo.tick,3);
   const meter=map.meter(b),tempo=map.tempo(b);
   // The editable field owns the score BPM, even while a practice clock runs.
@@ -508,7 +508,7 @@ function render(){
   if(full || transport){
     active($('record'),s.recording);active($('loop'),s.loop);active($('click'),s.metronome);
     RecordUI.sync();
-    FeelUI.rateBadge();
+    FeelUI.rateBadge();ExchangePlus.sync();
     $('studio').classList.toggle('recording',s.recording);
     for(const id of ['loop','take','editNotes','home','meter','bpm','add','tone','bank','actions','open','new','catalog','sectionJump'])$(id).disabled=s.recording;
     $('home').disabled=s.recording;
@@ -825,7 +825,7 @@ function queueDraft(){
 }
 function storeDraft(){
   if(s.recording || savedDraft)return;
-  const blank=!s.p.reference && !s.owners.size && !s.p.layers && !s.p.folders?.length && !s.p.sections.length &&
+  const blank=!s.p.smf && !s.p.meta?.length && !s.p.reference && !s.owners.size && !s.p.layers && !s.p.folders?.length && !s.p.sections.length &&
     !s.p.tracks.some(t=>t.events.length||t.takes?.length||t.clips.length||t.tone) &&
     !s.p.markers.length && !s.p.tempos.length && !s.p.meters.length;
   if(blank && !s.documentRef.work && !s.documentRef.draft)return;
@@ -878,6 +878,7 @@ async function importFile(file,opts=null){
       await LocalProjects.openRaw(raw,{title});
     }else if(['mid','midi'].includes(ext)){
       const {project,warnings,source}=Midi.read(await file.arrayBuffer(),title);
+      if(project.smf?.sequence)return ExchangePlus.sequences(project,warnings,true);
       loadProject(project,null,warnings,MidiCheck.remember({},source,warnings));
     }else throw Error('请选择音色、参考音频、JSON、MIDI 或工程 ZIP');
   }catch(err){
@@ -889,7 +890,7 @@ async function importFile(file,opts=null){
 function download(midi=false,format=1,project=s.p){
   if(s.recording)s.stop(false);
   try{
-    const blob=new Blob([midi?Midi.write(project,format):projectData()],{type:midi?'audio/midi':'application/json'});
+    const blob=new Blob([midi?(format==='original'?Midi.original(project):Midi.write(project,format)):projectData()],{type:midi?'audio/midi':'application/json'});
     const a=document.createElement('a');
     a.href=URL.createObjectURL(blob);
     a.download=project.title.replace(/[\\/:*?"<>|]/g,'_')+(midi?'.mid':'.json');
@@ -950,6 +951,7 @@ $('project').onclick=()=>{
     ...(passages.length?[['跳到段落…',()=>jumpMenu($('project')),presentSection?.name]]:[]),
     ['分区与音色…',()=>Layers.open(),'键盘'],
     ['段落与片段…',()=>Sections.open()],
+    ...ExchangePlus.menu(),
     '导出文件',
     ['MIDI 导出设置…',()=>midiExport(),'编号 · 通道'],['导出音频…',()=>Bounce.open(),'WAV · ZIP'],
     null,['自定义快捷键…',()=>Shortcuts.open()],['使用说明与快捷键',()=>$('help').click()]

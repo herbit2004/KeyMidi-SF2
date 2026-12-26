@@ -145,6 +145,7 @@ class Session {
       }
       if(t.notes.length>=384)this.indexTrack(t);
     }
+    if(!this.length && this.p.meta)for(const e of this.p.meta)if(e.type===5)this.length=Math.max(this.length,e.beat+1);
     for (const n of this.selected) if (!this.owners.get(n)?.visible) this.selected.delete(n);
     this.limitSelection();
   }
