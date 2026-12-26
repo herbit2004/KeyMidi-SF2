@@ -405,7 +405,8 @@ function updateHead(at=s.beat,now=performance.now()){
   Arrangement.follow(b,false,now);RecordUI.badge();updateSection(b);
   const pos=pad(posInfo.bar,3)+'.'+pad(posInfo.part)+'.'+pad(posInfo.tick,3);
   const meter=map.meter(b),tempo=map.tempo(b);
-  const bpm=+tempo.bpm.toFixed(3);
+  // The editable field owns the score BPM, even while a practice clock runs.
+  const bpm=+(s.practiceRate!==1 && !s.recording?s.timing.tempo(b).bpm:tempo.bpm).toFixed(3);
   if(document.activeElement!==$('bpm') && +$('bpm').value!==bpm)$('bpm').value=bpm;
   const signature=meter.beatsPerMeasure?meter.beatsPerMeasure+'/'+meter.denominator:I18n.t('自由');
   if($('meter').textContent!==signature)$('meter').textContent=signature;
@@ -507,6 +508,7 @@ function render(){
   if(full || transport){
     active($('record'),s.recording);active($('loop'),s.loop);active($('click'),s.metronome);
     RecordUI.sync();
+    FeelUI.rateBadge();
     $('studio').classList.toggle('recording',s.recording);
     for(const id of ['loop','take','editNotes','home','meter','bpm','add','tone','bank','actions','open','new','catalog','sectionJump'])$(id).disabled=s.recording;
     $('home').disabled=s.recording;
@@ -994,6 +996,7 @@ function noteTools(el,beat=s.beat){
     '编曲工具',
     ['音符处理…',()=>Compose.open(),'量化 · 力度 · 琶音'],
     ['条件筛选…',()=>selectEditor(),'声部 · 异常'],
+    FeelUI.grooveEntry(),FeelUI.phraseEntry(),
     [roll.parts.on?'返回叠加卷帘':'分轨卷帘',()=>Arrangement.parts(!roll.parts.on),'分行编辑'],
     ['多轨片段视图',()=>Arrangement.open(true),'拖拽与拼接'],
     ['段落与片段…',()=>Sections.open(),'编排'],

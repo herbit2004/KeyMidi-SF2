@@ -71,6 +71,7 @@ const Lanes=(()=>{
     }
     group('整个工程');
     option('tempo');option('meter');
+    if(!s.recording)entries.push(FeelUI.phraseEntry(),FeelUI.practiceEntry());
     entries.push(['变速与变拍列表',()=>list('time')],['MIDI 事件列表',()=>list()]);
     popup(anchor,entries,el=>{
       el.className='curves';el.setAttribute('aria-label','控制曲线与 MIDI 事件');

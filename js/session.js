@@ -30,6 +30,7 @@ class Session {
     this.capture=null;
     this.metronome=false;
     this.position=0;this.viewSeek=0;
+    this.practiceRate=1;
     this.snap=false;
     this.division=1;
     this.sensitivity=15;
@@ -43,7 +44,33 @@ class Session {
   get current(){return this.p.tracks[this.active];}
   get step(){return 1/this.division;}
   get beat(){return this.running ? this.clockBeat(this.audio.ctx.currentTime) : this.position;}
-  get clock(){return this.running?this.map:this.timing;}
+  // Keep the score's conductor track intact. A practice clock rescales
+  // absolute seconds, preserving all tempo changes, loops and controller offsets.
+  static scaledClock(timing,rate){
+    if(rate===1)return timing;
+    const tempos=timing.tempos.map(t=>({...t,sec:t.sec/rate,bpm:t.bpm*rate}));
+    return {...timing,tempos,tempo:b=>tempos[Math.max(0,Project.events.upper(tempos,b)-1)],
+      seconds:b=>timing.seconds(b)/rate,beat:sec=>timing.beat(sec*rate)};
+  }
+  playbackClock(){
+    const rate=this.recording?1:this.practiceRate;
+    if(rate===1)return this.timing;
+    const source=this.timing,cached=this.practiceClock;
+    if(cached?.source===source && cached.rate===rate)return cached.clock;
+    const clock=Session.scaledClock(source,rate);
+    this.practiceClock={source,rate,clock};
+    return clock;
+  }
+  setPracticeRate(rate){
+    if(this.recording || !Number.isFinite(rate) || rate<.25 || rate>2)return false;
+    if(this.practiceRate===rate)return true;
+    const at=this.beat;
+    this.practiceRate=rate;this.practiceClock=null;
+    if(this.running)this.replan(at);
+    this.change('transport');
+    return true;
+  }
+  get clock(){return this.running?this.map:this.playbackClock();}
   get key(){return this.clock.signature(this.beat).key;}
   get counting(){return this.recording && this.audio.ctx.currentTime<this.anchorTime;}
   passAt(time){
@@ -187,6 +214,7 @@ class Session {
     this.recordMode='overdub';this.capture=null;
     this.allOff();
     this.p=p;this.documentRef=documentRef;this.controls.clear();
+    this.practiceRate=1;this.practiceClock=null;
     this.loop=!!p.range;
     this.active=0;
     this.selected.clear();
@@ -541,7 +569,8 @@ class Session {
     this.change('transport');
   }
   replan(start,count=0){
-    this.map=this.timing=Project.clock(this.p);
+    this.timing=Project.clock(this.p);
+    this.map=this.playbackClock();
     const range=this.p.range;
     this.cycling=this.capture?this.capture.mode==='passes':this.loop && (!this.recording || !!range);
     this.beginBeat=this.capture?.start ?? (this.cycling && range?range.start:0);

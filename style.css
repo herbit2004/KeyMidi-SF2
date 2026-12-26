@@ -2560,3 +2560,105 @@ dialog{border-color:#ffffff13;box-shadow:0 18px 70px #0007,0 3px 16px #0003}
 @media(prefers-reduced-motion:reduce){
   #folderMembers label,.folderTrack button,.folderStrip button{transition:none}
 }
+
+/* Shared groove / phrase preview. The score BPM always remains editable. */
+#click[data-practice]{position:relative;color:var(--aqua)}
+#click[data-practice]:after{
+  content:attr(data-practice);position:absolute;bottom:-5px;left:50%;transform:translateX(-50%);
+  font:10px/12px var(--mono);color:var(--aqua);background:#19272a;padding:0 3px;border-radius:4px
+}
+#dialog.feelEditor{
+  width:min(710px,96vw);max-height:94dvh;padding:0;background:#202229;border-color:#ffffff18;scrollbar-width:thin
+}
+.feelEditor .dialogTitle{
+  position:sticky;top:0;z-index:2;background:#202229;gap:12px;padding:12px 17px 11px 22px;
+  margin:0;border-bottom:1px solid var(--rim)
+}
+.feelEditor .dialogTitle h2{font-size:16px;letter-spacing:0}
+#feel{font-size:13px;padding:14px 21px 17px;--feel-dim:#abb0c2}
+#feel :is(input,select){padding:6px 9px;background:#17181d;height:34px;font-size:12px}
+#feel input[type=number]{font:12px var(--mono);width:80px}
+#feel input[type=checkbox]{height:15px;width:15px;margin:0}
+#feel :is(button,select){min-height:34px;max-width:100%}
+#feel button{font-size:13px}
+#feel .row{gap:8px}
+#feel label{display:flex;align-items:center;gap:6px;color:var(--feel-dim);font-size:12px}
+#feel .feelLine{min-height:42px;margin:7px 0;flex-wrap:wrap}
+#feelTop,.feelTop{min-height:34px}
+#feelSource,#feelName{flex:1;min-width:0}
+#feelSaveRow{margin:8px 0}
+#feelSave{color:var(--feel-track)}
+#feelDelete:hover{color:var(--red)}
+#feelStats{margin-left:auto;color:var(--dim);font:11px var(--mono)}
+#feelPlot{border-radius:13px;background:#17181d;position:relative;overflow:hidden}
+#feelCanvas{width:100%;height:clamp(176px,28dvh,248px);display:block;outline-offset:-2px;border-radius:inherit}
+#feel:has(#feelTabs) #feelCanvas{touch-action:none}
+#feelHead{position:absolute;inset:0 auto 0 0;width:1px;background:#fff;pointer-events:none}
+#feelLegend{padding:8px 4px 6px;color:var(--dim);flex-wrap:wrap}
+#feelLegend small{display:flex;align-items:center;gap:5px;font-size:11px}
+#feelLegend small:before{content:'';width:11px;height:3px;border-radius:2px;background:#858ba2}
+#feelLegend small:nth-child(2):before{background:var(--feel-track)}
+#feelCount{font:11px var(--mono);color:var(--ink)}
+#feelTargetLine b{font-size:12px;color:var(--dim);font-weight:500}
+#feelTarget{max-width:45%}
+#feelPart{max-width:41%}
+#feelDrumMode{margin-left:auto}
+#feel .feelSliders{display:grid;grid-template-columns:1fr 1fr;gap:5px 24px;margin-top:6px}
+#feel .feelSliders label{display:grid;grid-template-columns:64px minmax(0,1fr) 53px;min-width:0;min-height:32px}
+#feel .feelSliders label:only-child,#feelMix label:first-child{grid-column:1/-1}
+#feel .feelSliders output{font:12px var(--mono);text-align:right;color:var(--ink)}
+#feel .feelSliders input[type=range]{
+  width:100%;height:28px;cursor:ew-resize;margin:0;padding:0;appearance:none;border:0;
+  background:linear-gradient(to right,var(--feel-track) var(--feel-fill),#444651 var(--feel-fill)) center/100% 3px no-repeat
+}
+#feel .feelSliders input[type=range]::-webkit-slider-thumb{
+  appearance:none;background:var(--feel-track);height:13px;width:13px;border-radius:50%;transition:box-shadow .15s
+}
+#feel .feelSliders input[type=range]::-moz-range-thumb{border:0;background:var(--feel-track)}
+#feel .feelSliders input[type=range]:hover::-webkit-slider-thumb{box-shadow:0 0 0 5px #ffffff12}
+#feel #feelTabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;background:#17181d;border-radius:11px;padding:3px}
+#feelTabs button{padding-inline:6px}
+#feelTabs button.on{color:#d9d0ff;background:#3b3554}
+#feelRange{padding-block:4px}
+#feelSettings{min-height:47px}
+#feelSettings .feelSliders[data-feel-panel=practice]{grid-template-columns:1fr auto}
+#feelLine{max-width:45%}
+#feelTap{color:var(--feel-track);background:#ffffff09}
+#feelTapped{font:12px var(--mono)}
+#feelHint{min-height:34px;font-size:12px;color:var(--feel-dim);line-height:1.5;padding:8px 0 9px}
+#feelHint.warn{color:#edc182}
+#feelFooter{margin-top:5px}
+#feelBefore{color:var(--dim)}
+#feelAfter{color:var(--feel-track)}
+@media(max-width:620px){
+  #dialog.feelEditor{border-radius:17px}
+  .feelEditor .dialogTitle{padding:8px 11px 8px 16px}
+  #feel{padding:10px 13px 13px}
+  #feel #feelTabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #feel .feelSliders{grid-template-columns:1fr;gap:0}
+  #feel .feelSliders label{grid-template-columns:61px minmax(0,1fr) 49px}
+  #feel .row{gap:5px}
+  #feel .feelLine{min-height:35px}
+  #feel button{font-size:12px;padding-inline:7px;gap:4px}
+  #feelStats{font-size:10.5px}
+  #feel input[type=number]{width:62px}
+  #feelLegend{padding-inline:1px}
+  #feelLegend output{font-size:10px}
+  #feelCanvas{height:181px}
+  #feelFooter{flex-wrap:wrap}
+  #feelFooter #feelApply svg{display:none}
+}
+@media(max-width:434px){
+  #feelTop,.feelTop{gap:3px}
+  #feelStats{flex-basis:100%;text-align:right}
+  #feelRange .spacer{display:none}
+  #feelRegion{flex:1;min-width:82px}
+  #feelTargetLine #feelTarget{max-width:65%}
+  #feelTargetLine #feelPart{max-width:59%}
+  #feelSettings .feelSliders[data-feel-panel=practice]{gap:8px}
+  #feelFooter #feelBefore svg{display:none}
+}
+@media(max-height:580px){
+  #feelCanvas{height:164px}
+  #feelFooter{position:sticky;bottom:-1px;background:#202229;padding-block:6px}
+}

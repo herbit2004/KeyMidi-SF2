@@ -115,10 +115,12 @@ function installMenus(){
       $('alignStart').disabled=$('alignDuration').disabled=s.recording || !s.selected.size;
       $('snapState').textContent=s.snap?'吸附已开启':'吸附已关闭';
       active($('snapState'),s.snap);
+      if($('quickGroove'))$('quickGroove').disabled=s.recording;
     }
     if(open==='click'){
       $('tickState').textContent=s.metronome?'节拍器已开启':'节拍器已关闭';
       active($('tickState'),s.metronome);
+      for(const id of ['quickPractice','quickRateReset','quickPhrase'])if($(id))$(id).disabled=s.recording;
     }
   }
   function show(id,pinned=false){
@@ -139,6 +141,10 @@ function installMenus(){
     if(id==='click'){
       slider('tickLevel','节拍器音量',-60,0,audio.fx.click,n=>n+' dB',v=>{audio.fx.click=v;queueDraft();});
       action(quick,'',()=>$('click').click()).id='tickState';
+      const en=I18n.lang==='en';
+      slider('quickPractice',en?'Practice speed':'练习倍速',25,200,Math.round(s.practiceRate*100),n=>n+'%',v=>s.setPracticeRate(v/100));
+      action(quick,en?'Original speed':'恢复原速',()=>{s.setPracticeRate(1);close();},'1×').id='quickRateReset';
+      action(quick,en?'Phrase tempo…':'乐句速度…',()=>{close();FeelUI.phrase();}).id='quickPhrase';
     }else if(id==='grid'){
       slider('snapRange','吸附灵敏度',0,50,s.sensitivity,n=>n+'%',v=>s.sensitivity=v);
       slider('snapUnit','网格精度',1,10,s.division,n=>'1/'+n+' 拍',v=>{s.division=v;tools();});
@@ -147,6 +153,7 @@ function installMenus(){
       action(quick,'吸附所选起点',()=>s.snapNotes(false)).id='alignStart';
       action(quick,'吸附所选时长',()=>s.snapNotes(true)).id='alignDuration';
       action(quick,'量化与摇摆…',()=>{close();Compose.open();});
+      action(quick,I18n.lang==='en'?'Groove templates…':'律动模板…',()=>{close();FeelUI.groove();}).id='quickGroove';
       action(quick,'调性与音高折叠',()=>{close();Compose.pitchMenu($('grid'));},s.key);
     }else{
       menuGroup(quick,'保存工程');
