@@ -604,6 +604,58 @@ window.workflow=async function(report,bundled=false){
   s.history();await wait(42);assert(s.current.notes.length===2 && s.current.clips.length===1,'整次撤销重复');
   s.loop=false;Lanes.select('velocity');await Motion.settled();
   report('V1.4 · 11 种预览、试听与取消 · 琶音撤销、音高折叠、滚轮、鼓组步进与重复片段');
+  {
+    const brush=Project.create(),play=audio.play,heard=[];
+    const held={midiNote:38,startTime:4.5,endTime:8.25,velocity:61};
+    brush.tracks=[Project.track('128:40',0),Project.track('128:40',1,{transpose:2,notes:[held]})];
+    brush.meters=[{beat:8,beatsPerMeasure:5,denominator:8}];
+    loadProject(brush);await wait(50);
+    const row=p=>step(p,0).previousElementSibling;
+    const paint=(a,b)=>{
+      trackGesture('down',step(40,a),center(step(40,a)));
+      for(let i=a;i!==b;){
+        i+=Math.sign(b-a);
+        trackGesture('move',step(40,i),center(step(40,i)));
+      }
+      trackGesture('up',step(40,b),center(step(40,b)));
+    };
+    try{
+      audio.play=function(...args){heard.push(args);return play.apply(this,args);};
+      Drums.open();await Motion.settled();
+      for(const [k,zh,en] of [[38,'高音刷击','High brush tap'],[39,'低音刷击','Low brush tap'],[40,'画圈刷奏','Brush swirl']]){
+        assert(row(k).textContent.includes(I18n.t(zh)) && I18n.en(zh)===en,'内置刷鼓常用名称 '+k);
+      }
+      row(40).click();near(heard.at(-1)[4],1);
+      paint(15,0);
+      assert($$('.stepCell.hit').length===2 && step(40,7).classList.contains('hit'),'反向连画按两拍间隔');
+      $('stepClear').click();paint(0,15);
+      assert($$('.stepCell.hit').length===2 && step(40,8).classList.contains('hit'),'正向连画无重叠');
+      assert($$('.stepCell.sweep:not(.hit)').length===14,'时值线只表示延续，不增加鼓点');
+      $('stepPlay').click();
+      assert(heard.at(-1)[3]!=null,'画圈进入循环试听');near(heard.at(-1)[4],1);
+      $('stepPlay').click();step(38,0).click();near(heard.at(-1)[4],.22);
+      $('stepSave').click();await wait(35);
+      const circles=s.current.notes.filter(n=>n.midiNote===40);
+      assert(circles.length===2 && circles.every((n,i)=>n.startTime===2*i && n.endTime===2*i+2),'每圈完整写入两拍');
+      near(s.current.notes.find(n=>n.midiNote===38).endTime,.25*.83);
+      s.choose(1);s.seek(4);Drums.open();
+      assert(row(38).textContent.includes(I18n.t('画圈刷奏')),'移调后按实际发声鼓键显示');
+      step(38,0).click();wheel(step(38,2),{});near(heard.at(-1)[4],1.875);
+      $('stepNext').click();$('subdivision').value='3';$('subdivision').dispatchEvent(new Event('change'));
+      step(38,0).click();step(38,3).click();step(38,14).click();
+      $('stepSave').click();await wait(35);
+      const [cut,long,next,last]=s.current.notes;
+      assert(s.current.notes.length===4 && cut.endTime===4.5 && long.endTime===8.25 && long.velocity===56,'避让已有长音并保留跨小节时值');
+      near(next.startTime,8.5);near(next.endTime,9.5);near(last.startTime,10+1/3);near(last.endTime,10.5);
+      // A separate bank with identical zones must retain its own sample labels and short hits.
+      audio.banks.set('external-brush',Object.create(audio.builtin));
+      Drums.open(Project.track('128:40',0,{fontId:'external-brush'}));
+      assert(!step(40,0),'外部同号预设不增加常用鼓键');$('stepRows').click();
+      assert(row(40).textContent.includes('Ocean Wave'),'外部同号预设保留采样名');
+      step(40,0).click();near(heard.at(-1)[4],.22);$('stepCancel').click();
+    }finally{audio.play=play;audio.banks.delete('external-brush');}
+    report('刷鼓 · 中英文鼓件、双向连画、完整画圈试听、移调、跨小节长音、变拍与外部音色库');
+  }
   const p=Project.create();loadProject(p);await wait(50);
   $('record').click();
   hw(0x92,60,92);hw(0x92,64,78);hw(0x92,67,84);hw(0xb2,64,127);

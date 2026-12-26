@@ -39,7 +39,16 @@ test('St. James · 可复现的工程，实际鼓刷音色、独奏弯音与自�
   const compiled=P.events.compile(p),map=P.clock(p);
   assert.equal(compiled.end,end);assert.equal(p.sections.length,10);
   assert.equal(p.tracks.length,8);
-  assert.equal(p.tracks.find(t=>t.channel===9).patch,'128:40');
+  const kit=p.tracks.find(t=>t.channel===9);
+  assert.equal(kit.patch,'128:40');
+  const circles=kit.notes.filter(n=>n.midiNote===40);
+  assert.deepEqual(circles.map(n=>map.locate(n.startTime).bar),[2,3,4,45,46,47,48,49,50,51,52]);
+  for(const n of circles){
+    const b=map.locate(n.startTime).bar;
+    assert.equal(n.endTime-n.startTime,b===4 || b===52?1.5:3);
+    assert.ok(!kit.notes.some(h=>h.startTime>=n.startTime && h.startTime<n.endTime &&
+      [42,46,51].includes(h.midiNote)),'保留刷奏，手鼓和踩镲分开');
+  }
   assert.ok(p.tracks.find(t=>t.patch==='0:26').events.some(e=>e.type==='bend' && e.value===8191));
   assert.ok(voice(4,72,72).every(n=>n.tail>1 && n.endTime===end));
   assert.deepEqual(P.parse(JSON.parse(P.json(p,p.font))),p);

@@ -23,6 +23,12 @@ const Drums=(()=>{
     const map=s.clock;
     const common=new Set([36,38,39,42,46,45,48,49,51]);
     const named={35:'大鼓',36:'底鼓',37:'边击',38:'军鼓',39:'拍手',40:'电军鼓',41:'低筒鼓',42:'闭镲',43:'中低筒鼓',44:'踏镲',45:'低嗵鼓',46:'开镲',47:'中嗵鼓',48:'高嗵鼓',49:'强音镲',51:'叮叮镲'};
+    const brushes=bank===audio.builtin && track.patch==='128:40';
+    const swirl=p=>brushes && Project.pitch(track,p)===40;
+    if(brushes){
+      Object.assign(named,{38:'高音刷击',39:'低音刷击',40:'画圈刷奏'});
+      common.add(40);
+    }
     modal('鼓组步进','<div class="row stepTools"><button id="stepBack" title="上一小节">‹</button><output id="stepBar"></output>'+
       '<button id="stepNext" title="下一小节">›</button><select id="subdivision" aria-label="每拍步数"></select>'+
       '<button id="stepRows">全部鼓件</button><button id="stepBrush" aria-pressed="false" title="轻触切换，滑动滚动。开启连画后滑动可一次写入多个鼓点。">连画</button><span class="spacer"></span><small id="stepBank" translate="no"></small></div>'+
@@ -43,7 +49,11 @@ const Drums=(()=>{
     // may contain thousands of cells, and sample names are user data.
     const labels=new Map(),columns=[];
     function desc(p){
-      if(!labels.has(p))labels.set(p,Project.noteName(p)+' · '+[...new Set((matrix.get(p)||[]).map(r=>r.sample.name))].join(' / '));
+      if(!labels.has(p)){
+        const pitch=Project.pitch(track,p);
+        const text=brushes && pitch>=38 && pitch<=40?name(p):[...new Set((matrix.get(p)||[]).map(r=>r.sample.name))].join(' / ');
+        labels.set(p,Project.noteName(p)+' · '+text+(swirl(p)?' · '+I18n.t('默认两拍一圈，音符时值决定圈长'):''));
+      }
       return labels.get(p);
     }
     const cellId=(p,i)=>p+'/'+i;
@@ -65,9 +75,20 @@ const Drums=(()=>{
       const r=regions.find(r=>r.soft<=v && r.hard>=v)||regions[0];
       return r?bound(v,Math.max(1,r.soft),Math.min(127,r.hard)):v;
     };
-    function sound(p,vel,when,len=.22){
+    const circleEnd=start=>Math.min(end,start+2*division*step);
+    const seconds=n=>map.seconds(n.endTime)-map.seconds(n.startTime);
+    let preview;
+    function stopPreview(){preview?.();preview=null;}
+    function sound(p,vel,n,when,beat){
+      let len=.22;
+      if(swirl(p)){
+        len=n?seconds(n):map.seconds(circleEnd(from))-map.seconds(from);
+        if(when==null)stopPreview();
+        else len=Math.min(len,map.seconds(end)-map.seconds(beat));
+      }else if(when!=null)len=Math.min(.6,seconds(n));
       const off=audio.play(track,p,vel,when,len,false);
       if(when!=null)offs.add({off,until:when+len});
+      else if(swirl(p))preview=off;
     }
     function cellPaint(el){
       const p=+el.dataset.pitch,i=+el.dataset.step;
@@ -77,6 +98,22 @@ const Drums=(()=>{
       el.setAttribute('aria-pressed',!!hits?.length);
       el.title=desc(p)+' · '+columns[i]+(hits?.length?' · '+I18n.t('力度')+' '+v+(hits.length>1?' · '+I18n.t(hits.length+' 音'):''):'');
       el.setAttribute('aria-label',el.title);
+    }
+    // A circle occupies more than one grid cell. Show its span without
+    // introducing extra attacks or extra targets when dragging across it.
+    function paintSweeps(){
+      if(!brushes)return;
+      const cells=root.querySelectorAll('.stepCell[data-pitch="'+(40-track.transpose)+'"]');
+      if(!cells.length)return;
+      const active=new Int32Array(steps+1);
+      for(const n of notes){
+        if(!swirl(n.midiNote) || n.muted || n.endTime<=from || n.startTime>=end)continue;
+        const a=Math.max(0,Math.round((n.startTime-from)/step));
+        const z=Math.min(steps,Math.ceil((n.endTime-from)/step-1e-8));
+        if(a<z){active[a]++;active[z]--;}
+      }
+      let held=0;
+      cells.forEach((el,i)=>el.classList.toggle('sweep',(held+=active[i])>0));
     }
     function render(){
       const m=map.meter(from);
@@ -119,7 +156,7 @@ const Drums=(()=>{
           content.append(cell);
         }
       }
-      root.replaceChildren(content);
+      root.replaceChildren(content);paintSweeps();
     }
     function write(cell,on,velocity){
       const p=+cell.dataset.pitch,i=+cell.dataset.step,key=cellId(p,i),hits=byPitch.get(key)||[];
@@ -130,12 +167,24 @@ const Drums=(()=>{
         if(!matrix.has(p))return;
         if(!hits.length){
           const startTime=from+i*step;
-          const n={midiNote:p,velocity:v,startTime,endTime:Math.min(end,startTime+Math.min(.25,step*.83))};
+          let endTime=Math.min(end,startTime+Math.min(.25,step*.83));
+          if(swirl(p)){
+            // Use notated beats at every resolution, including reverse drags.
+            if(stroke?.circle!=null && Math.abs(i-stroke.circle)<2*division)return;
+            endTime=circleEnd(startTime);
+            for(const n of notes)if(n.midiNote===p && n.endTime>startTime+1e-8){
+              if(n.startTime<=startTime+1e-8)return;
+              endTime=Math.min(endTime,n.startTime);
+            }
+          }
+          const n={midiNote:p,velocity:v,startTime,endTime};
           notes.push(n);added.add(n);byPitch.set(key,[n]);
         }else for(const n of hits){n.velocity=v;delete n.muted;added.add(n);}
-        if(!tickId)sound(p,v);
+        if(swirl(p) && stroke)stroke.circle=i;
+        if(!tickId)sound(p,v,byPitch.get(key)[0]);
       }
-      cellPaint(cell);readout.textContent=cell.title;
+      cellPaint(cell);if(swirl(p))paintSweeps();
+      readout.textContent=cell.title;
     }
     root.onpointerdown=e=>{
       const cell=e.target.closest('.stepCell');
@@ -171,11 +220,13 @@ const Drums=(()=>{
     }
     function stop(){
       clearInterval(tickId);cancelAnimationFrame(frame);tickId=null;
+      stopPreview();
       for(const v of offs)v.off();offs.clear();mark(-1);
       play.innerHTML=icon('play')+' 循环试听';active(play,false);
     }
     function start(){
       if(s.running)s.stop(false);
+      stopPreview();
       const ctx=audio.start(),a=map.seconds(from),duration=map.seconds(end)-a;
       first=ctx.currentTime+.025;seq=0;
       const at=i=>first+Math.floor(i/steps)*duration+map.seconds(from+i%steps*step)-a;
@@ -189,7 +240,7 @@ const Drums=(()=>{
           if(when<now-.025)continue;
           for(const el of grid[i].slice(1)){
             for(const n of byPitch.get(cellId(+el.dataset.pitch,i))||[]){
-              if(!n.muted && n.velocity)sound(n.midiNote,n.velocity,when,Math.min(.6,map.seconds(n.endTime)-map.seconds(n.startTime)));
+              if(!n.muted && n.velocity)sound(n.midiNote,n.velocity,n,when,from+i*step);
             }
           }
         }

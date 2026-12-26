@@ -1336,6 +1336,7 @@ dialog.library{width:min(692px,96vw);background:#202127}
 .stepCell.strong{background:#ffffff17}
 .stepCell:before{display:block;content:'';border-radius:4px;width:100%;height:100%;background:var(--kit);opacity:0;transform:scale(.7);transition:opacity .1s,transform .13s}
 .stepCell.hit:before{opacity:var(--vel);transform:scale(1)}
+.stepCell.sweep:not(.hit):before{height:4px;opacity:.58;transform:scaleX(1.08);pointer-events:none}
 .stepCell:hover{background:#ffffff23}
 .stepCell.now{box-shadow:inset 0 0 0 1.5px #fff9;background:#ffffff12}
 .steps small.now{color:#fff;background:#ffffff1f}

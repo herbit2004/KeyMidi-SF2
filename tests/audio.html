@@ -108,6 +108,38 @@ async function main(){
     assert(out.energy>1e-5,'鼓键静音 '+i);
   }
   log('47 个鼓键、演奏 / 回放一致性、力度、松键尾音通过。耗时 '+Math.round(performance.now()-start)+' ms');
+  // Brush E2 must keep sounding without re-triggering the snap layer.
+  // The same preset name in a user bank still uses its original envelope.
+  const brush=async({elapsed=0,len=1,patch='128:40',pitch=40,transpose=0,builtin=true,velocity=82,live=false}={})=>{
+    const ctx=new OfflineAudioContext(2,Math.ceil(sr*(len-elapsed+.45)),sr);
+    const sampler=new Sampler(()=>ctx);
+    sampler.font=bank;
+    if(builtin)sampler.builtin=bank;
+    sampler.effects=false;sampler.fx.echo=sampler.fx.room=0;sampler.fx.volume=.2;
+    sampler.play({patch,transpose},pitch,velocity,0,len-elapsed,!live,null,undefined,patch,elapsed);
+    return (await ctx.startRendering()).getChannelData(0);
+  };
+  const energy=(a,x,y)=>rms(a,Math.round(x*sr),Math.round(y*sr));
+  const stock=await brush({builtin:false}),circle=await brush(),resumed=await brush({elapsed:.35});
+  const hi=energy(circle,.46,.56),low=energy(circle,.69,.8);
+  assert(low>1e-5 && hi>low*1.28 && hi<low*3,'刷奏缺少连续轻重变化 '+hi+'/'+low);
+  assert(energy(circle,.75,.93)>energy(stock,.75,.93)*20,'画圈仍按原始噪声衰减');
+  assert(energy(circle,0,.011)<energy(stock,0,.011)*.2,'画圈起点叠加了短击');
+  assert(energy(circle,1.36,1.44)<1e-5,'画圈松键后未收尾');
+  for(const x of [.075,.17,.28,.42,.54]){
+    const db=20*Math.log10(energy(resumed,x,x+.059)/energy(circle,x+.35,x+.409));
+    assert(Math.abs(db)<1.4,'刷奏定位不在同一圈内 '+db);
+  }
+  const longer=await brush({len:1.5});
+  assert(energy(longer,.68,.8)>energy(longer,.36,.44)*1.25,'画圈未跟随写入的时值');
+  assert(energy(await brush({velocity:60}),.46,.56)<hi*.8,'刷奏力度');
+  const same=(a,b)=>a.every((x,i)=>Math.abs(x-b[i])<1e-6);
+  assert(same(circle,await brush({pitch:38,transpose:2,live:true})),'移调或实时演奏未命中 E2');
+  assert(same(stock,await brush({builtin:false})),'内置处理污染外部音色');
+  for(const cfg of [{patch:'128:0'},{patch:'128:32'},{pitch:39},{pitch:38,velocity:120}]){
+    assert(same(await brush(cfg),await brush({...cfg,builtin:false})),'其他鼓音改变 '+JSON.stringify(cfg));
+  }
+  log('刷鼓 · E2 持续扫奏，强弱差 '+(20*Math.log10(hi/low)).toFixed(2)+' dB，变速、定位、松键和外部音色隔离通过');
   bank=new SoundFont(layerFixture());
   const softZone=await render('0:4',60,64), hardZone=await render('0:4',60,65);
   const f1=frequency(softZone.left,sr,200), f2=frequency(hardZone.left,sr,400);

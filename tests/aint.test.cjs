@@ -63,6 +63,14 @@ test('Ain’t Misbehavin’ · 真实刷鼓、踏板、每音匹配及分段复�
   const bank=new (require('../js/sf2'))(sf.buffer.slice(sf.byteOffset,sf.byteOffset+sf.byteLength));
   assert.equal(get(9).patch,'128:40');
   assert.match(bank.match(bank.index.get(get(9).patch),38,85)[0].sample.name,/Brush/);
+  const circles=get(9).notes.filter(n=>n.midiNote===40);
+  assert.equal(circles.length,15);
+  for(const n of circles){
+    assert.ok(n.startTime>=bar(33)&&n.endTime<=bar(41));
+    assert.equal(n.endTime-n.startTime,n.startTime===bar(36)+2?1:2);
+    assert.ok(!get(9).notes.some(h=>h.startTime>=n.startTime && h.startTime<n.endTime &&
+      [42,46,51].includes(h.midiNote)),'画圈时另一只手留给刷击');
+  }
   assert.ok(get(3).notes.some(n=>n.tail>.65));
   for(const t of p.tracks){
     const clips=Clips.row(t,clock),seen=new Map(),patch=bank.index.get(t.patch);

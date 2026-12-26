@@ -81,6 +81,34 @@ function loopOffset(src,time){
   return span>0?src.loopStart+(time-src.loopStart)%span:time;
 }
 
+// TimGM6mb's Brush E2 stacks a very short snap over a loop of friction
+// noise. Shape the loop as a sweep. The tap keys keep their own attacks.
+// This is a control signal, not a replacement sample. The two sides of
+// the circle differ in pressure and brightness. No per-frame JS work.
+const brushWaves=new WeakMap();
+function brushMotion(ctx,filter,amp,at,duration,elapsed){
+  let wave=brushWaves.get(ctx);
+  if(!wave){
+    wave=ctx.createBuffer(1,512,ctx.sampleRate);
+    const row=wave.getChannelData(0);
+    for(let i=0;i<row.length;i++){
+      const phase=i/row.length*Math.PI*2;
+      row[i]=.215*Math.cos(2*phase+.27*Math.sin(phase))-.18*Math.cos(phase-.12)+.045*Math.sin(3*phase);
+    }
+    brushWaves.set(ctx,wave);
+  }
+  const span=duration+elapsed;
+  const period=Number.isFinite(span)?Math.max(.26,span/Math.max(1,Math.ceil(span/2.1))):.98;
+  const hand=ctx.createBufferSource(),colour=ctx.createGain();
+  hand.buffer=wave;hand.loop=true;
+  hand.playbackRate.value=wave.duration/period;
+  colour.gain.value=1550;
+  hand.connect(colour).connect(filter.detune);
+  hand.connect(amp.gain);
+  hand.start(at,(elapsed%period)*wave.duration/period);
+  return hand;
+}
+
 // A voice has a dedicated expression gain. This lets a held note follow
 // pressure, pitch, dynamic sends and CCs without rewriting its volume envelope.
 function expressiveVoice(ctx,src,pan,filter,region,getReturn,mod,settings){
@@ -374,6 +402,9 @@ class Sampler {
     if (!preset || velocity<=0 || track.level===0) return () => {};
     const at=Math.max(c.currentTime,when ?? 0);
     const regions=matched ?? font.match(preset,pitch,velocity);
+    const brush=font===this.builtin && program==='128:40';
+    const swirl=brush && pitch===40 &&
+      regions.find(r=>r.sample.name==='Ocean Wave' && r.mode===1);
     if(!regions.length)return ()=>{};
     const input=this.inputFor(track,playback);
     const groups=new Set(regions.map(r=>r.group).filter(Boolean));
@@ -383,6 +414,7 @@ class Sampler {
     }
     const layers=[];
     for (const base of regions) {
+      if(swirl && base!==swirl)continue;
       if (this.voices.size>=144) {
         const oldest=this.voices.values().next().value;
         oldest.stop(c.startRendering?at:c.currentTime,true);
@@ -393,6 +425,14 @@ class Sampler {
       const raw=pitch-(track.transpose||0);
       const values=SFMod.evaluate(base,expression?.initial,key,vel,raw);
       const r=SFMod.prepare(base,values);
+      // Let the wires lead D2 at low velocities. The sharp layer comes
+      // forward on accents. D#2 keeps the heavier attack at any pressure.
+      if(brush && pitch===38 && base.sample.name==='Filter Snap')r.gain*=bound((velocity-52)/64,.12,1);
+      if(swirl){
+        // Reuse the actual noise loop. Leave the bank and other kits intact.
+        r.attack=-6450;r.release=-2200;r.sustain=1;r.cutoff=11950;r.modCutoff=0;
+        r.tune+=3*(velocity-80);
+      }
       // SFMod.prepare returns a voice-local copy. Tone settings therefore
       // leave shared samples, generators and other tracks on this bank intact.
       if(track.tone){
@@ -413,7 +453,7 @@ class Sampler {
       const offset=elapsed>0?loopOffset(src,elapsed*tunedRate(src.playbackRate.value,values,expression?.initial)):0;
       if(offset>=src.buffer.duration)continue;
       let node=src,filter;
-      if (r.cutoff+values[8]<13500 || r.modCutoff || r.lfoCutoff || values[10] || values[9] || r.resonance || !playback || expression) {
+      if (swirl || r.cutoff+values[8]<13500 || r.modCutoff || r.lfoCutoff || values[10] || values[9] || r.resonance || !playback || expression) {
         filter=c.createBiquadFilter();
         filter.frequency.value=bound(8.176 * 2**(r.cutoff/1200),25,c.sampleRate*.48);
         filter.Q.value=bound((r.resonance ?? 0)/10-3,-3,18);
@@ -422,6 +462,11 @@ class Sampler {
       const mod=modulation(c,src,filter,r,key,at,SFMod.rules(base).some(m=>m.dest===13),elapsed);
       const afterSource=node;
       if(mod.tremolo)node=node.connect(mod.tremolo);
+      let hand;
+      if(swirl){
+        node=node.connect(c.createGain());
+        hand=brushMotion(c,filter,node,at,duration,elapsed);
+      }
       pan.pan.value=bound(r.pan,-1,1);
       node.connect(amp).connect(pan);
       const controls=expressiveVoice(c,src,pan,filter,r,cc=>this.midiSend(track,cc),mod,
@@ -460,6 +505,7 @@ class Sampler {
         }
         g.setTargetAtTime(0,time,tail/8);
         voice.until=time+tail;
+        hand?.stop(time+tail);
         if(releaseSource)releaseSource.stop(time+tail);
         else src.stop(time+tail);
         if (r.mode===3) {

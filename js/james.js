@@ -318,9 +318,17 @@ function drums({note,line},{kit}){
     if(b===72){note(kit,b,0,36,.86,72);break;}
     if(b===1){note(kit,b,6,44,.8,62);continue;}
     for(const [x,v] of foot[kick[b-1]])note(kit,b,x,36,.75,v+touch+(b+x)%4,undefined,x?-4:0);
+    // A slow turn over both dotted beats. The thumb presses a little
+    // harder under the bass answer. Lift at the pickup to each fill.
+    const circle=b<=4 || b>=45&&b<=52;
+    if(circle){
+      const length=fills[b]?6:12;
+      note(kit,b,0,40,length,b<=4?[47,54,58][b-2]:[56,60,53,56,58,63,59,53][b-45]);
+      note(kit,b,6,44,.65,soft?47:57);
+    }
     const cymbals=strokes[time[b-1]];
     for(const [i,[x,v]] of cymbals.entries()){
-      if((fills[b] && x>6) || soft && x%4!==2)continue;
+      if(circle || (fills[b] && x>6) || soft && x%4!==2)continue;
       const open=!ride && x===10 && [6,10,14,18,50,63].includes(b);
       const key=ride?(x===0 && b%4===3?53:51):open?46:42;
       const gap=(cymbals[i+1]?.[0]??12)-x;

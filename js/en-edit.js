@@ -71,6 +71,8 @@ I18n.add({
   '请先关联可用的音色库':'Link an available SoundFont first',
   '这个预设在当前移调下没有可用采样':'This preset has no samples at the current transposition',
   '大鼓':'Bass drum','底鼓':'Kick','边击':'Side stick','军鼓':'Snare','拍手':'Clap','电军鼓':'Electric snare',
+  '高音刷击':'High brush tap','低音刷击':'Low brush tap','画圈刷奏':'Brush swirl',
+  '默认两拍一圈，音符时值决定圈长':'Note length sets the swirl duration. Two beats by default.',
   '低筒鼓':'Low floor tom','闭镲':'Closed hi-hat','中低筒鼓':'High floor tom','踏镲':'Pedal hi-hat','低嗵鼓':'Low tom',
   '开镲':'Open hi-hat','中嗵鼓':'Low-mid tom','高嗵鼓':'Hi-mid tom','强音镲':'Crash','叮叮镲':'Ride',
   '鼓组步进':'Drum Sequencer','上一小节':'Previous bar','下一小节':'Next bar','每拍步数':'Steps per beat',

@@ -175,14 +175,23 @@ function brushes({note},b,t){
   if(b===80){hit(6,37,.48,67,0);return;}
   const limit=brushFills[b]?.[0][0]??8;
   const ride=b>=17 && b<25 || b>=49 && b<73;
-  for(let e=0;e<limit;e++){
+  // Rest the hand that played the closed hat for the guitar verse.
+  // The wire stays on the head through each backbeat. Lift it for the
+  // fill into the answering line so both hands are available again.
+  const circle=b>=33 && b<=40;
+  if(circle){
+    const [a,z]=[[61,65],[59,62],[62,68],[64,57],[60,58],[58,64],[62,66],[61,56]][b-33];
+    hit(0,40,8,a,0);
+    if(limit>=6)hit(4,40,(limit-4)*2,z,0);
+  }
+  for(let e=0;!circle && e<limit;e++){
     if(b<=2 && e%2 || ride && e%4===1)continue;
     if(e===7 && b%4===3)hit(7,46,1.2,61);
     else hit(e,ride?51:42,ride?1.31:.5,[56,38,64,48,52,41,68,44][e]+b%5,3+e%3);
   }
   for(const e of [2,6])if(e<limit){
     hit(e,38,1.06,e===2?82:88,12+b%4);
-    if(ride)hit(e,44,.59,49);
+    if(ride||circle)hit(e,44,.59,49);
     else if(b%4===3 && e===6)hit(e,37,.5,59,9);
   }
   if(b>2 && limit>3){
