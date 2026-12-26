@@ -16,7 +16,7 @@ test('哈巴涅拉夜场版 · 三连音、半音下行与再现的换手',()=>{
   assert.equal(p.title,'Habanera · After Hours');
   assert.equal(p.key,'Dm');
   assert.deepEqual(p.sections.map(s=>clock.locate(s.start).bar),[1,5,13,17,25,29,37,45,53,61,69,77]);
-  assert.ok(Math.abs(clock.seconds(end)-198.796)<.001);
+  assert.ok(Math.abs(clock.seconds(end)-192.41)<.001);
   assert.ok(clock.tempo(bar(57)).bpm>clock.tempo(bar(5)).bpm);
   assert.ok(clock.tempo(bar(80)+2).bpm<clock.tempo(bar(79)).bpm);
   const descent=[72,72,72,71,70,69,69,68,67];
@@ -44,8 +44,8 @@ test('哈巴涅拉夜场版 · 贝斯与康加鼓对话、四段独奏和呼吸�
     assert.ok(new Set(notes.map(n=>n.velocity)).size>15);
     assert.ok(notes.some((n,i)=>i && n.startTime-notes[i-1].endTime>.3));
   }
-  assert.deepEqual(pitches(4,25),[38,45,48,50,53,52,50]);
-  assert.deepEqual(new Set(pitches(9,25,29)),new Set([44,60,61,62,63,64]));
+  assert.deepEqual(pitches(4,25),[38,45,53,45,48,48,48,47,46]);
+  assert.deepEqual(new Set(pitches(9,25,29)),new Set([36,44,60,61,62,63,64,69]));
   assert.equal(inBars(0,25,29).length,0);
   assert.equal(inBars(0,37,45).length,0);
   for(const [ch,b] of [[1,45],[0,53]]){
@@ -64,8 +64,8 @@ test('哈巴涅拉夜场版 · 贝斯与康加鼓对话、四段独奏和呼吸�
 
 // Short chromatic approaches are part of the arrangement. A held minor
 // second in the lead register would mask the line in this particular mix.
-test('哈巴涅拉夜场版 · 伴奏避开两支管乐的持续小二度',()=>{
-  for(const ch of [0,1])for(const n of get(ch).notes){
+test('哈巴涅拉夜场版 · 伴奏和主奏避开持续小二度',()=>{
+  for(const ch of [0,1,2,3])for(const n of get(ch).notes){
     for(const t of p.tracks.slice(ch+1,-1))for(const k of t.notes){
       if(k.startTime>=n.endTime)break;
       const dt=Math.min(n.endTime,k.endTime)-Math.max(n.startTime,k.startTime);
@@ -132,4 +132,78 @@ for(const format of [0,1])test('哈巴涅拉夜场版 · SMF '+format+' 两次�
     }
     current=q;
   }
+});
+
+// Check the musical handoff, including where it is played. Repeating
+// only the first three notes would erase the descent that identifies it.
+test('哈巴涅拉夜场版 · 弱起与半音动机穿过三种音区，电钢琴把副歌带进相对大调',()=>{
+  const head=[72,72,72,71,70,69];
+  for(const [ch,b,shift] of [[2,2,0],[0,5,0],[2,29,0],[3,37,-12],[1,45,7],[1,61,12]]){
+    const line=inBars(ch,b).filter(n=>n.midiNote>=head[5]+shift).slice(0,6);
+    assert.deepEqual(pitches(ch,b-1).slice(-2),[74+shift,73+shift]);
+    assert.deepEqual(line.map(n=>n.midiNote),head.map(k=>k+shift));
+    assert.deepEqual(line.map(n=>tick(n.startTime-bar(b))),[0,160,320,480,720,960]);
+  }
+  // The alto sustains the first C. Congas play its triplet on beat four.
+  assert.deepEqual(pitches(0,53),[72,71,70,69]);
+  assert.deepEqual(inBars(9,53).filter(n=>n.midiNote===63&&n.startTime>=bar(53)+3)
+    .map(n=>tick(n.startTime-bar(53))),[1440,1600,1760]);
+  const up=inBars(3,39).filter(n=>n.midiNote>60);
+  const refrain=inBars(1,17);
+  assert.deepEqual(up.map(n=>n.midiNote),refrain.map(n=>n.midiNote-9));
+  assert.deepEqual(up.map(n=>tick(n.startTime-bar(39))),refrain.map(n=>tick(n.startTime-bar(17))));
+  assert.deepEqual(pitches(4,38).filter((_,i)=>i%2===0),[31,36]);
+  assert.equal(pitches(4,39)[0],41);
+  assert.equal(inBars(2,39).length,0);
+});
+
+test('哈巴涅拉夜场版 · 贝斯与鼓同踩重拍，鼓独奏有和声，合奏由半小节对答收到一拍留白',()=>{
+  const on=(ch,b,k)=>inBars(ch,b).filter(n=>k==null||n.midiNote===k)
+    .map(n=>tick(n.startTime-bar(b)));
+  for(let b=5;b<=76;b++){
+    if(b>=25&&b<29){
+      assert.ok(inBars(2,b).length>0&&inBars(3,b).length>0);
+      continue;
+    }
+    for(const x of b===60?[0]:[0,960]){
+      assert.ok(on(4,b).includes(x)&&on(9,b,36).includes(x),'第 '+b+' 小节低音与底鼓');
+    }
+  }
+  assert.equal(inBars(1,25,29).length,0);
+  assert.deepEqual(on(4,25).slice(4,7),[960,1120,1280]);
+  assert.deepEqual(on(9,26,63).slice(-3),[960,1120,1280]);
+  // The keyboard supports the drum break and the horn exchange.
+  // There is room for a key release, not a break in the phrase.
+  for(const [b,end] of [[25,29],[57,60]]){
+    let last=bar(b);
+    for(const n of inBars(3,b,end)){
+      assert.ok(n.startTime-last<.125);
+      last=Math.max(last,n.endTime);
+    }
+    assert.ok(bar(end)-last<.125);
+  }
+  const dotted=[0,360,480,720];
+  const distinct=(ch,b)=>[...new Set(on(ch,b))];
+  assert.deepEqual(distinct(0,59),dotted);
+  assert.deepEqual(distinct(1,59),dotted.map(x=>x+960));
+  assert.deepEqual(distinct(3,59),[0,960]);
+  assert.ok(inBars(3,59).every(n=>n.endTime-n.startTime>1.85));
+  for(const b of [25,26,27,28]){
+    const held=inBars(3,b).filter(n=>n.midiNote>=55);
+    assert.ok(held.some(n=>n.startTime===bar(b)&&n.endTime>bar(b)+1.85));
+    assert.ok(held.some(n=>n.endTime>bar(b)+3.85));
+  }
+  assert.deepEqual([25,26,27,27].map((b,i)=>Math.max(...inBars(3,b)
+    .filter(n=>n.startTime===bar(b)+(i===3?2:0)).map(n=>n.midiNote))),[62,60,59,58]);
+  assert.deepEqual(pitches(1,59),pitches(0,59).map(k=>k+12));
+  for(const ch of [0,1,2,3,4,9]){
+    assert.deepEqual(distinct(ch,60).filter(x=>x<1440),dotted);
+    const notes=inBars(ch,60);
+    assert.ok(!notes.some(n=>n.startTime<bar(60)+3&&n.endTime>bar(60)+2));
+    if(ch!==1)assert.ok(notes.every(n=>n.endTime<=bar(60)+2));
+  }
+  assert.deepEqual(on(1,60).slice(-2),[1440,1680]);
+  assert.deepEqual(on(4,61).slice(0,4),dotted);
+  assert.deepEqual(pitches(4,61).slice(0,4),[38,45,53,45]);
+  assert.deepEqual(pitches(4,69).slice(0,4),[38,45,54,45]);
 });
