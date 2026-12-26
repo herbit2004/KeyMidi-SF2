@@ -20,7 +20,7 @@ const Songbook=(()=>{
         style:String(row.style||'').slice(0,72),tags:String(row.tags||'').slice(0,300),
         accent:/^#[a-f0-9]{6}$/i.test(row.accent)?row.accent:'#b69cf8',
         cue:Number.isFinite(row.cue)&&row.cue>0?row.cue:0,spots:[]};
-      for(const spot of (Array.isArray(row.spots)?row.spots:[]).slice(0,5)){
+      for(const spot of (Array.isArray(row.spots)?row.spots:[]).slice(0,6)){
         if(!spot?.title||!Number.isFinite(spot.beat)||spot.beat<0)continue;
         const alias=typeof spot.id==='string' && ident.test(spot.id) && !ids.has(spot.id)?spot.id:null;
         if(alias)ids.add(alias);

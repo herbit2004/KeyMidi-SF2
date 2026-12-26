@@ -109,17 +109,67 @@ test('单把 Drop D 古典吉他 · 六弦逐音互斥、按弦跨度和分声�
       assert.ok(!t.notes.some(n=>n.startTime<c.end&&n.endTime>c.end));
     }
   }
-  const tremolo=notes.filter(q=>q.touch==='t');
-  assert.deepEqual([...new Set(tremolo.map(q=>q.bar))],[15,29,30,31]);
-  const calls=[29,30,31].map(b=>tremolo.filter(q=>q.bar===b).map(q=>q.note));
-  assert.deepEqual(calls.map(a=>a.length),[6,12,12]);
-  assert.ok(calls[1].at(-1).velocity>calls[1][0].velocity);
-  assert.ok(calls[2].at(-1).endTime-calls[2].at(-1).startTime>1);
+  const lead=notes.filter(q=>q.voice===0);
+  assert.ok(lead.every(({note:n},i)=>!i||n.startTime>=lead[i-1].note.endTime));
   const bends=p.tracks[0].events.filter(e=>e.type==='bend');
-  assert.ok(bends.some(e=>e.value>100)&&bends.some(e=>e.value<-100));
-  assert.ok(bends.every(e=>Math.abs(e.value)<350));
+  assert.ok(bends.some(e=>e.value>400)&&bends.some(e=>e.value<-400));
+  // Keep the fretting hand within 15 cents at the GM default bend range.
+  assert.ok(bends.every(e=>Math.abs(e.value)*200/8192<15));
   for(const e of bends.filter(e=>e.value))assert.ok(notes.some(({voice,fret,note:n})=>
     voice===0&&fret>0&&n.startTime<=e.beat&&n.endTime>e.beat));
+});
+
+test('旋律和伴奏独立呼吸，轮指随乐句聚散，与低音交错时也不断流',()=>{
+  const p=open(),clock=Project.clock(p),lanes=Project.events.compile(p).lanes;
+  const treble=score.performance().filter(q=>q.voice===0);
+  const lane=lanes.get(p.tracks[0]);
+  const seconds=clock.seconds;
+  const first=treble.filter(q=>q.bar<4).map(q=>q.note);
+  assert.ok(seconds(first[0].startTime)-seconds(3)>.08);
+  assert.ok(first[1].startTime<3.75);
+  assert.ok(first[0].velocity-first[1].velocity>10);
+  assert.ok(seconds(2)-seconds(1)<(seconds(3)-seconds(2))*.75);
+  assert.ok(seconds(first[4].startTime)-seconds(first[3].endTime)>1.25);
+  const calls=b=>treble.filter(q=>q.bar===b).map(q=>q.note);
+  const high=calls(30).at(-1),answer=calls(32)[0];
+  assert.equal(high.midiNote,answer.midiNote);
+  assert.ok(high.velocity-answer.velocity>=18);
+  assert.ok(lane.at(answer.startTime).cc[74]<lane.at(high.startTime).cc[74]);
+  // The tied F# and the first call ring on one string, without a second
+  // sampled attack. The hand opens up, then settles at the original pitch.
+  for(const [bar,length] of [[15,2.6],[29,3]]){
+    const n=calls(bar)[0];
+    assert.ok(seconds(n.endTime)-seconds(n.startTime)>length);
+    const bends=lane.expression(n.startTime,n.endTime,seconds,n).changes
+      .filter(c=>c.event.type==='bend').map(c=>c.event.value);
+    assert.ok(Math.max(...bends)>400&&Math.min(...bends)<-400);
+    assert.equal(bends.at(-1),0);
+  }
+  const strokes=treble.filter(q=>q.touch==='t');
+  assert.deepEqual([...new Set(strokes.map(q=>q.bar))],[30,31]);
+  for(const b of [30,31]){
+    const initial=calls(b)[0],ns=strokes.filter(q=>q.bar===b).map(q=>q.note);
+    assert.equal(ns.length,b===30?15:30);
+    assert.ok(ns.every(n=>n.midiNote===initial.midiNote&&n.velocity<=initial.velocity*.6));
+    assert.ok(ns.every(n=>lane.at(n.startTime).cc[74]<40));
+    const firstStroke=seconds(ns[0].startTime)-seconds(initial.startTime);
+    assert.ok(b===30?firstStroke>1.5:firstStroke>.75&&firstStroke<.9);
+    const gaps=ns.slice(1).map((n,i)=>seconds(n.startTime)-seconds(ns[i].startTime));
+    assert.ok(gaps.every(v=>v>.078&&v<.132));
+    assert.ok(Math.min(...gaps)<.09&&gaps[0]>.1&&gaps.at(-1)>.1);
+    const peak=Math.max(...ns.map(n=>n.velocity)),last=ns.at(-1);
+    const ring=seconds(last.endTime)-seconds(last.startTime);
+    if(b===30){
+      assert.ok(peak-ns[0].velocity>20&&peak-last.velocity<4);
+      assert.ok(ring>.4&&ring<.6);
+    }else{
+      assert.ok(peak-last.velocity>12);
+      assert.ok(ring>.8&&ring<1);
+      const rest=seconds(calls(32)[0].startTime)-seconds(last.endTime);
+      assert.ok(rest>.1&&rest<.2);
+    }
+  }
+  for(const t of p.tracks)assert.equal(lanes.get(t).at(end).cc[74],64);
 });
 
 test('尾和弦 · 先收弦并留足释放时间，再还原 CC11，不在余音上突然提高表情',()=>{

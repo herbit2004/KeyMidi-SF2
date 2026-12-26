@@ -300,7 +300,7 @@ class PianoRoll {
       for(let k=Math.ceil(this.left/every/stride)*stride;k*every<=this.left+this.visible+.0001;k+=stride)fn(this.x(k*every),k);
     };
     lines(minor,x=>line(x,r,x,h,s.snap?'#ffffff0b':'#ffffff04'));
-    const endBeat=this.left+this.visible;
+    const endBeat=this.left+this.visible,numbers=[];
     for(let mi=Math.max(0,Project.events.upper(map.meters,this.left)-1);mi<map.meters.length;mi++){
       const m=map.meters[mi];
       if(m.beat>endBeat)break;
@@ -309,18 +309,16 @@ class PianoRoll {
       if(m.unit*this.ppb>=4)for(let k=first;m.beat+k*m.unit<=end;k++){
         const x=this.x(m.beat+k*m.unit);
         line(x,r-4,x,h,'#ffffff0b');
-        if(m.unit*this.ppb>50 && k%(m.beatsPerMeasure||4)){
-          c.fillStyle='#8d96a3';c.font='10px ui-monospace,monospace';
-          c.fillText(k%(m.beatsPerMeasure||4)+1,x+8,(r+this.band)/2);
-        }
+        const part=k%(m.beatsPerMeasure||4);
+        if(m.unit*this.ppb>50 && part)numbers.push({x,text:String(part+1)});
       }
       const stride=Math.max(1,Math.ceil(4/(m.bar*this.ppb)));
       const min=Math.max(0,Math.ceil((this.left-m.beat)/(m.bar*stride))*stride);
       for(let k=min;m.beat+k*m.bar<=end;k+=stride){
         const x=this.x(m.beat+k*m.bar);
         line(x,r-7,x,h,'#373840');
-        c.fillStyle='#edf0f6';c.font='bold 12px ui-monospace,monospace';
-        if(k%Math.max(1,Math.ceil(34/(m.bar*this.ppb)))===0)c.fillText(k+m.first,x+12,(r+this.band)/2);
+        const space=Math.max(34,10+8*String(k+m.first).length);
+        if(k%Math.max(1,Math.ceil(space/(m.bar*this.ppb)))===0)numbers.push({x,text:String(k+m.first),bar:true});
       }
     }
     c.fillStyle='#191a1f';c.fillRect(0,0,w,this.band);
@@ -340,7 +338,7 @@ class PianoRoll {
       for(let x=g;x<w;x+=6)line(x,7,x+2,8,'#34353e');
     }
     Sections.draw(this);
-    Lanes.markers(this);
+    Lanes.ruler(this,numbers);
     if(this.lane && !Lanes.custom()){
       line(0,bottom,w,bottom,'#434751');
       c.fillStyle='#9da5b2';c.fillText('127',g/2,bottom+11);c.fillText('0',g/2,h-11);
@@ -518,6 +516,12 @@ class PianoRoll {
         (p.y<44?p.y+19:p.y-34)+'px)';
     }
   }
+  rulerPointer(p,seek=false){
+    const beat=seek?this.s.quantize(p.beat):p.beat;
+    if(seek)this.s.seek(beat);
+    if(p.x<this.gutter)return this.hover();
+    this.hover({x:p.x,y:this.ruler-15,blank:true},null,Lanes.rulerHint(this,beat));
+  }
   info(n){
     return Project.noteName(n.midiNote)+'  ·  '+(+n.startTime.toFixed(3))+' → '+(+n.endTime.toFixed(3))+' 拍  ·  力度 '+n.velocity;
   }
@@ -624,7 +628,7 @@ class PianoRoll {
       return;
     }
     if(p.y<this.ruler){
-      d.type='seek';s.seek(s.quantize(p.beat));return;
+      d.type='seek';return this.rulerPointer(p,true);
     }
     if(p.y>=this.h-this.laneHeight){
       if(p.x<this.gutter){this.down=null;return Lanes.menu(e);}
@@ -718,7 +722,8 @@ class PianoRoll {
       const edge=h && this.edge(h,p.x);
       this.canvas.style.cursor=piano?'pointer':this.tool==='split'?'crosshair':lane?'ns-resize':this.tool==='erase'?'crosshair':h?
         (edge==='left'?'w-resize':edge==='right'?'e-resize':'move'):this.tool!=='select'?'crosshair':'default';
-      if(p.y<this.ruler || this.parts?.on && !p.part)return this.hover();
+      if(p.y<this.ruler)return this.rulerPointer(p);
+      if(this.parts?.on && !p.part)return this.hover();
       if(p.label)return this.hover(p,null,displayTrackName(p.part.t)+' · '+I18n.t('点击选用 · 双击适配音域'));
       if(p.part && p.x<this.gutter && !p.blank)return this.hover(p,null,Project.noteName(p.pitch)+
         (p.part.pitches?' · 点击试听':' · 点击试听 · 滚轮移音域'));
@@ -762,7 +767,7 @@ class PianoRoll {
       Edits.ramp(d.targets,a.beat,val(a.y),p.beat,val(p.y),d.curve);
       this.hover(p,null,'力度 '+Math.round(val(a.y))+' → '+Math.round(val(p.y)));
     }
-    if(d.type==='seek'){s.seek(s.quantize(p.beat));return;}
+    if(d.type==='seek')return this.rulerPointer(p,true);
     if(d.type==='key' && p.pitch!==d.point.pitch){s.noteOff('roll-key');s.noteOn('roll-key',p.pitch);d.point=p;}
     if(d.type==='erase' && h){s.selected=new Set([h.n]);s.remove(false);}
     if(d.type==='velocity'){

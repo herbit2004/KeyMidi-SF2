@@ -12,7 +12,9 @@ const at=(bar,slot=0)=>(bar-1)*4.5+slot/4;
 function notes(track,bar,slot){
   const b=at(bar,slot);
   if(slot==null)return track.notes.filter(n=>n.startTime>=b&&n.startTime<b+4.5);
-  return track.notes.filter(n=>Math.abs(n.startTime-b)<.065);
+  // Both hands can lead. Accommodate the written-out spread of a chord,
+  // but keep the matching window below half a sixteenth on either side.
+  return track.notes.filter(n=>Math.abs(n.startTime-b)<.11);
 }
 const pitches=(...args)=>notes(...args).map(n=>n.midiNote);
 const chord=(...args)=>pitches(...args).sort((a,b)=>a-b);
@@ -26,15 +28,70 @@ test('Clair de lune · 1905 初版六页、72 小节和复拍节拍器',()=>{
   assert.deepEqual([c.clickAt(.1),c.clickAt(1.51),c.clickAt(3.01)],[1.5,3,4.5]);
   assert.equal(compiled.end,end);assert.equal(c.locate(end-1/p.ppq).bar,72);
   assert.deepEqual(p.sections.map(s=>c.locate(s.start).bar),[1,9,15,19,27,37,43,51,59,66]);
-  assert.ok(c.seconds(end)>310&&c.seconds(end)<328);
-  assert.ok(p.tempos.length>170);
+  assert.ok(c.seconds(end)>285&&c.seconds(end)<316);
+  assert.ok(p.tempos.filter(t=>t.beat%1.5!==0).length>180);
   for(const [i,t] of p.tempos.entries()){
     assert.ok(t.beat>(p.tempos[i-1]?.beat??0));
-    assert.equal(t.beat%1.5,0);assert.notEqual(t.bpm,p.tempos[i-1]?.bpm??p.bpm);
+    assert.notEqual(t.bpm,p.tempos[i-1]?.bpm??p.bpm);
   }
   assert.ok(c.tempo(at(39)).bpm>c.tempo(at(27)).bpm);
   assert.ok(c.tempo(at(70)).bpm<c.tempo(at(1)).bpm);
   for(let bar=1;bar<=72;bar++)assert.ok(p.tracks.some(t=>notes(t,bar).length),'空小节 '+bar);
+});
+
+test('Clair de lune · 起句换气、和弦问答与再现的迟到高音',()=>{
+  const seconds=n=>c.seconds(n.startTime);
+  const onset=(track,b,x,k)=>seconds(notes(track,b,x).find(n=>n.midiNote===k));
+  const v=(track,b,x,k)=>notes(track,b,x).find(n=>n.midiNote===k).velocity;
+  // Let the first upper third emerge from the left-hand resonance, then
+  // gather pace before the long E-flat, without restriking its tie.
+  assert.ok(onset(right,1,4,80)-onset(left,1,2,68)>.7);
+  // The soprano can arrive after the other hand without making a grace
+  // note out of the lower key in the same right-hand third.
+  for(const [bar,x,low,high] of [[1,4,77,80],[9,6,77,80],[51,6,89,92],[59,6,77,80]]){
+    const spread=onset(right,bar,x,high)-onset(right,bar,x,low);
+    assert.ok(spread>.01&&spread<.035,'右手和音应是一记触键 · '+bar);
+  }
+  assert.ok(v(right,51,6,92)<v(right,1,4,80));
+  const first=onset(right,2,2,75),second=onset(right,2,4,77),third=onset(right,2,6,75);
+  assert.ok(third-second>second-first+.12);
+  assert.ok(v(right,3,9,77)>v(right,1,4,80)+8);
+  assert.ok(compiled.lanes.get(right).at(0).cc[74]<compiled.lanes.get(right).at(at(3)).cc[74]);
+  // Same pitch three times, different arrival, response and release.
+  const repeat=notes(right,15).filter(n=>n.midiNote===87);
+  const [a,b,d]=repeat.map(seconds);
+  assert.ok(b-a>d-b+.075);
+  assert.ok(repeat[0].velocity>repeat[2].velocity&&repeat[2].velocity>repeat[1].velocity);
+  const gate=n=>c.seconds(keyUp(n))-seconds(n);
+  assert.ok(gate(repeat[0])>gate(repeat[1])+.09);
+  assert.ok(onset(right,15,3,89)>onset(left,15,3,65)+.07);
+  assert.ok(onset(right,15,10,87)<onset(left,15,10,63)-.02);
+  // The 8va arrives after a decelerating and receding sweep.
+  const sweep=notes(left,51).slice(0,6);
+  assert.ok(sweep.every((n,i)=>!i||n.velocity<sweep[i-1].velocity));
+  const times=[...sweep.map(seconds),onset(right,51,6,92)];
+  const gaps=times.slice(1).map((t,i)=>t-times[i]);
+  assert.ok(gaps[5]>gaps[4]&&gaps[4]>gaps[3]&&gaps[3]>gaps[2]);
+  assert.ok(gaps[5]-gaps[1]>.13);
+});
+
+test('Clair de lune · Un poco mosso 两手交换领奏，琶音穿过拍点再放宽',()=>{
+  const seconds=n=>c.seconds(n.startTime);
+  const fig=notes(left,27),next=notes(left,28);
+  const gaps=fig.slice(1).map((n,i)=>seconds(n)-seconds(fig[i]));
+  const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
+  assert.ok(mean(gaps.slice(0,2))>mean(gaps.slice(7,10))+.085);
+  assert.ok(mean(gaps.slice(14,17))>mean(gaps.slice(7,10))+.045);
+  assert.ok(gaps[0]-(seconds(next[1])-seconds(next[0]))>.055);
+  const lead=(b,x,pitch)=>c.seconds(notes(right,b,x).find(n=>n.midiNote===pitch).startTime)
+    -seconds(notes(left,b,x)[0]);
+  assert.ok(lead(27,0,68)>.05&&lead(27,12,71)<-.025&&lead(28,0,68)<-.025);
+  assert.ok(mean(fig.map(n=>n.velocity))+25<mean(notes(right,27).map(n=>n.velocity)));
+  assert.ok(fig[0].velocity>fig[6].velocity&&fig[12].velocity>fig[6].velocity);
+  const gates=fig.filter((n,i)=>i%6).map(n=>c.seconds(keyUp(n))-seconds(n));
+  assert.ok(Math.max(...gates)-Math.min(...gates)>.055);
+  const [r,l]=p.tracks.map(t=>compiled.lanes.get(t).at(at(27)).cc[74]);
+  assert.ok(l<r&&r<64);
 });
 
 test('Clair de lune · 弱起、二连音、转部和再现均按谱面音区',()=>{

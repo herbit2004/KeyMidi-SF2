@@ -44,6 +44,44 @@ test('发布目录与原工程、版本生成器、试听起点、标准 MIDI �
     assert.equal(JSON.stringify((await library.copy(row)).project),original);
   }
 });
+
+test('钢琴再现选中左手的力度，尾声选中渐慢段的速度曲线',()=>{
+  const {row}=Songbook.route(rows,'clair');
+  const {project:p}=Songbook.decode(row,JSON.parse(read(row.file)));
+  const clock=Project.clock(p);
+  for(const [id,bar,channel,lane] of [['reprise',51,1,'velocity'],['coda',70,0,'tempo']]){
+    const {row:owner,spot}=Songbook.route(rows,'clair-'+id);
+    assert.equal(owner,row);
+    assert.equal(clock.locate(spot.beat).bar,bar);
+    assert.equal(spot.lane,lane);
+    const track=p.tracks[Songbook.spotTrack(p,spot)];
+    assert.equal(track.channel,channel);
+    if(lane==='velocity'){
+      const phrase=track.notes.filter(n=>clock.locate(n.startTime).bar===bar);
+      assert.ok(phrase.length>1 && phrase[0].velocity>phrase.at(-1).velocity);
+    }else{
+      const tail=p.tempos.filter(t=>t.beat>=spot.beat);
+      assert.ok(tail.some((t,i)=>i && t.bpm<tail[i-1].bpm));
+    }
+  }
+});
+
+test('吉他选段按实际小节打开揉弦、自由速度与轮指力度',()=>{
+  const {row}=Songbook.route(rows,'dorma');
+  const {project:p}=Songbook.decode(row,JSON.parse(read(row.file)));
+  const clock=Project.clock(p);
+  for(const [id,bar,lane] of [['vibrato',15,'bend'],['finale',29,'tempo'],['tremolo',30,'velocity']]){
+    const {row:owner,spot}=Songbook.route(rows,'dorma-'+id);
+    assert.equal(owner,row);
+    assert.equal(clock.locate(spot.beat).bar,bar);
+    assert.equal(spot.lane,lane);
+    const track=p.tracks[Songbook.spotTrack(p,spot)];
+    assert.equal(track.channel,0);
+    if(lane==='bend')assert.ok(track.events.some(e=>e.type==='bend'&&e.value!==0&&clock.locate(e.beat).bar===bar));
+    if(lane==='velocity')assert.ok(track.notes.filter(n=>clock.locate(n.startTime).bar===bar).length>10);
+  }
+});
+
 test('新曲可独立上架，目录刷新前只读取一次，原生 MIDI 和 JSON 都能打开',async()=>{
   const p=Project.create();p.tracks[0].notes.push({midiNote:64,velocity:83,startTime:0,endTime:1});
   const entry={id:'fresh',file:'fresh.mid',title:'新曲'},files={'index.json':[raw[0]],[raw[0].file]:JSON.parse(read(raw[0].file))};

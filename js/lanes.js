@@ -93,37 +93,72 @@ const Lanes=(()=>{
       }
     });
   }
-  function markers(r){
-    const p=r.s.p;
-    const keys=r.s.clock.keys;
-    if(!p.tempos.length && !p.meters.length && !p.markers.length && keys.length===1)return;
-    const c=r.ctx;
+  function rulerHint(r,beat){
+    const {clock,p}=r.s;
+    if(!p.tempos.length && !p.meters.length && !p.markers.length && clock.keys.length===1)return;
+    const {bar,part,tick}=clock.locate(Math.round(beat*p.ppq)/p.ppq),meter=clock.meter(beat);
+    const info=[pad(bar,3)+'.'+pad(part)+'.'+pad(tick,3),formatted(clock.tempo(beat).bpm)+' BPM',
+      meter.beatsPerMeasure?meter.beatsPerMeasure+'/'+meter.denominator:I18n.t('自由'),clock.signature(beat).key];
+    const mark=p.markers[E.upper(p.markers,beat)-1];
+    if(mark && (beat-mark.beat)*r.ppb<15)info.push(displayMarker(mark.text).slice(0,50));
+    return info.join(' · ');
+  }
+  function ruler(r,numbers){
+    const {ctx:c,s:{p,clock:{keys}}}=r;
     c.save();c.beginPath();c.rect(r.gutter,r.band,r.w-r.gutter,r.ruler-r.band);c.clip();
-    c.textAlign='left';c.font='10px ui-monospace,monospace';
-    // A tempo, meter and key change often coincide at a new section.
-    // Compose one label per tick, then clip it to the available space.
+    const y=(r.ruler+r.band)/2,small='10px ui-monospace,monospace';
+    // The bar and beat numbers own their space, even for three-digit bars
+    // or a meter change in the middle of a measure.
+    c.textAlign='left';
+    numbers.sort((a,b)=>a.x-b.x);
+    for(const [i,n] of numbers.entries()){
+      c.font=n.bar?'bold 12px ui-monospace,monospace':small;
+      const start=n.x+5;
+      n.end=start+c.measureText(n.text).width;
+      if(n.end>(numbers[i+1]?.x??r.w)-2)continue;
+      c.fillStyle=n.bar?'#edf0f6':'#8d96a3';
+      c.fillText(n.text,start,y);
+    }
+    if(!p.tempos.length && !p.meters.length && !p.markers.length && keys.length===1){
+      c.restore();return;
+    }
+    c.font=small;
+    // Keep a tick for every event. In a dense tempo curve, only label
+    // downbeats. Inspecting the ruler gives the exact value in between.
     const points=new Map();
     for(const a of [p.markers,keys,p.meters,p.tempos]){
       for(let i=E.upper(a,r.left-1e-8);i<a.length;i++){
         const pt=a[i],x=r.x(pt.beat);
         if(x>r.w)break;
         if(pt.key && !pt.beat && keys.length===1)continue;
+        c.fillStyle=pt.bpm?'#c1afff':pt.text!=null?'#f2ca86':'#6be6cd';
+        c.fillRect(x,r.ruler-3,3,3);
+        if(r.ppb<26)continue;
+        const next=E.upper(numbers,x+1e-5,'x'),prev=numbers[next-1];
+        const aligned=prev && Math.abs(prev.x-x)<1e-5;
+        if(pt.bpm && !(aligned&&prev.bar) &&
+          Math.min(pt.beat-(a[i-1]?.beat??-Infinity),(a[i+1]?.beat??Infinity)-pt.beat)*r.ppb<65)continue;
         const text=pt.bpm?formatted(pt.bpm)+' bpm':pt.key??(pt.text!=null?displayMarker(pt.text):pt.beatsPerMeasure+'/'+pt.denominator);
         let item=points.get(pt.beat);
         if(!item){
-          item={x,parts:[],color:pt.bpm?'#c1afff':pt.text!=null?'#f2ca86':'#6be6cd'};
+          const start=aligned?prev.end+7:x+4;
+          if(!aligned && prev && start<prev.end+5)continue;
+          item={x,start,end:Math.min(start+140,(numbers[next]?.x??r.w)-3),parts:[]};
           points.set(pt.beat,item);
         }
         if(item.parts.length<4)item.parts.push(text);
       }
     }
     let right=0;
-    for(const {x,color,parts} of [...points.values()].sort((a,b)=>a.x-b.x)){
-      c.fillStyle=color;c.fillRect(x,r.ruler-3,3,3);
-      if(r.ppb<26 || x<right)continue;
-      const text=parts.join(' · '),width=Math.min(143,c.measureText(text).width+8);
-      c.fillStyle='#1d1f29';c.fillRect(x+21,r.band+2,width,20);
-      c.fillStyle='#cdccd8';c.fillText(text,x+25,r.band+12,width-8);right=x+24+width;
+    for(const {start,end,parts} of [...points.values()].sort((a,b)=>a.x-b.x)){
+      if(start<right)continue;
+      let text=parts.join(' · ');
+      while(text && c.measureText(text).width>end-start){
+        parts.pop();text=parts.join(' · ');
+      }
+      if(!text)continue;
+      c.fillStyle='#b6b2c6';c.fillText(text,start,y);
+      right=start+c.measureText(text).width+8;
     }
     c.restore();
   }
@@ -521,5 +556,5 @@ const Lanes=(()=>{
       };
     });
   }
-  return {menu,select,sync,follow,custom,inside,activeTime,markers,draw,hover,context,begin,move,end,wheel,list,editMeter,edit,bendRange};
+  return {menu,select,sync,follow,custom,inside,activeTime,ruler,rulerHint,draw,hover,context,begin,move,end,wheel,list,editMeter,edit,bendRange};
 })();
