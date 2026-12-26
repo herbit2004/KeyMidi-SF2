@@ -73,7 +73,8 @@ window.workflow=async report=>{
   const ensemble=new URLSearchParams(parent.location.search).has('ensemble');
   const scores=ensemble?[
     ['swan',['0:42','0:0','0:0'],'swan-bow',0,120],
-    ['bells',['0:59','0:66','0:11','0:0','0:32','128:40'],'bells-piano',3,176],
+    ['bells',['0:71','0:26','0:11','0:0','0:32','128:40'],'bells-piano',3,224],
+    ['ferry',['0:4','0:33','128:0','0:26','0:66','0:28','0:48','0:11'],'ferry-bass',1,256],
     ['habanera-jazz',['0:65','0:73','0:24','0:4','0:32','128:0'],'habanera-jazz-alto',0,208],
     ['habanera',['0:71','0:40','0:73','0:68','0:70','0:45','0:42','0:44'],'habanera-violin',1,126]
   ]:[
@@ -143,6 +144,15 @@ window.workflow=async report=>{
       const window=(start,end)=>levels(buffer,s.clock.seconds(start),s.clock.seconds(end)).rms;
       assert(window(124,125)>window(120.4,121.4)*1.08,'长弓渐强未能穿过钢琴声部');
       assert(passages.get(21)>passages.get(26)*1.4,'尾声应比长弓段落轻');
+    }else if(id==='bells'){
+      // At 114 the band cuts on three, then returns on the swung and of four.
+      const beat=(114-1)*4;
+      const level=(a,b)=>levels(buffer,s.clock.seconds(beat+a),s.clock.seconds(beat+b)).rms;
+      const space=level(3.26,3.56);
+      assert(level(2,2.35)>space*2 && level(3.63,3.93)>space*2,'合奏切口缺少留白');
+      assert(passages.get(113)>passages.get(89)*1.4,'再现和鼓贝斯对答的力度对比');
+    }else if(id==='ferry'){
+      assert(passages.get(65)>.7*passages.get(57)&&passages.get(81)>passages.get(73),'贝斯接奏和再现的动态');
     }else if(id==='habanera'){
       assert(passages.get(4)>passages.get(1)*1.08,'单簧管加入后应比大提琴序奏饱满');
       assert(passages.get(113)>passages.get(4)*1.5,'末次合奏应有明显的强弱对比');

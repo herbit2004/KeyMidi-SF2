@@ -134,6 +134,51 @@ test('同一个音色的不同声部按通道定位，兼容旧目录和不完�
   assert.equal(Songbook.spotTrack({tracks},{beat:1}),-1);
 });
 
+test('夜雪来信的十个选段和末班渡轮的旧链接定位到当前乐器与演奏曲线',()=>{
+  const cues={
+    bells:[
+      ['theme',5,3,'0:0','velocity'],['repeat',13,2,'0:11','velocity'],
+      // Keep previously shared links when the instrument changes.
+      ['horn',21,0,'0:71','bend'],['sax',37,1,'0:26','bend'],
+      ['vibes',53,2,'0:11','velocity'],['piano',57,3,'0:0','pedal'],
+      ['bass',73,4,'0:32','bend'],['brushes',89,9,'128:40','velocity'],
+      ['trade',105,0,'0:71','expression'],['return',113,3,'0:0','velocity']
+    ],
+    ferry:[
+      ['solo',33,2,'0:26','bend'],['rhodes',49,0,'0:4','velocity'],
+      ['cross',57,0,'0:4','velocity'],['bass',65,1,'0:33','bend'],
+      ['drums',73,9,'128:0','velocity'],['return',81,6,'0:11','velocity']
+    ]
+  };
+  for(const [song,entries] of Object.entries(cues)){
+    const {row}=Songbook.route(rows,song);
+    const {project:p}=Songbook.decode(row,JSON.parse(read(row.file)));
+    const clock=Project.clock(p);
+    assert.deepEqual(row.spots.map(s=>s.id),entries.map(([id])=>song+'-'+id));
+    for(const [id,bar,channel,patch,lane] of entries){
+      const {row:owner,spot}=Songbook.route(rows,song+'-'+id);
+      assert.equal(owner,row);
+      assert.equal(clock.locate(spot.beat).bar,bar);
+      assert.equal(spot.beat,(bar-1)*4);
+      assert.equal(spot.lane,lane);
+      const track=p.tracks[Songbook.spotTrack(p,spot)];
+      assert.deepEqual([track.channel,track.patch],[channel,patch]);
+      const inBar=b=>b>=spot.beat&&b<spot.beat+4;
+      const notes=track.notes.filter(n=>inBar(n.startTime));
+      assert.ok(notes.length,spot.id);
+      if(lane==='velocity')assert.ok(new Set(notes.map(n=>n.velocity)).size>1,spot.id);
+      else if(lane==='bend')assert.ok(track.events.some(e=>inBar(e.beat)&&e.type==='bend'&&e.value),spot.id);
+      else assert.ok(track.events.some(e=>inBar(e.beat)&&e.number===(lane==='pedal'?64:11)&&e.value>0),spot.id);
+    }
+  }
+  const bells=raw.find(r=>r.id==='bells');
+  const overflow={id:'overflow',title:'不显示',beat:300};
+  const limited=Songbook.manifest([{...bells,spots:[...bells.spots,overflow]}]);
+  assert.equal(limited.rows[0].spots.length,10);
+  assert.equal(Songbook.route(limited.rows,'bells-return').spot.beat,448);
+  assert.equal(Songbook.route(limited.rows,'overflow').spot,undefined);
+});
+
 test('卡门两个编制的选段链接分别定位到正确的拍号、发声通道和演奏曲线',()=>{
   for(const [id,beats,length] of [['habanera',2,240],['habanera-jazz',4,320]]){
     const {row}=Songbook.route(rows,id);

@@ -47,7 +47,16 @@ window.workflow=async(report,offline)=>{
   filter('摇摆 Rhythm');await loaded('rhythm');
   assert($$('#songList button').length===1 && $('shuffleSong').disabled,'搜索');
   assert(Math.abs($('songFilter').getBoundingClientRect().top-initialTop)<.5,'筛选时输入框位置改变');
-  filter('');await loaded('rhythm');$('shuffleSong').click();
+  filter('');await loaded('rhythm');
+  document.querySelector('[data-song=bells]').click();await loaded('bells');await frame();
+  assert($$('#songSpots button').length===10,'缺少后半段选段');
+  const cues=$('songSpots'),openPosition=$('editSong').getBoundingClientRect().top;
+  cues.scrollTop=cues.scrollHeight;await frame();
+  assert(cues.lastElementChild.getBoundingClientRect().bottom<=cues.getBoundingClientRect().bottom+1,'最后一条选段不可见');
+  assert(Math.abs($('songFilter').getBoundingClientRect().top-initialTop)<.5,'多选段搜索框位移');
+  document.querySelector('[data-song=rhythm]').click();await loaded('rhythm');await frame();
+  assert(!cues.scrollTop && Math.abs($('editSong').getBoundingClientRect().top-openPosition)<.5,'切曲后试听位置与操作栏');
+  $('shuffleSong').click();
   await until(()=>!$('songDetail').hidden && $('songTitle').textContent!=='I Got Rhythm','随机换曲');
   assert($$('#songList button').length===number,'全部曲目');
   report(number+' 首 · 搜索、刷新、随机切换和分轨缩略图');
@@ -113,9 +122,15 @@ window.workflow=async(report,offline)=>{
         const index=Songbook.spotTrack(s.p,spot);
         if(index>=0)s.choose(index);
       }
-      s.start();await wait(110);
-      assert(s.running && s.beat>spot.beat,'段落时钟 '+item.id);
-      s.stop(false);++spots;
+      s.start();
+      try{
+        const id=spot.id||item.id;
+        assert(s.running && s.anchorBeat===spot.beat,'播放起点 '+id);
+        // Background Web Audio may report the same render quantum on two
+        // successive frames. Require clock progress from the exact cue.
+        await until(()=>s.running && s.beat>spot.beat,'段落时钟 '+id);
+      }finally{s.stop(false);}
+      ++spots;
     }
     assert(previousDraft===getDraft(),'切曲写入草稿');
   }

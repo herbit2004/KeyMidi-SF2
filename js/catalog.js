@@ -311,6 +311,8 @@ const Catalog=(()=>{
     function buildSpots(row,project){
       const spots=$('songSpots');
       spots.replaceChildren();marks.replaceChildren();
+      spots.scrollTop=0;
+      detail.parentElement.scrollTop=0;
       const hint=document.createElement('small');
       hint.textContent='选段试听';
       for(const spot of row.spots){

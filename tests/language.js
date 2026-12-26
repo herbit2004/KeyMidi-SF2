@@ -177,6 +177,8 @@ window.workflow=async(report,bundled)=>{
     inspect('Playing',$('clock'),'title',$('clock').title);
     const began=s.anchorTime,beat=s.beat,playing=signature(),bytes=Midi.write(s.p);
     await language('zh-CN');await language('en');
+    assert(s.running && s.anchorTime===began,'Language switch restarted playback');
+    await until(()=>s.running && s.beat>beat,'Transport stalled after language switch');
     assert(s.running && s.anchorTime===began && s.beat>beat && signature()===playing &&
       sameBytes(bytes,Midi.write(s.p)),'Language switch changed the running transport, history or MIDI');
     await visit('Language switched during playback');
@@ -282,7 +284,7 @@ window.workflow=async(report,bundled)=>{
     for(const id of rows){
       document.querySelector('#songList [data-song="'+id+'"]').click();
       await until(()=>chosen(id),'Open '+id);await visit('Catalog '+id);
-      if(['clair','dorma','georgia','james','swan','bells','habanera-jazz','habanera'].includes(id)){
+      if(['clair','dorma','georgia','james','swan','ferry','aint','bells','habanera-jazz','habanera'].includes(id)){
         const host=window.frameElement,old=host.style.width;
         try{
           for(const width of [320,390,440,441,491,549,666,758,811,1024]){

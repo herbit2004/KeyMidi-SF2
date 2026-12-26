@@ -5,12 +5,16 @@
     "title": "末班渡轮",
     "credit": "KeyMidi 原创",
     "style": "夜航 · 灵魂爵士",
-    "tags": "Last Ferry 电钢琴 Rhodes 指弹贝斯 萨克斯 鼓 主奏吉他 闷音吉他 弦乐 颤音琴",
+    "tags": "Last Ferry 电钢琴 Rhodes 颤音琴 爵士吉他 主奏吉他 指弹贝斯 闷音吉他 鼓组 弦乐 萨克斯",
     "accent": "#69d7c3",
     "cue": 16,
     "spots": [
-      {"id":"ferry-solo","title":"吉他独奏","beat":128,"patch":"0:26","lane":"bend"},
-      {"id":"ferry-return","title":"主题再现","beat":192,"patch":"0:66","lane":"expression"}
+      {"id":"ferry-solo","title":"吉他独奏","beat":128,"patch":"0:26","channel":2,"lane":"bend"},
+      {"id":"ferry-rhodes","title":"电钢琴独奏","beat":192,"patch":"0:4","channel":0,"lane":"velocity"},
+      {"id":"ferry-cross","title":"电钢琴变奏","beat":224,"patch":"0:4","channel":0,"lane":"velocity"},
+      {"id":"ferry-bass","title":"贝斯独奏","beat":256,"patch":"0:33","channel":1,"lane":"bend"},
+      {"id":"ferry-drums","title":"贝斯与鼓","beat":288,"patch":"128:0","channel":9,"lane":"velocity"},
+      {"id":"ferry-return","title":"颤音琴再现","beat":320,"patch":"0:11","channel":6,"lane":"velocity"}
     ]
   },
   {
@@ -96,6 +100,7 @@
     "accent": "#e7adcd",
     "cue": 0,
     "spots": [
+      {"id":"aint-brushes","title":"鼓刷画圈","beat":128,"patch":"128:40","channel":9,"lane":"velocity"},
       {"id":"aint-solo","title":"吉他独奏","beat":192,"patch":"0:26","lane":"bend"},
       {"id":"aint-vibes","title":"颤音琴对答","beat":224,"patch":"0:11","lane":"velocity"}
     ]
@@ -165,18 +170,20 @@
     "title": "夜雪来信",
     "credit": "J. Pierpont × KeyMidi",
     "style": "雪夜摇摆 · 爵士六重奏",
-    "tags": "Jingle Bells Pierpont Letters in Snow 铃儿响叮当 圣诞 雪橇 爵士 摇摆 即兴 弱音小号 次中音萨克斯 颤音琴 三角钢琴 原声贝斯 刷鼓 Christmas swing jazz sextet",
+    "tags": "Jingle Bells Pierpont Letters in Snow 铃儿响叮当 圣诞 雪橇 爵士 摇摆 即兴 三角钢琴 颤音琴 单簧管 爵士吉他 原声贝斯 刷鼓 Christmas swing jazz sextet",
     "accent": "#f8c879",
     "cue": 16,
     "spots": [
-      {"id":"bells-theme","title":"弱音小号主题","beat":16,"patch":"0:59","channel":0,"lane":"expression"},
-      {"id":"bells-horn","title":"小号即兴","beat":80,"patch":"0:59","channel":0,"lane":"bend"},
-      {"id":"bells-sax","title":"次中音独奏","beat":112,"patch":"0:66","channel":1,"lane":"bend"},
-      {"id":"bells-vibes","title":"颤音琴独奏","beat":144,"patch":"0:11","channel":2,"lane":"velocity"},
-      {"id":"bells-piano","title":"钢琴独奏","beat":176,"patch":"0:0","channel":3,"lane":"pedal"},
-      {"id":"bells-bass","title":"原声贝斯独奏","beat":208,"patch":"0:32","channel":4,"lane":"bend"},
-      {"id":"bells-brushes","title":"刷鼓独奏","beat":224,"patch":"128:40","channel":9,"lane":"velocity"},
-      {"id":"bells-trade","title":"双管接力","beat":240,"patch":"0:59","channel":0,"lane":"expression"}
+      {"id":"bells-theme","title":"钢琴主题","beat":16,"patch":"0:0","channel":3,"lane":"velocity"},
+      {"id":"bells-repeat","title":"颤音琴接唱","beat":48,"patch":"0:11","channel":2,"lane":"velocity"},
+      {"id":"bells-horn","title":"单簧管即兴","beat":80,"patch":"0:71","channel":0,"lane":"bend"},
+      {"id":"bells-sax","title":"爵士吉他独奏","beat":144,"patch":"0:26","channel":1,"lane":"bend"},
+      {"id":"bells-vibes","title":"颤音琴过门","beat":208,"patch":"0:11","channel":2,"lane":"velocity"},
+      {"id":"bells-piano","title":"钢琴独奏","beat":224,"patch":"0:0","channel":3,"lane":"pedal"},
+      {"id":"bells-bass","title":"低音提琴独奏","beat":288,"patch":"0:32","channel":4,"lane":"bend"},
+      {"id":"bells-brushes","title":"贝斯与刷鼓","beat":352,"patch":"128:40","channel":9,"lane":"velocity"},
+      {"id":"bells-trade","title":"单簧管与吉他接力","beat":416,"patch":"0:71","channel":0,"lane":"expression"},
+      {"id":"bells-return","title":"合奏再现","beat":448,"patch":"0:0","channel":3,"lane":"velocity"}
     ]
   },
   {
