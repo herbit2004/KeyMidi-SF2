@@ -400,6 +400,7 @@ function updateHead(at=s.beat,now=performance.now()){
   const ppq=s.p.ppq,map=s.clock,total=s.playbackEnd;
   const ending=s.running && !s.recording && !s.cycling;
   const b=ending?Math.min(at,Math.max(0,total-1e-8)):at;
+  roll.scoreEditor?.follow(b);
   const tick=Math.round(b*ppq);
   const posInfo=map.locate((ending?Math.max(0,Math.min(tick,Math.ceil(total*ppq-1e-8)-1)):tick)/ppq);
   Arrangement.follow(b,false,now);RecordUI.badge();updateSection(b);ReferenceTrack.head(b);ExchangePlus.follow(b);
@@ -873,6 +874,11 @@ async function importFile(file,opts=null){
       return await importBanks([file],opts);
     }else if(ext==='zip'){
       await Portable.importZip(file);
+    }else if(['xml','musicxml','mxl'].includes(ext)){
+      const {project,warnings}=await MusicXML.open(file,title);
+      if(s.recording)return;
+      loadProject(project,null,warnings);
+      ScoreEditor.show(true);
     }else if(ext==='json'){
       const raw=JSON.parse(await file.text());
       await LocalProjects.openRaw(raw,{title});
@@ -880,7 +886,7 @@ async function importFile(file,opts=null){
       const {project,warnings,source}=Midi.read(await file.arrayBuffer(),title);
       if(project.smf?.sequence)return ExchangePlus.sequences(project,warnings,true);
       loadProject(project,null,warnings,MidiCheck.remember({},source,warnings));
-    }else throw Error('请选择音色、参考音频、JSON、MIDI 或工程 ZIP');
+    }else throw Error('请选择音色、参考音频、JSON、MIDI、MusicXML 或工程 ZIP');
   }catch(err){
     const message='导入失败 · '+err.message;
     if(dialog.open && $('regionInfo'))$('regionInfo').textContent=message;
@@ -953,6 +959,7 @@ $('project').onclick=()=>{
     ['段落与片段…',()=>Sections.open()],
     ...ExchangePlus.menu(),
     '导出文件',
+    ['导出 MusicXML…',()=>ScoreEditor.exportDialog(),'.musicxml · .mxl'],
     ['MIDI 导出设置…',()=>midiExport(),'编号 · 通道'],['导出音频…',()=>Bounce.open(),'WAV · ZIP'],
     null,['自定义快捷键…',()=>Shortcuts.open()],['使用说明与快捷键',()=>$('help').click()]
   ]);
@@ -1011,6 +1018,7 @@ function noteTools(el,beat=s.beat){
     ['音符处理…',()=>Compose.open(),'量化 · 力度 · 琶音'],
     ['条件筛选…',()=>selectEditor(),'声部 · 异常'],
     FeelUI.grooveEntry(),FeelUI.phraseEntry(),
+    [roll.scoreEditor?.visible?'收起五线谱':'五线谱…',()=>ScoreEditor.show(!ScoreEditor.visible),'MusicXML'],
     [roll.parts.on?'返回叠加卷帘':'分轨卷帘',()=>Arrangement.parts(!roll.parts.on),'分行编辑'],
     ['多轨片段视图',()=>Arrangement.open(true),'拖拽与拼接'],
     ['段落与片段…',()=>Sections.open(),'编排'],
@@ -1071,6 +1079,7 @@ function editMenu(el,beat=s.beat){
     ['条件筛选…',()=>selectEditor(),'声部 · 异常'],
     ['音符工具',()=>noteTools(el,beat),'剪辑与渐变'],
     '视图与编排',
+    [roll.scoreEditor?.visible?'收起五线谱':'五线谱…',()=>ScoreEditor.show(!ScoreEditor.visible),'MusicXML'],
     [roll.parts.on?'返回叠加卷帘':'分轨卷帘',()=>Arrangement.parts(!roll.parts.on),'分行编辑'],
     ['多轨片段视图',()=>Arrangement.open(true),'拖拽与拼接'],
     ['段落与片段…',()=>Sections.open(),'编排'],

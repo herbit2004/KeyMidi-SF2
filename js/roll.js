@@ -254,6 +254,7 @@ class PianoRoll {
       this.bars();
     }
     this.cursor();
+    this.scoreEditor?.sync();
   }
   canScroll(){
     return this.s.running && !this.down && !Motion.sizing() && !Motion.docking() &&

@@ -173,6 +173,7 @@ function installMenus(){
       action(quick,'导出 MIDI',()=>{close();download(true);},'.mid');
       action(quick,'MIDI 导出设置…',()=>{close();midiExport();},'通道');
       action(quick,'导出单轨 MIDI',()=>{close();download(true,0);},'格式 0');
+      action(quick,'导出 MusicXML…',()=>{close();ScoreEditor.exportDialog();},'.musicxml · .mxl');
       action(quick,'导出音频…',()=>{close();Bounce.open();},'WAV · ZIP');
     }
     sync();I18n.prepare(quick);quick.hidden=false;

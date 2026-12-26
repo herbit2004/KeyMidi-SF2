@@ -164,6 +164,11 @@ const Project = (() => {
         try{if(!t.chordPart.style)throw Error();tr.chordPart=chordEngine().settings(t.chordPart);}
         catch{throw Error('和弦伴奏参数有误');}
       }
+      if(t.clefs!=null){
+        if(!Array.isArray(t.clefs)||!t.clefs.length||t.clefs.length>2||t.clefs.some(c=>!['G','F','C','percussion'].includes(c)))
+          throw Error('谱号有误');
+        tr.clefs=t.clefs.slice();
+      }
       Object.assign(tr,events.normalize(t,number));
       if (/^#[0-9a-f]{6}$/i.test(t.color)) tr.color=t.color;
       const parseNote=n=>{
@@ -173,6 +178,23 @@ const Project = (() => {
         const extras={};
         if(n.stroke!=null){
           try{extras.stroke=tech().stroke(n.stroke);}catch{throw Error('鼓点设置有误');}
+        }
+        if(n.notation!=null){
+          const q=n.notation,out={};
+          if(q.voice!=null)out.voice=String(q.voice).slice(0,24);
+          if(q.staff!=null)out.staff=number(q.staff,1,2,'谱表',true);
+          if(q.step && /^[CDEFGAB]$/.test(q.step)){
+            out.step=q.step;out.octave=number(q.octave,-1,10,'谱面八度',true);
+            out.alter=number(q.alter??0,-2,2,'临时记号',true);
+          }
+          if(['whole','half','quarter','eighth','16th','32nd','64th','128th','256th'].includes(q.type))out.type=q.type;
+          if(q.dots)out.dots=number(q.dots,1,3,'附点',true);
+          if(q.actual && q.normal){
+            out.actual=number(q.actual,1,256,'连音',true);
+            out.normal=number(q.normal,1,256,'连音',true);
+          }
+          for(const flag of ['courtesy','grace','slurStart','slurStop','staccato','accent','tenuto','fermata'])if(q[flag])out[flag]=true;
+          if(Object.keys(out).length)extras.notation=out;
         }
         if(n.onOrder!=null)extras.onOrder=events.parseOrder(n.onOrder,number);
         if(n.offOrder!=null)extras.offOrder=events.parseOrder(n.offOrder,number);

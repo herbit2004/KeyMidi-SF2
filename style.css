@@ -3512,3 +3512,114 @@ dialog.lyricSheet{background:#202229;width:min(570px,95vw)}
 @media(prefers-reduced-motion:reduce){
   #lyricFollow button,#lyricsEditor button,#sequenceList button{animation:none;transition:none}
 }
+
+/* Staff notation shares the editor with the piano roll. Preserve the roll's
+   coordinate system when the score is closed or temporarily enlarged. */
+#staffSurface{position:absolute;inset:0;min-width:0;min-height:0}
+#rollPane{--staff-h:min(66%,clamp(132px,45%,282px))}
+#rollPane.staffOn #staffSurface{top:var(--staff-h)}
+#staffPanel{
+  position:absolute;z-index:5;inset:0 0 auto;height:var(--staff-h);min-height:0;container:staffBox / inline-size;
+  display:flex;flex-direction:column;background:#17181d;color:var(--ink);overflow:hidden;border-bottom:1px solid var(--rim)
+}
+#rollPane #staffPanel[hidden].railLeaving{display:flex!important}
+#staffPanel.staffSolo{height:100%;z-index:12}
+#staffTools{
+  display:flex;align-items:center;flex:none;gap:2px;min-width:0;height:41px;padding:4px 8px;background:#202229;
+  box-shadow:0 1px 0 #ffffff07;z-index:1
+}
+#staffTools button{height:33px;width:33px;padding:0;min-width:0;color:#c7cad6}
+#staffTools button:hover{color:white}
+#staffTools button.on{color:var(--staff);background:color-mix(in srgb,var(--staff) 15%,transparent)}
+#staffTools button:is(:focus-visible,:hover),#staffForm :focus-visible{outline-color:var(--staff)}
+#staffTools #staffTrack{display:block;width:auto;flex:0 1 auto;max-width:32%;padding:0 9px;font-weight:500;font-size:13px;color:var(--staff);
+  overflow:hidden;text-overflow:ellipsis;text-align:left}
+#staffTrack:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:8px;vertical-align:1px}
+#staffTools #staffBar,#staffTools #staffValue{
+  width:auto;min-width:47px;padding:0 7px;font:500 11px var(--mono);background:#16171b;color:var(--ink);overflow:hidden
+}
+#staffTools #staffValue{min-width:55px;color:var(--staff)}
+#staffTools :is(#staffValue,#staffBar):hover{background:#30323b}
+#staffPrev svg{transform:rotate(180deg)}
+#staffViewport{position:relative;min-height:0;flex:1;overflow:auto;outline:none;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff2e transparent}
+#staffViewport:focus-visible{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--staff) 44%,transparent)}
+#staffSvg{display:block;max-width:none;overflow:visible;cursor:crosshair;touch-action:pan-x pan-y}
+#staffPanel.pencil #staffSvg,#staffSvg .staffNote{touch-action:none}
+#staffCursor{position:absolute;left:0;top:0;width:1.5px;background:var(--cyan);pointer-events:none;opacity:.85;will-change:transform}
+#staffCursor:before{content:'';position:absolute;top:0;left:-3px;border-inline:4px solid transparent;border-top:5px solid var(--cyan)}
+#staffReadout{position:absolute;bottom:7px;right:11px;padding:5px 9px;border-radius:6px;pointer-events:none;
+  color:var(--staff);background:#101114e8;font:500 11px var(--mono)}
+#staffSvg .staffUnder{color:#aeb4c5}
+#staffSvg .staffRule,#staffSvg .staffBar,#staffSvg .staffLedger{stroke:#5c6071;stroke-width:.8;fill:none}
+#staffSvg .staffBar{stroke:#80869a;stroke-width:1}
+#staffSvg .staffLedger{stroke:#a7adbd;stroke-width:1}
+#staffSvg text{fill:currentColor;text-anchor:middle;font:500 10px var(--mono);user-select:none}
+#staffSvg .staffMeter{font:bold 16px Georgia,'Times New Roman',serif}
+#staffSvg .staffTempo,#staffSvg .staffNumber{fill:#a3a8bc;text-anchor:start;font-size:10px}
+#staffSvg .staffTempo{font:11px system-ui,sans-serif}
+#staffSvg .staffHarmony{fill:var(--staff);font:600 11px system-ui,sans-serif}
+#staffSvg .staffInk,#staffSvg .staffNote{color:var(--staff)}
+#staffSvg path:not(.staffFill,.staffRule,.staffBar,.staffLedger){stroke:currentColor;fill:none;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round}
+#staffSvg path.staffBeam{stroke-width:2.8;stroke-linecap:butt}
+#staffSvg path.staffClef,#staffSvg path.staffCross{stroke-width:2}
+#staffSvg path.staffFlag{stroke-width:2.25}
+#staffSvg path.staffStem{stroke-width:1.3}
+#staffSvg path.staffTie{stroke-width:1.3;opacity:.85}
+#staffSvg .staffFill{fill:currentColor}
+#staffSvg .staffHollow{fill:#17181d;stroke:currentColor;stroke-width:2}
+#staffSvg .staffOctave{font-size:8px}
+#staffSvg .staffHalo{fill:currentColor;opacity:0;transition:opacity .13s ease}
+#staffSvg .staffNote{cursor:grab;outline:none}
+#staffSvg .staffNote:active{cursor:grabbing}
+#staffSvg .staffNote.muted{opacity:.43}
+#staffSvg .staffNote:is(:hover,[aria-selected=true]){color:#fff}
+#staffSvg .staffNote:hover .staffHalo{opacity:.12}
+#staffSvg .staffNote[aria-selected=true] .staffHalo{fill:var(--staff);opacity:.4;stroke:var(--staff);stroke-width:1.5}
+#dialog.staffDialog{width:min(442px,96vw);overflow:hidden;background:#202229;padding:0;transition-property:opacity,scale,translate,overlay}
+#dialog.staffDialog[open]{display:flex;flex-direction:column}
+#dialog.staffDialog .dialogTitle{flex:none;padding:15px 18px 10px;margin:0}
+#staffForm{min-height:0;display:flex;flex-direction:column}
+#staffFields{min-height:0;overflow:auto;overscroll-behavior:contain;padding:3px 18px 15px;scrollbar-width:thin;max-height:calc(90dvh - 122px)}
+#staffFoot{margin:0;gap:7px;flex:none;padding:10px 16px 13px;background:#1b1c22;border-top:1px solid #ffffff0d}
+#staffFoot button{padding:0 13px;height:34px}
+#staffFoot #staffRemove{padding:0;width:34px;color:var(--red)}
+#staffForm .staffSub{display:flex;align-items:center;gap:14px;height:35px;padding:0 11px;font:500 12px var(--mono);background:#17181d;border-radius:9px}
+#staffForm .staffSub b{color:var(--staff);flex:none}
+#staffForm .staffSub span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;flex:1}
+.staffFormGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 13px;margin:12px 0}
+#staffForm label{margin:0;color:#c5c8d3;font-size:12px}
+#staffForm .staffFormGrid label{display:grid;gap:4px;grid-template-columns:minmax(0,1fr);min-width:0}
+#staffForm .staffFormGrid :is(input,select){width:100%;max-width:none;min-width:0;height:34px;padding-inline:8px;background:#17181d;border-radius:7px;color:var(--ink)}
+#staffForm .staffFormGrid input{font:13px var(--mono)}
+.staffMarks{display:flex;flex-wrap:wrap;gap:2px 15px}
+#staffForm .staffMarks label{height:32px;gap:5px;cursor:pointer}
+#staffForm .staffMarks input{margin:0;width:15px;height:15px;accent-color:var(--staff)}
+#staffError{color:var(--red);font-size:12px;line-height:1.5}
+#staffSummary{color:var(--staff);font:500 12px var(--mono)}
+@container staffBox (max-width:520px){
+  #staffTools #staffTrack{display:none}
+  #staffTools{padding-inline:4px}
+}
+@container staffBox (max-width:380px){
+  #staffTools #staffFull{display:none}
+  #staffTools button{width:32px}
+  #staffTools #staffBar{min-width:32px;padding:0 4px}
+  #staffTools #staffValue{min-width:43px;padding:0 4px}
+}
+@container staffBox (max-width:302px){
+  #staffTools #staffValue{display:none}
+  #staffTools{gap:0}
+}
+@container staffBox (max-width:237px){
+  #staffTools #staffEdit{display:none}
+}
+@container staffBox (max-width:201px){
+  #staffTools #staffBar{display:none}
+}
+@media(max-width:370px){
+  #staffFields{padding-inline:13px}
+  #staffFoot{padding-inline:11px}
+  #dialog.staffDialog .dialogTitle{padding-inline:13px}
+  .staffFormGrid{gap:8px}
+}
+@media(prefers-reduced-motion:reduce){#staffSvg .staffHalo{transition:none}}
