@@ -1,5 +1,8 @@
 'use strict';
 const icons = {
+  folder:'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18',
+  chain:'M9.5 14.5 14.5 9.5M7.6 11.4l-2 2a4 4 0 0 0 5.7 5.7l2.2-2.2M10.5 7.1l2.2-2.2a4 4 0 0 1 5.7 5.7l-2 2',
+  unchain:'m7 11-2 2a4 4 0 0 0 6 6l2-2m-2-10 2-2a4 4 0 0 1 6 6l-2 2M3 3l18 18',
   history:'M3 11a9 9 0 1 1 3 8m-3-9V4m0 6h6m3-3v5l3 2',
   archive:'M4 8v12h16V8M3 4h18v4H3ZM9 12h6',
   flag:'M5 21V3m0 1h14l-3 5 3 5H5',

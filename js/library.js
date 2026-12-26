@@ -122,7 +122,7 @@ function selectPreset(mode,index,font,p){
   audio.font=font;
   s.commit();
   roll.focusTrack(s.current);
-  requestAnimationFrame(()=>$('tracks').children[s.active]?.scrollIntoView({block:'nearest'}));
+  requestAnimationFrame(()=>$('tracks').children[s.trackView.lines.get(s.current)]?.scrollIntoView({block:'nearest'}));
 }
 
 // Cache the static zones separately from the crosshair. Pointer movement

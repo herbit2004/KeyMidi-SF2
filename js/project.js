@@ -1,6 +1,8 @@
 'use strict';
 
 const Project = (() => {
+  const folders=typeof module!=='undefined'?require('./track-folders'):TrackFolders;
+  const links=typeof module!=='undefined'?require('./clip-links'):ClipLinks;
   const takes=typeof module!=='undefined'?require('./takes'):TakeBank;
   const events=typeof module!=='undefined'?require('./events'):MidiEvents;
   // Stable KEYS-MIDI ids. Program numbers are zero based, also for drums.
@@ -87,13 +89,15 @@ const Project = (() => {
     // Legacy imports can carry an initial FF 59 event and a placeholder C.
     // The last valid signature at beat zero is the one MIDI export preserves.
     for(const m of p.meta||[])if(m.beat===0)p.key=events.signature(m)||p.key;
-    const segments=values=>{
+    const segments=(values,linked=false)=>{
       if(values==null)return [];
       if(!Array.isArray(values))throw Error('片段列表有误');
       return values.map(item=>{
         const start=number(item.start,0,1e7,'片段起点');
         const end=number(item.end,start+1/480,1e7,'片段终点');
-        return {start,end,name:String(item.name||'片段').slice(0,56)};
+        const clip={start,end,name:String(item.name||'片段').slice(0,56)};
+        if(linked && links.valid(item.link))clip.link=item.link;
+        return clip;
       });
     };
     p.sections=segments(obj.sections);
@@ -101,6 +105,7 @@ const Project = (() => {
       const start=number(obj.range.start,0,1e7,'循环起点'),end=number(obj.range.end,start,1e7,'循环终点');
       if(end-start>=1/16)p.range={start,end};
     }
+    const folderIds=folders.parse(p,obj.folders,number);
     if(obj.tracks.length) p.tracks=obj.tracks.map((t,i)=>{
       if(!Array.isArray(t.notes) || typeof t.instrument!=='string') throw Error('第 '+(i+1)+' 轨格式错误');
       const id=t.instrument;
@@ -110,6 +115,10 @@ const Project = (() => {
         visible:t.visible!==false, mute:!!t.mute,solo:!!t.solo});
       for(const [k,[label,lo,hi,def,,factor]] of Object.entries(mix))
         tr[k]=number(t[k]??def,lo,hi,label,factor===1);
+      if(t.folder!=null){
+        if(!folderIds.has(t.folder))throw Error('找不到对应的轨道组');
+        tr.folder=t.folder;
+      }
       if(t.fontId){
         if(typeof t.fontId!=='string'|| !/^[a-zA-Z0-9._:-]{1,100}$/.test(t.fontId))throw Error('音色库标识有误');
         tr.fontId=t.fontId;
@@ -127,7 +136,7 @@ const Project = (() => {
       if(t.independentDrum&&patch.startsWith('128:'))tr.independentDrum=true;
       if(t.midiSource!=null)tr.midiSource=number(t.midiSource,0,65534,'MIDI 原轨号',true);
       if(t.midiEnd!=null)tr.midiEnd=number(t.midiEnd,0,1e7,'MIDI 轨尾');
-      tr.clips=segments(t.clips);
+      tr.clips=segments(t.clips,true);
       Object.assign(tr,events.normalize(t,number));
       if (/^#[0-9a-f]{6}$/i.test(t.color)) tr.color=t.color;
       const parseNote=n=>{
@@ -149,6 +158,7 @@ const Project = (() => {
     });
     if(obj.layers && p.tracks.some(t=>t.zone))p.layers=true;
     events.compile(p);
+    links.sync(p);
     return p;
   }
   function json(p,font,fx,indent=2) {
@@ -158,6 +168,6 @@ const Project = (() => {
   const unit=p=>4/p.denominator;
   const bar=p=>(p.beatsPerMeasure||4)*unit(p);
   const clock=events.clock;
-  return {clock,events,toneFields,baseZone,keyLayers,accepts,mix,mixDefaults,pitch,library,alias,legacy,keys,colors,colorFor,noteName,create,track,parse,json,unit,bar};
+  return {clock,events,folders,toneFields,baseZone,keyLayers,accepts,mix,mixDefaults,pitch,library,alias,legacy,keys,colors,colorFor,noteName,create,track,parse,json,unit,bar};
 })();
 if(typeof module!=='undefined') module.exports=Project;

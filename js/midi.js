@@ -128,8 +128,8 @@ const Midi = (() => {
   // lossless by default and never alter automation, notes or history in place.
   function exchange(p,{mix=false,audible=false}={}){
     const selected=p.tracks.filter(hasData);
-    const solo=p.tracks.some(t=>t.solo && t.visible);
-    const included=t=>!audible || t.visible && !t.mute && t.level>0 && (!solo||t.solo);
+    const buses=Project.folders.mix(p);
+    const included=t=>!audible || buses.audible(t);
     const keep=audible?selected.filter(included):selected;
     const controls=sharedEvents(keep,selected);
     const tracks=keep.map(t=>({...t,events:controls.get(t).slice()}));
@@ -148,7 +148,7 @@ const Midi = (() => {
       const t=group[0];
       if(group.length>1)warnings.add('同一通道上的各轨共享音色和控制器');
       if(!mix)continue;
-      if(group.some(x=>['level','pan','roomSend','chorusSend'].some(k=>x[k]!==t[k])))throw Error(
+      if(group.some(x=>buses.level(x)!==buses.level(t)||['pan','roomSend','chorusSend'].some(k=>x[k]!==t[k])))throw Error(
         '第 '+(t.channel+1)+' 通道有不同的混音设置。请先分配独立通道，或保留原始事件。');
       for(const x of group){
         const shift=n=>{
@@ -164,7 +164,7 @@ const Midi = (() => {
       const controls=new Map();
       // GM implementations ordinarily square volume, so scale the controller
       // by the square root of the linear gain. Send amounts are approximations.
-      if(t.level!==1)controls.set(7,[127,v=>v*Math.sqrt(t.level)]);
+      if(buses.level(t)!==1)controls.set(7,[127,v=>v*Math.sqrt(buses.level(t))]);
       if(t.pan)controls.set(10,[64,v=>v+t.pan*(t.pan<0?64:63)]);
       if(t.roomSend)controls.set(91,[0,v=>v+127*t.roomSend]);
       if(t.chorusSend)controls.set(93,[0,v=>v+127*t.chorusSend]);

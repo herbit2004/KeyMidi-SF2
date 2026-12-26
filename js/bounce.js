@@ -54,6 +54,7 @@ const Bounce=(()=>{
         rows:t?rows.filter(r=>r.t===t):rows};
     });
     return {clock,crop,frames,start,end,rate,bits,mono,normalize,fx,jobs,missing,offset,estimate,
+      folders:p.folders?.map(g=>({...g}))||[],tracks,
       output,mode,seconds:output/rate,title:clean(p.title),session,automation:session.automation,
       bus:{...session.audio.fx},banks:new Map(session.audio.banks),font:session.audio.font,builtin:session.audio.builtin};
   }
@@ -65,6 +66,7 @@ const Bounce=(()=>{
     engine.effects=p.fx;
     engine.fx={...p.bus};
     if(!p.fx){engine.fx.echo=engine.fx.room=0;}
+    if(p.folders?.length)engine.bindGroups(p.tracks,p.folders);
     engine.start();
     const seconds=p.clock.seconds;
     let cursor=0,queued=0,silent=0,stamp=performance.now();

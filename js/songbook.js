@@ -112,8 +112,8 @@ const Songbook=(()=>{
       const task=cacheRef.get(name);
       try{
         const data=decode(entry,await task);
-        const solo=data.project.tracks.some(t=>t.visible && t.solo);
-        if(!data.project.tracks.some(t=>t.visible && !t.mute && t.level>0 && (!solo||t.solo) && t.notes.some(n=>!n.muted && n.velocity>0)))throw Error('工程没有可试听的音符');
+        const mix=Project.folders.mix(data.project);
+        if(!data.project.tracks.some(t=>mix.audible(t) && t.notes.some(n=>!n.muted && n.velocity>0)))throw Error('工程没有可试听的音符');
         return data;
       }catch(err){if(cacheRef.get(name)===task)cacheRef.delete(name);throw err;}
     }

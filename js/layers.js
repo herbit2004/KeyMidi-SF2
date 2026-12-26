@@ -54,8 +54,8 @@ const Layers=(()=>{
       $('layerTitle').style.color=current.t.color;
       for(const k of ['low','high','min','max'])$('layer'+k[0].toUpperCase()+k.slice(1)).value=range[k];
       const n=staged.filter(d=>d.enabled).length;
-      const solo=staged.some(d=>d.t.visible && d.t.solo);
-      const missing=staged.filter(d=>d.enabled && (!d.t.visible || d.t.mute || d.t.level===0 || (solo && !d.t.solo))).length;
+      const mix=Project.folders.mix(s.p);
+      const missing=staged.filter(d=>d.enabled && !mix.audible(d.t)).length;
       $('layerInfo').textContent=use.checked?n+' 轨参与'+(missing?'，其中 '+missing+' 轨被静音或隐藏':''):'仅演奏当前音轨';
       $('layerApply').disabled=use.checked && !n;
       for(const d of staged){

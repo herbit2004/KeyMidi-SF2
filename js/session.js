@@ -1,6 +1,7 @@
 'use strict';
 
 // Beat positions always refer to quarter notes, even for a non-quarter meter.
+const LinkedData=typeof module!=='undefined'?require('./clip-links'):ClipLinks;
 const RecordingData=typeof module!=='undefined'?require('./takes'):TakeBank;
 class Session {
   constructor(audio, change, notify, project=Project.create()) {
@@ -8,7 +9,7 @@ class Session {
     this.change=change;
     this.notify=notify;
     this.p=project;
-    this.documentRef={};
+    this.documentRef={};this.foldByDocument=new WeakMap();
     this.active=0;
     this.selected=new Set();
     this.linkExpression=false;
@@ -35,6 +36,7 @@ class Session {
     this.velocity=100;
     this.undoList=[];
     this.redoList=[];
+    this.linkState=LinkedData.sync(this.p).state;
     this.refresh();
     this.last=this.snapshot();
   }
@@ -71,8 +73,34 @@ class Session {
     this.timeline.set(t,idx);
     return idx;
   }
+  get collapsedFolders(){
+    if(!this.foldByDocument.has(this.documentRef)){
+      const ids=this.readFolds?.(this.p)||[];
+      this.foldByDocument.set(this.documentRef,new Set(ids));
+    }
+    return this.foldByDocument.get(this.documentRef);
+  }
+  setFolderFold(id,fold,notify=true){
+    if(this.recording||!this.p.folders?.some(g=>g.id===id)||this.collapsedFolders.has(id)===fold)return false;
+    if(fold)this.collapsedFolders.add(id);else this.collapsedFolders.delete(id);
+    this.trackView=Project.folders.layout(this.p,this.collapsedFolders);
+    this.saveFold?.(id,fold);
+    if(fold)this.limitSelection();
+    if(notify)this.change('track');
+    return true;
+  }
+  limitSelection(){
+    if(this.inParts?.())for(const n of this.selected)if(!this.trackView.position.has(this.owners.get(n)))this.selected.delete(n);
+  }
+  refreshTracks(){
+    // An external channel can add its first track while recording. Update
+    // only the visible mapping and gates until the take is actually closed.
+    this.trackView=Project.folders.layout(this.p,this.collapsedFolders);
+    this.folderMix=Project.folders.mix(this.p);
+  }
   refresh(){
-    this.audio.syncMix?.(this.p.tracks);
+    this.refreshTracks();
+    this.audio.syncMix?.(this.p.tracks,this.p.folders||[]);
     this.timing=Project.clock(this.p);
     this.automation=Project.events.compile(this.p);
     this.length=this.automation.end;
@@ -86,6 +114,7 @@ class Session {
       if(t.notes.length>=384)this.indexTrack(t);
     }
     for (const n of this.selected) if (!this.owners.get(n)?.visible) this.selected.delete(n);
+    this.limitSelection();
   }
   visibleNotes(t,from,to){
     const idx=this.timeline.get(t);
@@ -95,9 +124,20 @@ class Session {
     for(let i=idx.items.length;i<t.notes.length;i++)visible.push(t.notes[i]);
     return visible;
   }
-  audible(t) {return t.visible && !t.mute && t.level>0 && (t.solo || !this.p.tracks.some(x=>x.solo&&x.visible));}
+  audible(t) {
+    if(this.p.folders?.length)return this.folderMix.audible(t);
+    return t.visible && !t.mute && t.level>0 && (t.solo || !this.p.tracks.some(x=>x.solo&&x.visible));
+  }
   snapshot(){ return {data:JSON.stringify(this.p),active:this.active,documentRef:this.documentRef}; }
-  commit(group='',velocityOnly=group==='velocity'){
+  commit(group='',velocityOnly=group==='velocity',source='edit'){
+    // Mirror once, before building indexes and the undo snapshot. Live
+    // recording is isolated until stop closes every pedal and held key.
+    if(!this.recording){
+      const links=LinkedData.sync(this.p,this.linkState,{isolate:source==='record'||source==='time',velocityOnly});
+      this.linkState=links.state;
+      if(links.structural)velocityOnly=false;
+      if(links.detached)this.notify(source==='record'?'录制触及的片段已独立，其他副本保留':'关联冲突已解除，各处编辑均已保留');
+    }
     if(!velocityOnly)this.refresh();
     const now=performance.now(), snap=this.snapshot();
     if(snap.data===this.last.data && snap.documentRef===this.last.documentRef){
@@ -136,6 +176,7 @@ class Session {
     this.p=JSON.parse(this.last.data);this.documentRef=this.last.documentRef;this.controls.clear();
     if(JSON.stringify(this.p.range)!==JSON.stringify(prevRange))this.loop=!!this.p.range;
     this.active=this.last.active;
+    this.linkState=LinkedData.sync(this.p).state;
     this.lastGroup='';
     this.selected.clear();
     this.refresh();
@@ -154,12 +195,14 @@ class Session {
   }
   choose(index,clear=true){
     this.active=index;
+    if(this.current?.folder)this.setFolderFold(this.current.folder,false,false);
     if(clear)this.selected.clear();
     if(!this.recording)this.last.active=index;
     this.change('track');
   }
   selectAll(){
-    this.selected=new Set(this.p.tracks.filter(t=>t.visible).flatMap(t=>t.notes));
+    const visible=this.inParts?.()?this.trackView.tracks:this.p.tracks;
+    this.selected=new Set(visible.filter(t=>t.visible).flatMap(t=>t.notes));
     this.change('selection');
   }
   quantize(value,force=false){
@@ -227,6 +270,7 @@ class Session {
           target=parts.includes(tracks[index])?tracks[index]:parts[0];
         }
         if(!target){target=Project.track(patch,tracks.length,{fontId,fontName});tracks.push(target);}
+        if(target.folder && this.inParts?.())this.setFolderFold(target.folder,false,false);
         destinations.set(origin,target);
       }
       const n={...note,startTime:note.startTime+offset,endTime:note.endTime+offset};
@@ -243,6 +287,7 @@ class Session {
     for(const n of moved)t.notes.push(n);
     this.selected=new Set(moved);
     this.active=this.p.tracks.indexOf(t);
+    if(t.folder)this.setFolderFold(t.folder,false,false);
     this.commit();
   }
   followExpression(saved,duplicate=false){
@@ -341,8 +386,9 @@ class Session {
   layerTargets(pitch,velocity=this.velocity){
     const layers=Project.keyLayers(this.p);
     if(!layers.length)return [this.current];
-    const solo=this.p.tracks.some(t=>t.visible && t.solo);
-    return layers.filter(t=>t.visible && !t.mute && t.level>0 && (!solo || t.solo) &&
+    const mix=this.p.folders?.length?this.folderMix:null;
+    const solo=!mix && this.p.tracks.some(t=>t.visible && t.solo);
+    return layers.filter(t=>(mix?mix.audible(t):t.visible && !t.mute && t.level>0 && (!solo || t.solo)) &&
       (pitch==null || Project.accepts(t.zone,pitch,velocity)));
   }
   noteOn(id,pitch,velocity=this.velocity,track){
@@ -650,7 +696,7 @@ class Session {
         this.recordMode='overdub';
       }
       for(const t of this.p.tracks)t.events.sort(Project.events.compare);
-      this.commit();
+      this.commit('',false,'record');
       if(results)this.onTakes?.(results,mode);
     }
     this.change('transport');

@@ -158,7 +158,7 @@ const SelectPlus=(()=>{
       if(kind==='extract'||kind==='copy'){
         if(!targets.has(source)){
           const clone=P.track(source.patch,p.tracks.length+targets.size);
-          for(const k of ['instrument','fontId','fontName','mute','solo',...Object.keys(P.mix)]){
+          for(const k of ['instrument','fontId','fontName','mute','solo','folder',...Object.keys(P.mix)]){
             if(source[k]!=null)clone[k]=source[k];
           }
           if(source.tone)clone.tone={...source.tone};

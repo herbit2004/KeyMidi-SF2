@@ -497,7 +497,7 @@ function render(){
     $('redo').disabled=!s.redoList.length;
   }
   if(full || transport || velocity){
-    Mixer.sync();Arrangement.sync();
+    FolderUI.sync();Mixer.sync();Arrangement.sync();
   }
   if(full || transport || dirty.has('startup')){
     const queued=Catalog.queued;
@@ -616,14 +616,18 @@ function refreshLights(force=false){
   const tracks=s.p.tracks.map(t=>sounding.has(t)?1:0).join('');
   if(lastPlay!==tracks){
     lastPlay=tracks;
-    $$('#tracks .track').forEach((el,i)=>el.classList.toggle('playing',tracks[i]==='1'));
+    $$('#tracks .track').forEach((el,i)=>{
+      const row=s.trackView.rows[i];
+      el.classList.toggle('playing',row?.members?row.members.some(t=>sounding.has(t)):sounding.has(row?.t));
+    });
   }
 }
 function linkHover(pitch,track){
   if(pitch===hoverPitch && track===hoverTrack)return;
   hoverPitch=pitch;hoverTrack=track;
   for(const el of $$('#keyboard .key'))el.classList.toggle('linked',+el.dataset.pitch===pitch);
-  $$('#tracks .track').forEach((el,i)=>el.classList.toggle('linked',s.p.tracks[i]===track));
+  const line=track && s.trackView.lines.get(track);
+  $$('#tracks .track').forEach((el,i)=>el.classList.toggle('linked',line===i));
 }
 let trackHintTimer, trackDrag=null;
 function clearTrackHint(){
@@ -655,7 +659,7 @@ function renderTracks(selectionOnly=false){
   const box=$('tracks'), scroll=box.scrollTop;
   // Retain the pointed or focused node while switching instruments. Its
   // buttons, playing indicator and colour transitions can finish in place.
-  if(selectionOnly && box.children.length===s.p.tracks.length &&
+  if(selectionOnly && !s.p.folders?.length && box.children.length===s.p.tracks.length &&
     s.p.tracks.every((t,i)=>box.children[i].sourceTrack===t)){
     for(const el of box.children){
       const selected=el.sourceTrack===s.current;
@@ -670,13 +674,19 @@ function renderTracks(selectionOnly=false){
     }
     return;
   }
+  const order=s.trackView.rows.map(r=>r.folder?'g'+r.folder.id:'t'+r.index+(r.t.folder||'')).join('/');
+  if(box.documentRef===s.documentRef && box.order!==order && (box.grouped || s.p.folders?.length))
+    Motion.trackChange(box,Arrangement.visible()?$('clipCanvas'):roll.parts.on?$('roll'):null);
+  box.documentRef=s.documentRef;box.order=order;box.grouped=!!s.p.folders?.length;
   box.replaceChildren();
-  s.p.tracks.forEach((t,i)=>{
-    const el=document.createElement('div');
+  s.trackView.rows.forEach(row=>{
+    if(row.folder){box.append(FolderUI.header(row));return;}
+    const {t,index:i}=row,el=document.createElement('div');
     el.dataset.index=i;el.sourceTrack=t;
     el.className='track'+(t===s.current?' current':'')+(t.visible?'':' invisible');
     el.style.setProperty('--track',t.color);
     el.classList.toggle('unlinked',!!needsBank(t));
+    el.classList.toggle('folderMember',!!t.folder);
     el.innerHTML='<button class="trackIcon" data-track="visible" aria-label="点击显隐 · 右键仅显示此轨 · 拖至键盘选用">'+icon(patchIcon(t.patch))+'</button><div class="trackDetails">'+
       '<button class="trackName" translate="no" title="'+esc(displayTone(t.patch,t)+' · '+I18n.t('选择本轨，再点更换整轨音色'))+'">'+esc(displayTrackName(t))+'</button>'+
       '<div class="row"><button data-track="mute" title="静音">M</button><button data-track="solo" title="独奏">S</button>'+
@@ -725,6 +735,7 @@ function trackMenu(el,i){
     ['混音台',()=>{s.choose(i);Mixer.open(true);}],
     ['分区与音色…',()=>Layers.open(track),track.zone && s.p.layers?'已启用':'叠奏'],
     '音轨设置',
+    ...FolderUI.trackActions(track),
     ['鼓组步进…',()=>Drums.open(track)],
     ['条件筛选…',()=>selectEditor(track)],
     ['导出本轨 MIDI…',()=>midiExport('current',track)],
@@ -743,6 +754,7 @@ function trackMenu(el,i){
     ['选中此轨音符',()=>{track.visible=true;s.choose(i);s.selected=new Set(track.notes);s.commit();}],
     ['复制音轨',()=>{
       const clone=structuredClone(track);
+      for(const mark of clone.clips)delete mark.link;
       clone.channel=null;delete clone.midiSource;
       if(track.channel!=null)clone.events=structuredClone(s.automation.lanes.get(track).events);
       s.p.tracks.splice(i+1,0,clone);s.active=i+1;s.selected.clear();s.commit();
@@ -808,7 +820,7 @@ function queueDraft(){
 }
 function storeDraft(){
   if(s.recording || savedDraft)return;
-  const blank=!s.owners.size && !s.p.layers && !s.p.sections.length &&
+  const blank=!s.owners.size && !s.p.layers && !s.p.folders?.length && !s.p.sections.length &&
     !s.p.tracks.some(t=>t.events.length||t.takes?.length||t.clips.length||t.tone) &&
     !s.p.markers.length && !s.p.tempos.length && !s.p.meters.length;
   if(blank && !s.documentRef.work && !s.documentRef.draft)return;
@@ -1458,10 +1470,10 @@ function startTrackDrag(e,track,el){
     // the ensuing click, even if it arrives in a later event loop turn.
     if(evt.type==='keydown')el.dataset.cancelled='yes';
     setTimeout(()=>delete el.dataset.dragged,0);
-    if(evt.type!=='pointerup' || !el.isConnected || !s.p.tracks.includes(track)){roll.draw();return;}
+    if(s.recording || evt.type!=='pointerup' || !el.isConnected || !s.p.tracks.includes(track)){roll.draw();return;}
     if(zone==='list' && target!==origin){
       const current=s.current;
-      s.p.tracks.splice(target,0,...s.p.tracks.splice(origin,1));
+      if(!Project.folders.move(s.p,track,s.trackView.rows[target],s.trackView))return;
       s.active=s.p.tracks.indexOf(current);s.commit();
     }else if(zone==='play'){
       s.choose(s.p.tracks.indexOf(track));

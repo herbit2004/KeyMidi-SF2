@@ -106,6 +106,9 @@ const GlobalTime=(()=>{
       for(const e of t.events)owners.set(e,t);
       t.events=[];
     }
+    // Repeating an unchanged continuous value at a splice creates a synthetic
+    // controller inside a neighbouring linked clip. Leave its content intact.
+    const prior=new Map(),continuous=new Set([1,7,10,11,91,93]);
     const pedal=new Map(),important=new Set([0,32,6,38,96,97,98,99,100,101]);
     for(const e of group.events){
       const t=owners.get(e);
@@ -113,12 +116,13 @@ const GlobalTime=(()=>{
       if(e.beat<a){
         t.events.push(e);
         if(e.type==='cc'){
-          if(e.number===121)pedal.clear();
+          if(e.number===121){pedal.clear();prior.clear();}
+          if(continuous.has(e.number))prior.set(e.number,e);
           if([64,66,69].includes(e.number))pedal.set(e.number,e);
         }
       }else if(!insert && e.beat<z){
         if(e.type==='cc' && [120,123].includes(e.number))continue;
-        if(e.type==='cc' && e.number===121)joins.clear();
+        if(e.type==='cc' && e.number===121){joins.clear();prior.clear();}
         else if(e.type!=='program' && (e.type!=='cc'||!important.has(e.number))){
           const k=e.type+':'+(e.number??'');
           if(joins.has(k))pending[joins.get(k)]=null;
@@ -135,7 +139,11 @@ const GlobalTime=(()=>{
         pending.push(e);
       }
     }
-    const k=insert?z:a,carry=pending.filter(Boolean);
+    const k=insert?z:a,carry=pending.filter(e=>{
+      if(!e)return false;
+      const prev=!insert&&e.type==='cc'&&prior.get(e.number);
+      return !prev||e.value!==prev.value||e.midi2!=null||prev.midi2!=null;
+    });
     if(carry.length && (!bounded || k<bounded.end)){
       // Re-rank only this one simultaneous group. Orders must fit uint32.
       const ties=[];
@@ -176,8 +184,8 @@ const GlobalTime=(()=>{
     const p=typeof structuredClone==='function'?structuredClone(source):JSON.parse(JSON.stringify(source));
     const stats={moved:0,removed:0,crossing:0};
     const oldDuration=P.clock(p).seconds(d.start);
-    const links=typeof ClipLinks!=='undefined'?ClipLinks:null;
-    links?.beforeTimeEdit(p,d.start,d.insert?undefined:d.end);
+    const links=local?require('./clip-links'):ClipLinks;
+    links.beforeTimeEdit(p,d.start,d.insert?undefined:d.end);
     conductor(p,d);
     for(const g of R.groups(p,new Set(p.tracks))){
       for(const t of g.parts){notes(t,d,stats);takes(t,d);}

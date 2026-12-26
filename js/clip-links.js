@@ -1,0 +1,315 @@
+'use strict';
+
+// A link is only a relationship between equal-length, explicitly marked
+// windows. Each member owns real notes and MIDI events. The transient state
+// records the last common content, never a second editable source of truth.
+const ClipLinks=(()=>{
+  const E=typeof module!=='undefined'?require('./events'):MidiEvents;
+  const eps=1e-8,limit=1e7,maxCopies=250000;
+  const valid=id=>typeof id==='string' && /^[A-Za-z0-9_-]{1,64}$/.test(id);
+  const same=(a,b)=>Math.abs(a-b)<eps;
+  const size=u=>u.end-u.start;
+  const overlaps=(a,b)=>a.start<b.end-eps && b.start<a.end-eps;
+  const pedal=e=>e.type==='cc' && (e.number===64||e.number===66||e.number===67);
+  const lift=e=>pedal(e) && e.value<64;
+  const byBeat=(a,b)=>E.compare(a,b)||Number(lift(b))-Number(lift(a));
+  const byNote=(a,b)=>a.startTime-b.startTime || a.midiNote-b.midiNote || E.keyUp(a)-E.keyUp(b) ||
+    (a.release||0)-(b.release||0) || a.velocity-b.velocity;
+  const byStart=(a,b)=>a.start-b.start;
+  const tick=n=>Math.round(n*1e8);
+  const rank=(stamp,beat)=>E.orderAt(stamp,beat)||0;
+  const shifted=(stamp,delta)=>[Math.max(0,Math.min(limit,stamp[0]+delta)),stamp[1]];
+  let next=0;
+  function fresh(used){
+    let id;
+    do{
+      const unique=globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+      id='KL-'+unique+'-'+(++next).toString(36);
+    }while(used.has(id));
+    used.add(id);return id;
+  }
+  function rekey(incoming,existing=[]){
+    const used=new Set(),renamed=new Map();
+    for(const t of existing)for(const m of t.clips||[])if(m.link)used.add(m.link);
+    for(const t of incoming)for(const m of t.clips||[])if(m.link){
+      if(!renamed.has(m.link))renamed.set(m.link,fresh(used));
+      m.link=renamed.get(m.link);
+    }
+    prune(incoming);
+    return renamed;
+  }
+  function note(n,delta){
+    const copy={...n,startTime:Math.max(0,n.startTime+delta),endTime:n.endTime+delta};
+    if(n.onOrder)copy.onOrder=shifted(n.onOrder,delta);
+    if(n.offOrder)copy.offOrder=shifted(n.offOrder,delta);
+    if(n.midi2)copy.midi2={...n.midi2};
+    if(n.expression)copy.expression={...n.expression,points:n.expression.points.map(e=>{
+      const point={...e};
+      if(e.midiOrder)point.midiOrder=shifted(e.midiOrder,delta);
+      if(e.chased!=null)point.chased=Math.max(0,e.chased+delta);
+      return point;
+    })};
+    return copy;
+  }
+  function event(e,delta){
+    const copy={...e,beat:Math.max(0,e.beat+delta)};
+    if(e.midiOrder)copy.midiOrder=shifted(e.midiOrder,delta);
+    return copy;
+  }
+  function closed(events){
+    const held=new Set();
+    for(const e of events){
+      if(e.type==='cc' && e.number===121){held.clear();continue;}
+      if(!pedal(e))continue;
+      if(!lift(e))held.add(e.number);
+      else if(!held.delete(e.number))return false;
+    }
+    return !held.size;
+  }
+  // A link must not capture a release belonging to an earlier gesture.
+  // Pedal-up at the right edge belongs to the window it closes. All other
+  // points belong to the half-open interval containing their onset.
+  function locate(units,beat,release=false){
+    let lo=0,hi=units.length;
+    const threshold=beat+(release?-eps:eps);
+    while(lo<hi){
+      const mid=(lo+hi)>>>1;
+      if(units[mid].start<=threshold)lo=mid+1;else hi=mid;
+    }
+    const u=units[lo-1];
+    if(!u || (release?beat>u.end+eps:beat>=u.end-eps))return null;
+    return u;
+  }
+  function collect(tracks){
+    const groups=new Map();
+    for(const t of tracks){
+      if(!t.clips?.some(m=>m.link))continue;
+      const units=[];
+      let far;
+      for(const mark of t.clips.slice().sort(byStart)){
+        const u={t,mark,start:mark.start,end:mark.end,notes:[],events:[]};
+        if(far && overlaps(far,u))far.conflict=u.conflict=true;
+        if(!far || far.end<u.end)far=u;
+        if(!mark.link)continue;
+        if(!groups.has(mark.link))groups.set(mark.link,[]);
+        groups.get(mark.link).push(u);units.push(u);
+      }
+      for(const n of t.notes)locate(units,n.startTime)?.notes.push(n);
+      for(const e of t.events)locate(units,e.beat,lift(e))?.events.push(e);
+    }
+    return groups;
+  }
+  // Pedal tails are derived by the channel compiler and can differ when
+  // tracks have different automation. Compare key-up, not that derived tail.
+  function noteData(n,base,velocity=true){
+    return [tick(n.startTime-base),tick(E.keyUp(n)-base),n.midiNote,velocity?n.velocity:0,n.release,!!n.muted,
+      n.choke?tick(n.endTime-base):null,rank(n.onOrder,n.startTime),rank(n.offOrder,E.keyUp(n)),n.midi2,
+      n.expression && [n.expression.range,n.expression.points.map(e=>[e.at,e.type,e.number,e.value,e.midiOrder?.[1]])]];
+  }
+  function signature(u){
+    u.notes.sort(byNote);u.events.sort(byBeat);
+    const notes=JSON.stringify(u.notes.map(n=>noteData(n,u.start)));
+    const events=JSON.stringify(u.events.map(e=>[tick(e.beat-u.start),e.type,e.number,e.value,rank(e.midiOrder,e.beat),e.midi2]));
+    return {duration:size(u),notes,events};
+  }
+  const equal=(a,b)=>same(a.duration,b.duration) && a.notes===b.notes && a.events===b.events;
+  function prune(tracks){
+    const groups=new Map();
+    for(const t of tracks)for(const m of t.clips||[]){
+      if(!m.link)continue;
+      groups.set(m.link,groups.has(m.link)?null:m);
+    }
+    for(const mark of groups.values())if(mark)delete mark.link;
+  }
+  function unlink(tracks,units){
+    const result=[];
+    for(const u of units)if(u.mark?.link){
+      delete u.mark.link;
+      result.push({t:u.t,mark:u.mark});
+    }
+    prune(tracks);
+    return result;
+  }
+  function isolate(tracks,start,end=start){
+    let count=0;
+    // Inserting exactly at a clip boundary translates its placement only.
+    // A cut through the interior changes its content and must be local.
+    const window={start,end};
+    for(const t of tracks)for(const mark of t.clips||[]){
+      if(!mark.link)continue;
+      if(overlaps(mark,window)){delete mark.link;count++;}
+    }
+    return count;
+  }
+  function beforeTimeEdit(p,start,end=start){
+    let count=0;
+    for(const group of collect(p.tracks).values())for(const u of group){
+      const held=u.notes.some(n=>n.startTime<start-eps && E.keyUp(n)>start+eps);
+      if(held || overlaps(u,{start,end})){delete u.mark.link;count++;}
+    }
+    if(count)prune(p.tracks);
+    return count;
+  }
+  function validSelection(rows,units){
+    if(!units.length)throw Error('请先选择片段');
+    const membership=new Map();
+    for(const u of units){
+      if(!membership.has(u.t))membership.set(u.t,new Set(rows.get(u.t)));
+      if(!membership.get(u.t).has(u))throw Error('片段已发生变化，请重新选择');
+      if(u.conflict || size(u)<1/480)throw Error('片段标记有重叠或太短，请先在「段落与片段」调整');
+      if(!closed(u.events.slice().sort(byBeat)) || u.events.some(e=>lift(e)&&same(e.beat,u.start)))
+        throw Error('请先在片段内配对踏板的按下与抬起');
+    }
+  }
+  function plan(rows,source,{to,offset=0,count=1}={}){
+    const units=[...new Set(source)];
+    validSelection(rows,units);
+    let start=Infinity,end=0;
+    for(const u of units){start=Math.min(start,u.start);end=Math.max(end,u.end);}
+    if(to==null)to=end;
+    if(!Number.isInteger(count)||count<1||count>64)throw Error('重复次数须在 1 到 64 之间');
+    if(!Number.isInteger(offset) || !Number.isFinite(to) || to<0 || to+(end-start)*count>limit)
+      throw Error('片段范围无效');
+    const tracks=[...rows.keys()],indexes=new Map(tracks.map((t,i)=>[t,i]));
+    const targets=new Map(),copies=[];
+    let amount=0;
+    for(const u of units){
+      const t=tracks[indexes.get(u.t)+offset];
+      if(!t)throw Error('目标音轨超出范围');
+      if(!targets.has(t))targets.set(t,[]);
+      amount+=count*(u.notes.length+u.events.length+1);
+      if(amount>maxCopies)throw Error('请分批移动或重复片段');
+      let last=u.end;
+      for(const n of u.notes)last=Math.max(last,n.endTime);
+      for(let k=0;k<count;k++){
+        const shift=to-start+(end-start)*k;
+        if(last+shift>limit)throw Error('音符超出工程范围');
+        const copy={u,t,start:Math.max(0,u.start+shift),end:u.end+shift};
+        copies.push(copy);targets.get(t).push(copy);
+      }
+    }
+    for(const [t,targetsHere] of targets){
+      const incoming=new Set(targetsHere);
+      let last=0,inserted=0;
+      for(const c of [...rows.get(t),...targetsHere].sort(byStart)){
+        if(c.start<(incoming.has(c)?last:inserted)-eps)throw Error('目标位置已有片段，原内容已保留');
+        last=Math.max(last,c.end);
+        if(incoming.has(c))inserted=Math.max(inserted,c.end);
+      }
+    }
+    return {units,copies,tracks,start,end,to,until:to+(end-start)*count};
+  }
+  function create(rows,source,opt){
+    // Build and validate all destinations before promoting generated bars
+    // or touching the original notes. Ordinary repeat never enters this path.
+    const {units,copies,tracks}=plan(rows,source,opt);
+    const used=new Set(),ids=new Map(),changes=new Map(),result=[];
+    for(const t of opt?.allTracks||tracks)for(const m of t.clips)if(m.link)used.add(m.link);
+    for(const u of units)ids.set(u,u.mark?.link||fresh(used));
+    function edit(t){
+      if(!changes.has(t))changes.set(t,{notes:[],events:[],clips:[]});
+      return changes.get(t);
+    }
+    for(const {u,t,start,end} of copies){
+      const mark={start,end,name:u.name,link:ids.get(u)},delta=start-u.start;
+      const d=edit(t);
+      d.clips.push(mark);result.push({t,mark});
+      for(const n of u.notes)d.notes.push(note(n,delta));
+      for(const e of u.events)d.events.push(event(e,delta));
+    }
+    for(const u of units){
+      if(u.mark)u.mark.link=ids.get(u);
+      else edit(u.t).clips.push({start:u.start,end:u.end,name:u.name,link:ids.get(u)});
+    }
+    for(const [t,d] of changes){
+      t.clips=t.clips.concat(d.clips).sort(byStart);
+      if(d.notes.length)t.notes=t.notes.concat(d.notes);
+      if(d.events.length)t.events=t.events.concat(d.events).sort(byBeat);
+    }
+    return result;
+  }
+  function canMirrorVelocity(a,b){
+    return a.notes.length===b.notes.length && a.notes.every((n,i)=>
+      JSON.stringify(noteData(n,a.start,false))===JSON.stringify(noteData(b.notes[i],b.start,false)));
+  }
+  function sync(p,previous=null,{isolate=false,velocityOnly=false}={}){
+    const groups=collect(p.tracks),state={project:p,groups:new Map()};
+    const baseline=previous?.project===p?previous.groups:null;
+    const edits=new Map(),report={state,detached:0,mirrored:0,structural:false};
+    let amount=0;
+    function remember(id,units,reference=units[0]){
+      state.groups.set(id,{...reference.data,marks:new WeakSet(units.map(u=>u.mark))});
+    }
+    function edit(t){
+      if(!edits.has(t))edits.set(t,{remove:new Set(),notes:[],events:[],changedNotes:false,changedEvents:false});
+      return edits.get(t);
+    }
+    function detach(u){
+      if(u.mark.link){delete u.mark.link;report.detached++;}
+    }
+    function mirror(source,target){
+      const delta=target.start-source.start;
+      if(source.data.notes!==target.data.notes){
+        if(velocityOnly && canMirrorVelocity(source,target)){
+          // Preserve scheduled note objects and any active note selections.
+          source.notes.forEach((n,i)=>target.notes[i].velocity=n.velocity);
+        }else{
+          const d=edit(target.t);d.changedNotes=true;report.structural=true;
+          for(const n of target.notes)d.remove.add(n);
+          for(const n of source.notes)d.notes.push(note(n,delta));
+        }
+      }
+      if(source.data.events!==target.data.events){
+        const d=edit(target.t);d.changedEvents=true;report.structural=true;
+        for(const e of target.events)d.remove.add(e);
+        for(const e of source.events)d.events.push(event(e,delta));
+      }
+      report.mirrored++;
+    }
+    for(const [id,members] of groups){
+      const base=baseline?.get(id);
+      const good=[];
+      for(const u of members){
+        if(!valid(id) || u.conflict || base && !same(size(u),base.duration)){detach(u);continue;}
+        u.data=signature(u);
+        if(!closed(u.events)){detach(u);continue;}
+        good.push(u);
+      }
+      if(good.length<2){good.forEach(detach);continue;}
+      if(!base){
+        // Imported links are never authority to rewrite divergent material.
+        if(good.some(u=>!equal(good[0].data,u.data)))good.forEach(detach);
+        else remember(id,good);
+        continue;
+      }
+      const changed=good.filter(u=>!equal(base,u.data));
+      if(!changed.length){remember(id,good);continue;}
+      const source=changed[0],targets=good.filter(u=>equal(base,u.data));
+      const cost=targets.length*(source.notes.length+source.events.length+1);
+      let last=0;
+      for(const n of source.notes)last=Math.max(last,n.endTime-source.start);
+      // A foreign track with a colliding ID is never an edit to an
+      // existing linked clip. A newly placed marker can only join a group
+      // when its relative contents already match.
+      if(isolate || amount+cost>maxCopies || changed.some(u=>!base.marks.has(u.mark) || !equal(source.data,u.data)) ||
+          targets.some(u=>u.start+last>limit)){
+        // Preserve every user edit if two copies diverge during one commit,
+        // or recording reaches a member. Untouched siblings can stay linked.
+        changed.forEach(detach);
+        if(targets.length>=2)remember(id,targets);
+        else targets.forEach(detach);
+        continue;
+      }
+      amount+=cost;
+      for(const u of targets)mirror(source,u);
+      remember(id,good,source);
+    }
+    for(const [t,d] of edits){
+      if(d.changedNotes)t.notes=t.notes.filter(n=>!d.remove.has(n)).concat(d.notes);
+      if(d.changedEvents)t.events=t.events.filter(e=>!d.remove.has(e)).concat(d.events).sort(byBeat);
+    }
+    return report;
+  }
+  return {valid,plan,create,unlink,prune,isolate,beforeTimeEdit,rekey,sync,note,event};
+})();
+if(typeof module!=='undefined')module.exports=ClipLinks;

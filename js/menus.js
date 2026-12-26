@@ -266,7 +266,7 @@ function installMenus(){
           }
           s.toTrack(target);
           roll.focusTrack(target);
-          requestAnimationFrame(()=>$('tracks').children[s.active]?.scrollIntoView({block:'nearest'}));
+          requestAnimationFrame(()=>$('tracks').children[s.trackView.lines.get(s.current)]?.scrollIntoView({block:'nearest'}));
         },used.has(identifier)?'✓':id);
         b.style.setProperty('--chip',t.color||Project.colorFor(id));
         b.classList.toggle('chosen',used.has(identifier));

@@ -3,6 +3,7 @@
 // Clip boundaries remain lightweight annotations on the original MIDI arrays.
 // A generated bar is only a view until it is edited. No sidecar note store.
 const Clips=(()=>{
+  const links=typeof module!=='undefined'?require('./clip-links'):ClipLinks;
   const eps=1e-8, min=1/480, limit=1e7;
   const duration=u=>u.end-u.start;
   const inside=(u,b)=>b>=u.start-eps && b<u.end-eps;
@@ -129,6 +130,8 @@ const Clips=(()=>{
     return {notes,events:all};
   }
   function apply(rows,units,op,opt={}){
+    if(op==='link')return links.create(rows,units,opt);
+    if(op==='unlink')return links.unlink(opt.allTracks||[...rows.keys()],units);
     const {delta=0,offset=0,count=1}=opt;
     const selected=new Set(units);
     if(!selected.size && op!=='new')throw Error('请先选择片段');
@@ -146,9 +149,10 @@ const Clips=(()=>{
     const indices=new Map(targets.map((t,i)=>[t,i]));
     const memberships=new Map();
     let amount=0;
-    function put(t,start,end,name,content){
+    function put(t,start,end,name,content,link){
       const c={start,end,name:String(name||'片段').slice(0,56)};
       check(c);
+      if(link)c.link=link;
       const d=edit(t);
       d.add.push(c);result.push({t,mark:c});
       if(!content)return;
@@ -181,7 +185,7 @@ const Clips=(()=>{
           put(u.t,u.start,opt.at,u.name);
           put(u.t,opt.at,u.end,u.name+' · 2');
         }else if(op==='rename'){
-          put(u.t,u.start,u.end,opt.name);
+          put(u.t,u.start,u.end,opt.name,null,u.mark?.link);
         }else if(op==='trim'){
           const {start,end}=opt;
           check(opt);
@@ -197,10 +201,13 @@ const Clips=(()=>{
             const first=u.start+shift;
             const at=first<0 && first>-eps?0:first;
             const by=at-u.start;
-            put(destination,at,u.end+by,u.name,{
+            const link=op==='move' && u.mark?.link;
+            put(destination,at,u.end+by,u.name,link?{
+              notes:u.notes.map(n=>links.note(n,by)),events:u.events.map(e=>links.event(e,by))
+            }:{
               notes:u.notes.map(n=>({...n,startTime:Math.max(at,n.startTime+by),endTime:n.endTime+by})),
               events:u.events.concat(lifts.get(u)||[]).map(e=>({...e,beat:Math.max(at,e.beat+by)}))
-            });
+            },link);
           }
         }
       }
@@ -224,6 +231,7 @@ const Clips=(()=>{
       changes.push({t,notes,events,clips});
     }
     for(const {t,notes,events,clips} of changes)Object.assign(t,{notes,events,clips});
+    if(!copied && units.some(u=>u.mark?.link))links.prune(opt.allTracks||targets);
     return result;
   }
   return {row,inside,apply,bounds,snapshot,duration};

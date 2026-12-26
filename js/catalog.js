@@ -252,9 +252,10 @@ const Catalog=(()=>{
       if(cue>=info.length-.02){cue=0;markCue();}
       const {project}=loaded,rows=[];
       const from=cue;
-      const solo=project.tracks.some(t=>t.solo && t.visible);
+      const mix=Project.folders.mix(project);
+      audio.bindGroups(project.tracks,project.folders||[]);
       for(const t of project.tracks){
-        if(!t.visible || t.mute || !t.level || (solo&&!t.solo))continue;
+        if(!mix.audible(t))continue;
         // Preserve each onset so the sampler can resume its decay and the
         // correct program, even when the preview begins in a pedal tail.
         for(const n of t.notes)if(n.endTime>from)rows.push({t,n});

@@ -441,8 +441,9 @@ class PianoRoll {
     this.stems=[];
     const active=s.current;
     const anySolo=s.p.tracks.some(t=>t.visible&&t.solo);
-    const tracks=s.p.tracks.filter(t=>t.visible && t!==active);
-    if(active.visible)tracks.push(active);
+    const available=parts && s.trackView?s.trackView.tracks:s.p.tracks;
+    const tracks=available.filter(t=>t.visible && t!==active);
+    if(active.visible && available.includes(active))tracks.push(active);
     c.save();c.beginPath();c.rect(g,r,w-g,this.height);c.clip();
     for(const t of tracks) {
       const part=parts?.byTrack.get(t);
@@ -452,7 +453,8 @@ class PianoRoll {
       if(parts && !part?.visible && !showStems)continue;
       const row=part?.row??this.row;
       const fade=this.hotTrack && this.hotTrack!==t;
-      const dim=fade?.32:(t.mute || (anySolo && !t.solo) || t.level===0)?.45:1;
+      const silent=s.p.folders?.length?!s.audible(t):t.mute || (anySolo && !t.solo) || t.level===0;
+      const dim=fade?.32:silent?.45:1;
       const lane=s.automation.lanes.get(t),tone=NoteInk.tint(t.color);
       const focus=t===active && this.lane && ['cc','pressure','poly'].includes(Lanes.active.type)?Lanes.active:undefined;
       const moving=this.down && ['move','left','right'].includes(this.down.type);

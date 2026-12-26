@@ -5,6 +5,7 @@
 const MidiRegion=(()=>{
   const local=typeof module!=='undefined',P=local?require('./project'):Project,E=P.events;
   const M=local?require('./midi'):Midi;
+  const links=local?require('./clip-links'):ClipLinks;
   const eps=1e-8,limit=1e7;
   const copy=obj=>typeof structuredClone==='function'?structuredClone(obj):JSON.parse(JSON.stringify(obj));
   const has=t=>t.notes.some(n=>!n.muted&&n.velocity>0)||t.events.length>0;
@@ -86,6 +87,7 @@ const MidiRegion=(()=>{
     if(!start)for(const name of ['clickClocks','notated32'])if(p[name]!=null)q[name]=p[name];
     if(start>0&&!q.meta.some(m=>!m.beat&&E.signature(m)))q.meta.unshift({type:89,beat:0,data:E.keyBytes(q.key)});
     if(p.chords)q.chords=trimMarks(p.chords,start,end);
+    if(p.folders)q.folders=copy(p.folders);
     return q;
   }
   // Reproduce parameter values, rather than chasing CC6 on its own. RPN and
@@ -300,10 +302,10 @@ const MidiRegion=(()=>{
     }
   }
   function exportParts(p,options={}){
-    const max=duration(p),out=[];
+    const max=duration(p),out=[],mix=P.folders.mix(p);
     for(const t of p.tracks){
       if(!has(t))continue;
-      if(options.audible && (!t.visible||t.mute||t.level<=0||!t.solo&&p.tracks.some(t=>t.solo&&t.visible)))continue;
+      if(options.audible && !mix.audible(t))continue;
       const q=pick(p,[t]);
       q.midiEnd=max;
       q.tracks[0].midiEnd=max;
@@ -400,13 +402,20 @@ const MidiRegion=(()=>{
     const original=source.tracks.filter(t=>selected.has(t));
     const routes=new Map(original.map((t,i)=>[t,mapping.get(src.tracks[i])]));
     const borrowed=groups(source,selected).filter(g=>g.source.some(t=>!selected.has(t)&&t.events.length)).length;
-    return {dest,source,tracks:src.tracks,at,end,tempoPatch,mapping:routes,preview,isolated,renumbered,borrowed,
+    const idsUsed=new Set(src.tracks.map(t=>t.folder));
+    const folders=(src.folders||[]).filter(g=>idsUsed.has(g.id));
+    if(!preview){
+      P.folders.rekey({folders,tracks:src.tracks},dest);
+      links.rekey(src.tracks,dest.tracks);
+    }
+    return {dest,source,tracks:src.tracks,folders,at,end,tempoPatch,mapping:routes,preview,isolated,renumbered,borrowed,
       notes:src.tracks.reduce((a,t)=>a+t.notes.length,0)};
   }
   function apply(s,proposal){
     if(proposal.preview||proposal.dest!==s.p||s.recording)throw Error('工程已变化，请重试');
     const first=s.p.tracks.length;
     if(proposal.tempoPatch)Object.assign(s.p,proposal.tempoPatch);
+    if(proposal.folders.length)(s.p.folders??=[]).push(...proposal.folders);
     for(const t of proposal.tracks)s.p.tracks.push(t);
     s.active=first;s.selected.clear();s.commit();
   }

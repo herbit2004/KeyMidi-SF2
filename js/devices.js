@@ -169,7 +169,7 @@ function midiMessage(event){
         if(ch===9)Object.assign(track,Project.track('128:0',s.active,{channel:ch}));
       }else{
         track=Project.track(ch===9?'128:0':'0:0',s.p.tracks.length,{channel:ch,name:'CH '+(ch+1)});
-        s.p.tracks.push(track);s.change('track');
+        s.p.tracks.push(track);s.refreshTracks?.();s.change('track');
       }
     }
     if(!track)return;

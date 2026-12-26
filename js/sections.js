@@ -3,6 +3,7 @@
 // Sections and clips are named windows into the real tracks. They never
 // replace the user's flat note/event arrays or create linked hidden takes.
 const Sections=(()=>{
+  const links=typeof module!=='undefined'?require('./clip-links'):ClipLinks;
   const list=(p,t)=>t?t.clips:p.sections;
   const tracks=(p,t)=>t?[t]:p.tracks;
   const inside=(clip,b)=>b>=clip.start-1e-8 && b<clip.end-1e-8;
@@ -44,6 +45,11 @@ const Sections=(()=>{
       }
       changes.push({track,notes:newNotes,events:newEvents.sort((a,b)=>a.beat-b.beat)});
     }
+    // This editor merges into existing material. Keep such edits local.
+    const affected=tracks(p,t);
+    if(move)links.isolate(affected,clip.start,clip.end);
+    links.isolate(affected,to,to+duration(clip)*copies);
+    links.prune(p.tracks);
     // Only mutate after validating every target.
     for(const {track,notes,events} of changes){track.notes=notes;track.events=events;}
     if(move){
@@ -190,7 +196,10 @@ const Sections=(()=>{
     $('clipSave').onclick=withClip((c,track)=>{
       const clips=list(p,track);
       const saved=focus||c;
-      if(focus)Object.assign(focus,c);else clips.push(saved);
+      if(focus){
+        if(focus.link && (focus.start!==c.start || focus.end!==c.end))delete focus.link;
+        Object.assign(focus,c);
+      }else clips.push(saved);
       clips.sort((a,b)=>a.start-b.start);s.commit();open(saved,track);
     });
     $('clipDrop').onclick=()=>{

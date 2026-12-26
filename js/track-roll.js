@@ -29,6 +29,7 @@ class TrackRoll {
     r.cancel();r.hover();
     const update=()=>{
       this.on=!!on;
+      if(this.on)r.s.limitSelection?.();
       r.gutter=this.on?this.gutter:r.pianoGutter;
       if(this.on && r.w && r.h)this.focus(r.s.current);
       if(!r.suspended)r.draw();
@@ -73,14 +74,16 @@ class TrackRoll {
     if(s.documentRef!==this.documentRef){
       this.documentRef=s.documentRef;this.reset();
     }
-    if(s.timeline!==this.timeline || r.fold!==this.fold){
+    if(s.timeline!==this.timeline || r.fold!==this.fold || this.view!==s.trackView){
+      this.view=s.trackView;
       this.timeline=s.timeline;this.fold=r.fold;
       this.lastHeight=null;
       const old=this.byTrack;
       this.rows=[];
       this.byTrack=new Map();
-      s.p.tracks.forEach((t,i)=>{
+      (s.trackView?.tracks||s.p.tracks).forEach((t,ordinal)=>{
         if(!t.visible)return;
+        const i=s.trackView?.trackIndex.get(t)??ordinal;
         const part=this.range(t,i,old.get(t));
         this.rows.push(part);this.byTrack.set(t,part);
       });

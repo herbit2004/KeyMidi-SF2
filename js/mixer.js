@@ -104,13 +104,15 @@ const Mixer=(()=>{
     clearMeters();meters.clear();
     const scroll=list.scrollTop;
     list.replaceChildren();
-    shown=s.p.tracks.slice();
-    for(const [i,t] of shown.entries()){
+    shown=s.trackView.rows.map(row=>row.t||row.folder);
+    for(const row of s.trackView.rows){
+      if(row.folder){list.append(FolderUI.strip(row));continue;}
+      const {t}=row;
       const strip=document.createElement('div');
       strip.className='strip';
       strip.innerHTML='<button class="mixName" translate="no"></button><div class="meterTrack"><i></i></div>'+
         '<button class="mixMute" title="静音">M</button><button class="mixSolo" title="独奏">S</button>';
-      strip.querySelector('.mixName').onclick=()=>{s.choose(i);roll.focusTrack(t);};
+      strip.querySelector('.mixName').onclick=()=>{s.choose(s.p.tracks.indexOf(t));roll.focusTrack(t);};
       strip.querySelector('.mixMute').onclick=()=>toggle(t,'mute');
       strip.querySelector('.mixSolo').onclick=()=>toggle(t,'solo');
       strip.append(fader(t,'level'));
@@ -120,7 +122,6 @@ const Mixer=(()=>{
       meters.set(t,{bar:strip.querySelector('i'),last:0});
     }
     list.scrollTop=scroll;
-    $('mixCount').textContent=shown.length+' 轨';
   }
   function inspector(t){
     current=t;display=displayTrackName(t);
@@ -146,12 +147,15 @@ const Mixer=(()=>{
   }
   function sync(){
     if(panel.hidden)return;
-    const rebuild=shown.length!==s.p.tracks.length || shown.some((t,i)=>t!==s.p.tracks[i]);
+    const rows=s.trackView.rows;
+    const rebuild=shown.length!==rows.length || shown.some((t,i)=>t!==(rows[i].t||rows[i].folder));
     const changed=current!==s.current;
     if(rebuild)buildList();
+    $('mixCount').textContent=s.p.tracks.length+' 轨';
     if(changed || display!==displayTrackName(s.current))inspector(s.current);
     for(const [i,t] of shown.entries()){
       const el=list.children[i];
+      if(rows[i].folder){FolderUI.syncStrip(el,rows[i]);continue;}
       el.style.setProperty('--track',t.color);
       el.classList.toggle('selected',t===s.current);
       el.classList.toggle('silent',!s.audible(t));
@@ -165,7 +169,7 @@ const Mixer=(()=>{
     if(changed||rebuild){
       // The drawer can still be outside the viewport. scrollIntoView would
       // also scroll the clipped workspace sideways to chase the selected row.
-      const row=list.children[s.active]?.getBoundingClientRect(),box=list.getBoundingClientRect();
+      const row=list.children[s.trackView.lines.get(s.current)]?.getBoundingClientRect(),box=list.getBoundingClientRect();
       if(row){
         if(row.top<box.top)list.scrollTop+=row.top-box.top;
         else if(row.bottom>box.bottom)list.scrollTop+=row.bottom-box.bottom;

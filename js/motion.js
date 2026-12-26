@@ -311,7 +311,9 @@ const Motion=(()=>{
   function canvasChange(canvas,update){
     const host=canvas.parentElement;
     if(!enabled() || !canvas.width || !host?.clientWidth || !canvas.clientHeight)return update();
-    const width=canvas.clientWidth,height=Math.min(host.clientHeight,canvas.clientHeight);
+    const footer=canvas.id==='clipCanvas'?$('clipFooter').offsetHeight:0;
+    const width=canvas.clientWidth,height=Math.min(host.clientHeight-footer,canvas.clientHeight);
+    if(!width || height<=0)return update();
     const x=canvas.width/width,y=canvas.height/canvas.clientHeight;
     const snap=document.createElement('canvas');
     snap.width=canvas.width;snap.height=Math.round(height*y);
@@ -329,8 +331,27 @@ const Motion=(()=>{
     run(snap,[{opacity:1},{opacity:0}],175,()=>{snap.remove();surfaces.delete(canvas);});
     return result;
   }
+  // Track headers and the canvas underneath have the same row geometry.
+  // Retire only the old, already painted rows. There is never more than
+  // one live set of buttons or a duplicate track ID.
+  function trackChange(box,canvas){
+    if(!enabled() || !box.clientHeight)return;
+    const old=box.parentElement.querySelector('.retiredTracks');
+    if(old)cancel(old);
+    const prior=document.createElement('div'),scroll=box.scrollTop;
+    prior.className='retiredTracks';prior.inert=true;prior.setAttribute('aria-hidden','true');
+    prior.style.top=box.offsetTop+'px';prior.style.height=box.offsetHeight+'px';
+    prior.append(...box.children);
+    box.after(prior);prior.scrollTop=scroll;
+    if(canvas)canvasChange(canvas,()=>{});
+    run(prior,[{opacity:1},{opacity:0}],175,()=>prior.remove());
+  }
   function settleForEditing(){
     cancel($('clipsPane'));
+    for(const el of [$('clipCanvas'),$('roll')]){
+      const old=surfaces.get(el);
+      if(old)cancel(old);
+    }
     // Pointer coordinates must be in the final canvas space for the full drag.
     if(lastPlot)cancel(lastPlot);
     for(const el of active.keys())if(!el.inert && (el.id==='roll' || el.contains($('roll'))))cancel(el);
@@ -347,5 +368,5 @@ const Motion=(()=>{
   });
   reduced.addEventListener('change',finish);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)finish();});
-  return {move,dock,docking,sizing,lane,reveal,replacing,switchPlot,canvasChange,finish,settled,settleForEditing,enabled};
+  return {move,dock,docking,sizing,lane,reveal,replacing,switchPlot,canvasChange,trackChange,finish,settled,settleForEditing,enabled};
 })();

@@ -213,9 +213,20 @@ class Sampler {
     }
     return strip;
   }
+  // Membership is local to this engine. An offline bounce and a catalog
+  // audition can each bind their own track objects without editing the song.
+  bindGroups(tracks,folders){
+    const byId=new Map(folders.map(g=>[g.id,g]));
+    this.folderFor??=new WeakMap();
+    for(const t of tracks){
+      if(byId.has(t.folder))this.folderFor.set(t,byId.get(t.folder));
+      else this.folderFor.delete(t);
+    }
+  }
+  gainFor(t){return (t.level??1)*(this.folderFor?.get(t)?.level??1);}
   route(t,output){
     const c=this.ctx,pan=c.createStereoPanner(),level=c.createGain();
-    pan.pan.value=t.pan??0;level.gain.value=t.level??1;
+    pan.pan.value=t.pan??0;level.gain.value=this.gainFor(t);
     pan.connect(level).connect(output);
     return {pan,level};
   }
@@ -242,15 +253,16 @@ class Sampler {
     if(!strip)return;
     const c=this.ctx;
     // No scheduling work when another unrelated track was edited.
-    if(!init && strip.last && Object.keys(strip.last).every(k=>strip.last[k]===t[k]))return;
-    strip.last={pan:t.pan,level:t.level,echoSend:t.echoSend,roomSend:t.roomSend,chorusSend:t.chorusSend};
+    const level=this.gainFor(t);
+    if(!init && strip.last && Object.keys(strip.last).every(k=>strip.last[k]===(k==='level'?level:t[k])))return;
+    strip.last={pan:t.pan,level,echoSend:t.echoSend,roomSend:t.roomSend,chorusSend:t.chorusSend};
     const set=(param,value)=>{
       if(init)param.value=value;
       else param.setTargetAtTime(value,c.currentTime,.008);
     };
     if(!init)for(const r of [...strip.dry,...strip.midi.values()]){
       if(!r)continue;
-      set(r.pan.pan,t.pan??0);set(r.level.gain,t.level??1);
+      set(r.pan.pan,t.pan??0);set(r.level.gain,level);
     }
     if(!this.effects)return;
     for(const [name,id] of [['roomSend',91],['chorusSend',93],['echoSend',94]]){
@@ -276,7 +288,8 @@ class Sampler {
     }
     return strip.meter;
   }
-  syncMix(tracks){
+  syncMix(tracks,folders){
+    if(folders)this.bindGroups(tracks,folders);
     if(!this.mixers.size)return;
     const keep=new Set(tracks);
     for(const [t,strip] of this.mixers){
@@ -399,7 +412,7 @@ class Sampler {
     const c=this.start();
     const font=this.bankFor(program,track), preset=font?.index.get(program);
     pitch+=track.transpose||0;
-    if (!preset || velocity<=0 || track.level===0) return () => {};
+    if (!preset || velocity<=0 || this.gainFor(track)===0) return () => {};
     const at=Math.max(c.currentTime,when ?? 0);
     const regions=matched ?? font.match(preset,pitch,velocity);
     const brush=font===this.builtin && program==='128:40';
