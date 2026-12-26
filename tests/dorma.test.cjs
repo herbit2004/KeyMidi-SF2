@@ -61,7 +61,12 @@ test('第 291–295 页 · 两次呼唤、三连音、女声跨小节连线与�
   assert.deepEqual(tune(33),[59,64,66,67,66,64,66,62]);
   assert.deepEqual(tune(33).slice(1),tune(12));
   assert.deepEqual(tune(34),[61,62,64,66,67]);
-  assert.equal(tune(35).at(-1),67);
+  // Ricordi p. 295 ends with the orchestral ascent. The standalone
+  // guitar cadence continues that ascent up to the singer's final A.
+  const bass=score.performance().filter(q=>q.voice===2&&q.bar===34);
+  assert.deepEqual(bass.map(q=>[q.note.startTime-126,q.note.midiNote]),[[0,45],[1,47],[2,49],[3,45],[3.5,43]]);
+  assert.deepEqual(tune(35),[69]);
+  assert.equal(tune(35)[0],tune(31)[0]);
 });
 
 test('单把 Drop D 古典吉他 · 六弦逐音互斥、按弦跨度和分声部可编辑性',()=>{
@@ -176,7 +181,12 @@ test('尾和弦 · 先收弦并留足释放时间，再还原 CC11，不在余�
   const p=open(),clock=Project.clock(p),compiled=Project.events.compile(p);
   assert.equal(compiled.end,end);
   const chord=p.tracks.flatMap(t=>t.notes.filter(n=>n.startTime>=130));
-  assert.equal(chord.length,5);
+  chord.sort((a,b)=>a.startTime-b.startTime);
+  assert.deepEqual(chord.map(n=>n.midiNote),[38,45,54,57,62,69]);
+  assert.ok(chord.every((n,i)=>!i||n.startTime>chord[i-1].startTime));
+  assert.ok(chord.slice(0,-1).every(n=>n.velocity<chord.at(-1).velocity));
+  const spread=clock.seconds(chord.at(-1).startTime)-clock.seconds(chord[0].startTime);
+  assert.ok(spread>.15&&spread<.25);
   assert.ok(chord.every(n=>n.endTime===chord[0].endTime));
   for(const t of p.tracks){
     const lane=compiled.lanes.get(t),reset=t.events.at(-1);

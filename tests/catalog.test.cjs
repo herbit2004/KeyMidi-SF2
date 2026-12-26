@@ -72,7 +72,7 @@ test('吉他选段按实际小节打开揉弦、自由速度与轮指力度',()=
   const {row}=Songbook.route(rows,'dorma');
   const {project:p}=Songbook.decode(row,JSON.parse(read(row.file)));
   const clock=Project.clock(p);
-  for(const [id,bar,lane] of [['vibrato',15,'bend'],['finale',29,'tempo'],['tremolo',30,'velocity']]){
+  for(const [id,bar,lane] of [['vibrato',15,'bend'],['finale',29,'tempo'],['tremolo',30,'velocity'],['close',33,'expression']]){
     const {row:owner,spot}=Songbook.route(rows,'dorma-'+id);
     assert.equal(owner,row);
     assert.equal(clock.locate(spot.beat).bar,bar);

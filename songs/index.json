@@ -115,7 +115,8 @@
       {"id":"dorma-echo","title":"远处的女声","beat":82,"patch":"0:24","channel":1,"lane":"expression"},
       {"id":"dorma-bass","title":"低音推进","beat":92,"patch":"0:24","channel":2,"lane":"velocity"},
       {"id":"dorma-finale","title":"黎明的呼唤","beat":108,"patch":"0:24","channel":0,"lane":"tempo"},
-      {"id":"dorma-tremolo","title":"轮指渐强","beat":112,"patch":"0:24","channel":0,"lane":"velocity"}
+      {"id":"dorma-tremolo","title":"轮指渐强","beat":112,"patch":"0:24","channel":0,"lane":"velocity"},
+      {"id":"dorma-close","title":"吉他尾奏","beat":122,"patch":"0:24","channel":0,"lane":"expression"}
     ]
   },
   {
