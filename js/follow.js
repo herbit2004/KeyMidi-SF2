@@ -4,9 +4,29 @@
 // quadratic shoulder joins the stationary camera to constant-speed travel
 // with matching velocity at both ends. Traversing it twice never adds lag.
 class TimelineFollow {
+  static get idleMs(){return 4500;}
+  // The roll and clip editor share one passive activity record. Playback
+  // already calls step() on each frame; browsing never needs its own timer.
+  static observe(host,occupied,clock=()=>performance.now()){
+    const pressed=new Set();
+    const state={at:-Infinity,busy:()=>!!pressed.size || occupied()};
+    const touch=()=>{state.at=clock();};
+    const listen=(name,fn)=>host.addEventListener(name,fn,{capture:true,passive:true});
+    const release=e=>{pressed.delete(e.pointerId);touch();};
+    const reset=()=>{pressed.clear();touch();};
+    listen('pointerdown',e=>{pressed.add(e.pointerId);touch();});
+    listen('pointerup',release);listen('pointercancel',release);
+    // Recover a release outside the window without treating hover as editing.
+    listen('pointermove',e=>{if(pressed.size && !e.buttons && pressed.has(e.pointerId))release(e);});
+    for(const name of ['wheel','input','keydown','keyup','click'])listen(name,touch);
+    host.addEventListener('blur',reset);
+    host.document.addEventListener('visibilitychange',reset);
+    return state;
+  }
   constructor(){this.reset();}
   reset(){
     this.doc=null;this.manual=false;this.rejoin=null;this.last=null;
+    this.idleFrom=0;this.waiting=false;this.indicator=null;
     this.beat=0;this.origin=0;this.span=0;this.seekId=null;this.run=false;this.blocked=false;
   }
   static shoulder(x,w){
@@ -31,14 +51,38 @@ class TimelineFollow {
     const px=Math.min(edge-inset,Math.max(gutter+inset,anchor.x*width));
     return Math.max(0,anchor.beat-(px-gutter)/ppb);
   }
-  hold(s){
+  hold(s,now=performance.now()){
     if(s.running){
       this.doc=s.p;this.run=true;this.manual=true;this.rejoin=null;
       this.seekId=s.viewSeek;this.beat=s.beat;
+      this.idleFrom=now;this.waiting=false;this.indicator=null;
     }
   }
-  resume(left,now){
-    this.manual=false;this.rejoin={left,now};this.origin=0;
+  resume(left,now,automatic=false){
+    this.manual=false;this.rejoin={left,now,automatic};this.origin=0;
+  }
+  browse(left,now,blocked){
+    const active=blocked || this.activity?.busy();
+    const event=this.activity?.at??-Infinity;
+    // Any new input during an automatic pan takes back the current view.
+    if(active || this.waiting || event>this.idleFrom){
+      this.manual=true;this.rejoin=null;
+      this.idleFrom=active||this.waiting?Math.max(now,event):event;
+      this.waiting=!!active;
+    }
+    if(!this.manual)return;
+    const elapsed=Math.max(0,now-this.idleFrom);
+    this.remaining=Math.max(0,1-elapsed/TimelineFollow.idleMs);
+    if(!active && !this.remaining)this.resume(left,now,true);
+  }
+  indicate(button,reduced){
+    if(button.hidden===this.manual)button.hidden=!this.manual;
+    if(!this.manual || reduced)return;
+    // Small, transform-only cue. At most one update per visible pixel.
+    const width=Math.ceil(80*this.remaining);
+    if(width===this.indicator)return;
+    this.indicator=width;
+    button.style.setProperty('--head-remaining',String(width/80));
   }
   step(s,beat,left,span,now,blocked=false,reduced=false){
     if(!Number.isFinite(beat+left+span+now) || span<=0)return left;
@@ -56,12 +100,13 @@ class TimelineFollow {
     this.span=span;this.beat=beat;
     const outside=beat<left-1e-7 || beat>left+span-1e-7;
     const landing=Math.max(0,beat-.38*span);
+    if(this.manual || this.rejoin?.automatic)this.browse(left,now,blocked);
     if(blocked || this.manual){
       this.origin=left;this.last=left;this.rejoin=null;
       return left;
     }
     if(!s.running)return outside && !paused?landing:left;
-    if(released || first || resized || this.last!=null && Math.abs(left-this.last)>.00005){
+    if(!this.rejoin && (released || first || resized || this.last!=null && Math.abs(left-this.last)>.00005)){
       this.origin=outside?0:Math.min(beat,left);
       if(released && !wrap && !seek)this.rejoin={left,now};
       else if(outside || wrap)this.rejoin=null;
@@ -75,7 +120,7 @@ class TimelineFollow {
       // Hold the whole loop in view instead of panning back every pass.
       const fit=Math.max(0,s.endBeat-span*.95);
       goal=Math.max(fit,Math.min(this.origin,Math.max(0,s.beginBeat-span*.05)));
-      if(first && !outside && !wrap && Math.abs(goal-left)>.0001)this.rejoin={left,now};
+      if(!this.rejoin && first && !outside && !wrap && Math.abs(goal-left)>.0001)this.rejoin={left,now};
     }else{
       const travel=TimelineFollow.shoulder(beat-this.origin-.38*span,w);
       const cap=Math.max(0,edge-span*.95-this.origin);

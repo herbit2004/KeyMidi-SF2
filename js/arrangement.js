@@ -4,6 +4,12 @@ const Arrangement=(()=>{
   const panel=$('clipsPane'),canvas=$('clipCanvas'),ctx=canvas.getContext('2d'),rail=$('tracks');
   const status=$('clipStatus'),scroll=$('clipScroll'),head=$('clipHead');
   const camera=new TimelineFollow(),sheet=new TimeSurface(),back=$('returnHead');
+  const layers=document.getElementsByClassName('plotPrevious'),docks=document.getElementsByClassName('dockSliding');
+  camera.activity=roll.camera.activity=TimelineFollow.observe(window,()=>{
+    if(document.hidden || dialog.open || flyouts.visible() || trackDrag || layers.length || docks.length || Motion.sizing())return true;
+    const field=document.activeElement;
+    return field?.isContentEditable || field?.matches('textarea,input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button])');
+  });
   back.onclick=()=>{
     const now=performance.now();
     if(visible())camera.resume(left,now);
@@ -264,8 +270,9 @@ const Arrangement=(()=>{
     if(!visible() || !width || !height)return;
     if(seek)camera.reset();
     if(!manual && !s.recording){back.hidden=true;cursor(b);return;}
-    const next=camera.step(s,b,left,span(),now,!!drag,!Motion.enabled());
-    if(back.hidden===camera.manual)back.hidden=!camera.manual;
+    const reduced=!Motion.enabled();
+    const next=camera.step(s,b,left,span(),now,!!drag,reduced);
+    camera.indicate(back,reduced);
     if((s.running || seek) && !drag && Math.abs(next-left)>1e-7){
       left=next;
       if(s.recording)end=Math.max(end,b+span());

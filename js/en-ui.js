@@ -29,7 +29,7 @@ I18n.add({
   '专注演奏':'Performance mode',
   '演奏视图':'Performance view',
   '回放下落，弹奏上行':'Playback falls toward the keys. Live notes rise.',
-  '回到播放头':'Follow playhead',
+  '回到播放头':'Follow playhead','静置 4.5 秒后自动跟随':'Follows automatically after 4.5 seconds of inactivity',
   '音流':'Note Flow',
   '音符越粗、越亮，力度越强。白线向上或向右弯表示音高升高，音量和表情控制轮廓的收放。淡尾是松键后的踏板延音。展开控制器曲线，当前轨长音内的深色细线显示所选控制器。':'Stronger strikes look thicker and brighter. A white line bending up or right indicates higher pitch. Volume and expression shape the outline. A lighter tail marks pedal sustain after release. In a controller lane, dark lines within longer notes on the current track show the selected controller.',
   '触键流光':'Key glow and particles',

@@ -577,9 +577,9 @@ class PianoRoll {
   }
   follow(beat=this.s.beat,now=performance.now()){
     if(this.suspended || !this.w || !this.h)return;
-    const next=this.camera.step(this.s,beat,this.left,this.visible,now,!!this.down,!Motion.enabled());
-    const resume=document.getElementById('returnHead');
-    if(resume.hidden===this.camera.manual)resume.hidden=!this.camera.manual;
+    const reduced=!Motion.enabled();
+    const next=this.camera.step(this.s,beat,this.left,this.visible,now,!!this.down,reduced);
+    this.camera.indicate(document.getElementById('returnHead'),reduced);
     const changed=Math.abs(next-this.left)>1e-7;
     if(changed)this.left=next;
     if(changed || this.lightDirty){
