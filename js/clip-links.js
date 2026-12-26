@@ -106,10 +106,23 @@ const ClipLinks=(()=>{
       n.choke?tick(n.endTime-base):null,rank(n.onOrder,n.startTime),rank(n.offOrder,E.keyUp(n)),n.midi2,
       n.expression && [n.expression.range,n.expression.points.map(e=>[e.at,e.type,e.number,e.value,e.midiOrder?.[1]])]];
   }
+  const eventData=(e,base)=>[tick(e.beat-base),e.type,e.number,e.value,rank(e.midiOrder,e.beat),e.midi2];
+  // Moving an onset far down the timeline and subtracting that same offset
+  // is not bit-exact. Reuse unchanged target items, preserving their original
+  // positions, same-tick order, object identity and pedal release boundaries.
+  function reuse(source,target,items,data){
+    const slots=new Map();
+    for(let i=items.length-1;i>=0;i--){
+      const key=JSON.stringify(data(items[i],target.start));
+      if(!slots.has(key))slots.set(key,[]);
+      slots.get(key).push(items[i]);
+    }
+    return item=>slots.get(JSON.stringify(data(item,source.start)))?.pop();
+  }
   function signature(u){
     u.notes.sort(byNote);u.events.sort(byBeat);
     const notes=JSON.stringify(u.notes.map(n=>noteData(n,u.start)));
-    const events=JSON.stringify(u.events.map(e=>[tick(e.beat-u.start),e.type,e.number,e.value,rank(e.midiOrder,e.beat),e.midi2]));
+    const events=JSON.stringify(u.events.map(e=>eventData(e,u.start)));
     return {duration:size(u),notes,events};
   }
   const equal=(a,b)=>same(a.duration,b.duration) && a.notes===b.notes && a.events===b.events;
@@ -232,7 +245,7 @@ const ClipLinks=(()=>{
     return a.notes.length===b.notes.length && a.notes.every((n,i)=>
       JSON.stringify(noteData(n,a.start,false))===JSON.stringify(noteData(b.notes[i],b.start,false)));
   }
-  function sync(p,previous=null,{isolate=false,velocityOnly=false}={}){
+  function sync(p,previous=null,{isolate=false}={}){
     const groups=collect(p.tracks),state={project:p,groups:new Map()};
     const baseline=previous?.project===p?previous.groups:null;
     const edits=new Map(),report={state,detached:0,mirrored:0,structural:false};
@@ -250,19 +263,21 @@ const ClipLinks=(()=>{
     function mirror(source,target){
       const delta=target.start-source.start;
       if(source.data.notes!==target.data.notes){
-        if(velocityOnly && canMirrorVelocity(source,target)){
+        if(canMirrorVelocity(source,target)){
           // Preserve scheduled note objects and any active note selections.
           source.notes.forEach((n,i)=>target.notes[i].velocity=n.velocity);
         }else{
           const d=edit(target.t);d.changedNotes=true;report.structural=true;
           for(const n of target.notes)d.remove.add(n);
-          for(const n of source.notes)d.notes.push(note(n,delta));
+          const keep=reuse(source,target,target.notes,noteData);
+          for(const n of source.notes)d.notes.push(keep(n)||note(n,delta));
         }
       }
       if(source.data.events!==target.data.events){
         const d=edit(target.t);d.changedEvents=true;report.structural=true;
         for(const e of target.events)d.remove.add(e);
-        for(const e of source.events)d.events.push(event(e,delta));
+        const keep=reuse(source,target,target.events,eventData);
+        for(const e of source.events)d.events.push(keep(e)||event(e,delta));
       }
       report.mirrored++;
     }

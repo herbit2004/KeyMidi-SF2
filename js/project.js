@@ -101,6 +101,11 @@ const Project = (() => {
       });
     };
     p.sections=segments(obj.sections);
+    const chordEngine=()=>typeof module!=='undefined'?require('./chords'):ChordTrack;
+    if(obj.chords!=null){
+      try{p.chords=chordEngine().parse(obj.chords);}
+      catch{throw Error('和弦标记数据有误');}
+    }
     if(obj.range){
       const start=number(obj.range.start,0,1e7,'循环起点'),end=number(obj.range.end,start,1e7,'循环终点');
       if(end-start>=1/16)p.range={start,end};
@@ -137,6 +142,10 @@ const Project = (() => {
       if(t.midiSource!=null)tr.midiSource=number(t.midiSource,0,65534,'MIDI 原轨号',true);
       if(t.midiEnd!=null)tr.midiEnd=number(t.midiEnd,0,1e7,'MIDI 轨尾');
       tr.clips=segments(t.clips,true);
+      if(t.chordPart!=null){
+        try{if(!t.chordPart.style)throw Error();tr.chordPart=chordEngine().settings(t.chordPart);}
+        catch{throw Error('和弦伴奏参数有误');}
+      }
       Object.assign(tr,events.normalize(t,number));
       if (/^#[0-9a-f]{6}$/i.test(t.color)) tr.color=t.color;
       const parseNote=n=>{

@@ -76,7 +76,7 @@ class PianoRoll {
     return bound((this.w-this.gutter-10)/Math.min(beats,span),3,160);
   }
   get visible(){return (this.w-this.gutter)/this.ppb;}
-  get total(){return Math.max(Math.max(this.s.length,this.s.p.range?.end||0)+Project.bar(this.s.p)*2,this.s.beat+4,this.visible*1.2,32);}
+  get total(){return Math.max(Math.max(this.s.length,this.s.p.range?.end||0,this.s.p.chords?.at(-1)?.end||0)+Project.bar(this.s.p)*2,this.s.beat+4,this.visible*1.2,32);}
   x(beat){return this.gutter+(beat-this.left)*this.ppb;}
   get pitchCount(){return this.pitches?.length||128;}
   y(pitch,track=this.s.current){
@@ -160,7 +160,7 @@ class PianoRoll {
     if(full && this.parts?.on)this.parts.fit();
     this.updatePitches();
     const bar=Project.bar(this.s.p);
-    const span=Math.max(8,Math.ceil(Math.max(this.s.length,this.s.p.range?.end||0)/bar)*bar || 16);
+    const span=Math.max(8,Math.ceil(Math.max(this.s.length,this.s.p.range?.end||0,this.s.p.chords?.at(-1)?.end||0)/bar)*bar || 16);
     this.autoSpan=span;
     this.ppb=full?bound((this.w-this.gutter-10)/span,.001,160):this.autoScale(span);
     let lo=127,hi=0;
@@ -415,7 +415,7 @@ class PianoRoll {
       }
     }
     c.fillStyle='#191a1f';c.fillRect(0,0,w,this.band);
-    c.font='bold 9px ui-monospace,monospace';c.fillStyle='#8c91a7';c.fillText('A–B',g/2,r/2);
+    c.font='bold 9px ui-monospace,monospace';c.fillStyle='#8c91a7';c.fillText('A–B',g/2,this.band/2);
     const range=this.down?.range || s.p.range;
     if(range){
       const a=this.x(range.start),b=this.x(range.end),active=s.loop || this.down?.range;
@@ -472,6 +472,7 @@ class PianoRoll {
       }
     }
     c.restore();
+    this.chordLane?.overlay(this);
     if(this.lane && Lanes.custom())Lanes.draw(this);
     for(const {x,y,n,t} of this.stems){
       if(x<g)continue;
@@ -568,6 +569,8 @@ class PianoRoll {
   }
   cursor(beat=this.s.beat){
     const x=this.x(beat);
+    this.chordLane?.paint();
+    this.chordLane?.follow(beat,x);
     if(this.lane && Lanes.custom())Lanes.follow(this,beat);
     this.head.hidden=x<this.gutter || x>this.w;
     this.head.style.transform='translateX('+x+'px)';
@@ -864,7 +867,7 @@ class PianoRoll {
       if(p.part && p.x<this.gutter && !p.blank)return this.hover(p,null,Project.noteName(p.pitch)+
         (p.part.pitches?' · 点击试听':' · 点击试听 · 滚轮移音域'));
       if(p.blank)return this.hover();
-      this.hover(p,h,h?this.info(h.n,p.beat):this.tool==='pencil'||this.tool==='hold'?Project.noteName(p.pitch)+' · '+(+p.beat.toFixed(2))+' 拍':null);
+      this.hover(p,h,h?this.info(h.n,p.beat)+(this.chordLane?.hint(h,p.beat)||''):this.tool==='pencil'||this.tool==='hold'?Project.noteName(p.pitch)+' · '+(+p.beat.toFixed(2))+' 拍':null);
       return;
     }
     if(d.id!==e.pointerId)return;

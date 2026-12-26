@@ -393,6 +393,8 @@ const MidiRegion=(()=>{
         t.midiSource=idMap.get(t.midiSource);
       }
       if(preview)continue;
+      // Selected-track imports do not replace the destination chord lane.
+      if(t.chordPart)delete t.chordPart;
       t.notes=t.notes.map(n=>mapped(n,map));
       t.events=t.events.map(e=>eventAt(e,map(e.beat)));
       if(t.clips)t.clips=t.clips.map(c=>({...c,start:map(c.start),end:map(c.end)})).filter(c=>c.end-c.start>=1/480);

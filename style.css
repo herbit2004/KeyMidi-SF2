@@ -2662,3 +2662,93 @@ dialog{border-color:#ffffff13;box-shadow:0 18px 70px #0007,0 3px 16px #0003}
   #feelCanvas{height:164px}
   #feelFooter{position:sticky;bottom:-1px;background:#202229;padding-block:6px}
 }
+
+/* The chord ruler shares the time scale and left gutter, never note gestures. */
+#rollSurface{position:absolute;inset:0}
+#rollPane [hidden].railLeaving{display:block!important;position:absolute;pointer-events:none}
+#rollPane.chordOpen #rollSurface{top:34px}
+#chordReveal{position:absolute;left:0;top:14px;min-height:0;height:26px;width:50px;border-radius:5px;padding:0 1px;gap:0;color:#b9bacd;font-size:10px}
+#chordReveal[aria-expanded=true]{color:#d0bfff;background:#b497ff14}
+#chordReveal i svg{width:11px;height:12px}
+#chordReveal[aria-expanded=true] i{transform:rotate(180deg)}
+#chordReveal span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#chordRail{--cg:50px;position:absolute;inset:0 0 auto;height:34px;background:#17181d;border-bottom:1px solid #ffffff0e}
+#chordOptions{position:absolute;top:0;left:0;width:var(--cg);height:33px;color:#c7b8ff;z-index:1}
+#chordMarks{position:absolute;inset:0 0 0 var(--cg);min-width:0;overflow:hidden;touch-action:none;cursor:copy}
+#chordMarks.blank{cursor:pointer}
+#chordMarks.blank:before{content:attr(data-prompt);padding-left:8px;color:#bdb2e5;font-size:11px;line-height:33px;white-space:nowrap}
+#chordMarks .chordMark{position:absolute;inset:1px auto auto 0;height:31px;min-height:31px;max-width:100%;padding:0;gap:9px;
+  background:color-mix(in srgb,var(--root) 13%,#17181d);border-left:2px solid var(--root);color:color-mix(in srgb,var(--root) 56%,white);
+  border-radius:5px;overflow:hidden;text-align:left;justify-content:flex-start;cursor:grab;scale:1;touch-action:none}
+#chordMarks .chordMark.held{cursor:grabbing}
+#chordMarks .chordMark.current{box-shadow:inset 0 -2px var(--root);background:color-mix(in srgb,var(--root) 22%,#17181d)}
+#chordMarks .chordMark:is(.held,:hover,:focus-visible){background:color-mix(in srgb,var(--root) 31%,#17181d);color:white}
+#chordMarks .chordMark:focus-visible{outline-offset:-2px}
+#chordMarks .chordMark.uncertain{border-left-style:dashed;color:#ffc898}
+#chordMarks b{font:650 12px var(--mono);flex:none;margin-left:8px}
+#chordMarks small{font:11px var(--mono);color:#c5c6d3;overflow:hidden;text-overflow:ellipsis}
+#chordNeedle{position:absolute;top:0;bottom:0;left:0;pointer-events:none;width:1.5px;background:#f4e9b5;will-change:transform}
+#dialog.chordDialog{width:min(626px,calc(100vw - 24px));background:#202229;border-color:#ffffff1c;padding:0;overflow:hidden}
+#dialog.chordDialog[open]{display:flex;flex-direction:column;transition-property:opacity,scale,translate,overlay}
+.chordDialog .dialogTitle{padding:13px 18px 12px 21px;border-bottom:1px solid #ffffff0d;margin:0;flex:none}
+.chordDialog h2{font-size:16px}
+#ctBody{min-height:0;min-width:0;max-height:calc(90dvh - 120px);overflow:auto;padding:17px 21px;font-size:12px;overscroll-behavior:contain}
+#ctFoot{margin:0;flex:none;gap:8px;padding:12px 16px;border-top:1px solid #ffffff0d}
+#ctFoot button{font-size:13px;min-height:34px;padding-inline:13px}
+#ctFoot #ctPlay{color:#cebeff}
+#ctFoot #ctRemove{color:#ff9ea2;padding:0 7px}
+#ctBody .ctFields{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;gap:10px 12px}
+#ctBody .ctFields.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+#ctBody .ctFields.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+#ctBody .ctFields label{display:grid;min-width:0;gap:6px;color:#bec0ce}
+#ctBody input:not([type=checkbox]),#ctBody select{background:#17181d;padding:7px 9px;border-color:#ffffff16;min-width:0;width:100%;height:34px;color:var(--ink);text-overflow:ellipsis}
+#ctBody select{cursor:pointer}
+#ctBody input:invalid{border-color:#ee8c89}
+#ctBody #ctSymbol{font:600 14px var(--mono);color:#d5c5ff}
+.ctStrip{display:flex;gap:4px;margin:13px 0;overflow:auto;scrollbar-width:thin}
+.ctStrip button{padding-inline:9px;font:12px var(--mono);color:#c6c9d8;background:#ffffff08}
+.ctStrip button.choice{color:#f4c088}
+.ctStrip button:hover,.ctStrip button.on{color:#dbccff;background:#bfa3ff26}
+#ctTones{display:flex;align-items:center;gap:18px;background:#17181d;border-radius:11px;padding:14px 17px;min-height:90px}
+.ctTone{min-width:0;display:grid;gap:3px}
+.ctTone b{font:600 24px var(--mono);letter-spacing:-.4px;color:#cdbbff;overflow-wrap:anywhere}
+.ctToneNames{min-width:0;display:grid;gap:8px;color:var(--dim)}
+.ctToneNames span{overflow-wrap:anywhere;line-height:1.4}
+.ctToneNames b{margin-left:5px;font:550 13px var(--mono);color:#79ffcd}
+.ctToneNames span+span b{color:#ffaf78}
+#ctStatus{display:block;min-height:19px;color:#b0b4c5;margin-top:12px;font-size:12px;line-height:1.5}
+#ctStatus.warn{color:#ffc38c}
+#ctLinks,.ctSettings{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;margin-top:12px}
+#ctLinks b{font-weight:500;color:var(--dim)}
+#ctBody .ctCheck{display:flex;min-width:0;gap:7px;align-items:center;min-height:33px;cursor:pointer}
+#ctBody .ctCheck input{margin:0;width:15px;height:15px;flex:none}
+#ctBody .ctCheck span{color:var(--part);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ctBody .ctScanHeader{min-height:40px;margin:6px 0;gap:8px}
+#ctCount{color:#cac0ff}
+#ctResults{background:#17181d;padding:4px 12px;border-radius:10px;min-height:213px;line-height:1.6;color:#bfc3d1}
+.ctResult{display:grid;grid-template-columns:1.6fr 1fr minmax(0,1.1fr);align-items:center;gap:10px;min-height:41px}
+.ctResult+.ctResult{border-top:1px solid #ffffff09}
+.ctResult span{font:11px var(--mono);color:#b4b7c9}
+.ctResult b{font:600 14px var(--mono);color:#d3c3ff}
+.ctResult.uncertain b{color:#ffc38c}
+.ctResult span,.ctResult b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#ctBody .ctResult select{height:32px;padding:4px 6px}
+.ctPager{gap:9px;justify-content:center;padding-top:6px;color:#b8bbcc;font:11px var(--mono)}
+.ctPager button{width:34px;font-size:19px}
+#ctPlot{display:block;width:100%;height:clamp(100px,21dvh,175px);margin:14px 0;background:#17181d;border-radius:10px}
+@media(max-width:530px){
+  #ctBody{padding:12px 14px}
+  #ctBody .ctFields,#ctBody .ctFields.three{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  #ctBody .ctFields.three label:last-child{grid-column:1/-1}
+  #ctFoot{padding:10px;gap:4px}
+  #ctFoot button{padding:0 8px;font-size:12px;gap:4px}
+  #ctTones{display:grid;gap:9px;padding:12px}
+  .ctTone b{font-size:20px}
+  #ctResults{padding-inline:7px}
+  .ctResult{grid-template-columns:1.2fr 1fr minmax(0,1.2fr);gap:5px}
+  .ctResult span{font-size:10px}
+  .ctResult b{font-size:12px}
+  #ctBody .ctResult select{font-size:11px}
+}
+@media(max-width:360px){#ctFoot #ctPlay svg{display:none}#ctFoot button{padding-inline:6px}}
+@media(prefers-reduced-motion:no-preference){#chordReveal i{transition:transform .15s ease}}

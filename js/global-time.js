@@ -35,7 +35,13 @@ const GlobalTime=(()=>{
       const r=spans([p.range],d,1/16)[0];
       if(r)p.range=r;else delete p.range;
     }
-    if(p.chords)p.chords=spans(p.chords,d);
+    if(p.chords){
+      // Inserting silence through a long chord leaves a real gap. An explicit
+      // hold is the only mode in which an existing chord spans the insertion.
+      const rows=insert&&!d.hold?p.chords.flatMap(r=>r.start<a && r.end>a?
+        [{...r,end:a},{...r,start:a}]:[r]):p.chords;
+      p.chords=spans(rows,d);
+    }
     if(p.smf?.sysex)p.smf.sysex=shift(p.smf.sysex);
     const time=(rows,names)=>{
       const old=rows.filter(e=>e.beat<a);
@@ -194,6 +200,15 @@ const GlobalTime=(()=>{
     if(p.reference && p.reference.offset>=oldDuration){
       const before=P.clock(source),after=P.clock(p);
       p.reference.offset=after.seconds(d.move(before.beat(p.reference.offset)));
+    }
+    if(p.chords && p.tracks.some(t=>t.chordPart?.linked)){
+      const C=local?require('./chords'):ChordTrack;
+      for(const [i,t] of p.tracks.entries())if(t.chordPart?.linked){
+        // A hand-edited accompaniment is ordinary musical material. Keep
+        // the transformed notes exactly and never regenerate over edits.
+        if(!C.pristine(source,source.tracks[i]))t.chordPart.linked=false;
+        else if(!C.pristine(p,t))t.notes=C.generate(p,p.chords,t.chordPart);
+      }
     }
     const project=P.parse(p);
     return {project,stats};

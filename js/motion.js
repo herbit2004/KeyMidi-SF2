@@ -233,6 +233,27 @@ const Motion=(()=>{
       }
     });
   }
+  // A rail takes space above an editable view. Lay out the final canvas once,
+  // then move it from the edge that was actually painted (also on reversal).
+  function inset(view,panel,change){
+    if(!enabled()||!view.clientWidth){cancel(view);cancel(panel);change();return;}
+    const from=rect(view),prior=rect(panel),origin={transformOrigin:'0 0'};
+    cancel(view);cancel(panel);change();
+    const to=rect(view),next=rect(panel);
+    if(from&&to&&(Math.abs(from.h-to.h)>.1||Math.abs(from.y-to.y)>.1))
+      run(view,[{...origin,transform:delta(from,to)},{...origin,transform:still}],195);
+    if(next){
+      const before=prior?delta(prior,next):'translateY(-8px)';
+      run(panel,[{...origin,opacity:prior?.opacity||0,transform:before},{...origin,opacity:1,transform:still}],175);
+    }else if(prior){
+      panel.inert=true;panel.classList.add('railLeaving');
+      const base=rect(panel);
+      run(panel,[{...origin,opacity:prior.opacity,transform:base?delta(prior,base):still},
+        {...origin,opacity:0,transform:'translateY(-8px)'}],145,()=>{
+          panel.classList.remove('railLeaving');panel.inert=false;
+        });
+    }
+  }
   let lastPlot;
   function lane(roll,update){
     const c=roll.canvas;
@@ -368,5 +389,5 @@ const Motion=(()=>{
   });
   reduced.addEventListener('change',finish);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)finish();});
-  return {move,dock,docking,sizing,lane,reveal,replacing,switchPlot,canvasChange,trackChange,finish,settled,settleForEditing,enabled};
+  return {move,dock,docking,sizing,lane,reveal,replacing,inset,switchPlot,canvasChange,trackChange,finish,settled,settleForEditing,enabled};
 })();

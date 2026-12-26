@@ -757,7 +757,7 @@ function trackMenu(el,i){
     ['复制音轨',()=>{
       const clone=structuredClone(track);
       for(const mark of clone.clips)delete mark.link;
-      clone.channel=null;delete clone.midiSource;
+      clone.channel=null;delete clone.midiSource;delete clone.chordPart;
       if(track.channel!=null)clone.events=structuredClone(s.automation.lanes.get(track).events);
       s.p.tracks.splice(i+1,0,clone);s.active=i+1;s.selected.clear();s.commit();
     }],null,
@@ -1001,6 +1001,7 @@ function noteTools(el,beat=s.beat){
     ['多轨片段视图',()=>Arrangement.open(true),'拖拽与拼接'],
     ['段落与片段…',()=>Sections.open(),'编排'],
     ['插入或删除小节…',()=>BarEditor.open(beat),'所有音轨'],
+    ['和弦轨…',()=>ChordLane.menuAt(el),'分析 · 伴奏'],
     ['鼓组步进…',()=>Drums.open(),s.current.patch.startsWith('128:')?'当前鼓组':'当前音轨'],
     ['调性与音高折叠',()=>Compose.pitchMenu(el),s.key+(roll.fold?' · 折叠':'')],
     '编辑所选音符',
@@ -1058,6 +1059,7 @@ function editMenu(el,beat=s.beat){
     ['多轨片段视图',()=>Arrangement.open(true),'拖拽与拼接'],
     ['段落与片段…',()=>Sections.open(),'编排'],
     ['插入或删除小节…',()=>BarEditor.open(beat),'所有音轨'],
+    ['和弦轨…',()=>ChordLane.menuAt(el),'分析 · 伴奏'],
     ['鼓组步进…',()=>Drums.open(),'当前音轨'],
     '曲线与事件',
     ['控制曲线',()=>Lanes.menu(el),'CC · 弯音'],
