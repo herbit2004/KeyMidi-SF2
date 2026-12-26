@@ -10,7 +10,7 @@ class MidiClock {
   configure(mode='off',port=null){
     if(!['off','send','follow'].includes(mode) || (mode!=='off' && !port))return false;
     if(this.mode===mode && this.port===port)return true;
-    if(this.s.recording && mode!=='off')return false;
+    if((this.s.recording||this.s.practice) && mode!=='off')return false;
     if(this.s.running && !this.s.recording)this.s.stop(false);
     this.halt();this.mode=mode;this.port=port;this.times=[];this.interval=0;
     this.position=this.s.position;this.changed?.();this.s.change?.('transport');

@@ -82,6 +82,10 @@ const Project = (() => {
     p.denominator=[1,2,4,8,16,32,64,128].includes(obj.denominator)?obj.denominator:4;
     if(typeof obj.key==='string' && /^[A-G][#b]?m?$/.test(obj.key))p.key=obj.key;
     p.font=String(obj.font || '');
+    if(obj.reference!=null){
+      const refs=typeof module!=='undefined'?require('./reference-audio').ReferenceAudio:ReferenceAudio;
+      p.reference=refs.parse(obj.reference);
+    }
     if(Array.isArray(obj.meta))p.meta=obj.meta.map(e=>{
       if(![1,2,4,5,89].includes(e.type)||!Array.isArray(e.data)||e.data.length>8192)throw Error('扩展元数据有误');
       return {beat:number(e.beat,0,1e7,'元数据位置'),type:e.type,data:e.data.map(v=>number(v,0,255,'元数据',true))};

@@ -25,7 +25,7 @@ class MidiPort {
       this.messages=Midi.messages(tracks,this.assignment,session.p.tracks).flatMap(({t,events})=>{
         const lane=session.automation?.lanes.get(t);
         if(lane)for(const m of events)if(m.note)m.until=lane.soundingEnd(m.note);
-        return events;
+        return session.practice?events.filter(m=>!session.practice.skip(m.note||m.off)):events;
       });
       this.messages.sort((a,b)=>a.beat-b.beat||a.order-b.order);
     }catch(err){

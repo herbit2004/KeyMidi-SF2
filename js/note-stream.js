@@ -16,6 +16,7 @@ class NoteStream {
     let begin=0,end=Infinity,anchor=s.position,cycle=0,pass=0,origin;
     if(s.running){
       begin=s.beginBeat;end=s.endBeat;anchor=s.anchorBeat;origin=s.origin-now;
+      if(s.practice?.waiting)origin=-map.seconds(s.beat);
       if(s.cycling){cycle=s.cycleSeconds;pass=s.passAt(now);}
     }else{
       if(s.loop){

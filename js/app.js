@@ -397,12 +397,12 @@ function updateHead(at=s.beat,now=performance.now()){
   // A paint can land after the last audio tick but before the scheduler
   // has returned to zero. Do not flash an empty section or an extra bar.
   // Recording and range loops have their own, possibly longer, timelines.
-  const ppq=s.p.ppq,map=s.clock;
+  const ppq=s.p.ppq,map=s.clock,total=s.playbackEnd;
   const ending=s.running && !s.recording && !s.cycling;
-  const b=ending?Math.min(at,Math.max(0,s.length-1e-8)):at;
+  const b=ending?Math.min(at,Math.max(0,total-1e-8)):at;
   const tick=Math.round(b*ppq);
-  const posInfo=map.locate((ending?Math.max(0,Math.min(tick,Math.ceil(s.length*ppq-1e-8)-1)):tick)/ppq);
-  Arrangement.follow(b,false,now);RecordUI.badge();updateSection(b);
+  const posInfo=map.locate((ending?Math.max(0,Math.min(tick,Math.ceil(total*ppq-1e-8)-1)):tick)/ppq);
+  Arrangement.follow(b,false,now);RecordUI.badge();updateSection(b);ReferenceTrack.head(b);
   const pos=pad(posInfo.bar,3)+'.'+pad(posInfo.part)+'.'+pad(posInfo.tick,3);
   const meter=map.meter(b),tempo=map.tempo(b);
   // The editable field owns the score BPM, even while a practice clock runs.
@@ -414,7 +414,7 @@ function updateHead(at=s.beat,now=performance.now()){
     const cs=Math.floor(map.seconds(beat)*100);
     return pad(Math.floor(cs/6000))+':'+pad(Math.floor(cs/100)%60)+'.'+pad(cs%100);
   };
-  const text=time(b)+'  /  '+time(Math.max(s.length,s.recording?b:0));
+  const text=time(b)+'  /  '+time(Math.max(total,s.recording?b:0));
   const stamp=showSeconds?text.split(' ')[0]:pos;
   if(stamp!==lastBar){
     const split=stamp.lastIndexOf('.');
@@ -498,7 +498,7 @@ function render(){
     $('redo').disabled=!s.redoList.length;
   }
   if(full || transport || velocity){
-    FolderUI.sync();Mixer.sync();Arrangement.sync();
+    FolderUI.sync();Mixer.sync();Arrangement.sync();ReferenceTrack.sync();
   }
   if(full || transport || dirty.has('startup')){
     const queued=Catalog.queued;
@@ -512,6 +512,7 @@ function render(){
     $('studio').classList.toggle('recording',s.recording);
     for(const id of ['loop','take','editNotes','home','meter','bpm','add','tone','bank','actions','open','new','catalog','sectionJump'])$(id).disabled=s.recording;
     $('home').disabled=s.recording;
+    if(s.practice)$('loop').disabled=true;
     $('undo').disabled=s.recording || !s.undoList.length;
     $('redo').disabled=s.recording || !s.redoList.length;
   }
@@ -824,7 +825,7 @@ function queueDraft(){
 }
 function storeDraft(){
   if(s.recording || savedDraft)return;
-  const blank=!s.owners.size && !s.p.layers && !s.p.folders?.length && !s.p.sections.length &&
+  const blank=!s.p.reference && !s.owners.size && !s.p.layers && !s.p.folders?.length && !s.p.sections.length &&
     !s.p.tracks.some(t=>t.events.length||t.takes?.length||t.clips.length||t.tone) &&
     !s.p.markers.length && !s.p.tempos.length && !s.p.meters.length;
   if(blank && !s.documentRef.work && !s.documentRef.draft)return;
@@ -866,7 +867,9 @@ async function importFile(file,opts=null){
   if(!file || s.recording)return;
   const ext=file.name.split('.').pop().toLowerCase(), title=file.name.replace(/\.[^.]*$/,'');
   try{
-    if(ext==='sf2'||ext==='sf3'){
+    if(ReferenceAudio.supported(file.name)){
+      return await ReferenceTrack.importFile(file);
+    }else if(ext==='sf2'||ext==='sf3'){
       return await importBanks([file],opts);
     }else if(ext==='json'){
       const raw=JSON.parse(await file.text());
@@ -940,6 +943,7 @@ $('project').onclick=()=>{
     ['打开本地草稿',()=>LocalProjects.recover(true),'',!draft && !LocalProjects.available],
     ['启动时优先恢复草稿',Catalog.toggleResume,Catalog.resume()?'✓':'关'],
     '编曲与标记',
+    ['参考音轨…',ReferenceTrack.open,s.p.reference?'✓':''],
     ...(passages.length?[['跳到段落…',()=>jumpMenu($('project')),presentSection?.name]]:[]),
     ['分区与音色…',()=>Layers.open(),'键盘'],
     ['段落与片段…',()=>Sections.open()],
@@ -968,6 +972,7 @@ function loopMenu(el){
     ['录音版本…',()=>RecordUI.review(),'试听与择优',!s.p.tracks.some(t=>t.takes?.length)],
     ...RecordTools.menu(),
     '循环回放',
+    ['练习模式…',PracticeUI.open,s.practice?'✓':''],
     [s.loop?'关闭循环':'开启循环',()=>$('loop').click(),r?'A–B':'整曲'],
     ['循环选区',loopSelection,'⌘ L',!s.selected.size],
     ['导出循环区间…',()=>midiExport('loop'),'MIDI',!r],
