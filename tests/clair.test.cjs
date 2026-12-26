@@ -210,7 +210,7 @@ test('Clair de lune · 和弦逐次收紧，换踏板时低音继续响',()=>{
   const repeat=notes(right,20).filter(n=>n.midiNote===78).slice(0,4);
   assert.equal(repeat.length,4);
   const [a,b,d]=repeat.slice(1).map((n,i)=>time(n)-time(repeat[i]));
-  assert.ok(a>b+.10&&b>d+.06&&d>.27);
+  assert.ok(a>b+.08&&b>d+.04&&d>.27);
   const [v1,v2,v3,v4]=repeat.map(n=>n.velocity);
   assert.ok(v1>v2+10&&v2<v3&&v3<v4);
   // Only the first two attacks share this damper. The player moves from
@@ -229,6 +229,20 @@ test('Clair de lune · 和弦逐次收紧，换踏板时低音继续响',()=>{
     assert.ok(held.length>0&&held.length<=2,'选择延音时应只按住低音 · '+c.locate(beat).bar);
     assert.ok(held.every(n=>n.endTime>=catches[i+1].beat-1/p.ppq));
   }
+  // Three consecutive pairs. Every octave arrives sooner, then the
+  // four arpeggiated chords give way to a new pulse on bar 27.
+  const length=b=>c.seconds(at(b+1))-c.seconds(at(b));
+  for(let b=20;b<=24;b++){
+    const saved=length(b-1)-length(b);
+    assert.ok(saved>.15&&saved<.4,'渐快失去连续性 · '+b);
+  }
+  for(const b of [19,20,21,22]){
+    for(const x of [0,3,6,9,12,15]){
+      assert.ok(c.tempo(at(b+2,x)).bpm>c.tempo(at(b,x)).bpm,'下次应答要有推动力 · '+b+' / '+x);
+    }
+  }
+  assert.ok(length(25)>length(24)+1&&length(26)>length(25)+.55);
+  assert.ok(length(27)<length(26)-1);
   const pair=b=>c.seconds(at(b+2))-c.seconds(at(b));
   assert.ok(pair(19)>pair(21)+.8&&pair(21)>pair(23)+.6);
 });

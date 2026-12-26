@@ -268,15 +268,15 @@ const tempo={
   16:[1,93, 5,82, 9,60, 12,48, 16,53],
   17:[0,64, 3,71, 6,58, 8,62, 12,92, 16,101],
   18:[1,104, 4,91, 7,66, 9,56, 12,43, 16,50],
-  // Three questions in duplets, each answered by a stream of eighths.
-  // Accelerate from the bass octaves through the repeated chords.
-  // The last reply takes off instead of closing on G-flat.
-  19:[0,54, 5,79, 9,55, 15,74],
-  20:[1,49, 5,74, 8,94, 11,65, 13,57],
-  21:[0,66, 5,89, 9,61, 15,81],
-  22:[1,64, 5,85, 8,99, 11,72, 13,68],
-  23:[0,75, 5,101, 9,70, 15,91],
-  24:[1,81, 7,104, 10,87, 13,101, 16,61],
+  // The ascending bass octaves lead three successive questions and
+  // replies. Each new octave picks up a little sooner. Keep the local
+  // rise and fall but save the breath for the arpeggio in bar 25.
+  19:[0,54, 5,78, 9,54, 15,72],
+  20:[1,54, 5,80, 8,94, 11,69, 13,60],
+  21:[0,64, 5,87, 9,61, 15,80],
+  22:[1,68, 5,87, 8,100, 11,76, 13,69],
+  23:[0,75, 5,99, 9,69, 15,91],
+  24:[1,84, 6,103, 10,91, 14,111, 16,96, 17,75],
   // Four arpeggiated chords form one diminuendo. Let the last octave
   // tip the weight into the opening bass of Un poco mosso.
   25:[0,48, 8,73, 12,59, 16,68],
