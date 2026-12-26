@@ -170,6 +170,12 @@ const GM_NAMES = {
 
   // Sections, markers and preview cues.
   const sections = {
+    '大提琴进入': 'Cello entrance',
+    '高音回旋': 'High register',
+    '渐强与回落': 'Swell and release',
+    '长弓渐强': 'Long bow',
+    '渐慢与留白': 'Slowing phrase',
+    '高八度尾声': 'Octave coda',
     '自由速度': 'Rubato',
     '和弦应答': 'Chord dialogue',
     '左手琶音': 'Left-hand arpeggios',
@@ -582,6 +588,7 @@ const GM_NAMES = {
     // Catalog metadata. The source title, marker and track data stay unchanged.
     '末班渡轮': 'Last Ferry',
     'KeyMidi 原创': 'A KeyMidi original',
+    '天鹅 · 大提琴与钢琴': 'The Swan · Cello & piano',
     '月光 · 钢琴独奏': 'Solo piano · 9/8',
     '今夜无人入睡 · 古典吉他': 'Classical guitar · Drop D',
     '夜航 · 灵魂爵士': 'Night crossing · Soul jazz',

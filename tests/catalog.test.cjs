@@ -31,8 +31,8 @@ test('发布目录与原工程、版本生成器、试听起点、标准 MIDI �
       }
       if(spot.id)assert.equal(Songbook.route(rows,spot.id).spot,spot);
     }
-    if(fs.existsSync(path.join(__dirname,'../js/'+row.id+'.js')) && row.file.endsWith('.json') &&
-       ['rhythm','ferry','james','georgia','st-louis','aint','basin','dorma','clair'].includes(row.id)){
+    if(row.file===row.id+'.json' &&
+       ['rhythm','ferry','james','georgia','st-louis','aint','basin','dorma','clair','swan'].includes(row.id)){
       assert.equal(serialize(require('../js/'+row.id)),read(row.file));
     }
     const original=JSON.stringify(p);

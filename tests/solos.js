@@ -70,18 +70,25 @@ window.workflow=async report=>{
       ctx.fillText=paint;roll.left=left;roll.ppb=ppb;s.seek(0);roll.draw();
     }
   }
-  for(const [id,patch,parts,link,channel,beat] of [
-    ['dorma','0:24',3,'dorma-bass',2,92],['clair','0:0',2,'clair-flow',1,117]
-  ]){
+  const ensemble=new URLSearchParams(parent.location.search).has('ensemble');
+  const scores=ensemble?[
+    ['swan',['0:42','0:0','0:0'],'swan-bow',0,120]
+  ]:[
+    ['dorma',Array(3).fill('0:24'),'dorma-bass',2,92],
+    ['clair',['0:0','0:0'],'clair-flow',1,117]
+  ];
+  for(const [id,patches,link,channel,beat] of scores){
+    const parts=patches.length;
     assert(await Catalog.load(link),'打开 '+link);await frame();
-    assert(s.p.tracks.length===parts && s.p.tracks.every(t=>t.patch===patch && !needsBank(t)),'同乐器声部 '+id);
+    assert(s.p.tracks.length===parts && s.p.tracks.every((t,i)=>t.patch===patches[i] && !needsBank(t)),'各声部音色 '+id);
     assert(s.current.channel===channel && s.beat===beat && roll.lane,'链接应选择该声部和曲线 '+id);
     const original=s.snapshot().data;
     const imported=s.p.tracks.map(t=>stamp(s.p,t));
     const seconds=s.clock.seconds(s.length);
     const sample=s.current.notes.find(n=>n.startTime>=beat);
+    assert(sample,'试听声部没有可编辑音符 '+link);
     s.selected.add(sample);s.copy();
-    sample.velocity=42;s.commit();s.history();
+    sample.velocity=sample.velocity===42?43:42;s.commit();s.history();
     assert(s.snapshot().data===original,'撤销应还原全部乐谱');
     s.paste(s.length+1);
     assert(s.selected.size===1 && s.owners.get([...s.selected][0]).channel===channel,'撤销后粘错同音色声部');
@@ -103,10 +110,17 @@ window.workflow=async report=>{
       await importFile(new File([Midi.write(p,format)],id+'.mid'));
       check('MIDI '+format);
     }
-    report(p.title+' · 选段、同音色声部、修改撤销、粘贴、JSON 和 MIDI 0 / 1 重新导入');
+    report(p.title+' · 选段、声部与预设、修改撤销、粘贴、JSON 和 MIDI 0 / 1 重新导入');
     assert(await Catalog.load(id) && s.beat===0,'重新打开必须从头开始');
-    checkRuler(id==='clair'?225:112);
-    report('密集变速 · 7 档缩放与时间尺悬停、拖动');
+    if(!ensemble){
+      checkRuler(id==='clair'?225:112);
+      report('密集变速 · 7 档缩放与时间尺悬停、拖动');
+    }
+    const stems=Bounce.plan(s,{rate:44100,bits:16,tail:1,mode:'stems'});
+    assert(stems.jobs.length===parts && !stems.missing.length,'声部分轨导出准备 '+id);
+    for(const [i,job] of stems.jobs.entries()){
+      assert(job.rows.length===s.p.tracks[i].notes.length && job.rows.every(r=>r.t===s.p.tracks[i]),'分轨归属 '+id+' '+i);
+    }
     const plan=Bounce.plan(s,{rate:44100,bits:16,tail:1});
     const {buffer,silent}=await Bounce.render(plan,plan.jobs[0],()=>{});
     assert(!silent && Math.abs(buffer.duration-seconds-1)<.001,'SF2 发声与全长');
@@ -121,11 +135,15 @@ window.workflow=async report=>{
       assert(rms>.004,'无声乐段 '+part.name);
       passages.set(s.clock.locate(part.start).bar,rms);
     }
-    assert(levels(buffer,seconds,seconds+.5).peak<.001,'结尾控制器复位出现杂音 '+id);
-    if(id==='clair'){
+    if(!ensemble)assert(levels(buffer,seconds,seconds+.5).peak<.001,'结尾控制器复位出现杂音 '+id);
+    if(id==='swan'){
+      const window=(start,end)=>levels(buffer,s.clock.seconds(start),s.clock.seconds(end)).rms;
+      assert(window(124,125)>window(120.4,121.4)*1.08,'长弓渐强未能穿过钢琴声部');
+      assert(passages.get(21)>passages.get(26)*1.4,'尾声应比长弓段落轻');
+    }else if(id==='clair'){
       assert(levels(buffer,0,.4).peak===0,'谱面开头须留八分休止');
       assert(passages.get(37)>1.8*passages.get(51),'主峰与极弱再现需要动态对比');
-    }else{
+    }else if(id==='dorma'){
       assert(passages.get(29)>1.5*passages.get(22),'吉他高潮应强于远处应答');
       // Assess the actual TimGM mix, including thumb strokes that share
       // the attack window. The quiet strokes must sound below the call.

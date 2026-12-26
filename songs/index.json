@@ -137,5 +137,25 @@
       {"id":"clair-reprise","title":"主题再现","beat":225,"patch":"0:0","channel":1,"lane":"velocity"},
       {"id":"clair-coda","title":"渐慢尾声","beat":310.5,"patch":"0:0","channel":0,"lane":"tempo"}
     ]
+  },
+  {
+    "id": "swan",
+    "file": "swan.json",
+    "title": "Le Cygne",
+    "credit": "Camille Saint-Saëns · 1887",
+    "style": "天鹅 · 大提琴与钢琴",
+    "tags": "圣桑 动物狂欢节 古典 6/4 大提琴 钢琴 弓弦 颤音 琶音 踏板 The Swan Saint Saens Carnival of the Animals cello piano classical bow vibrato arpeggio",
+    "accent": "#eda772",
+    "cue": 0,
+    "spots": [
+      {"id":"swan-entrance","title":"大提琴进入","beat":6,"patch":"0:42","channel":0,"lane":"bend"},
+      {"id":"swan-reply","title":"主题回应","beat":30,"patch":"0:0","channel":1,"lane":"velocity"},
+      {"id":"swan-arc","title":"高音回旋","beat":54,"patch":"0:42","channel":0,"lane":"expression"},
+      {"id":"swan-swell","title":"渐强与回落","beat":78,"patch":"0:42","channel":0,"lane":"bend"},
+      {"id":"swan-reprise","title":"主题再现","beat":102,"patch":"0:0","channel":2,"lane":"pedal"},
+      {"id":"swan-bow","title":"长弓渐强","beat":120,"patch":"0:42","channel":0,"lane":"expression"},
+      {"id":"swan-lento","title":"渐慢与留白","beat":138,"patch":"0:42","channel":0,"lane":"tempo"},
+      {"id":"swan-coda","title":"高八度尾声","beat":150,"patch":"0:0","channel":1,"lane":"velocity"}
+    ]
   }
 ]
