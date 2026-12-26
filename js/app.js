@@ -843,8 +843,7 @@ function loadProject(project,fx=null,notes=[],documentRef={}){
   lastHarmony=[];harmonyState=[];lastHarmonyKey='';
   if(previewChord)previewKeys();
   s.load(project,documentRef);Arrangement.reset();
-  if(fx)for(const [key,,,min,max] of dials)if(Number.isFinite(fx[key]))audio.fx[key]=bound(fx[key],min,max);
-  if(Number.isFinite(fx?.click))audio.fx.click=bound(fx.click,-60,0);
+  audio.fx=MasterMix.load(fx,audio.fx);audio.bypass=false;
   audio.update();updateDials();
   roll.fit();
   if(project.font && project.font!==stock && project.tracks.some(t=>!t.fontId)){
@@ -1344,13 +1343,7 @@ document.addEventListener('keyup',e=>{
 });
 window.addEventListener('blur',()=>{pointerKeys.clear();previewKeys();s.allOff();});
 window.addEventListener('pagehide',()=>{roll.cancel();s.stop(false);s.allOff();storeDraft();});
-const dials=[
-  ['delay','延迟时间','echoControls',.01,1.2,.01,'s'],
-  ['feedback','反馈','echoControls',0,.88,.01,'%'],
-  ['echo','延迟强度','echoControls',0,1,.01,'%'],
-  ['decay','混响衰减','roomControls',.1,6,.05,'s'],
-  ['pre','预延迟','roomControls',0,.2,.001,'ms'],
-  ['room','混响强度','roomControls',0,1,.01,'%'],
+const dials=[...MasterMix.knobs,
   ['volume','主音量','volumeControls',0,1,.01,'%']
 ];
 let tailUpdate;
@@ -1359,8 +1352,14 @@ function updateDials(){
     const v=audio.fx[id],b=$('knob-'+id);
     b.style.setProperty('--value',(v-min)/(max-min));
     b.setAttribute('aria-valuenow',v);
-    b.parentNode.querySelector('output').textContent=(unit==='%'?Math.round(v*100):unit==='ms'?Math.round(v*1000):v.toFixed(2))+unit;
+    const formatted=unit==='%'?Math.round(v*100)+'%':unit==='ms'?Math.round(v*1000)+'ms':
+      unit==='Hz'?(v===0?'Off':v>=1000?+(v/1000).toFixed(2)+'kHz':v+'Hz'):
+      unit==='dB'?(v>0?'+':'')+(+v.toFixed(1))+'dB':unit===':1'?+v.toFixed(1)+':1':v.toFixed(2)+unit;
+    b.setAttribute('aria-valuetext',formatted);
+    const out=b.parentNode.querySelector('output');
+    if(out.textContent!==formatted)out.textContent=formatted;
   }
+  audio.onDials?.();
 }
 function makeDials(){
   let picked;
@@ -1372,7 +1371,7 @@ function makeDials(){
   document.addEventListener('pointerdown',e=>{if(!e.target.closest('.dial'))pick(null);});
   for(const [id,label,group,min,max,step] of dials){
     const el=document.createElement('div');
-    el.className='dial';
+    el.className='dial'+(min===-max?' signed':'');
     el.innerHTML='<div class="knob" id="knob-'+id+'" role="slider" tabindex="0" aria-label="'+label+
       '" aria-valuemin="'+min+'" aria-valuemax="'+max+'"><div></div></div><label>'+label+'</label><output></output>';
     $(group).append(el);
@@ -1384,6 +1383,31 @@ function makeDials(){
       }else audio.update();
       updateDials();
       queueDraft();
+    }
+    if(id!=='volume'){
+      const out=el.querySelector('output'),unit=dials.find(row=>row[0]===id)[6];
+      const factor=unit==='%'?100:unit==='ms'?1000:1;
+      out.title='输入数值';
+      out.onclick=()=>{
+        if(el.querySelector('input'))return;
+        const input=document.createElement('input');
+        input.className='deskValue';input.type='number';input.inputMode='decimal';
+        input.setAttribute('aria-label',b.getAttribute('aria-label'));
+        input.min=min*factor;input.max=max*factor;input.step='any';
+        input.value=+(audio.fx[id]*factor).toFixed(4);
+        let cancel=false;
+        input.onkeydown=e=>{
+          e.stopPropagation();
+          if(e.key==='Enter'||e.key==='Escape'){
+            e.preventDefault();cancel=e.key==='Escape';input.blur();
+          }
+        };
+        input.onblur=()=>{
+          const v=input.valueAsNumber;input.remove();
+          if(!cancel&&Number.isFinite(v))set(v/factor);
+        };
+        el.append(input);input.focus({preventScroll:true});input.select();
+      };
     }
     let drag, moved=false;
     b.title='垂直或水平拖动 · 选中后滚轮调整 · Shift 微调 · 双击重置';
@@ -1403,6 +1427,9 @@ function makeDials(){
     b.onlostpointercapture=()=>drag=null;
     b.ondblclick=()=>set(original);
     b.onkeydown=e=>{
+      if(e.code==='Home'||e.code==='End'){
+        e.preventDefault();e.stopPropagation();set(e.code==='Home'?min:max);return;
+      }
       if(e.code.startsWith('Arrow')){
         e.stopPropagation();e.preventDefault();set(audio.fx[id]+(['ArrowUp','ArrowRight'].includes(e.code)?step:-step));
       }
@@ -1410,7 +1437,7 @@ function makeDials(){
     b.addEventListener('wheel',e=>{
       if(picked!==el)return;
       const legacyStep={delay:.1,feedback:.1,echo:.1,decay:.5,pre:.01,room:.1,volume:.01};
-      e.preventDefault();set(audio.fx[id]-Math.sign(e.deltaY)*(e.shiftKey?step:legacyStep[id]));
+      e.preventDefault();set(audio.fx[id]-Math.sign(e.deltaY)*(e.shiftKey?step:(legacyStep[id]??step)));
     },{passive:false});
   }
   updateDials();

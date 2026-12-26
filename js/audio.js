@@ -192,6 +192,83 @@ function peakGuard(ctx,source){
   return guard;
 }
 
+// Factory scenes use the same parameters for monitoring, saved work and
+// offline mixes. Volume and the metronome belong to the player, not a scene.
+const MasterMix=(()=>{
+  const knobs=[
+    ['delay','延迟时间','echoControls',.01,1.2,.01,'s'],
+    ['feedback','反馈','echoControls',0,.88,.01,'%'],
+    ['echo','延迟强度','echoControls',0,1,.01,'%'],
+    ['decay','混响衰减','roomControls',.1,6,.05,'s'],
+    ['pre','预延迟','roomControls',0,.2,.001,'ms'],
+    ['room','混响强度','roomControls',0,1,.01,'%'],
+    ['cut','低切','bassControls',0,180,1,'Hz'],
+    ['eqLow','低频','bassControls',-12,12,.5,'dB'],
+    ['midHz','中频频点','bassControls',180,4000,10,'Hz'],
+    ['eqMid','中频','trebleControls',-12,12,.5,'dB'],
+    ['eqHigh','高频','trebleControls',-12,12,.5,'dB'],
+    ['width','声场宽度','trebleControls',0,1.5,.01,'%'],
+    ['threshold','阈值','compControls',-48,0,.5,'dB'],
+    ['ratio','压缩比','compControls',1,20,.1,':1'],
+    ['knee','拐点宽度','compControls',0,30,.5,'dB'],
+    ['attack','启动','envControls',.001,.1,.001,'ms'],
+    ['release','释放时间','envControls',.02,1,.005,'ms'],
+    ['trim','补偿增益','envControls',-12,12,.5,'dB']
+  ];
+  const legacy={delay:.22,feedback:.24,echo:0,decay:1.55,pre:.012,room:.12,
+    cut:0,eqLow:0,midHz:360,eqMid:0,eqHigh:0,width:1,
+    threshold:-10,ratio:9,knee:7,attack:.002,release:.16,trim:0};
+  const natural={...legacy,decay:1.65,pre:.019,room:.14,cut:25,eqMid:-.5,eqHigh:-.5,width:1.04,
+    ratio:6,knee:9,attack:.004,release:.18};
+  const scenes={
+    natural,
+    studio:{...natural,decay:.75,pre:.008,room:.05,cut:34,eqLow:.5,eqHigh:1,width:1,ratio:4,attack:.012,release:.14},
+    chamber:{...natural,decay:2.05,pre:.026,room:.16,cut:23,eqMid:-.5,eqHigh:0,width:1.10,threshold:-8,ratio:4,attack:.016,release:.25},
+    late:{...natural,decay:1.05,room:.07,cut:45,eqHigh:-1.5,width:.94,threshold:-18,ratio:5,knee:15,attack:.004,release:.26,trim:-2},
+    legacy
+  };
+  // Old files only stored delay and room. Never inherit EQ from the last song.
+  function load(raw,prev={}){
+    const value=(key,def,min,max)=>Math.max(min,Math.min(max,Number.isFinite(raw?.[key])?raw[key]:def));
+    const scene=raw&&typeof raw==='object'?legacy:natural;
+    const fx={volume:value('volume',prev.volume??.72,0,1),click:value('click',prev.click??-22,-60,0)};
+    for(const [key,,,min,max] of knobs)fx[key]=value(key,scene[key],min,max);
+    return fx;
+  }
+  function build(ctx,master,limiter){
+    const filter=(type,hz,q)=>{
+      const node=ctx.createBiquadFilter();
+      node.type=type;node.frequency.value=hz;
+      if(q!=null)node.Q.value=q;
+      return node;
+    };
+    const cut=filter('highpass',0,-3.01),low=filter('lowshelf',130);
+    const mid=filter('peaking',360,.8),high=filter('highshelf',5700);
+    const split=ctx.createChannelSplitter(2),join=ctx.createChannelMerger(2);
+    master.channelCountMode='explicit';master.channelCount=2;
+    master.connect(cut).connect(low).connect(mid).connect(high).connect(split);
+    // Mid/Side width, with unity centre and an unchanged mono sum.
+    const matrix=[];
+    for(let source=0;source<2;source++)for(let target=0;target<2;target++){
+      const g=ctx.createGain();
+      split.connect(g,source);g.connect(join,0,target);
+      matrix.push([g.gain,source===target?1:-1]);
+    }
+    const makeup=ctx.createGain();
+    join.connect(limiter).connect(makeup);
+    return {cut,low,mid,high,matrix,makeup};
+  }
+  function apply(chain,limiter,f,set){
+    set(chain.cut.frequency,f.cut);
+    set(chain.low.gain,f.eqLow);set(chain.mid.frequency,f.midHz);
+    set(chain.mid.gain,f.eqMid);set(chain.high.gain,f.eqHigh);
+    for(const [gain,sign] of chain.matrix)set(gain,(1+sign*f.width)/2);
+    for(const k of ['threshold','ratio','knee','attack','release'])set(limiter[k],f[k]);
+    set(chain.makeup.gain,10**(f.trim/20));
+  }
+  return {knobs,scenes,load,build,apply};
+})();
+
 class Sampler {
   constructor(createContext=()=>new AudioContext({latencyHint:'interactive'})) {
     this.createContext=createContext;
@@ -199,7 +276,7 @@ class Sampler {
     this.banks=new Map();
     this.effects=true;
     this.mixers=new Map();
-    this.fx = {volume:.72, delay:.22, feedback:.24, echo:0, decay:1.55, pre:.012, room:.12, click:-22};
+    this.fx=MasterMix.load();this.bypass=false;
   }
   localPatch(patch,track){
     // Imported GM/GS/XG variations may not exist in a small starter bank.
@@ -326,13 +403,11 @@ class Sampler {
       const ctx = this.ctx = this.createContext();
       const input = this.input = ctx.createGain(), master = this.master = ctx.createGain();
       const limiter = this.limiter = ctx.createDynamicsCompressor();
-      limiter.threshold.value=-10;
-      limiter.ratio.value=9;
-      limiter.knee.value=7;
-      limiter.attack.value=.002;
-      limiter.release.value=.16;
-      input.connect(master).connect(limiter);
-      peakGuard(ctx,limiter).connect(ctx.destination);
+      this.wet=ctx.createGain();this.wet.connect(master);
+      input.connect(master);
+      this.desk=MasterMix.build(ctx,master,limiter);
+      this.output=peakGuard(ctx,this.desk.makeup);
+      this.output.connect(ctx.destination);
       this.buses = [0,1].map(()=>ctx.createGain());
       this.scopes = this.buses.map(bus=>{
         const scope=ctx.createAnalyser();
@@ -345,12 +420,12 @@ class Sampler {
       this.echo = ctx.createGain();
       this.delay = ctx.createDelay(2);
       this.feedback = ctx.createGain();
-      input.connect(this.delay).connect(this.echo).connect(master);
+      input.connect(this.delay).connect(this.echo).connect(this.wet);
       this.delay.connect(this.feedback).connect(this.delay);
       this.room = ctx.createGain();
       this.pre = ctx.createDelay();
       this.reverb = ctx.createConvolver();
-      input.connect(this.room).connect(this.pre).connect(this.reverb).connect(master);
+      input.connect(this.room).connect(this.pre).connect(this.reverb).connect(this.wet);
       // Additional MIDI sends. These nodes are made on demand.
       this.returns={};
       ctx.addEventListener?.('statechange',()=>{
@@ -364,14 +439,24 @@ class Sampler {
   update(initial=false) {
     const c=this.ctx, f=this.fx;
     if (!c) return;
+    const dry=this.bypass||!this.effects,now=c.currentTime;
+    const set=(param,value)=>{
+      if(initial)param.value=value;
+      else if(this.targets.get(param)!==value){
+        param.cancelScheduledValues(now);param.setTargetAtTime(value,now,.012);
+      }
+      this.targets.set(param,value);
+    };
+    this.targets??=new Map();
+    set(this.wet.gain,dry?0:1);
+    MasterMix.apply(this.desk,this.limiter,dry?MasterMix.scenes.legacy:f,set);
     for (const [param, value] of [[this.master.gain,f.volume*1.65],[this.echo.gain,f.echo],
       [this.delay.delayTime,f.delay],[this.feedback.gain,f.feedback],[this.room.gain,f.room],[this.pre.delayTime,f.pre]]) {
-      if(initial)param.value=value;
-      else param.setTargetAtTime(value,c.currentTime,.012);
+      set(param,value);
     }
     if(this.returns.echoSend){
-      this.returns.echoSend.delayTime.setTargetAtTime(f.delay,c.currentTime,.012);
-      this.returns.echoFeedback.gain.setTargetAtTime(f.feedback,c.currentTime,.012);
+      set(this.returns.echoSend.delayTime,f.delay);
+      set(this.returns.echoFeedback.gain,f.feedback);
     }
     if ((f.room>0 || this.returns.roomSend) && this.decay !== f.decay) {
       this.decay=f.decay;
@@ -397,7 +482,7 @@ class Sampler {
       r.echoSend=ctx.createDelay(2);r.echoSend.delayTime.value=this.fx.delay;
       r.echoFeedback=ctx.createGain();r.echoFeedback.gain.value=this.fx.feedback;
       r.echoSend.connect(r.echoFeedback).connect(r.echoSend);
-      r.echoSend.connect(this.master);
+      r.echoSend.connect(this.wet);
     }
     if(cc===93 && !r.chorusSend){
       r.chorusSend=ctx.createGain();
@@ -405,7 +490,7 @@ class Sampler {
       delay.delayTime.value=.019;lfo.frequency.value=.82;depth.gain.value=.003;
       r.chorusSend.gain.value=.57;
       lfo.connect(depth).connect(delay.delayTime);lfo.start();
-      r.chorusSend.connect(delay).connect(this.master);
+      r.chorusSend.connect(delay).connect(this.wet);
     }
     return cc===91?r.roomSend:cc===93?r.chorusSend:r.echoSend;
   }

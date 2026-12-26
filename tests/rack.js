@@ -15,7 +15,7 @@ window.workflow=async report=>{
   const position=()=>[rect(tool).top,rect(ruler).top,rect(key).top,rect(tool).height,roll.left,roll.ppb];
   const delta=(a,b)=>Math.max(...a.map((v,i)=>Math.abs(v-b[i])));
   const quantile=(a,p)=>a.slice().sort((a,b)=>a-b)[Math.floor(a.length*p)]||0;
-  const check=async full=>{
+  const check=async (full,follow=false)=>{
     roll.fit(full);s.seek(120);
     if(!full)roll.follow();
     await frame();await frame();
@@ -35,7 +35,9 @@ window.workflow=async report=>{
         firstFrames.push(performance.now()-pressed);pressed=null;
       }
       headers.push(delta(px.slice(0,4),position().slice(0,4)));
-      rows.push(roll.left);bottoms.push(y);spans.push(roll.height/roll.row);
+      // During automatic follow the music itself must move. Compare with
+      // the independent playhead position rather than a frozen origin.
+      rows.push(follow?roll.left-roll.camera.beat+roll.visible*.38:px[4]-roll.left);bottoms.push(y);spans.push(roll.height/roll.row);
       requestAnimationFrame(watch);
     };
     function toggle(){
@@ -47,6 +49,11 @@ window.workflow=async report=>{
       errors.push(delta(from,position()));
     }
     s.start();
+    if(!full&&!follow)roll.camera.hold(s);
+    if(follow){
+      roll.ppb=140;roll.auto=false;roll.left=s.beat-roll.visible*.38;roll.draw();
+      await new Promise(r=>setTimeout(r,485));px[5]=roll.ppb;
+    }
     try{
       await frame();await frame();requestAnimationFrame(watch);
       for(const interruption of [0,0,86,54,0,0]){
@@ -58,8 +65,8 @@ window.workflow=async report=>{
       }
       await Motion.settled();await frame();await frame();
       run=false;
-      const radius=Math.max(...errors,...headers),drift=Math.max(...rows.map(n=>Math.abs(n-px[4])));
-      report((full?'整曲':'局部')+' · '+roll.notes.length+' 个可见音符 · 工具栏及尺跳动 '+radius.toFixed(2)+
+      const radius=Math.max(...errors,...headers),drift=Math.max(...rows.map(Math.abs));
+      report((full?'整曲':follow?'跟随':'手动')+' · '+roll.notes.length+' 个可见音符 · 工具栏及尺跳动 '+radius.toFixed(2)+
         ' px · 水平漂移 '+drift.toFixed(2)+' 拍 · 首个可见移动中位 '+quantile(firstFrames,.5).toFixed(1)+' ms · 点击最大 '+
         Math.max(...timing).toFixed(2)+' ms · 帧 p95 '+quantile(gap,.95).toFixed(1)+' ms · 最大 '+Math.max(...gap).toFixed(1)+
         ' ms · 音频余量 '+Math.min(...lead).toFixed(1)+' ms');
@@ -70,7 +77,7 @@ window.workflow=async report=>{
       return {radius,drift};
     }finally{run=false;s.stop(false);audio.play=old;}
   };
-  const a=await check(false),b=await check(true);
-  assert(a.radius<=1 && b.radius<=1,'首帧跳变超过一像素');
-  assert(a.drift<.01 && b.drift<.01,'面板影响当前可见拍位');
+  const a=await check(false),b=await check(true),c=await check(false,true);
+  assert(a.radius<=1 && b.radius<=1 && c.radius<=1,'首帧跳变超过一像素');
+  assert(a.drift<.01 && b.drift<.01 && c.drift<.01,'面板影响当前可见拍位');
 };
