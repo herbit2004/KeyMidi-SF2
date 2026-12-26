@@ -172,6 +172,26 @@ function expressiveVoice(ctx,src,pan,filter,region,getReturn,mod,settings){
   return {output:gain,update,position};
 }
 
+// A compressor can overshoot during its attack. Keep all ordinary samples
+// linear up to 0.90, then bend smoothly toward 0.99. No lookahead,
+// resampling or UI-thread callback. One shared stereo stage per master bus.
+let ceilingTable;
+function peakGuard(ctx,source){
+  if(!ctx.createWaveShaper)return source;
+  if(!ceilingTable){
+    ceilingTable=new Float32Array(8193);
+    for(let i=0;i<ceilingTable.length;i++){
+      const v=4*(i/4096-1),a=Math.abs(v);
+      ceilingTable[i]=a<=.90?v:Math.sign(v)*(.90+.09*Math.tanh((a-.90)/.09));
+    }
+  }
+  const trim=ctx.createGain(),guard=ctx.createWaveShaper();
+  trim.gain.value=.25;
+  guard.curve=ceilingTable;
+  source.connect(trim).connect(guard);
+  return guard;
+}
+
 class Sampler {
   constructor(createContext=()=>new AudioContext({latencyHint:'interactive'})) {
     this.createContext=createContext;
@@ -311,7 +331,8 @@ class Sampler {
       limiter.knee.value=7;
       limiter.attack.value=.002;
       limiter.release.value=.16;
-      input.connect(master).connect(limiter).connect(ctx.destination);
+      input.connect(master).connect(limiter);
+      peakGuard(ctx,limiter).connect(ctx.destination);
       this.buses = [0,1].map(()=>ctx.createGain());
       this.scopes = this.buses.map(bus=>{
         const scope=ctx.createAnalyser();

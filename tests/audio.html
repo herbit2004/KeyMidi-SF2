@@ -32,6 +32,27 @@ function frequency(a,sr,hz){
 }
 async function main(){
   const start=performance.now();
+  {
+    const guardContext=new OfflineAudioContext(2,1024,44100);
+    const signal=guardContext.createBufferSource(),x=guardContext.createBuffer(2,1024,44100);
+    for(let i=0;i<1024;i++){
+      const v=i<512?i*.89/512:(i-511)*.012;
+      x.getChannelData(0)[i]=v;x.getChannelData(1)[i]=-v;
+    }
+    signal.buffer=x;peakGuard(guardContext,signal).connect(guardContext.destination);
+    signal.start();
+    const wave=await guardContext.startRendering();
+    let peak=0,error=0;
+    for(let c=0;c<2;c++){
+      const y=wave.getChannelData(c);
+      for(let i=0;i<y.length;i++){
+        peak=Math.max(peak,Math.abs(y[i]));
+        if(i<512)error=Math.max(error,Math.abs(y[i]-x.getChannelData(c)[i]));
+      }
+    }
+    assert(peak<=.9901&&peak>.98&&error<1e-6,'总线峰值保护超出范围');
+    log('正负脉冲峰值 '+peak.toFixed(3)+' · 普通力度最大误差 '+error.toExponential(2));
+  }
   let bank=new SoundFont(await (await fetch('../assets/TimGM6mb.sf2')).arrayBuffer());
   const sr=44100, results=[];
   async function render(patch,pitch=60,velocity=100,playback=true,length=.45,monitor=true){
