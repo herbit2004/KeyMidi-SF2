@@ -209,6 +209,17 @@ const GM_NAMES = {
 
   // Sections, markers and preview cues.
   const sections = {
+    "三次问答": "Three exchanges",
+    "低声重述": "Soft reprise",
+    "低音回应": "Bass reply",
+    "余韵": "Dying away",
+    "同音的回响": "Repeated notes",
+    "向高把位": "High positions",
+    "弦上月光": "Moonlight on six strings",
+    "慢拂过弦": "Rolled chords",
+    "流水琶音": "Flowing arpeggios",
+    "空弦摇曳": "Open-string pedal",
+    "远处的歌声": "Distant return",
     "低声部上行": "Rising bass line",
     "八度与重音": "Accented octaves",
     "双手疾奏": "Both hands in flight",
@@ -427,6 +438,9 @@ const GM_NAMES = {
   I18n.add({
     ...instruments,
     ...sections,
+    "德彪西 贝加莫组曲 月光 吉他 尼龙弦 古典 独奏 六弦 指弹 D 大调 Claude Debussy Clair de lune Suite bergamasque Drop D nylon guitar classical solo": "Claude Debussy Clair de lune Suite bergamasque Drop D nylon guitar classical solo",
+    "月光 · 古典吉他": "Clair de lune · Classical Guitar",
+    "降 D 调弦 · 尼龙弦独奏": "Drop D · Solo nylon guitar",
     "冬风练习曲": "Winter Wind Étude",
     "冬风练习曲 · 钢琴全曲": "Winter Wind Étude · Complete piano work",
     "肖邦 冬风 冬風 练习曲 练习曲集 a 小调 钢琴 六连音 左手旋律 八度 浪漫主义 古典 Frédéric Chopin Etude Étude in A minor Op. 25 No. 11 Winter Wind 25/11 piano classical romantic sextuplets": "Frédéric Chopin Winter Wind Étude in A minor Op. 25 No. 11 piano classical romantic sextuplets left-hand melody octaves",

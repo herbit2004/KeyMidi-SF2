@@ -704,4 +704,4 @@ function create(Project){
   Project.events.compile(p);
   return p;
 }
-module.exports={title,create};
+module.exports={title,create,notation};

@@ -342,5 +342,24 @@
       {"id":"winter-wind-ascent","title":"低声部上行","beat":336,"patch":"0:0","channel":1,"lane":"velocity"},
       {"id":"winter-wind-scale","title":"四个八度上行","beat":377,"patch":"0:0","channel":0,"lane":"tempo"}
     ]
+  },
+  {
+    "id": "clair-guitar",
+    "file": "clair-guitar.json",
+    "title": "月光 · 古典吉他",
+    "credit": "Claude Debussy · 1905",
+    "style": "降 D 调弦 · 尼龙弦独奏",
+    "tags": "德彪西 贝加莫组曲 月光 吉他 尼龙弦 古典 独奏 六弦 指弹 D 大调 Claude Debussy Clair de lune Suite bergamasque Drop D nylon guitar classical solo",
+    "accent": "#b5a1ea",
+    "cue": 0,
+    "spots": [
+      {"id":"clair-guitar-bass","title":"低音回应","beat":36,"patch":"0:24","channel":2,"lane":"velocity"},
+      {"id":"clair-guitar-questions","title":"三次问答","beat":81,"patch":"0:24","channel":0,"lane":"tempo"},
+      {"id":"clair-guitar-roll","title":"慢拂过弦","beat":108,"patch":"0:24","channel":0,"lane":"bend"},
+      {"id":"clair-guitar-water","title":"流水琶音","beat":117,"patch":"0:24","channel":1,"lane":"velocity"},
+      {"id":"clair-guitar-high","title":"向高把位","beat":162,"patch":"0:24","channel":0,"lane":"expression"},
+      {"id":"clair-guitar-return","title":"远处的歌声","beat":225,"patch":"0:24","channel":0,"lane":"velocity"},
+      {"id":"clair-guitar-ending","title":"余韵","beat":292.5,"patch":"0:24","channel":0,"lane":"expression"}
+    ]
   }
 ]
