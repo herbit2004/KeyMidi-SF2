@@ -3854,3 +3854,8 @@ dialog.ksDialog{width:min(588px,95vw);padding:19px 22px;background:#17181d;color
 @media(prefers-reduced-motion:reduce){
   #smfExport.largeMidi[aria-busy] .midiActions::before{width:100%;animation:none}
 }
+
+#karRow:not([hidden]){display:flex;justify-content:space-between;align-items:center;gap:6px 12px;flex-wrap:wrap;
+  background:#b9a9ff0d;padding:7px 10px;border-radius:10px;margin:0 0 8px;color:#ccccdf;font-size:12px}
+#karConvert{padding:6px 10px;color:#cabdff;background:#b9a9ff15;font-size:12px}
+#karConvert:hover{background:#b9a9ff22}

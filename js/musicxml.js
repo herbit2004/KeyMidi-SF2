@@ -1012,9 +1012,10 @@ const MusicXML = (() => {
   // ownership or timing. Unattached text uses a standard direction at its
   // own offset, with a private ID prefix for lossless timestamp recovery.
   function writeLyrics(project,selection){
-    const rows=project.meta?.filter(e=>e.type===5).sort(E.compare);
-    if(!rows?.length)return;
+    if(!project.meta?.length)return;
     const lyrics=local?require('./lyrics'):MidiLyrics;
+    const rows=lyrics.get(project).sort(E.compare);
+    if(!rows.length)return;
     const heads=new Map(),marks=new Map(),sources=new Map(),anchors=new Map();
     // MIDI lyric associations may name a source, port, channel prefix
     // or a combination of them. Keep a global lyric available to any part.
@@ -1059,7 +1060,7 @@ const MusicXML = (() => {
     for(const e of rows){
       const source=route(e),home=sources.get(source),x=e.xmlLyric||{};
       if(!home&&selection.length<project.tracks.length)continue;
-      const body=text(lyrics.decode(e));
+      const body=text(lyrics.body(e));
       if(!body)continue;
       end=Math.max(end,e.beat);
       const base=stamp(e.beat)+'/'+source;

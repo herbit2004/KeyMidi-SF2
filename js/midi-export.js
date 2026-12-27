@@ -60,10 +60,13 @@ const MidiExport=(()=>{
     const {mode,parts,keepSysex}=options;
     let raw=R.scope(p,mode,options);
     if(parts){
+      const original=raw.tracks;
       raw={...raw,tracks:raw.tracks.map((t,i)=>({...t,midiSource:i+1}))};
       delete raw.midiFile;
       const ids=new Map();
-      p.tracks.forEach((t,i)=>{if(t.midiSource!=null&&!ids.has(t.midiSource))ids.set(t.midiSource,i+1);});
+      original.forEach((t,i)=>{if(t.midiSource!=null&&!ids.has(t.midiSource))ids.set(t.midiSource,i+1);});
+      let last=original.length;
+      for(const e of raw.meta||[])if((e.type===1||e.type===5)&&e.source>0&&!ids.has(e.source))ids.set(e.source,++last);
       const reroute=m=>m.source==null?m:{...m,source:ids.get(m.source)??0};
       if(raw.meta)raw.meta=raw.meta.map(reroute);
       if(raw.smf)raw.smf={...raw.smf,...(raw.smf.sysex?{sysex:raw.smf.sysex.map(reroute)}:{}),
@@ -98,7 +101,7 @@ const MidiExport=(()=>{
   }
   function prepare(p,options){
     const {mode,type,mix,balance,tuning,join,isolate,accept,quick}=options;
-    if(type==='2')return {view:{allowed:true},write:()=>file(p,2)};
+    if(type==='2')return {view:{allowed:true,karNote:M.karImpact(p)},write:()=>file(p,2)};
     const raw=project(p,options),audible=mode==='heard',config={mix,audible,balance,tuning};
     const buses=mix&&audible?P.folders.mix(raw):null;
     const offsets=mix?raw.tracks.filter(t=>t.detune&&(!buses||buses.audible(t))&&
@@ -141,11 +144,19 @@ const MidiExport=(()=>{
       }
     }
     const names=!blocked&&type==='0'?M.nameConflicts(data):[];
-    const allowed=!blocked&&(!conflict||!!conflict.routes||!!accept)&&(!names.length||!!accept);
+    // ZIP members can have different lyrics. Report a single note for the
+    // whole download and review the actual target of a quick download.
+    let impact='';
+    if(!blocked)for(const job of jobs){
+      impact=M.karImpact(p,quick||options.parts?p:job.project,type==='0');
+      if(impact)break;
+    }
+    const kar=impact==='merge',karNote=kar?'':impact;
+    const allowed=!blocked&&(!conflict||!!conflict.routes||!!accept)&&(!names.length&&!kar||!!accept);
     const volume=data.volume&&{...data.volume,affected:data.volume.affected.map(({t,peak})=>({t:brief(t),peak}))};
     const start=mode==='notes'?R.bounds(options.notes).start:mode==='clips'?Math.min(...options.clips.map(c=>c.start)):
       mode==='loop'?p.range.start:mode==='time'?options.start:null;
-    const view={allowed,volume,portInfo,conflict,names,offsets,start,total:R.duration(raw),
+    const view={allowed,volume,portInfo,conflict,names,kar,karNote,offsets,start,total:R.duration(raw),
       division:{ppq:raw.ppq,smf:{division:raw.smf?.division}},warnings:data.warnings,
       rows:table(data),multi:ports.multiple(data.project.tracks),count:data.project.tracks.length,
       sources:parts?.map(({source})=>({index:p.tracks.indexOf(source),t:brief(source)}))};

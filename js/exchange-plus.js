@@ -4,6 +4,13 @@ I18n.add({
   'MIDI 文本编码…':'MIDI text encoding…','MIDI 文本编码':'MIDI text encoding','旧文字编码':'Legacy encoding',
   'MIDI 文本编码有误':'Invalid MIDI text encoding.',
   '只调整旧编码轨名、标记和歌词的显示。未改动的文字按原始字节导出。':'Changes how legacy track names, markers and lyrics appear. Unedited text keeps its original bytes on export.',
+  '该改动会让 KAR 歌词无法识别，请保留分隔符和时间或先转换为 FF 05':'Keep the KAR separator and timing, or convert to FF 05 first.',
+  '请先保存当前歌词的改动，再转换格式':'Save your lyric changes before converting.',
+  'KAR 歌词不能以 @ 标签开头':'KAR lyrics cannot start with an @ tag',
+  'KAR · 斜杠换行，反斜杠换页':'KAR · / new line, \\ new page',
+  '转换为 FF 05':'Convert to FF 05',
+  '改用标准 MIDI 歌词事件，保留时间和文本。此操作可以撤销。':'Use standard MIDI lyric events. Text and timing are kept. You can undo this.',
+  '已转为标准 MIDI 歌词，可撤销':'Converted to MIDI lyrics. Undo available.',
   '歌词与时间戳…':'Lyrics & timing…','歌词与时间戳':'Lyrics & timing','歌词内容':'Lyric text',
   '选择一条歌词或在光标处添加。':'Select a lyric or add one at the cursor.',
   '在光标处新增':'New at cursor','使用光标时间':'Use cursor time','定位歌词':'Go to lyric','编辑歌词':'Edit lyric',
@@ -36,6 +43,15 @@ I18n.add({
   '格式 0 会把独立文字或 SysEx 关联到其他通道，请保留格式 1':'Type 0 would attach independent text or SysEx to another channel. Keep type 1.',
   '多个文件端口不能直接发送到同一个 MIDI 输出':'Choose one file port for this MIDI output.',
   'MIDI 原件有误':'Invalid archived MIDI source.',
+  'RMID 仅用 SF2 播放，附带块仅存于原件。常规导出为独立 .mid':'RMID uses SF2. Extra chunks stay in the original. Regular export produces a standalone .mid.',
+  'RMID 原件不能超过 16 MiB':'RMID files must be 16 MiB or less.',
+  '需要 RIFF RMID 文件':'Expected a RIFF RMID file.',
+  'RMID 块长度或对齐有误':'Invalid RMID length or padding.',
+  'RMID 块数量过多':'Too many RMID chunks.',
+  'RMID 包含多个 data 块':'Multiple RMID data chunks.',
+  'RMID 缺少标准 MIDI 数据':'Missing standard MIDI data in RMID.',
+  '仅原件含 RIFF 附带块。':'Only the original includes extra RIFF chunks.',
+  '原件':'Original',
   '非音轨扩展块仅用于文件往返':'Extra chunks are retained for file round-trips only.',
   '超长或未定义的元数据仅用于原轨导出':'Long or undefined metadata is only retained for source-layout exports.',
   '原件超过 16 MB，未附加原始文件':'Source exceeds 16 MB. The original was not embedded.',
@@ -138,7 +154,9 @@ const ExchangePlus=(()=>{
     }else if(file)type.value=String(file.format);
     if(smf.sequence||file){
       const original=document.createElement('button');
-      original.type='button';original.id='smfOriginal';original.textContent=text('导出原始文件');
+      const ext=SmfExtra.extension(s.p);
+      original.type='button';original.id='smfOriginal';
+      original.textContent=ext==='.mid'?text('导出原始文件'):text('原件')+' '+ext;
       original.title=text('保留原始文件，不包含后续编辑');
       original.onclick=()=>download(true,'original',s.p);
       form.querySelector('.buttons').prepend(original);
@@ -157,6 +175,7 @@ const ExchangePlus=(()=>{
     for(const el of $$('#smfExport .smfScroll,#smfExport .smfHead'))el.hidden=all;
     if(all){
       $('smfHint').textContent=text('导出所有序列，未改动的序列保留原始字节。');
+      if(SmfExtra.extension(s.p)==='.rmi')$('smfHint').textContent+=' '+text('仅原件含 RIFF 附带块。');
       const releases=s.p.smf.orphanOffs?.length || s.p.smf.sequence.edits.some(e=>e.project.smf?.orphanOffs?.length);
       $('smfStatus').textContent='SMF 2 · '+s.p.smf.sequence.names.length+' · '+division(s.p)+
         (releases?' · '+text('已编辑的序列会略过可能截断新音符的孤立抬键'):'');
@@ -205,6 +224,8 @@ const ExchangePlus=(()=>{
     modal('歌词与时间戳','<form id="lyricsEditor">'+
       '<div class="row lyricToolbar"><button type="button" class="outlined" id="lyricNew">'+icon('plus')+' 在光标处新增</button>'+
       '<label><input id="lyricShow" type="checkbox">播放时显示歌词</label></div>'+
+      '<div id="karRow" hidden><span>KAR · 斜杠换行，反斜杠换页</span>'+
+      '<button id="karConvert" type="button" title="改用标准 MIDI 歌词事件，保留时间和文本。此操作可以撤销。">转换为 FF 05</button></div>'+
       '<div id="lyricList"></div>'+
       '<div class="row lyricPages"><small id="lyricCount"></small><span class="spacer"></span>'+
       '<button type="button" id="lyricOlder" aria-label="上一页歌词">'+icon('up')+'</button>'+
@@ -221,13 +242,14 @@ const ExchangePlus=(()=>{
     dialog.classList.add('lyricSheet');
     const p=s.p,map=s.timing,form=$('lyricsEditor'),list=$('lyricList'),message=$('lyricMessage');
     const field=$('lyricText'),time=$('lyricTime'),beat=$('lyricBeat'),pageSize=64;
-    let entries=L.get(p),selected,page=0;
+    let entries=L.get(p),selected,page=0,initial;
     $('lyricShow').checked=!hidden;
     $('lyricShow').onchange=e=>{hidden=!e.target.checked;sync();};
     function position(at){
       beat.value=String(at);time.value=L.stamp(map.seconds(at));time.setCustomValidity('');
     }
     function render(scroll=false){
+      $('karRow').hidden=!entries.some(e=>e.type===1);
       const start=page*pageSize,end=Math.min(entries.length,start+pageSize);
       list.replaceChildren();
       if(!entries.length)list.textContent=text('还没有歌词');
@@ -246,6 +268,7 @@ const ExchangePlus=(()=>{
       selected=e;message.textContent='';
       field.value=e?L.decode(e):'';
       position(e?.beat??s.beat);
+      initial={text:field.value,beat:beat.valueAsNumber};
       if(e)page=Math.floor(entries.indexOf(e)/pageSize);
       $('lyricDelete').disabled=!e;
       $('lyricSave').textContent=text(e?'更新歌词':'添加歌词');
@@ -262,6 +285,19 @@ const ExchangePlus=(()=>{
     };
     beat.oninput=()=>{
       if(beat.validity.valid){time.value=L.stamp(map.seconds(beat.valueAsNumber));time.setCustomValidity('');}
+    };
+    $('karConvert').onclick=()=>{
+      if(s.p!==p||s.recording||!form.isConnected)return;
+      if(!time.validity.valid||!beat.validity.valid||beat.valueAsNumber!==initial.beat||field.value!==initial.text){
+        message.textContent=text('请先保存当前歌词的改动，再转换格式');
+        return;
+      }
+      let next=selected;
+      if(!L.convert(p,(before,after)=>{if(before===selected)next=after;}))return;
+      Motion.replacing(dialog);
+      refresh(next);
+      message.textContent=text('已转为标准 MIDI 歌词，可撤销');
+      $('lyricText').focus({preventScroll:true});
     };
     $('lyricNew').onclick=()=>{select(null);field.focus();};
     $('lyricOlder').onclick=()=>{page--;render();list.scrollTop=0;};

@@ -226,7 +226,7 @@ const Midi = (() => {
     if(p.meta?.length){
       let shared=false;
       q.meta=p.meta.filter(e=>{
-        if(!hidden.has(e.source))return true;
+        if(!hidden.has(e.source)||karHeader(e))return true;
         if(!present.has(e.source))return false;
         shared=true;
         return true;
@@ -343,7 +343,7 @@ const Midi = (() => {
   const mpeFiles=()=>typeof module!=='undefined'?require('./mpe-source'):MpeSource;
   function mpeSource(p,state){
     if(!p.midiFile||!p.tracks.some(t=>t.mpe))return null;
-    return mpeFiles().project(p,(q,capture)=>read(extra.original(q).buffer,q.title,false,null,capture),state);
+    return mpeFiles().project(p,(q,capture)=>read(extra.midiBytes(q).buffer,q.title,false,null,capture),state);
   }
   function expressionPlan(p,options={}){
     const state={};
@@ -470,6 +470,56 @@ const Midi = (() => {
     return prepared.map(row=>finishExchange(row,volume));
   }
   function exchange(p,options){return exchangeMany([p],options)[0];}
+  // A KAR lyric on a real first performance track follows that source
+  // through muting and conversion. Leave conductor text and file tags global.
+  function routeKar(p){
+    if(!p.meta?.some(e=>e.type===1&&e.source==null)||!p.tracks.some(t=>t.midiSource===0))return;
+    const words=extra.karWords(p);
+    if(!p.meta.some(e=>e.source==null&&words.has(e)))return;
+    for(const e of p.meta)if(e.source==null&&e.type===1&&
+      (words.has(e)||e.data[0]===64&&[76,84,108,116].includes(e.data[1])))e.source=0;
+  }
+  const karHeader=e=>e.type===1&&e.data[0]===64&&/^@KMIDI KARAOKE FILE(?:\s|$)/i.test(String.fromCharCode(...e.data.slice(0,32)));
+  // Compare only FF 01 events that survive the requested scope. A .mid
+  // loses the .kar extension, and a cut can omit the only line separator.
+  // Do not synthesize headers or delimiters to change the user's text.
+  function karImpact(p,q=p,merge=false){
+    if(!q.meta?.some(e=>e.type===1&&e.data.length&&e.data[0]!==64))return '';
+    const words=extra.karWords(p),sources=new Set();
+    for(const e of words)sources.add(e.source??0);
+    const plain=q.meta.filter(e=>e.type===1),hasHeader=plain.some(karHeader);
+    const expected=e=>sources.has(e.source??0)&&e.data.length&&e.data[0]!==64;
+    if(!hasHeader)return plain.some(expected)?'extension':'';
+    const rows=merge?plain.map(e=>({...e,source:0})):plain;
+    const actual=extra.karWords({meta:rows});
+    let gain=false;
+    for(const [i,e] of plain.entries()){
+      if(expected(e)&&!actual.has(rows[i]))return 'context';
+      if(!expected(e)&&actual.has(rows[i]))gain=true;
+    }
+    return gain?(merge?'merge':'comments'):'';
+  }
+  const karConflict=p=>!!karImpact(p,p,true);
+  // A text-only MTrk owns no editable instrument. A fresh type 1 file
+  // needs a physical slot for its language/title tags and lyric stream.
+  function lyricRows(rows,p){
+    const used=new Set(rows.map(r=>r.t.midiSource)),ids=new Set();
+    for(const e of p.meta||[])if((e.type===1||e.type===5)&&e.source>0&&!used.has(e.source))ids.add(e.source);
+    if(!ids.size)return;
+    const pending=[...ids].sort((a,b)=>a-b);
+    const original=rows.splice(0);
+    let i=0;
+    function before(index){
+      while(i<pending.length&&pending[i]<index)rows.push({
+        t:{midiSource:pending[i++]},events:[],textOnly:true
+      });
+    }
+    for(const row of original){
+      if(row.t.midiSource!=null)before(row.t.midiSource);
+      rows.push(row);
+    }
+    before(Infinity);
+  }
   function write(p,format=1,options=false){
     const pattern=options===true,onOrderNotice=options?.onOrderNotice;
     let notice;
@@ -479,6 +529,7 @@ const Midi = (() => {
     if(!tracks.length && !pattern && !fileEvents(p))throw Error('没有可导出的音符或事件');
     if(format!==0 && format!==1)throw Error('请选择 MIDI 0 或 1');
     const {division,at}=extra.ticks(p,Project.clock(p)),rows=outputTracks(tracks,format);
+    if(format&&!p.midiFile)lyricRows(rows,p);
     if(!format&&ports.multiple(tracks)&&p.midiFile?.format!==0)
       throw Error('多端口工程请保留格式 1，或先合并端口');
     if(rows.length>=65535 && format)throw Error('超过 MIDI 文件的音轨数限制');
@@ -549,13 +600,23 @@ const Midi = (() => {
       return (e.midiPrefix!=null&&byPrefix.get(id+'/'+e.midiPrefix))||
         (e.midiPort!=null&&byPort.get(id))||bySource.get(e.source)||conductor;
     }
+    // A language declaration belongs with the entire lyric stream even
+    // when FF 20 changes inside one tick. Keep the prefix on each word.
+    const words=extra.karWords(p),lanes=new Set();
+    if(words.size||p.meta?.some(karHeader))for(const e of p.meta||[]){
+      if(e.source!=null&&(e.type===5||words.has(e)))lanes.add(e.source);
+    }
+    let textIndex=0;
     for(const m of p.meta||[]){
       // A partial export can omit a device that was present in the file.
       // Rebuild routing from the selected tracks for a fresh projection.
       if(!p.midiFile&&[9,33].includes(m.type)&&tracks.some(t=>t.midiPort))continue;
-      const dest=targetFor(m),associated=![0,2,9,32,33,84,89].includes(m.type);
+      const sameLane=(m.type===1||m.type===5)&&lanes.has(m.source);
+      const dest=sameLane?bySource.get(m.source)||conductor:targetFor(m);
+      const associated=![0,2,9,32,33,84,89].includes(m.type);
       const fields=m.type===9||m.type===33?{route:m.midiPort}:route(m);
-      dest.push({beat:m.beat,source:m.source,associated,...fields,order:m.type===0?-3:m.type===84?-2:-1,data:[255,m.type,...vlq(m.data.length),...m.data]});
+      dest.push({beat:m.beat,source:m.source,associated,...fields,order:m.type===0?-3:m.type===84?-2:-1,
+        ...(m.type===1||m.type===5?{textIndex:textIndex++}:{}),data:[255,m.type,...vlq(m.data.length),...m.data]});
     }
     if(p.smf?.orphanOffs?.length){
       // Recheck even a direct write, including after an export preview. Device
@@ -586,7 +647,7 @@ const Midi = (() => {
     const conflict=extra.transferConflict(runs,rows,conductor,at,Project.events);
     let end=p.midiEnd||0;
     if(p.midiFile){
-      const doc=read(extra.original(p).buffer,'',false,{});
+      const doc=read(extra.midiBytes(p).buffer,'',false,{});
       const instruments=!doc.format?Doc.instruments(p.meta,doc.sole):null;
       const out=Doc.write(doc,{format,division,at,rows,conductor,end,text,vlq,be32,be16,rawPorts,instruments,
         onOrderNotice:info=>{notice=info;}});
@@ -610,7 +671,8 @@ const Midi = (() => {
       notice=Doc.weave(rows,at);
       chunk(conductor,end);
     }
-    for(const {t,events,midiEnd,reordered} of rows){
+    for(const {t,events,midiEnd,reordered,textOnly} of rows){
+      if(textOnly){chunk(events,midiEnd,reordered);continue;}
       for(const e of events)if(e.data[0]<240&&e.port==null){e.port=ports.port(t);e.device=t.midiDevice;}
       if(format){
         if(t.midiPort)events.unshift({beat:0,order:-1,route:t.midiPort,data:directive(t)});
@@ -698,6 +760,16 @@ const Midi = (() => {
   }
   function read(buffer,title,pattern=false,layout=null,capture=null) {
     const v=new DataView(buffer), p=Project.create(), warnings=new Set();
+    if(!layout&&!capture&&pattern!==true&&extra.riff(v)){
+      // payload() requires MThd at the start, so wrappers cannot nest.
+      const bytes=new Uint8Array(buffer),smf=extra.payload(bytes);
+      const result=read(smf.buffer,title,smf[9]===2?pattern:false);
+      const sequence=result.project.smf?.sequence,archive=sequence||result.project.midiFile;
+      archive[sequence?'original':'data']=extra.encode(bytes);
+      archive.container='rmid';
+      result.warnings.unshift(extra.rmidNotice);
+      return result;
+    }
     let i=0, limit=v.byteLength;
     const check=(ok,msg='文件损坏')=>{if(!ok) throw Error('MIDI · '+msg);};
     const byte=()=>{check(i<limit);return v.getUint8(i++);};
@@ -980,6 +1052,7 @@ const Midi = (() => {
     if(p.midiFile&&!p.tracks.length&&!p.smf?.orphanOffs?.length)p.midiFile.conductor=true;
     check(p.tracks.length||fileEvents(p)||pattern,'未找到音符');
     if(!p.tracks.length)p.tracks.push(Project.track('0:0',0,{name:names[0]||'',...labels[0]}));
+    if(fmt===1&&tracks>1)routeKar(p);
     const projectOrigin=capture?.(p);
     mpe.restore(p,warnings);
     return {project:Project.parse(p,title),...(projectOrigin?{origin:projectOrigin(p)}:{}),warnings:[...warnings],source,...(pattern?{patternName:names[0]}:{})};
@@ -987,6 +1060,6 @@ const Midi = (() => {
   const overlaps=(plan,format=0)=>Doc.overlap(plan.project,plan.channels,extra.ticks(plan.project,Project.clock(plan.project)).at,Project.events,format);
   const isolate=(plan,conflict=overlaps(plan))=>Doc.isolate(plan,conflict,Project.events);
   const selectSequence=(p,index)=>extra.select(p,index,read,Project.parse);
-  return {read,write,supportsOrderNotice:true,exchange,exchangeMany,expressionPlan,overlaps,isolate,nameConflicts:Doc.nameConflicts,assign,fileAssign,ports,messages,preset,projectControls,selectSequence,original:extra.original};
+  return {read,write,routeKar,karHeader,karImpact,karConflict,supportsOrderNotice:true,exchange,exchangeMany,expressionPlan,overlaps,isolate,nameConflicts:Doc.nameConflicts,assign,fileAssign,ports,messages,preset,projectControls,selectSequence,original:extra.original};
 })();
 if(typeof module!=='undefined') module.exports=Midi;

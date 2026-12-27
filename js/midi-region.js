@@ -6,6 +6,7 @@ const MidiRegion=(()=>{
   const local=typeof module!=='undefined',P=local?require('./project'):Project,E=P.events;
   const M=local?require('./midi'):Midi,X=local?require('./expression'):MPE;
   const links=local?require('./clip-links'):ClipLinks;
+  const extra=local?require('./smf-extra'):SmfExtra;
   const eps=1e-8,limit=1e7;
   const copy=obj=>typeof structuredClone==='function'?structuredClone(obj):JSON.parse(JSON.stringify(obj));
   const has=t=>t.notes.some(n=>!n.muted&&n.velocity>0)||t.events.length>0||!!t.umpControls?.length;
@@ -138,11 +139,32 @@ const MidiRegion=(()=>{
     }
     return out;
   }
+  // Keep the declaration that makes timed FF 01 text a lyric in an excerpt.
+  const {karHeader}=M;
+  function declarations(p,start,end){
+    if(!start||!p.meta?.length||(!p.meta.some(karHeader)&&p.midiFile?.container!=='kar'&&
+        p.smf?.sequence?.container!=='kar'))return [];
+    const words=extra.karWords(p),sources=new Set();
+    for(const e of p.meta)if(e.beat>=start&&e.beat<end&&(words.has(e)||e.type===5))sources.add(e.source??0);
+    if(!sources.size)return [];
+    const roots=new Set(p.meta.filter(karHeader).map(e=>e.source??0));
+    return p.meta.filter(e=>e.beat<start&&e.type===1&&e.data[0]===64&&
+      (karHeader(e)||[76,84,108,116].includes(e.data[1])&&(sources.has(e.source??0)||roots.has(e.source??0))))
+      .map(e=>({...copy(e),beat:0}));
+  }
   // A projection cannot carry another track's lyrics, an embedded SMF-2
   // source, or half a continued F0/F7 or UMP transfer. Keep the time base.
   function restrict(p,q,selected,slice){
     const sources=new Set([...selected].map(t=>t.midiSource).filter(i=>i!=null));
-    if(q.meta)q.meta=q.meta.filter(e=>e.source==null||sources.has(e.source));
+    if(q.meta){
+      // A lyric-only MTrk has no selectable instrument. Keep it distinct
+      // from the conductor, but never restore a hidden performance owner.
+      const owners=new Set(p.tracks.map(t=>t.midiSource));
+      const words=extra.karWords(p),lyrics=new Set();
+      for(const e of p.meta||[])if((e.type===5||words.has(e)||karHeader(e))&&!owners.has(e.source))lyrics.add(e.source);
+      q.meta=q.meta.filter(e=>e.source==null||sources.has(e.source)||karHeader(e)||
+        (e.type===1||e.type===5)&&lyrics.has(e.source));
+    }
     const warnings=[],complete=!slice&&p.tracks.every(t=>selected.has(t));
     if(p.smf){
       const smf=p.smf.division?{division:p.smf.division}:{};
@@ -173,7 +195,7 @@ const MidiRegion=(()=>{
       .map(x=>({...copy(x),beat:x.beat-start}));
     const q={...P.create(),title:p.title,tracks:[],ppq:p.ppq,key:map.signature(start).key,bpm:map.tempo(start).bpm,
       beatsPerMeasure:meter.beatsPerMeasure,denominator:meter.denominator,
-      tempos:entries(p.tempos,true),meters:entries(p.meters,true),markers:entries(p.markers),meta:entries(p.meta),
+      tempos:entries(p.tempos,true),meters:entries(p.meters,true),markers:entries(p.markers),meta:declarations(p,start,end).concat(entries(p.meta)),
       sections:trimMarks(p.sections,start,end),midiEnd:end-start};
     if(meter.clickClocks!=null)q.clickClocks=meter.clickClocks;
     if(meter.notated32!=null)q.notated32=meter.notated32;

@@ -855,6 +855,10 @@ function loadProject(project,fx=null,notes=[],documentRef={}){
   lastHarmony=[];harmonyState=[];lastHarmonyKey='';
   if(previewChord)previewKeys();
   s.load(project,documentRef);Arrangement.reset();
+  if(SmfExtra.extension(project)==='.rmi'){
+    const notice=I18n.t(SmfExtra.rmidNotice);
+    notes=[notice,...notes.map(I18n.t).filter(x=>x!==notice)];
+  }
   audio.fx=MasterMix.load(fx,audio.fx);audio.bypass=false;
   audio.update();updateDials();
   roll.fit();
@@ -887,7 +891,7 @@ async function importFile(file,opts=null){
       await Portable.importZip(file);
     }else if(/\.kmsync\.json$/i.test(file.name)){
       return await SyncUI.importFile(file);
-    }else if(['xml','musicxml','mxl','json','mid','midi','midi2'].includes(ext)){
+    }else if(['xml','musicxml','mxl','json','mid','midi','midi2','rmi','rmid','kar'].includes(ext)){
       return await DocumentIO.read(file,({project,fx,warnings,source},allowed)=>{
         if(ext==='json')return LocalProjects.openParsed(project,fx,{allowed});
         if(['xml','musicxml','mxl'].includes(ext)){
@@ -909,7 +913,7 @@ function download(midi=false,format=1,project=s.p){
     if(midi&&format!=='original'&&format!==2&&MPE.has(project))return ExpressionUI.exportFile(project,MPE.describe(project,'mpe').taggedCount?'mpe':'basic',format);
     if(midi&&format===1&&project===s.p&&MidiExport.large(project))
       return MidiRegions.exportDialog('all',s.current,'1',true);
-    if(midi&&format===1&&project===s.p&&Midi.overlaps(Midi.exchange(project),1))
+    if(midi&&format===1&&project===s.p&&(Midi.karImpact(project)||Midi.overlaps(Midi.exchange(project),1)))
       return MidiRegions.exportDialog('all',s.current,'1');
     let notice;
     const blob=new Blob([midi?(format==='original'?Midi.original(project):Midi.write(project,format,{
@@ -917,7 +921,8 @@ function download(midi=false,format=1,project=s.p){
     })):projectData()],{type:midi?'audio/midi':'application/json'});
     const a=document.createElement('a');
     a.href=URL.createObjectURL(blob);
-    a.download=project.title.replace(/[\\/:*?"<>|]/g,'_')+(midi?'.mid':'.json');
+    const suffix=!midi?'.json':format==='original'?SmfExtra.extension(project):'.mid';
+    a.download=project.title.replace(/[\\/:*?"<>|]/g,'_')+suffix;
     a.click();
     setTimeout(()=>URL.revokeObjectURL(a.href),60000);
     if(notice)toast(notice);
@@ -937,7 +942,7 @@ document.addEventListener('drop',e=>{
     e.preventDefault();
     if(dialog.open)dialog.close();
     const files=[...e.dataTransfer.files];
-    if(e.shiftKey&&files.some(f=>/\.(?:mid|midi2?)$/i.test(f.name))){
+    if(e.shiftKey&&files.some(f=>/\.(?:mid|midi2?|rmid?|kar)$/i.test(f.name))){
       if(files.length!==1)return toast(I18n.t('一次只能合并一个 MIDI 文件'));
       MidiRegions.open(files[0]);
     }else importFiles(files);

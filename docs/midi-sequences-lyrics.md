@@ -14,13 +14,25 @@
 
 在工程菜单打开「歌词与时间戳」。点击已有条目，或在光标处新建。输入分秒时间、秒数或拍位，亦可按 50 ms 微调。点「更新歌词」或「添加歌词」保存该条，点「关闭」返回演奏。播放时底栏显示当前与下一条，左右按钮按歌词定位。
 
-导入歌词直接使用 FF 05 元事件。只改位置时保留原有文本字节。新写入的文字使用 UTF-8，早期只识别 ASCII 的设备可能无法显示非英文字符。不会根据歌曲名称自动获取或补全歌词。
+标准歌词使用 FF 05 元事件。只改位置时保留原有文本字节。新写入的文字使用 UTF-8，早期只识别 ASCII 的设备可能无法显示非英文字符。不会根据歌曲名称自动获取或补全歌词。
+
+### 旧版卡拉 OK 文件
+
+也可[打开 .kar 和 .rmi 文件](midi-wrappers.md)。对带有 `@KMIDI KARAOKE FILE` 标记或以 .kar 打开的文件，歌词栏读取 [Soft Karaoke](https://www.mixagesoftware.com/en/midikit/help/HTML/karaoke_formats.html) 的 FF 01 文字。优先识别带语言声明的轨。缺少声明时，要求同一轨既有带时间的文字，又有换行或换页标记。标题、语言和其他 @ 标签仍是元数据。
+
+- 歌词列表隐去开头的 `/`（换行）与 `\`（换页）。编辑框保留这些标记。仅在同一条 KAR 轨上添字时，新增条目沿用其来源和光标处的端口与通道前缀。
+- 「转换为 FF 05」将识别出的词句改为标准歌词，在同一时刻分别写入换行 CR 或换页 LF 和正文，保留原始编码。这个操作可以撤销。转换前请先保存正在修改的条目。
+- 区间导出会带上适用的语言和文件声明。单独存放歌词的轨道没有可选择的乐器，保留该轨的区间内歌词。带有演奏内容的轨道按所选范围处理。
+- 格式 0 把所有文字合到一轨。若因此改变歌词和备注的区分，预检会提示保留格式 1，也可先转换为 FF 05。
+- 普通导出为 .mid。只有扩展名而没有 KAR 文件标记的文件，建议先转 FF 05 再交给其他软件，以免词句只被当成备注。普通 MIDI 的文字、厂商 SysEx 或标题不会被当作歌词猜测。
 
 ## English
 
 Open a type 2 MIDI file and choose an independent sequence. Switch via the project menu. Use MIDI export settings to save all sequences as type 2, or the active sequence as type 0 or 1. **Export original** returns the exact imported file without later edits. Raw SysEx packets stay in the file. A read-only check can derive local part and volume estimates from selected complete declarations for each sequence. The software never executes or forwards the packets. Type 0 and 1 export can omit those packets. SMPTE timing and timecode offset are retained.
 
 Open **Lyrics & timing** in the project menu. Enter minutes and seconds, decimal seconds, or beats. Step by 50 ms or use the cursor. Existing FF 05 bytes survive timing-only edits. New text uses UTF-8. Older ASCII-only players may display non-English characters differently.
+
+Soft Karaoke files with a recognizable lyric lane keep their original FF 01 events. **Convert to FF 05** turns them into timed MIDI lyrics with separate CR and LF events. Save pending text edits first. The change is undoable. Keep your archived original to retrieve container-specific data.
 
 ## 规范与参考
 

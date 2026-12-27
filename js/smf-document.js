@@ -439,6 +439,33 @@ const SmfDocument=(()=>{
       }
     }
   }
+  // FF 01 and FF 05 share a reading order. Reusing separate per-type
+  // queues can move a surviving word into a deleted word's old position.
+  // Keep the physical slots between CCs, including a CR/LF split from KAR.
+  function alignWords(slots,vlq){
+    const words=slots.words;
+    if(!words?.length)return;
+    words.sort((a,b)=>a.beat-b.beat||a.textIndex-b.textIndex);
+    let i=0;
+    for(let j=0;j<words.length;j++){
+      const e=words[j],last=slots.length-(words.length-j);
+      // Match retained bytes first when earlier entries have disappeared.
+      while(i<last&&!equal(e.data,slots[i].data))i++;
+      if(i===slots.length){
+        e.position=slots.at(-1).position+.5+(j+1)/(2*(words.length+1));
+        continue;
+      }
+      const old=slots[i++],data=old.payload;
+      e.position=old.position;
+      if(words.length-j<=slots.length-i+1||old.data[1]!==1||data.length<2||e.data[1]!==5||e.data.length!==4)continue;
+      const code=data[0]===92?10:data[0]===47?13:0,next=words[j+1];
+      if(code&&e.data[3]===code&&next?.data[1]===5&&
+        next.data.length===data.length+1+vlq(data.length-1).length&&
+        equal(next.data.slice(1-data.length),data.subarray(1))){
+        next.position=old.position+.5;j++;
+      }
+    }
+  }
   function write(doc,{format,division,at,rows,conductor,end,text,vlq,be32,be16,rawPorts,instruments,onOrderNotice}){
     const same=doc.format===format,split=format&&!doc.format;
     // Archive events are timed with the original tempo map. In particular
@@ -450,7 +477,8 @@ const SmfDocument=(()=>{
     const result=doc.tracks.map(()=>({events:[],end:0})),originalBuses=new Set(),added=[];
     // Rows can be visited in first-note order, which need not agree with
     // the order of their names, lyrics or channel prefixes on the wire.
-    const metaKey=(type,tick,source,e)=>type+':'+tick+':'+(source??'')+
+    const metaKey=(type,tick,source,e)=>type===1||type===5?'text:'+tick+':'+(source??0):
+      type+':'+tick+':'+(source??'')+
       (e.prefix!=null?':'+(e.port||0)+'/'+e.prefix:'');
     const isRouted=type=>![0,2,3,6,7,81,84,88,89].includes(type);
     let position=0;
@@ -562,6 +590,7 @@ const SmfDocument=(()=>{
       e.tick=tick;
       if(d[0]===255){
         const type=d[1],list=metadata.get(metaKey(type,tick,isRouted(type)?source:null,e));
+        if(list&&(type===1||type===5))(list.words??=[]).push(e);
         if(defaults.has(type)){
           if(!list&&e.ref==null&&tick===0&&equal(d,defaults.get(type)))return;
           // Earlier simultaneous tempo/meter events are real messages, even
@@ -627,6 +656,7 @@ const SmfDocument=(()=>{
     }
     queue.sort((a,b)=>a.e.beat-b.e.beat||a.e.order-b.e.order);
     for(const {e,index,source} of queue)place(e,source,index);
+    for(const list of metadata.values())if(list.words)alignWords(list,vlq);
     const notice=format&&weave(result,at,doc);
 
     const tail=at(end);

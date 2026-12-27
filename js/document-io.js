@@ -14,7 +14,16 @@ const DocumentIO=(()=>{
       return {project:Project.parse(raw,title),fx:raw.fx};
     }
     if(ext==='xml'||ext==='musicxml'||ext==='mxl')return MusicXML.open(file,title);
-    return (ext==='midi2'?Midi2:Midi).read(await file.arrayBuffer(),title);
+    if(ext==='midi2')return Midi2.read(await file.arrayBuffer(),title);
+    if(file.size>SmfExtra.maxOriginal&&SmfExtra.riff(new DataView(await file.slice(0,4).arrayBuffer())))
+      throw Error(SmfExtra.tooLarge);
+    const result=Midi.read(await file.arrayBuffer(),title);
+    const source=result.project.smf?.sequence||result.project.midiFile;
+    if(ext==='kar'&&source&&!source.container){
+      source.container='kar';
+      if(source.format===1)Midi.routeKar(result.project);
+    }
+    return result;
   }
   function scoreBlob(project,tracks,ext){
     const xml=MusicXML.write(project,tracks);

@@ -105,7 +105,7 @@ const Project = (() => {
         const ports=typeof module!=='undefined'?require('./smf-ports'):SmfPorts;
         Object.assign(entry,e.midiPrefix!=null?ports.association(e,number):ports.parse(e,number));
       }
-      if(e.type===5&&e.midiEncoding!=null)Object.assign(entry,(typeof module!=='undefined'?require('./smf-extra'):SmfExtra).textFields(e,true));
+      if((e.type===5||e.type===1)&&e.midiEncoding!=null)Object.assign(entry,(typeof module!=='undefined'?require('./smf-extra'):SmfExtra).textFields(e,true));
       if(e.type===5&&e.xmlLyric&&typeof e.xmlLyric==='object'){
         const x=e.xmlLyric,hint={};
         if(x.voice)hint.voice=String(x.voice).slice(0,24);

@@ -54,7 +54,7 @@ const MidiRegions=(()=>{
     if(s.recording||!file)return;
     const doc=s.p,serial=++generation;
     try{
-      if(!/\.(?:mid|midi2?)$/i.test(file.name))throw Error('请选择一个 MIDI 文件');
+      if(!/\.(?:mid|midi2?|rmid?|kar)$/i.test(file.name))throw Error('请选择一个 MIDI 文件');
       await DocumentIO.read(file,({project,warnings})=>{
         if(doc===s.p&&serial===generation)mergeDialog(project,file.name,warnings);
       });
@@ -114,10 +114,13 @@ const MidiRegions=(()=>{
           r.route.classList.toggle('changed',!!route&&route.from!==route.to);
         }
         const hints=[];
+        if(source.smf?.sequence)hints.push(tr('仅合并第 1 个序列。请直接打开文件以选择其他序列。','Only the first sequence is merged. Open the file directly to choose another.'));
         if(part.isolated.length)hints.push(tr('通道已满，独立播放。导出时可用分轨 ZIP。','No free channel. Parts play privately. Use a ZIP to export them.'));
         if(part.borrowed)hints.push(tr('保留共用通道的控制事件。','Shared channel controls included.'));
         if(part.tempoPatch)hints.push(tr('插入段的速度变化将作用于所有轨。','Source tempo affects all tracks within the inserted region.'));
-        if(warnings.length)hints.push(...warnings.map(t=>I18n.t(t)));
+        if(SmfExtra.extension(source)==='.rmi')
+          hints.push(tr('仅用 SF2，合并不带入 RIFF 附件或原件。','SF2 only. Merging omits RIFF attachments and the original file.'));
+        if(warnings.length)hints.push(...warnings.filter(t=>t!==SmfExtra.rmidNotice).map(t=>I18n.t(t)));
         if(!hints.length)hints.push(tr('添加为新音轨，保留当前工程的拍号和调号。','Adds tracks and keeps the project meter and key.'));
         message(hints.join(' '),!!part.isolated.length||!!part.tempoPatch);
         options=args;go.disabled=false;
@@ -157,7 +160,7 @@ const MidiRegions=(()=>{
       if(SmfPorts.multiple(s.p.tracks))return exportDialog('all',s.current,'0');
       if(MidiExport.large(s.p)&&!MPE.has(s.p))return exportDialog('all',s.current,'0',true);
       const plan=Midi.exchange(s.p);
-      if(Midi.overlaps(plan)||Midi.nameConflicts(plan).length)return exportDialog('all',s.current,'0');
+      if(Midi.overlaps(plan)||Midi.nameConflicts(plan).length||Midi.karConflict(plan.project))return exportDialog('all',s.current,'0');
     }catch{return exportDialog('all',s.current,'0');}
     download(true,0);
   }
@@ -325,7 +328,17 @@ const MidiRegions=(()=>{
         form.removeAttribute('aria-busy');
         data=view;send=write;auto=config.quick;
         save.disabled=!view.allowed;
-        if(sequences){ExchangePlus.exportMode();return;}
+        const karNote=view.karNote==='extension'?tr(
+          '另存 .mid 会保留文字，但缺少 KAR 声明，歌词可能不显示。可先转换为 FF 05。',
+          'The .mid keeps the text but lacks a KAR header. Convert to FF 05 first to keep lyrics visible.'):
+          view.karNote==='context'?tr(
+            '选区缺少 KAR 分隔或时间信息，文字可能不再显示为歌词。可先转换为 FF 05。',
+            'This excerpt lacks KAR separators or timing. Convert to FF 05 first to keep lyrics visible.'):
+          view.karNote==='comments'?tr(
+            '选区的部分备注可能被识别为 KAR 歌词。','Some comments in this excerpt may be read as KAR lyrics.'):'';
+        if(sequences)ExchangePlus.exportMode();
+        if(karNote)$('smfHint').textContent+=' '+karNote;
+        if(sequences)return;
         const {offsets,portInfo,conflict,names,volume,sources,start,total}=view;
         if(offsets.length){
           const lo=Math.min(...offsets),hi=Math.max(...offsets),show=x=>(x>0?'+':'')+x;
@@ -351,7 +364,8 @@ const MidiRegions=(()=>{
           if(portsHidden)Motion.reveal?.($('smfPorts'));
         }
         if(parts)$('smfHint').textContent+=tr(' 每个声部单独写轨。同通道同时换音色时，请优先使用源文件轨。',' One track per part. Use original tracks for simultaneous patch changes.');
-        if(!parts&&p.midiFile&&mode==='all'&&type===String(p.midiFile.format))
+        if(SmfExtra.extension(p)==='.rmi')$('smfHint').textContent+=' '+I18n.t('仅原件含 RIFF 附带块。');
+        else if(!parts&&p.midiFile&&mode==='all'&&type===String(p.midiFile.format))
           $('smfHint').textContent+=tr(' 原轨结构和附加信息会一并保留。',' Source track layout and attached metadata retained.');
         if(conflict){
           $('smfLossText').textContent=tr('保留通道，接受配对变化','Keep channels and accept changed releases');
@@ -373,10 +387,15 @@ const MidiRegions=(()=>{
           if(hidden)Motion.reveal?.(conflictBox);
           else Motion.reveal?.($('smfWhy'));
         }
-        if(names.length){
-          const why='CH '+names.map(bus=>(bus&15)+1).join(', ')+tr(
-            ' · 多个声部共用通道。合轨保留文字，无法区分各自的轨名。',' · Shared channel. A merge keeps the text but loses separate track labels.');
-          if(conflict)$('smfWhy').textContent+=' '+why;
+        if(names.length||view.kar){
+          const why=[names.length&&'CH '+names.map(bus=>(bus&15)+1).join(', ')+tr(
+            ' · 多个声部共用通道。合轨保留文字，无法区分各自的轨名。',' · Shared channel. A merge keeps the text but loses separate track labels.'),
+            view.kar&&tr('合轨后普通备注可能被识别为 KAR 歌词。格式 1 可保持分轨。',
+              'Merging may treat comments as KAR lyrics. Format 1 keeps the tracks separate.')].filter(Boolean).join(' ');
+          if(conflict){
+            $('smfWhy').textContent+=' '+why;
+            if(conflict.routes)$('smfLossText').textContent=tr('合并为单轨','Merge into a single track');
+          }
           else{
             conflictBox.hidden=false;$('smfSeparate').hidden=false;$('smfIsolateOption').hidden=true;
             $('smfWhy').textContent=why;
@@ -393,7 +412,7 @@ const MidiRegions=(()=>{
         status.textContent=view.warnings.length?view.warnings.map(t=>I18n.t(t)).join(' · '):start!=null?
           tr('从第 0 拍开始，带入起点的速度、调号、音色和控制器。','Starts at zero with tempo, key, program and live controller values.'):
           tr('Bank 显示 MSB / LSB。编号起点只影响查看。','Bank shows MSB / LSB. Numbering changes the display only.');
-        if(auto&&view.allowed){submit();return;}
+        if(auto&&view.allowed&&!karNote){submit();return;}
         // Do not steal focus from a control the user reached while reviewing.
         if(large&&document.activeElement!==owner&&document.activeElement!==document.body)return;
         if(focus==='separate')(save.disabled?$('smfType'):save).focus();

@@ -96,6 +96,29 @@ const SmfExtra=(()=>{
     }
     return new TextEncoder().encode(text);
   }
+  // FF 01 normally carries arbitrary text. Only a declared Soft Karaoke
+  // lyric track (or a distinctly delimited KAR line) is eligible. No
+  // metadata is relabelled when opening or saving the file.
+  function karWords(p){
+    const plain=(p.meta||[]).filter(e=>e.type===1&&e.data.length);
+    const words=new Set();
+    if(!plain.length)return words;
+    const tagged=plain.some(e=>e.data[0]===64&&
+      /^@KMIDI KARAOKE FILE(?:\s|$)/i.test(String.fromCharCode(...e.data.slice(0,32))));
+    if(!tagged&&p.midiFile?.container!=='kar'&&p.smf?.sequence?.container!=='kar')return words;
+    const track=e=>e.source??0,declared=new Set(),lines=new Set(),timed=new Set();
+    for(const e of plain){
+      if(e.data[0]===64){
+        if([76,108].includes(e.data[1]))declared.add(track(e));
+        continue;
+      }
+      if(e.beat>0)timed.add(track(e));
+      if(e.data[0]===92||e.data[0]===47)lines.add(track(e));
+    }
+    for(const e of plain)if(e.data[0]!==64&&
+      (declared.size?declared.has(track(e)):lines.has(track(e))&&timed.has(track(e))))words.add(e);
+    return words;
+  }
   function legacyText(p,limit=Infinity){
     const list=[];
     const consider=(item,field,max)=>{
@@ -107,7 +130,8 @@ const SmfExtra=(()=>{
     };
     for(const t of p.tracks){consider(t,'name',64);if(list.length>=limit)return list;}
     for(const m of p.markers||[]){consider(m,'text',256);if(list.length>=limit)return list;}
-    for(const e of p.meta||[])if(e.type===5){consider(e,null);if(list.length>=limit)return list;}
+    const words=karWords(p);
+    for(const e of p.meta||[])if(e.type===5||words.has(e)){consider(e,null);if(list.length>=limit)return list;}
     return list;
   }
   function setEncoding(p,charset){
@@ -322,11 +346,11 @@ const SmfExtra=(()=>{
       const {names,original,edits,index}=obj.sequence;
       if(!Array.isArray(names)||!names.length||names.length>maxPatterns || !Array.isArray(edits)||edits.length>=names.length)
         throw Error('MIDI 独立序列有误');
-      const source=split(decode(original,maxOriginal));
-      if(source.chunks.length!==names.length || source.division!==(out.division||source.division))throw Error('MIDI 独立序列有误');
+      const {source,tag}=sequenceSource(obj.sequence);
+      if(source.division!==(out.division||source.division))throw Error('MIDI 独立序列有误');
       number(index,0,names.length-1,'MIDI 序列',true);
       const used=new Set([index]);
-      out.sequence={index,names:names.map(x=>String(x).slice(0,128)),original,
+      out.sequence={index,names:names.map(x=>String(x).slice(0,128)),original,...tag,
         edits:edits.map(edit=>{
           const id=number(edit.index,0,names.length-1,'MIDI 序列',true);
           if(used.has(id)||edit.project?.smf?.sequence!=null)throw Error('MIDI 独立序列有误');
@@ -372,21 +396,66 @@ const SmfExtra=(()=>{
     if(!Object.keys(copy.smf).length)delete copy.smf;
     return copy;
   }
-  // A plain SMF archive is a private, immutable source for file export.
-  // It is never interpreted as Web MIDI input or sent by live collaboration.
-  function archive(file){
-    if(!file||valid(file.data,maxOriginal)<14)throw Error('MIDI 原件有误');
-    const head=atob(file.data.slice(0,20)),fmt=head.charCodeAt(9);
-    if(head.slice(0,4)!=='MThd'||head.charCodeAt(8)!==0||fmt>1||file.format!==fmt)throw Error('MIDI 原件有误');
-    return {format:fmt,data:file.data,...(file.conductor===true?{conductor:true}:{})};
+  // The only interpreted RIFF content is one top-level RMID data chunk.
+  // Walk by little-endian chunk sizes including the WORD pad. Never descend
+  // into DLS, LIST or manufacturer blocks or resolve filenames/links.
+  const riff=v=>v.byteLength>=4&&v.getUint32(0)===0x52494646;
+  const tooLarge='RMID 原件不能超过 16 MiB';
+  const rmidNotice='RMID 仅用 SF2 播放，附带块仅存于原件。常规导出为独立 .mid';
+  function payload(bytes){
+    const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    if(!riff(v))return bytes;
+    if(bytes.length>maxOriginal)throw Error(tooLarge);
+    if(bytes.length<12||v.getUint32(8)!==0x524d4944)throw Error('需要 RIFF RMID 文件');
+    const bad=()=>{throw Error('RMID 块长度或对齐有误');};
+    if(v.getUint32(4,true)!==bytes.length-8)bad();
+    let start=0,end=0,chunks=0;
+    for(let at=12;at<bytes.length;){
+      if(at+8>bytes.length)bad();
+      if(++chunks>maxPackets)throw Error('RMID 块数量过多');
+      const size=v.getUint32(at+4,true),next=at+8+size+(size&1);
+      if(next>bytes.length)bad();
+      if(v.getUint32(at)===0x64617461){
+        if(start)throw Error('RMID 包含多个 data 块');
+        start=at+8;end=start+size;
+      }
+      at=next;
+    }
+    if(end-start<14||v.getUint32(start)!==0x4d546864)throw Error('RMID 缺少标准 MIDI 数据');
+    const size=v.getUint32(start+4),format=v.getUint16(start+8),tracks=v.getUint16(start+10);
+    if(size<6||size+8>end-start||format>2||!tracks||(!format&&tracks!==1))throw Error('RMID 缺少标准 MIDI 数据');
+    // Copy exactly this range. SMF offsets, private metadata references and
+    // future edited exports must all be relative to the MThd at byte zero.
+    return new Uint8Array(bytes.subarray(start,end));
   }
+  const label=(wrapped,kind)=>wrapped?{container:'rmid'}:kind==='kar'?{container:'kar'}:{};
+  function sequenceSource(sequence){
+    const bytes=decode(sequence.original,maxOriginal),smf=payload(bytes),source=split(smf);
+    if(source.chunks.length!==sequence.names.length)throw Error('MIDI 独立序列有误');
+    return {bytes,source,tag:label(bytes!==smf,sequence.container)};
+  }
+  // Keep one private immutable archive. Its header, not a claimed JSON
+  // extension, determines whether an outer RIFF structure must be checked.
+  function stored(file,full=false){
+    if(!file||valid(file.data,maxOriginal)<14)throw Error('MIDI 原件有误');
+    const first=atob(file.data.slice(0,20)),wrapped=first.startsWith('RIFF');
+    const bytes=full||wrapped?decode(file.data,maxOriginal):null,smf=wrapped?payload(bytes):bytes;
+    const head=wrapped?String.fromCharCode(...smf.subarray(0,14)):first,fmt=head.charCodeAt(9);
+    if(head.slice(0,4)!=='MThd'||head.charCodeAt(8)!==0||fmt>1||file.format!==fmt)throw Error('MIDI 原件有误');
+    const archive={format:fmt,data:file.data,...label(wrapped,file.container),...(file.conductor===true?{conductor:true}:{})};
+    return {archive,bytes,smf};
+  }
+  const archive=file=>stored(file).archive;
+  const midiBytes=p=>stored(p.midiFile,true).smf;
+  const extension=p=>{
+    const kind=(p.smf?.sequence||p.midiFile)?.container;
+    return kind==='rmid'?'.rmi':kind==='kar'?'.kar':'.mid';
+  };
   function original(p){
-    if(!p.smf?.sequence&&p.midiFile)return decode(archive(p.midiFile).data,maxOriginal);
+    if(!p.smf?.sequence&&p.midiFile)return stored(p.midiFile,true).bytes;
     const sequence=p.smf?.sequence;
     if(!sequence)throw Error('工程没有格式 2 序列');
-    const bytes=decode(sequence.original,maxOriginal),source=split(bytes);
-    if(source.chunks.length!==sequence.names.length)throw Error('MIDI 独立序列有误');
-    return bytes;
+    return sequenceSource(sequence).bytes;
   }
   function readPatterns(buffer,title,read,active=0){
     if(buffer.byteLength>maxOriginal)throw Error('格式 2 源文件不能超过 16 MB');
@@ -408,7 +477,7 @@ const SmfExtra=(()=>{
     const seq=p.smf?.sequence;
     if(!Number.isInteger(index)||!seq||index<0||index>=seq.names.length)throw Error('MIDI 独立序列有误');
     if(index===seq.index)return p;
-    const source=split(original(p)),edits=seq.edits.filter(edit=>edit.index!==index);
+    const {source}=sequenceSource(seq),edits=seq.edits.filter(edit=>edit.index!==index);
     const previous=standalone(p),baseline=read(single(source,seq.index),p.title,true).project;
     if(JSON.stringify(previous)!==JSON.stringify(baseline))edits.push({index:seq.index,project:previous});
     const stored=seq.edits.find(edit=>edit.index===index);
@@ -417,7 +486,9 @@ const SmfExtra=(()=>{
     return next;
   }
   function writePatterns(p,read,write){
-    const source=split(original(p)),seq=p.smf.sequence,changed=new Map();
+    const seq=p.smf?.sequence,changed=new Map();
+    if(!seq)throw Error('工程没有格式 2 序列');
+    const {source}=sequenceSource(seq);
     for(const entry of [...seq.edits,{index:seq.index,project:standalone(p)}]){
       const {index,project}=entry;
       if((project.smf?.division||project.ppq)!==source.division)throw Error('MIDI 序列时间制不一致');
@@ -441,6 +512,7 @@ const SmfExtra=(()=>{
     return out;
   }
   return {archive,maxOriginal,encode,decode,timecode,ticks,remap,packets,safeOffs,parse,original,readPatterns,select,writePatterns,maxPackets,maxPacketBytes,
-    suffix,retained,encodings,decodeText,textFields,caption,captionBytes,legacyText,setEncoding,packetRuns,mixedTransfers,transferConflict};
+    riff,tooLarge,rmidNotice,payload,midiBytes,extension,
+    suffix,retained,encodings,decodeText,textFields,caption,captionBytes,karWords,legacyText,setEncoding,packetRuns,mixedTransfers,transferConflict};
 })();
 if(typeof module!=='undefined')module.exports=SmfExtra;

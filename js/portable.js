@@ -2,7 +2,7 @@
 
 I18n.add({
   '参考音频未连接':'Reference missing','便携工程包…':'Portable project…','导出便携工程包':'Export portable project','打开便携工程包':'Open portable project',
-  '导入 JSON、MIDI、SF2、SF3、参考音频或工程 ZIP':'Import JSON, MIDI, SF2, SF3, reference audio or a project ZIP',
+  '导入工程、MIDI（含 RMI 与 KAR）、MusicXML、音色库或参考音频':'Import a project, MIDI (including RMI and KAR), MusicXML, a SoundFont or reference audio',
   '请选择音色、参考音频、JSON、MIDI 或工程 ZIP':'Choose a SoundFont, reference audio, JSON, MIDI or a project ZIP.',
   '检查工程包…':'Checking archive…','检查本机文件…':'Checking local files…',
   '打包中…':'Packing files…','检查原件…':'Verifying files…','解码采样…':'Decoding samples…',
