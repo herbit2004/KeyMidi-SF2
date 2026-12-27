@@ -27,7 +27,8 @@ const OfflinePanel=(()=>{
     const waiting=supported&&state.waiting?version(state.waiting)||tr('新版本','New version'):'';
     const checking=job==='check',preparing=phase==='preparing'||job==='prepare';
     const installing=phase==='installing',failed=phase==='error'||!!error;
-    const contents=total>=3?tr('内置音色与 '+(total-2)+' 个示例工程','Built-in sounds and '+(total-2)+' example '+(total===3?'project':'projects')):
+    const examples=count(state.examples);
+    const contents=examples?tr('内置音色与 '+examples+' 个示例工程','Built-in sounds and '+examples+' example '+(examples===1?'project':'projects')):
       tr('内置音色与示例工程','Built-in sounds and example projects');
     const errors={
       storage:tr('浏览器无法保存资料。请检查可用空间和网站存储权限。','Check free space and this site’s storage permissions.'),

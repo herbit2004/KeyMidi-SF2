@@ -35,7 +35,9 @@ test('Gaelic II · reproducible public project, complete shelf routes and editab
   assert.equal(p.tracks.length,15);
   assert.equal(new Set(p.tracks.map(t=>t.channel)).size,15);
   assert.equal(p.folders.length,4);
-  assert.ok(p.tracks.every(t=>p.folders.some(g=>g.id===t.folder)&&t.fontId==='builtin'&&t.fontName==='TimGM6mb.sf2'));
+  assert.ok(p.tracks.every(t=>p.folders.some(g=>g.id===t.folder)&&
+    (t.channel===9?t.fontId==='builtin'&&t.fontName==='TimGM6mb.sf2':
+      t.fontId==='ensemble'&&t.fontName==='KeyMidi-Ensemble.sf2')));
   const {rows,errors}=Songbook.manifest(require('../songs/index.json'));
   assert.deepEqual(errors,[]);
   const {row}=Songbook.route(rows,'gaelic');
@@ -60,6 +62,8 @@ test('Gaelic II · written grid, repeat endings, transposition, meter and conduc
   const written=notation();
   assert.equal(order.length,231);
   assert.equal(written.length,8821);
+  assert.deepEqual(chan(10).notes.filter(n=>n.startTime>=at(19)&&n.startTime<at(27)).map(n=>n.midiNote),
+    Array.from({length:96},(_,i)=>i%2?62:60),'p. 81 continuous C–D trill');
   assert.equal(details.notes,9481);
   assert.equal(details.notes,written.length+written.filter(n=>n.m>=36&&n.m<=52).length);
   assert.deepEqual([...new Set(written.map(x=>x.m))].sort((a,b)=>a-b),
@@ -102,7 +106,16 @@ test('Gaelic II · independent desks, articulations, dynamics and actual TimGM6m
       intervals.push([clock.seconds(n.startTime),clock.seconds(n.endTime),t.tone.release/1000,layers]);
     }
   }
-  assert.equal(eventAt(chan(10),at(19),'program').value,40);
+  const first=chan(10),trill=first.notes.filter(n=>n.startTime>=at(19)&&n.startTime<at(27));
+  assert.equal(first.patch,'0:48');
+  assert.ok(!first.events.some(e=>e.type==='program'&&e.beat>=at(19)&&e.beat<at(27)));
+  assert.equal(eventAt(first,at(27),'program').value,40);
+  for(const [i,n] of trill.entries()){
+    if(i%24===0)assert.equal(n.startTime,at(19+i/12));
+    if(i<95)assert.ok(n.endTime>trill[i+1].startTime,'continuous two-finger trill');
+    if(i<94)assert.ok(n.endTime<trill[i+2].startTime,'no repeated key overlap');
+  }
+  assert.ok(trill[1].startTime-trill[0].startTime>trill[17].startTime-trill[16].startTime);
   assert.equal(eventAt(chan(10),at(36),'program').value,45);
   assert.equal(eventAt(chan(10),at(168,12),'program').value,48);
   assert.equal(eventAt(chan(10),at(168,12),'cc',74).value,47);

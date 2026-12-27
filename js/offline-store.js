@@ -91,8 +91,9 @@ function OfflineStore(scope,pack=OfflineAssets){
     await ensure(shell,4);
     // The first install only needs the index. Foreground reads of the bank
     // and selected score seed the same cache while the app is starting up.
-    await ensure(data.filter((e,i)=>!i || paths.has(new URL(e.url).pathname) ||
-      (complete && e.path.startsWith('songs/'))));
+    // A complete older shelf may predate an additional orchestral bank.
+    // Include it during the upgrade so those scores still play offline.
+    await ensure(data.filter((e,i)=>complete || !i || paths.has(new URL(e.url).pathname)));
   }
   async function prune(){
     const cache=await open();

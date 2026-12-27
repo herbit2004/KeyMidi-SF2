@@ -103,7 +103,7 @@ function notation(){
     [F,4,tu,'E6 F#6 B5 G#6+E6:8'],[F,4,3,'E6 D#6:1'],[O,4,3,'B4+B5 B4+A5:1 B4+G#5:8'],
     [E,4,3,'F#5 A#5:1 ~B5:10'],[A,4,tu,'G5 A5 D5 G5+B5:8'],
     [R,4,3,'B2+B3 B2+B3:1 ~E3+B3:10'],[D,4,4,'B2 ~E2:10'],
-    [H,4,3,'G4+G5+Eb4+C5 G4+F5+G4+D5:1 ~G4+E5+C5:10'],
+    [H,4,3,'G4+G5+E4+C5 G4+F5+G4+D5:1 ~G4+E5+C5:10'],
     [T,4,3,'E4+C5+G4 G4+D5:1 ~C5+E5+G4:10'],
     [L,4,3,'G#3+B3+B2 A3+D#4+B2:1 ~E2+B2+G#3+E4:10'],
     [K,4,3,'B2 B2:1']
@@ -205,7 +205,7 @@ function notation(){
   pluck(15,8,'G#2+G#3+F#4+B4+D5','B3+F#4','F#3+G#3+D4','G#3');
   pluck(15,12,'C#2+C#3+G#4+B4+C#5','B3+E#4','C#3+E#3+C#4','C#3');
   pluck(16,4,'F#2+F#3+C#4+G#4+B4+C#5','B3+E#4','F#3+C#4','F#3');
-  split(16,[[Y,12,4,'F#2+F#3+C#4+F#4+A4+C#5'],[V,12,4,'G#3+F#4'],
+  split(16,[[Y,12,4,'F#2+F#3+C#4+F#4+A4+C#5'],[V,12,4,'A3+F#4'],
     [C,12,4,'F#2+F#3+E4'],[B,12,4,'F#2']]);
   for(const [p,a,b,c] of [[F,'D6+E6','D6+E6','C#6'],[O,'D5+E5','D5+E5','C#5'],
                           [A,'F5+G5','B4+G5','B4+G5'],[H,'Bb4+C5','C5+E5','C5+E5']]){
@@ -501,9 +501,9 @@ function notation(){
   slant(E,'Bb4 B4 C5','C#5','Cx5','D#5','E5','E#5','C#5');
   slant(A,'Bb4+Gb5 Bb4+G5 B4+Ab5','E5+A5','E5+A#5','E5+B5','E5+C6','E5+C#6','F#5+C6');
   slant(R,'C#3+C#4 C3+C4 B2+B3','A#2+A#3','A2+A3','G#2+G#3','G2+G3','F#2+F#3','B2+F#3');
-  slant(H,'B4 C5 C#5','C#5+D5','C#5+D#5','C#5+E5','C#5+F5','C#5+F#5','B4+D5');
+  slant(H,'B4 C5 C#5','C5+D5','C5+D#5','C5+E5','C5+F5','C5+F#5','B4+D5');
   slant(H,'Eb4+Gb4 Eb4+Gb4 E4+Bb4','D4+A4','D#4+A4','E4+A4','F4+A4','F#4+A4','G4');
-  slant(T,'Gb4+B4 Gb4+C5 Bb4+C#5','A4+D5','C#5+D#5','C#5+E5','C#5+F5','C#5+F#5','F4+A4 F4+G4');
+  slant(T,'Gb4+B4 Gb4+C5 Bb4+C#5','A4+D5','C5+D#5','C5+E5','C5+F5','C5+F#5','F4+A4 F4+G4');
   slant(T,'Eb4 Eb4 E4','D4','A4','A4','A4','A4','D4');
   for(const p of [Pi,G])p(39,12,3,'>C#6 >B5:1');
   K(39,12,3,'>B2 >B2:1');
@@ -581,8 +581,8 @@ function notation(){
   turn(C,'G#4','A4 G#4 F#4 C#4 D#4');
   B(46,0,4,'>B2 - ~B2:20');B(47,12,4,'B2');
   for(const [p,k,next] of [
-    [F,'E6+G#6','F#6+A6 E6+G#6 D#6+F#6 G#5+C#6 D#6'],
-    [E,'D#5','E5 D#5 C#5 G#4 A4'],
+    [F,'E6+G#6','F#6+A6 E6+G#6 D#6+F#6 A5+C#6 D#6'],
+    [E,'D#5','E5 D#5 C#5 G#4 A#4'],
     [A,'G5+B5','A5+C6 G5+B5 F#5+A5 C5+E5 F#5'],
     [H,'C5+E5','D5+F5 C5+E5 G4+D5 F4+A4 B4'],
     [T,'C5+E5','D5+F5 C5+E5 G4+D5:4']
@@ -735,9 +735,25 @@ function expression(id,beat){
 // Velocity describes how a note is started. CC11 shapes the note *after*
 // that attack. The repeated wind and string figures use gentler attacks
 // than the melody, even at the same dynamic mark in the printed score.
+// The two divided desks trade bow pressure under the brass, then
+// violins II and violas hand it back over the low rising figures at B.
+// Keep all measured attacks but soften the subdivision accents.
+const bowExchange=points([
+  [17,2],[17,-3,11],[18,3,6],[19,-2,4],[19,3,13],[20,-2,8],[20,0,15],
+  [40,3,4],[41,-3],[41,2,10],[42,-2,5],[42,3,14],[43,-2,11]
+]);
+const measuredBow=({bar:b,id,strokes,beat,len})=>
+  (b>=17&&b<=20&&strokes&&['I','II','V','C'].includes(id))||
+  (beat>=at(40,4)&&beat<at(43,12)&&len===1&&(id==='II'||id==='V'));
 function attack(n){
   const {bar:b,id,key:k,x,len,mark:m,beat}=n,wind=['F','Pi','O','E','A','R','D'].includes(id);
   const stress=x<1e-6?4:Math.abs(x-8)<1e-6?3:Math.abs(x/4-Math.round(x/4))<1e-6?1:0;
+  // Use a smaller range than the marked accents on a detached line.
+  if(measuredBow(n)){
+    const hand=id==='I'||id==='V'?1:-1;
+    const weight=(b<40?(id==='I'?81:74):78)+hand*bowExchange(beat);
+    return clamp(Math.round(weight+.36*(stress+n.weight)),24,126);
+  }
   let v=99+stress+(m.includes('!')?12:m.includes('>')?7:m.includes('_')?4:0);
   if(b<=6){
     if(b===1 && x<8)v+=x===1?9:x<4?-4:2*(x-4);
@@ -759,7 +775,7 @@ function attack(n){
     else if(!pizz(id,beat) && b!==9)v-=6;
   }else if(b<=20){
     if(brass(id))v+=5;
-    if(['I','II','V','C'].includes(id)&&m.includes('.'))v-=n.strokes?19:16;
+    if(['I','II','V','C'].includes(id)&&m.includes('.'))v-=16;
     if(wind && x>=8)v-=5;
   }else if(b<=22){
     if(violin(id)||id==='V')v+=3+x*.24;
@@ -817,6 +833,7 @@ function gate(n){
   if(pizz(id,beat))return Math.min(l,id==='B'?2.35:1.82);
   if(b===48)return l*.93;
   if(n.bound)return l-.08;
+  if(measuredBow(n))return l*.98;
   if(m.includes('.'))return l*(l<2?.89:.55);
   if(b>=40&&b<=43&&(id==='II'||id==='V')&&l===1)return .95;
   if(b===5 && x===0 && l===2||b===7 && x===0||b===8&&x===4||b===9&&l===2)return l*.68;
@@ -959,7 +976,7 @@ function build(){
     t.clips=p.sections.filter(s=>t.notes.some(n=>n.startTime>=s.start&&n.startTime<s.end));
     p.tracks.push(t);
   }
-  return Project.parse(p);
+  return Project.parse(require('./ensemble-mix.cjs')('don-juan',p));
 }
 const entry={
   id:'don-juan',file:'don-juan.json',title,credit:'理查·施特劳斯 · Op. 20',
@@ -974,7 +991,7 @@ const entry={
   ]
 };
 function write(target=path.resolve(__dirname,'../songs')){
-  const project=build();
+  const project={...build(),fx:require('./ensemble-mix.cjs').hall(entry.id)};
   fs.mkdirSync(target,{recursive:true});
   const catalog=path.join(target,'index.json');
   const manifest=fs.existsSync(catalog)?JSON.parse(fs.readFileSync(catalog,'utf8')):[];

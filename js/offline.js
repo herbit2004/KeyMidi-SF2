@@ -19,6 +19,7 @@ window.Offline=(()=>{
   const size=pack?.data.reduce((n,e)=>n+e[1],0)||0,total=pack?.data.length||0;
   let state=Object.freeze({supported,bundled,online:navigator.onLine!==false,version:pack?.version||'',
     phase:bundled?'bundled':supported?'idle':'unsupported',ready:bundled,waiting:'',installable:false,
+    examples:pack?.data.filter(([url])=>url.startsWith('songs/')&&url!=='songs/index.json').length||0,
     done:bundled?total:0,total,bytes:bundled?size:0,size,error:''});
   const status=()=>state;
   function publish(change){

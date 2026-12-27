@@ -18,7 +18,9 @@ test('Offline UI · actual release contents distinguish catalog, examples and so
   assert.equal(pack.data.at(-1)[0],'assets/TimGM6mb.sf2');
   const size=pack.data.reduce((n,row)=>n+row[1],0);
   for(const en of [false,true]){
-    const full=describe({...status,total:pack.data.length,size,ready:true,phase:'ready',bytes:size,done:pack.data.length},en);
+    const {Offline}=vm.runInNewContext(source('js/offline-assets.js')+'\n'+source('js/offline.js')+'\nwindow;',
+      {document:{getElementById:()=>null},location:{protocol:'file:'},window:{},navigator:{onLine:true}});
+    const full=describe({...status,...Offline.status(),supported:true,ready:true,phase:'ready',bytes:size,done:pack.data.length},en);
     assert.ok(full.summary.includes(String(examples.length)));
     assert.equal(full.remaining,'0 B');
     assert.equal(full.tone,'ready');
@@ -48,7 +50,7 @@ test('Offline UI · saved bytes own completion, with stable clipping and file-co
   assert.equal(corrupt.fraction,.99);
   assert.equal(corrupt.ready,false);
   assert.equal(describe({...status,done:-1,bytes:NaN}).fraction,0);
-  assert.match(describe({...status,total:3},true).summary,/1 example project$/);
+  assert.match(describe({...status,total:4,examples:1},true).summary,/1 example project$/);
 });
 
 test('Offline UI · connection changes, waiting versions and installation never replace offline readiness',()=>{

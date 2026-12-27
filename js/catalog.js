@@ -122,7 +122,12 @@ const Catalog=(()=>{
       ...rows.filter(r=>r!==chosen&&r.id===previous)];
     for(const candidate of order){
       if(!safe())return;
-      try{return [await Songbook.copy(candidate),candidate,spot];}
+      try{
+        const data=await Songbook.copy(candidate);
+        if(typeof Ensemble!=='undefined' && safe() && Ensemble.needs(data.project) && !await Ensemble.load())
+          data.warnings.push(Ensemble.warning);
+        return [data,candidate,spot];
+      }
       catch(e){if(candidate===order.at(-1))throw e;}
     }
   }
@@ -205,13 +210,22 @@ const Catalog=(()=>{
           <h3 id="songTitle"></h3>
           <div id="songInfo"></div>
           <div id="songMap" role="slider" tabindex="0" aria-label="试听起点" aria-valuemin="0">
-            <canvas id="songPlot" aria-hidden="true"></canvas><span id="cueMarks" aria-hidden="true"></span><i></i><b hidden></b>
+            <canvas id="songPlot" aria-hidden="true"></canvas><span id="partBand" aria-hidden="true"></span>
+            <span id="cueMarks" aria-hidden="true"></span><i></i><b hidden></b>
           </div>
           <div class="songTransport">
             <button id="previewSong"></button>
             <output id="songTime"></output>
+            <div class="bankLoad" hidden role="status"><span></span><progress aria-label="音色读取进度" max="100"></progress></div>
             <span class="spacer"></span>
             <button id="songStart">回到开头</button>
+          </div>
+          <div id="passageTools" hidden>
+            <small>选段试听</small>
+            <button id="songFocus" type="button" aria-pressed="false" disabled
+              title="只在试听中降低伴奏，再按一次恢复合奏">
+              ${icon('speaker')}<span>突出声部</span><span id="partName"></span>
+            </button>
           </div>
           <div id="songSpots"></div>
           <div class="songActions">
@@ -240,7 +254,7 @@ const Catalog=(()=>{
       detail.removeAttribute('aria-busy');
     }
     function updatePlay(){
-      const playing=!!playback;
+      const playing=!!playback||!!preparing;
       listen.innerHTML=icon(playing?'stop':'play')+(playing?'停止试听':'试听');
       listen.setAttribute('aria-pressed',playing);
     }
@@ -254,16 +268,63 @@ const Catalog=(()=>{
       map.setAttribute('aria-valuenow',Math.round(secs));
       map.setAttribute('aria-valuetext',elapsed);
     }
+    const focus=$('songFocus'),band=$('partBand');
+    let preparing,lead=null,highlight=false;
+    function updatePart(){
+      const tracks=loaded.project.tracks;
+      const spot=chosenSpot();
+      const i=spot && tracks.length>1 ? Songbook.spotTrack(loaded.project,spot) : -1;
+      lead=tracks[i];
+      if(!lead)highlight=false;
+      focus.disabled=!lead;
+      focus.setAttribute('aria-pressed',highlight);
+      $('partName').textContent=lead?I18n.t(trackName(lead)):'';
+      detail.classList.toggle('highlightPart',highlight);
+      if(lead){
+        detail.style.setProperty('--part',lead.color||entry.accent);
+        band.style.setProperty('--rows',tracks.length);
+        band.style.setProperty('--row',i);
+      }
+    }
+    focus.onclick=()=>{
+      if(!lead||!loaded||!live())return;
+      highlight=!highlight;
+      updatePart();
+      if(playback)audio.previewPart(loaded.project.tracks,highlight?lead:null);
+      else if(!preparing)play();
+    };
     function stop(){
+      preparing=null;
+      root.classList.remove('preparing');
       const prev=playback;playback=null;
       prev?.();
       if(loaded){cursor(cue);updatePlay();}
     }
+    // Opening the catalog or scrolling its list should not download a bank.
+    // Waiting for one must never start the previous title after a new choice.
+    async function withBank(start){
+      const job=preparing={};
+      root.classList.add('preparing');
+      updatePlay();
+      const bank=await Ensemble.load();
+      if(preparing!==job || !live())return;
+      stop();
+      if(s.recording)return;
+      if(!bank)toast(Ensemble.warning);
+      start();
+    }
     function play(){
       if(!loaded || !live() || s.recording)return;
-      if(playback){stop();return;}
+      if(playback||preparing){stop();return;}
       if(!audio.font)return toast('请先载入音色库');
-      if(cue>=info.length-.02){cue=0;markCue();}
+      if(Ensemble.needs(loaded.project)){
+        audio.start();
+        return withBank(beginPreview);
+      }
+      beginPreview();
+    }
+    function beginPreview(){
+      if(cue>=info.length-.02){cue=0;highlight=false;markCue();}
       const {project}=loaded,rows=[];
       const from=cue;
       const mix=Project.folders.mix(project);
@@ -275,14 +336,24 @@ const Catalog=(()=>{
         for(const n of t.notes)if(n.endTime>from)rows.push({t,n});
       }
       const lanes=Project.events.compile(project,false).lanes;
-      playback=auditionRows(rows,from,info.length,false,cursor,()=>{
-        playback=null;audio.syncMix(s.p.tracks);
+      const {fx}=loaded;
+      function finish(){
+        playback=null;
+        audio.endPreviewMix(project.tracks);
+        audio.syncMix(s.p.tracks);
         if(live()){cursor(cue);updatePlay();}
-      },lanes,Math.max(1,info.duration+.1),info.clock,true);
+      }
+      try{
+        audio.beginPreviewMix(fx);
+        if(highlight)audio.previewPart(project.tracks,lead);
+        playback=auditionRows(rows,from,info.length,false,cursor,finish,
+          lanes,Math.max(1,info.duration+.1),info.clock,true);
+      }catch(e){finish();toast(e.message);return;}
       updatePlay();
     }
     const chosenSpot=()=>picked && entry?.spots.find(p=>p.beat===cue);
     function markCue(){
+      updatePart();
       const link=$('songLink');
       link.innerHTML=icon('copy')+'复制链接';
       link.title=chosenSpot()?.id?'复制所选段落链接':'复制整曲链接';
@@ -293,7 +364,8 @@ const Catalog=(()=>{
       }
     }
     function jump(beat,preview=false){
-      const restart=preview||!!playback;
+      const restart=preview||!!playback||!!preparing;
+      if(!preview)highlight=false;
       stop();picked=true;cue=bound(beat,0,info.length);cursor(cue);markCue();
       if(restart)play();
     }
@@ -330,11 +402,8 @@ const Catalog=(()=>{
       spots.replaceChildren();marks.replaceChildren();
       spots.scrollTop=0;
       detail.parentElement.scrollTop=0;
-      const hint=document.createElement('small');
-      hint.textContent='选段试听';
       for(const spot of row.spots){
         if(spot.beat>=info.length)continue;
-        if(!spots.childElementCount)spots.append(hint);
         const track=project.tracks[Songbook.spotTrack(project,spot)];
         const start=clock(info.clock.seconds(spot.beat));
         const b=document.createElement('button'),tick=document.createElement('span');
@@ -359,6 +428,7 @@ const Catalog=(()=>{
         b.onclick=()=>jump(spot.beat,true);
         spots.append(b);marks.append(tick);
       }
+      $('passageTools').hidden=!spots.childElementCount;
     }
     function revealSong(){
       const active=list.querySelector('[aria-pressed=true]');
@@ -375,7 +445,7 @@ const Catalog=(()=>{
       list.scrollTop+=shift(dy,active.offsetHeight,list.clientHeight);
     }
     function choose(row){
-      stop();loaded=null;entry=row;picked=false;
+      stop();loaded=null;entry=row;picked=false;lead=null;highlight=false;
       const ticket=++request;
       seek.hidden=true;
       for(const b of list.querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.song===row?.id);
@@ -475,9 +545,14 @@ const Catalog=(()=>{
     };
     $('editSong').onclick=()=>{
       if(!loaded||s.recording)return;
-      const spot=chosenSpot();
-      stop();dialog.close();
-      install(loaded,entry,spot || (picked?{beat:cue}:null));
+      stop();
+      const openCopy=()=>{
+        const spot=chosenSpot();
+        dialog.close();
+        install(loaded,entry,spot || (picked?{beat:cue}:null));
+      };
+      if(Ensemble.needs(loaded.project))return withBank(openCopy);
+      openCopy();
     };
     index();
   }

@@ -131,14 +131,14 @@ function notation(){
   }
   grace('Ob',5,12,'F4');grace('Ob',7,12,'F4');grace('Ob',9,12,'C5');
 
-  // p. 81. Allegro vivace. The first trill actually dips to B-flat
-  // for its second bar. The bass first switches to pizzicato in m. 27.
+  // Schmidt p. 81. The first ledger line runs through the head in all
+  // eight bars, including m. 20. The trill continues without a step down.
   function trill(play,m,main,upper,finish){
     const pulses=finish?10:12;
     play(m,Array.from({length:pulses},(_,i)=>i%2?upper:main).concat(finish||[]).join(' '),2/3,'trill');
   }
   Ob(19,'F4 *');Cl(19,'A3+D4 *');
-  for(let m=19;m<27;m++)trill(I,m,m===20?'B3':'C4',m===20?'C4':'D4');
+  for(let m=19;m<27;m++)trill(I,m,'C4','D4');
   II(19,'A3:6 -');Va(19,'F3:6 -');Vc(19,'F2:6 -');Db(19,'F2:6 -');
   II(21,'-:4 F5+A5 - | - B4+D5 D5+G5 - | - Ab4+Bn4 Bn4+F5 - | - Gb4+B4 B4+Eb5 - | - Ab4+D5 - G4+Db5 | Gb4+C5 F4+Bn4 E4+B4 Eb4+A4');
   Va(21,'-:4 F4+A4 - | - E4 B4 - | - D4 Ab4 - | - Eb4 Gb4 - | - F4 - En4 | Eb4 D4 Db4 C4');
@@ -205,13 +205,13 @@ function notation(){
   // p. 84. On the tenor-clef bassoon staff, the bass clef returns
   // only after the full rest in m. 48.
   Pic(44,'C6:4 Bn5 C6 Bn5 C6 | A5:t Bn5:t A5:t G5 E5 E5 F5 F5 G5 | A5:4 ~A5:2 -:2',1);
-  Fl(44,'E6+G6:6 F6+A6 | C6+E6 C6+E6 E5+C6:1 F5+D6:1 F5+D6:1 G5+E6:1 | A5+F6 A5 F5+A5 F5+Bn5');
+  Fl(44,'E6+G6:6 E6+G6 | C6+E6 C6+E6 E5+C6:1 F5+D6:1 F5+D6:1 G5+E6:1 | A5+F6 A5 F5+A5 F5+Bn5');
   Fl(47,'C6:t D6:t C6:t Bn5 C6 G5:2 -:2 | Ab5:t B5:t Ab5:t G5 Ab5 Bn4:2 -:2 | C5 Db5 Db5 C5 C5 *',1);
   Fl(47,'E5 *');
   Ob(47,'-:4 G5:4 | Ab5 - Bn4:4 | C5:1 -:3 Ab4:4');
   Cl(44,'F5+A5:6 F5+A5 | D5+F5 D5+F5 D5+F5:1 E5+G5:1 E5+G5:1 F5+A5:1 | G5+B5:4 G4+B4 C#5 | F4+D5:4 *');
   Cl(46,'-:6 ~G4');
-  Cl(49,'- F4+A4 Fn4+B4:1 G4:1 B4:1 Ab4:1');
+  Cl(49,'- F4+A4 Fn4:1 G4:1 -:1 Ab4:1');Cl(49,'-:4 Bb4 Bb4');
   Fg(44,'E4+G4 C4+E4:4 E4+G4 | G3+E4 - G3+E4 - | A3+F4 - G3+D4:4 | ~G3+E4 *');
   Fg(49,'- C3+G3 Ab2+Ab3 Ab2+Ab3');
   H(44,'B4+~D5 B4+E5. B4+D5. G4+B4. | - G4+B4 - G4+B4 | ~G4+C5 A4+C5 - A4+C5 | G4+B4 - Ab4+Bb4:4');
@@ -230,7 +230,7 @@ function notation(){
   // interlocking sixteenths keep violin II's answer clear.
   Fl(50,'Db5:t Eb5:t Db5:t G4:1 Ab4:1 Ab4 G4 | ~G4 *');
   Ob(50,'F4 *');
-  Cl(50,'G4+B4> - Bb3 A3 | F3+~A3 * | - F3+A3 G3+Bb3:4 | F3+A3 *');
+  Cl(50,'G4+Bb4> - Bb3 A3 | F3+~A3 * | - F3+A3 G3+Bb3:4 | F3+A3 *');
   Cl(50,'-:4 G3:4');
   Fg(50,'Db3+Ab3> * | - E3+G3 F3+Ab3:4 | E3+G3 *');
   H(53,'- G4. D5:4 | ~D5 G4. D5. G4 | ~G4 *');
@@ -266,7 +266,7 @@ function notation(){
   // the first violin figure lead into the triplet exchanges.
   Fl(62,'G5+Bn5:8 | Ab5+C6 Ab5+Ab6. Ab5+Eb6. Ab5+C6. | Db5+Bn5:8 | C5+C6 Eb5+Eb6:4 D#5+D#6 | En5+En6 *');
   Ob(64,'G5:8 | Ab5 Eb5. G#5. D#5 | En5 *');
-  Cl(62,'A4+C#5:8 | Bb4+D5 Bb4+B5. Bb4+Fn5. Bb4+D5. | A4+Eb5:8 | Bb4+D5:4 Bb4+Db5 Cb5 | Bb4+Db5 *');
+  Cl(62,'A4+C#5:8 | Bb4+D5 Bb4+Bb5. Bb4+Fn5. Bb4+D5. | A4+Eb5:8 | Bb4+D5:4 Bb4+Db5 Cb5 | Bb4+Db5 *');
   Fg(62,'Eb3. Db4. Eb3. Db4. | C4_:4 * | Eb3. Db4. Eb3. Db4. | C4:4 Bn3:4 | ~Bn3 - E3:4 | ~E3:4 E3:4');
   H(62,'Bb4:8 | Bn4 Bb4. Eb5. Bb4. | Bb4:8 | ~Bb4:8 | Bn4 *');
   I(62,'F4 G4 G4 Eb4 F4 G4 G4 Eb4',1,'light');
@@ -456,7 +456,7 @@ function notation(){
   I(120,'E6 E6 E6 E6 E6 E6 E6 E6 | E6 E6 E6 E6 F#6>:t G6:t F#6:t E6 F#6 | G6 D6 D6 D6 D6 D6 D6 D6 | D6 D6 D6 D6 E6>:t Fn6:t E6:t D6 E6',1);
   II(118,'D6 A5 F5 D5 A4 F5 D5 A4 | G#4 Bn4 E4 G#4 Bn4 E5 F#5 G#5',1);
   II(120,'A5 - E5. G#5:t E5:u | A5_:4 D5. A5:t D6:u | Gn5_:4 D5. F#5:t D5:u | G5_:4 C5. G5:t C6:u');
-  Va(118,'A4 F5 D5 A4 F4 A4 F4 F4 | E4 D4 C4 Bn3 E4 D4 C4 Bn3 | C4 E4 E4 C4 Bn3 E4 E4 Bn3 | C4 E4 E4 C4 A3 D4 D4 A3 | Bb3 D4 D4 B3 A3 D4 D4 A3 | B3 D4 D4 B3 F3 C4 C4 F3',1);
+  Va(118,'A4 F5 D5 A4 F4 A4 F4 F4 | E4 D4 C4 Bn3 E4 D4 C4 Bn3 | C4 E4 E4 C4 Bn3 E4 E4 Bn3 | C4 E4 E4 C4 A3 D4 D4 A3 | Bb3 D4 D4 B3 A3 D4 D4 A3 | B3 D4 D4 B3 G3 C4 C4 G3',1);
   Vc(118,'Bn2:8 | E3:8 | A2 E3 A2 E3 | A2 E3 D2 D3 | G2 D3 G2 D3 | G2 D3 C2 C3');
   Db(118,'Bn2:8 | E3:8 | A2 - A3 - | A3 - D3 - | G3 - G3 - | G3 - C3 -');
 

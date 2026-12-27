@@ -54,6 +54,7 @@ window.workflow=async report=>{
   }
   async function render(row){
     const data=await Songbook.copy(row);
+    if(Ensemble.needs(data.project))assert(await Ensemble.load(),'Missing orchestral SoundFont');
     loadProject(data.project,data.fx||null);
     await frame();
     const scan=MidiCheck.create(s);

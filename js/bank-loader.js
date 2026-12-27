@@ -3,9 +3,16 @@
 // The old bank stays usable until the incoming data has been validated.
 // Only the most recently requested import owns the progress UI.
 const BankLoader=(()=>{
-  let next=0,visible=0,updateFrame;
-  function start(name){
+  let next=0,visible=0,updateFrame,manual=0;
+  function start(name,{userFile=false}={}){
     const id=++next;
+    // An automatic library request can run beside a file dropped by the user.
+    // Do not steal the active import's progress or cancel its ownership check.
+    if(!userFile && visible===manual && manual){
+      const silent=()=>{};
+      return {name,id,bytes:silent,parsing:silent,set:silent,end:silent,current:()=>true};
+    }
+    if(userFile)manual=id;
     visible=id;
     const root=document.getElementById('bankLoad');
     root.hidden=false;
@@ -130,4 +137,53 @@ const BankLoader=(()=>{
     }
   }
   return {start,read,unpack,parse};
+})();
+
+// Shared by catalog previews, restored projects and the preset picker. The
+// bank can be installed beside TimGM without selecting it for any unrelated
+// track. An interrupted request never poisons the next attempt.
+const Ensemble=(()=>{
+  const id='ensemble',name='KeyMidi-Ensemble.sf2',file='assets/'+name;
+  const warning='合奏音色未载入，暂用内置 GM。可在音色库重试。';
+  let loading;
+  const needs=p=>!audio.banks.has(id) && [p,...(p.smf?.sequence?.edits||[]).map(e=>e.project)]
+    .some(score=>score.tracks.some(t=>t.fontId===id));
+  async function read(){
+    const ticket=BankLoader.start(name);
+    const inline=document.getElementById('inlineEnsemble');
+    let timeout;
+    try{
+      let bytes;
+      if(inline)bytes=await BankLoader.unpack(inline.textContent.trim(),ticket);
+      else{
+        const abort=new AbortController();
+        const extend=()=>{
+          clearTimeout(timeout);
+          timeout=setTimeout(()=>abort.abort(),20000);
+        };
+        extend();
+        const response=await (window.Offline?.asset||fetch)(file,{signal:abort.signal});
+        if(!response.ok)throw Error('HTTP '+response.status);
+        const meta=typeof OfflineAssets!=='undefined' && OfflineAssets.data.find(a=>a[0]===file);
+        const size=meta?.[1] || Number(response.headers.get('content-length'));
+        bytes=await BankLoader.read(response,{bytes:(n,total)=>{extend();ticket.bytes(n,total);}},size);
+        clearTimeout(timeout);
+        if(meta && bytes.byteLength!==meta[1])throw Error('Incomplete '+name);
+      }
+      const bank=await BankLoader.parse(bytes,ticket);
+      if(bank.name!=='KeyMidi Ensemble' || !bank.index.has('0:48'))throw Error('Invalid '+name);
+      bank.id=id;
+      audio.banks.set(id,bank);
+      inline?.remove();
+      return bank;
+    }catch(e){
+      console.warn(name,e);
+      return null;
+    }finally{clearTimeout(timeout);ticket.end();}
+  }
+  function load(){
+    if(audio.banks.has(id))return Promise.resolve(audio.banks.get(id));
+    return loading??=read().finally(()=>{loading=null;});
+  }
+  return {id,name,warning,needs,load};
 })();

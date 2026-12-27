@@ -1,6 +1,6 @@
 # KeyMidi SF2
 
-[v3.0 实测结果](docs/v3-results.md) · [一页实操验收](docs/acceptance.md) · [从 MIDI 导入到交付](docs/capabilities.md) · [离线使用](docs/offline.md)
+[v3.1 交响乐试听与验证](docs/ensemble.md) · [v3.0 实测结果](docs/v3-results.md) · [一页实操验收](docs/acceptance.md) · [从 MIDI 导入到交付](docs/capabilities.md) · [离线使用](docs/offline.md)
 
 [打开在线钢琴](https://herbit2004.github.io/KeyMidi-SF2/) · [云端工程库](#云端工程库) · [乐队示范](https://herbit2004.github.io/KeyMidi-SF2/?demo=rhythm) · [吉他独奏与弯音](https://herbit2004.github.io/KeyMidi-SF2/?demo=solo) · [常用交互](#常用交互) · [离线使用](#保存与开发) · [交付目标](docs/goals.md) · [MIDI 交换检查表](docs/capabilities.md)
 
@@ -23,6 +23,10 @@
 网页首次启动只读取当前曲目、目录和内置音色。需要全曲库离线使用时，从工程菜单打开[离线使用](docs/offline.md)，下载后确认就绪。个人工程和自选音色请另存 [JSON 或便携包](docs/portable.md)。
 
 ## 云端工程库
+
+选一首作品，点击任一乐段开始试听。按**突出声部**可以在不中断播放的情况下放轻其他乐器，缩略图会标出正在听的音轨。再按一次恢复全奏。切换乐段时跟随新声部，自由定位、换曲或打开副本时恢复原混音。
+
+v3.1 对比奇、施特劳斯、马勒和斯特拉文斯基的七个工程重新校谱、配音和混音。可从[四支圆号](https://herbit2004.github.io/KeyMidi-SF2/?demo=don-juan-call)、[比奇的弱音弦乐](https://herbit2004.github.io/KeyMidi-SF2/?demo=gaelic-return)或[马勒的合唱与长号](https://herbit2004.github.io/KeyMidi-SF2/?demo=mahler-viii)开始，按 Enter 播放。第一次用到合奏音色时读取 18.33 MB 的第二个 SF2。普通 MIDI 默认仍使用 TimGM。已有本机副本保留上次保存的编配，重新从曲库打开可听新版。
 
 首页和旧的 `?demo=library` 链接默认随机载入一首可编辑的乐曲，停在开头。启动恢复草稿开启且有可用草稿时，会优先恢复。指定曲目或段落的直达链接仍打开对应副本。手动点「曲库」可按曲名、乐器或风格搜索。在分轨缩略图上点选位置，按试听，或直接选一个段落。打开副本会定位到选中的段落，点「回到开头」可从头开始。曲目的 MIDI 可单独下载。选中具名段落后点「复制链接」，收件人打开时会同时定位音轨和控制曲线。未手动选择段落时，链接和「打开副本」都从曲首开始。网页刷新目录后就能识别[新发布的 JSON 或 MIDI](songs/README.md)，离线版带有构建时的曲库。
 
@@ -231,4 +235,4 @@ python3 tools/build.py
 - [音色库、组件、版本和许可](THIRD_PARTY.md)
 - [验证方法、实测记录及限制](docs/verification.md)
 
-独立项目无需旧工程目录。内置音色为 TimGM6mb.sf2，GPL-2.0-only。和弦工具采用 Tonal.js 6.20.1，MIT。
+独立项目无需旧工程目录。内置 TimGM6mb.sf2 使用 GPL-2.0-only，KeyMidi Ensemble 源自 MIT 许可的 FluidR3 GM。和弦工具采用 Tonal.js 6.20.1，MIT。

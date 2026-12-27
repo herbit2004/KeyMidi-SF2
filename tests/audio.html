@@ -56,6 +56,28 @@ async function main(){
   }
   let bank=new SoundFont(await (await fetch('../assets/TimGM6mb.sf2')).arrayBuffer());
   const sr=44100, results=[];
+  // Isolate the suspect layer. A whole horn chord can mask this fault even
+  // when the fundamental of the other three layers appears in tune.
+  for(const key of [74,75]){
+    const ctx=new OfflineAudioContext(2,sr,sr),synth=new Sampler(()=>ctx);
+    synth.builtin=synth.font=bank;synth.fx.room=0;
+    const layer=bank.match(bank.index.get('0:60'),key,88).filter(r=>r.sample.index===217);
+    assert(layer.length===1,'找不到圆号分层');
+    synth.play({patch:'0:60'},key,88,0,.88,true,layer);
+    const a=(await ctx.startRendering()).getChannelData(0);
+    const hz=440*2**((key-69)/12);
+    function partial(f){
+      let x=0,y=0;
+      for(let j=11025;j<33075;j++){
+        const angle=2*Math.PI*f*j/sr;
+        x+=a[j]*Math.cos(angle);y+=a[j]*Math.sin(angle);
+      }
+      return Math.hypot(x,y)/11025;
+    }
+    const wanted=partial(hz),flat=partial(22050/6*2**((100*(key-107)-21)/1200));
+    assert(wanted>.0001 && wanted>flat*40,'圆号分层音高异常 '+key+' · '+wanted+' / '+flat);
+    log('TimGM · 圆号分层 '+hz.toFixed(2)+' Hz，目标峰比旧偏音高 '+(20*Math.log10(wanted/flat)).toFixed(1)+' dB');
+  }
   async function render(patch,pitch=60,velocity=100,playback=true,length=.45,monitor=true){
     const ctx=new OfflineAudioContext(2,Math.round(sr*length),sr);
     const synth=new Sampler(()=>ctx);

@@ -6,12 +6,14 @@ const Project=global.Project=require('../js/project');
 function serialize(score){
   const p=score.create(Project);
   for(const track of p.tracks){
+    if(track.fontId==='ensemble')continue;
     track.fontId='builtin';
     track.fontName='TimGM6mb.sf2';
   }
   // Omit timestamp, device preferences and master volume from public copies.
   // A small number of lines keeps diffs localized to their owning track.
   const {tracks,...header}=p;
+  if(score.fx)header.fx=score.fx;
   const parts=tracks.map(({notes,events,...fields})=>JSON.stringify(fields).slice(0,-1)+
     ',\n"notes":['+batches(notes)+'],\n"events":['+batches(events)+']}');
   const text=JSON.stringify(header).slice(0,-1)+',\n"tracks":[\n'+parts.join(',\n')+'\n]}\n';

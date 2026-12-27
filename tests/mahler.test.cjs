@@ -110,7 +110,7 @@ function suite(id,first,bars,notes,seconds){
   });
   return {p,c,track,at,attacks,active,keys,expr};
 }
-const finale=suite('mahler-finale',1449,124,3262,307.60);
+const finale=suite('mahler-finale',1449,124,3265,307.60);
 test('Chorus mysticus · opening harmony, exposed choirs and distant brass',()=>{
   const {p,at,c,track,keys,active,expr}=finale;
   assert.deepEqual([p.beatsPerMeasure,p.denominator],[4,4]);
@@ -143,7 +143,7 @@ test('Chorus mysticus · opening harmony, exposed choirs and distant brass',()=>
   assert.deepEqual(keys(11,1572),[63,67,75]);
 });
 
-const opening=suite('mahler-viii',1,80,3063,126.86);
+const opening=suite('mahler-viii',1,80,3064,126.86);
 test('Veni · antiphonal entries and the five-flat and four-flat signatures',()=>{
   const {p,c,at,track,keys,expr}=opening;
   assert.deepEqual([p.beatsPerMeasure,p.denominator],[4,4]);

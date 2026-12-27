@@ -7,6 +7,9 @@ I18n.add({
   "映射一同时按": "In Layout 1, press",
   "试弹 C 大三和弦。按住空格延音，点击「延音」锁定。点「释放」立即停音。": "together for a C major chord. Hold Space to sustain, click Sustain to latch it or Release to stop every note.",
   "点「曲库」试听其他作品，也可以从左上角的工程名菜单新建空白工程。": "Use Library to preview more music or open the project menu at the top left to start a blank project.",
+  "听清合奏中的一个声部": "Hearing one part in an ensemble",
+  "在「曲库」选《唐璜》的圆号主题，点「四支圆号」开始试听。按「突出声部」放轻其他音轨，再按一次恢复全奏。切到另一个乐段时，缩略图上的亮条会跟着换轨。": "In Library, choose the horn theme from Don Juan and preview the four horns. Press Spotlight to lower the other tracks. Press it again for the full mix. Pick another passage and the highlighted row follows its featured part.",
+  "试听不改工程。想单听一轨或保存调整，点「打开副本」，用音轨的 S 独奏或在混音台调整。合奏音色首次使用时载入，完整离线包也包含这套音色。": "Previews leave your project unchanged. To hear a track alone or save a change, open a copy and use S to solo a track or adjust it in the mixer. KeyMidi Ensemble loads on first use and is included in the complete offline pack.",
   "搜索帮助、功能或快捷键": "Search help, features or shortcuts",
   "没有找到相关说明，试试“弯音”或“MIDI”": "No matching topics. Try “pitch bend” or “MIDI”.",
   "如果其他软件把重叠同音的长短读反，选格式 1 并勾选“拆开重叠同音”。每次重按写入同通道的独立音轨，保留音长和松键力度。": "If another app swaps the durations of overlapping notes, choose Type 1 and Separate overlapping keys. Repeated notes use additional tracks on the same channel and retain their lengths and release velocities.",
@@ -56,6 +59,10 @@ $('help').onclick=()=>{
       <p>按下播放，试听已载入的工程。载入中也能按，音色就绪后开始。再按一次或按停止可取消。</p>
       <p>映射一同时按 <kbd>Z</kbd> <kbd>C</kbd> <kbd>B</kbd> 试弹 C 大三和弦。按住空格延音，点击「延音」锁定。点「释放」立即停音。</p>
       <p>点「曲库」试听其他作品，也可以从左上角的工程名菜单新建空白工程。</p>
+    </details>
+    <details><summary>听清合奏中的一个声部</summary>
+      <p>在「曲库」选《唐璜》的圆号主题，点「四支圆号」开始试听。按「突出声部」放轻其他音轨，再按一次恢复全奏。切到另一个乐段时，缩略图上的亮条会跟着换轨。</p>
+      <p>试听不改工程。想单听一轨或保存调整，点「打开副本」，用音轨的 S 独奏或在混音台调整。合奏音色首次使用时载入，完整离线包也包含这套音色。</p>
     </details>
     <details><summary>跟着《I Got Rhythm》练习</summary>
       <p>点曲名旁的段落名跳到第 63 小节「吉他独奏」。选「主奏吉他」轨，打开「曲线 → 弯音」看推弦。切到「音量」或「表情」看强弱变化。想自己接一段，先将主奏吉他静音，再新建音轨跟着伴奏录音。</p>
@@ -172,6 +179,9 @@ $('help').onclick=()=>{
       <p>TimGM6mb.sf2 · © 2004 Tim Brechbill，© 2010 David Bolton · GPL-2.0-only ·
       <a href="https://packages.debian.org/trixie/timgm6mb-soundfont" target="_blank" rel="noopener">Debian</a></p>
       ${license('bankLicense','assets/GPL-2.0.txt')}
+      <p>KeyMidi Ensemble · FluidR3 GM · © 2000–2002, 2008 Frank Wen · MIT ·
+      <a href="https://packages.debian.org/trixie/fluid-soundfont-gm" target="_blank" rel="noopener">Debian</a></p>
+      ${license('ensembleLicense','assets/FluidR3-LICENSE.txt')}
       <p>Tonal.js 6.20.1 · © 2015 danigb · MIT ·
       <a href="https://github.com/tonaljs/tonal" target="_blank" rel="noopener">GitHub</a></p>
       ${license('tonalLicense','assets/Tonal-LICENSE.txt')}

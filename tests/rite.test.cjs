@@ -129,7 +129,7 @@ function validate(piece,{count,stations}){
   });
   return p;
 }
-const first=validate(opening,{count:3368,stations:[1,4,10,13,20,25,28,39,46,52,57,62,66,69,75]});
+const first=validate(opening,{count:3360,stations:[1,4,10,13,20,25,28,39,46,52,57,62,66,69,75]});
 
 test('R.M.V. 197b pp. 3–11 | metre, written transpositions and rehearsal marks',()=>{
   const {at,clock}=opening;
@@ -152,7 +152,7 @@ test('R.M.V. 197b pp. 3–11 | metre, written transpositions and rehearsal marks
   assert.deepEqual(reprise.map(n=>n+1),[...solo.slice(0,7),...solo.slice(15,-1)]);
   assert.deepEqual(keys(7,29,30).slice(-8),[40,43,50,54,52,58,50,43]);
   assert.deepEqual(keys(12,61,62),[80,77,70,75,78,80]);
-  assert.deepEqual(keys(14,57,66),[35,40,47,52,56,64]);
+  assert.deepEqual(keys(14,57,66),[35,40,47,52,56,62]);
   assert.deepEqual(keys(15,69,76),Array(8).fill([61,58,63,58]).flat());
   for(const ch of [0,3,6,12]){
     const notes=lane(ch).notes;
@@ -172,7 +172,7 @@ test('R.M.V. 197b pp. 3–11 | independent figures, vertical chords and fermatas
   const {at}=opening,score=opening.notation();
   const inBar=(id,bar,unit)=>score.filter(n=>n.id===id&&n.bar===bar&&Math.abs(n.len-unit)<.0001);
   assert.equal(inBar('bn',3,4/5).length,5);
-  assert.equal(inBar('fl',50,.4).length,20);
+  assert.equal(inBar('fl',50,.5).length,16);
   assert.equal(inBar('fl',56,2/7).length,7);
   assert.equal(inBar('ob',60,2/7).length,14);
   const time=Project.clock(first).seconds;
@@ -184,7 +184,7 @@ test('R.M.V. 197b pp. 3–11 | independent figures, vertical chords and fermatas
 
 
 const augurs=require('../js/rite-augurs');
-const second=validate(augurs,{count:11546,stations:[1,9,17,23,30,35,43,52,60,72,78,83,89,99,107,113,114,115,125,133,141,149,157,161,165,169,172]});
+const second=validate(augurs,{count:11529,stations:[1,9,17,23,30,35,43,52,60,72,78,83,89,99,107,113,114,115,125,133,141,149,157,161,165,169,172]});
 test('R.M.V. 197b pp. 11–27 | rehearsal marks, two fermatas, metre and changing signature',()=>{
   const {at,clock}=augurs,p=second;
   assert.equal(clock.bars,172);
@@ -258,8 +258,61 @@ test('R.M.V. 197b pp. 16–27 | program boundaries, tuned percussion, grace atta
   assert.deepEqual(notesOf(8,125,133),Array(8).fill([80,82]).flat());
   assert.deepEqual(notesOf(15,115,116),[49,46,51,46]);
   assert.deepEqual(notesOf(6,157,158).filter(n=>n<79),Array.from({length:14},(_,i)=>65+i));
-  assert.deepEqual(notesOf(5,72,73).slice(0,3),[93,96,99]);
+  assert.deepEqual(notesOf(5,72,73).slice(0,3),[93,96,98]);
   const grace=t(0).notes.filter(n=>n.startTime>=at(77,6)&&n.startTime<at(78));
   assert.equal(grace.length,3);
   for(const n of grace)assert.equal(lanes.get(t(0)).at(n.startTime).program,40);
+});
+
+test('R.M.V. 197b pp. 3–11 | clarinet, alto flute subdivisions and the horn cadence',()=>{
+  const rows=opening.notation();
+  const part=(id,bar,condition=()=>true)=>rows.filter(n=>n.id===id&&n.bar===bar&&condition(n));
+  const pitch=notes=>notes.map(n=>n.key);
+  assert.deepEqual(pitch(part('eh',11)),[63,61,66,68,63,66,61]);
+  assert.deepEqual(pitch(part('cl',27,n=>n.len===.5)),[76,75,74,73,75,73,72,71,69,77,76,75,74,73,72,71]);
+  assert.deepEqual(pitch(part('fl',50,n=>n.len===.5)),[62,64,69,67,66,64,66,62,64,66,69,67,66,64,66,62]);
+  assert.equal(part('fl',51,n=>n.len===.5).length,8);
+  assert.deepEqual(pitch(part('fl',51,n=>n.len===.4)),[64,66,69,67,66,64,66,62,64,60]);
+  assert.deepEqual(pitch(part('fl',52,n=>n.len===.4)),[62,64,66,69,67,66,64,62,64,60]);
+  const ob=part('ob',54);
+  assert.deepEqual(pitch(ob),[77,77,75,77,75,77,75,77,72]);
+  assert.equal(ob[1].x,4);
+  assert.equal(ob.at(-1).x,10);
+  assert.ok(Math.abs(ob.at(-1).x+ob.at(-1).len-12-part('ob',55)[0].x)<1e-6);
+  assert.deepEqual(pitch(part('horn',73)),[63,67]);
+});
+
+test('R.M.V. 197b pp. 15–27 | grace notes, octave signs and transposed solos',()=>{
+  const rows=augurs.notation();
+  const part=(id,bar,condition=()=>true)=>rows.filter(n=>n.id===id&&n.bar===bar&&condition(n));
+  const pitch=notes=>notes.map(n=>n.key);
+  const byBeat=(id,bar,x)=>pitch(part(id,bar,n=>n.x===x)).sort((a,b)=>a-b);
+  let grace=0;
+  for(let b=62;b<=69;b++){
+    const lower=part('ob',b,n=>n.key<72),upper=part('ob',b,n=>n.key>=72);
+    assert.deepEqual(lower.map(n=>[n.x,n.key+12]),upper.map(n=>[n.x,n.key]));
+    for(const n of lower)if(n.grace.length){
+      assert.deepEqual(n.grace,[n.key-2]);
+      grace++;
+    }
+  }
+  assert.equal(grace,13);
+  assert.deepEqual(byBeat('low',71,4),[29,41]);
+  assert.deepEqual(part('pic',72).flatMap(n=>n.grace),[93,96,98,93,88,86]);
+  assert.deepEqual(part('fl',72).flatMap(n=>n.grace),[92,88,86]);
+  assert.deepEqual(pitch(part('cl',73)),[79,84,79,76,72,67,60]);
+  assert.deepEqual(pitch(part('horn',89)),[67,69,65,67,72]);
+  assert.deepEqual(pitch(part('horn',90)),[70,69,67,69,65]);
+  assert.equal(part('horn',91).at(-1).key,69);
+  assert.equal(part('horn',95)[0].key,69);
+  assert.deepEqual(byBeat('ob',156,4),[71,74,77,79]);
+  assert.deepEqual(byBeat('ob',160,0),[72,75,79,83]);
+  for(let b=161;b<=172;b++){
+    for(const x of new Set(part('ob',b).map(n=>n.x)))assert.ok(byBeat('ob',b,x).length<=4);
+  }
+  for(const b of [162,166])assert.deepEqual(byBeat('tr',b,1),[84]);
+  for(const b of [164,168,172]){
+    assert.deepEqual(byBeat('v1',b,7),[b===172?79:91]);
+    assert.deepEqual(byBeat('v2',b,7),[79]);
+  }
 });

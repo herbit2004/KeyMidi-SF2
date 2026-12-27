@@ -26,7 +26,7 @@ const toneName=(patch,t=s.current)=>presetName(fontFor(patch,t),monitorPatch(pat
 const trackName=t=>t.name || toneName(t.patch,t);
 // UI-only names. Never substitute these into editable fields or MIDI metadata.
 function displayPreset(font,patch){
-  const names=font && font===audio.builtin && GM_NAMES[patch];
+  const names=font && (font===audio.builtin || font.id==='ensemble') && GM_NAMES[patch];
   if(names)return names[I18n.lang==='en'?1:0];
   return font?.index.get(patch)?.name||I18n.t('未匹配 · '+patch);
 }
@@ -877,7 +877,8 @@ function loadProject(project,fx=null,notes=[],documentRef={}){
       s.last=s.snapshot();
     }else notes.push('原音色库为 '+project.font+'，请载入并匹配');
   }
-  const lost=project.tracks.filter(needsBank);
+  const lost=project.tracks.filter(t=>needsBank(t) && t.fontId!=='ensemble');
+  if(Ensemble.needs(project) && !notes.includes(Ensemble.warning))notes.push(Ensemble.warning);
   if(lost.length)notes.push(lost.length+' 轨待重连 · 拖入原音色库，或点音色名称重选');
   const gm=project.tracks.filter(t=>monitorPatch(t.patch,t)!==t.patch);
   if(gm.length)notes.push(gm.length+' 轨缺少变体，暂用 GM 代奏 · 保留原 MIDI 编号');

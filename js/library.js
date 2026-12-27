@@ -35,7 +35,7 @@ async function importBanks(files,opts={}){
   let last,failed=[],linked=0;
   const project=s.p, lost=new Set(project.tracks.filter(needsBank));
   for(const file of files){
-    const job=BankLoader.start(file.name);
+    const job=BankLoader.start(file.name,{userFile:true});
     try{
       const buffer=await BankLoader.read(file,job);
       if(!job.current())return;
@@ -250,8 +250,8 @@ function library(mode='play',index=s.active,preferred){
   const target=s.p.tracks[index];
   if(!target)return;
   const font=preferred || audio.banks.get(target.fontId) || audio.font;
-  const built=font===audio.builtin;
-  const lost=s.p.tracks.filter(needsBank);
+  const built=font===audio.builtin || font.id==='ensemble';
+  const lost=s.p.tracks.filter(t=>needsBank(t) && t.fontId!=='ensemble');
   const title={add:'添加音轨',move:'为选中音符更换音色',change:'更换整轨音色',play:'选择演奏音色'}[mode];
   modal(title,
     '<div class="bankLine"><div><select id="fontChoice" aria-label="浏览音色库"></select><p id="fontStats"></p></div>'+
@@ -271,12 +271,25 @@ function library(mode='play',index=s.active,preferred){
   for(const bank of available){
     const collision=available.some(other=>other!==bank && other.filename===bank.filename);
     const suffix=collision?' · '+bank.id.slice(-6):'';
-    const option=new Option((bank===audio.builtin?'内置 · ':'')+bank.filename+suffix,bank.id);
-    if(bank!==audio.builtin)option.setAttribute('translate','no');
+    const bundled=bank===audio.builtin||bank.id==='ensemble';
+    const option=new Option((bundled?'内置 · ':'')+bank.filename+suffix,bank.id);
+    if(!bundled)option.setAttribute('translate','no');
     files.add(option);
   }
+  if(!audio.banks.has(Ensemble.id)){
+    const option=new Option('内置 · '+Ensemble.name+' · 18 MB',Ensemble.id);
+    files.add(option,files.options[1]||null);
+  }
   files.value=font.id;
-  files.onchange=()=>library(mode,index,audio.banks.get(files.value));
+  files.onchange=async()=>{
+    if(files.value===Ensemble.id && !audio.banks.has(Ensemble.id)){
+      const bank=await Ensemble.load();
+      if(bank)invalidate('init');
+      if(!files.isConnected||!dialog.open||files.value!==Ensemble.id||s.p.tracks[index]!==target)return;
+      if(!bank){files.value=font.id;return toast(Ensemble.warning);}
+    }
+    library(mode,index,audio.banks.get(files.value));
+  };
   function stats(){
     $('fontStats').textContent='SF'+font.major+' · '+font.version+' · '+font.presets.length+' 个预设 · '+font.samples.length+' 个采样 · '+
       (font.encodedCount?font.encodedCount+' 压缩':(font.low?'24':'16')+' bit')+' · 缓存 '+(font.bytes/1048576).toFixed(1)+' MB';
@@ -336,7 +349,7 @@ function library(mode='play',index=s.active,preferred){
     });
   };
   const legacy=Project.library.filter(x=>font.index.has(x.patch)).map(x=>font.index.get(x.patch));
-  let group=!built || !legacy.includes(font.index.get(monitorPatch(target.patch,target)))?'all':'legacy';
+  let group=font!==audio.builtin || !legacy.includes(font.index.get(monitorPatch(target.patch,target)))?'all':'legacy';
   const banks=$('banks');
   banks.add(new Option('所有 Bank',''));
   for(const bank of new Set(font.presets.map(p=>p.bank)))banks.add(new Option('Bank '+pad(bank,3),String(bank)));

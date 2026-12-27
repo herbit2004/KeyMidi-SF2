@@ -893,6 +893,12 @@ class Session {
     const release=lane.release(end,limit,seconds,stream,n.midiNote);
     if(release)env.release=release;
   }
+  // The sampler consults earlier pitch events only when a resumed one-shot
+  // needs a sample offset. A slide has its own integrated trajectory.
+  resumeHistory(env,t,n,lane,from,seconds,budget){
+    return lane?.events && env && !env.fixedRate && !env.slides &&
+      !n.expression && !n.midi2 && !t.mpe && {lane,n,from,seconds,budget};
+  }
   trigger(n,t,base,now,resume=false,budget){
     if(n.velocity<=0 || n.muted || this.practice?.skip(n))return;
     const at=Math.max(now,this.anchorTime,base+this.map.seconds(Math.max(this.beginBeat,n.startTime)));
@@ -926,11 +932,7 @@ class Session {
     // Ordinary scheduling jitter must never cut off an instrument's attack.
     const elapsed=resume?Math.max(0,at-base-this.map.seconds(n.startTime)):0;
     const duration=first?.last?base+this.map.seconds(audioEnd)-at:until-at;
-    // The sampler consults prior events lazily, only when a one-shot
-    // needs a sample position. A slide has its own integrated trajectory.
-    const history=elapsed>0 && lane?.events && expression && !expression.fixedRate &&
-      !expression.slides && !n.expression && !n.midi2 && !t.mpe &&
-      {lane,n,from,seconds:this.map.seconds,budget};
+    const history=elapsed>0 && this.resumeHistory(expression,t,n,lane,from,this.map.seconds,budget);
     this.audio.play(t,n.midiNote,n.velocity,at,duration,true,regions,expression,program,elapsed,history);
     if(first?.last)(this.soundingKeys??=new Set()).add(first);
     this.playing.push(display);

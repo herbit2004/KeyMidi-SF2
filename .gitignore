@@ -10,3 +10,4 @@ local/
 __pycache__/
 *.pyc
 !assets/TimGM6mb.sf2
+!assets/KeyMidi-Ensemble.sf2

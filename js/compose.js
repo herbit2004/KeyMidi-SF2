@@ -5,7 +5,10 @@
 function auditionRows(rows,from,to,repeat,progress,ended,curves=s.playbackLanes,maxDuration=16,map=s.clock,playback=false){
   if(s.running)s.stop(false);
   const ctx=audio.start(),base=map.seconds(from);
-  const length=Math.max(.03,Math.min(map.seconds(to)-base,repeat?3600:maxDuration));
+  const span=map.seconds(to)-base;
+  const length=Math.max(.03,Math.min(span,repeat?3600:maxDuration));
+  const stream=playback && !!audio.advanceAutomation && !ctx.startRendering;
+  const limit=length<span?map.beat(base+length):to;
   const events=rows.filter(({n})=>!n.muted && n.velocity>0 && n.startTime<to &&
     (n.startTime>=from || playback && n.endTime>from))
     .map(({t,n})=>{
@@ -25,20 +28,28 @@ function auditionRows(rows,from,to,repeat,progress,ended,curves=s.playbackLanes,
   }
   function tick(){
     const now=ctx.currentTime;
+    let budget;
     for(const e of held)if(e.until<now)held.delete(e);
     while(!stopped){
       while(next<events.length && epoch+events[next].at<now+.1){
         const {t,n,at,len,start,end,elapsed}=events[next++],when=epoch+at;
         if(when+len<=now)continue;
         const duration=Math.min(len,epoch+length-when);
-        const automation=curves.get(t)?.expression(start,end,map.seconds,n);
+        // Audition the preview's own score and clock. A natural release
+        // still hears the same controls as a note in the main transport.
+        const lane=curves.get(t);
+        const automation=playback?s.voiceExpression(lane,n,null,start,end,map.seconds,stream):
+          lane?.expression(start,end,map.seconds,n);
+        if(playback)s.releaseExpression(automation,t,n,lane,start,end,map.seconds,limit,stream);
+        const history=elapsed>0 && s.resumeHistory(automation,t,n,lane,start,map.seconds,budget??={left:2048});
         const program=s.resolve(t,automation?.initial,Project.pitch(t,n.midiNote));
-        const release=audio.play(t,n.midiNote,n.velocity,Math.max(now,when),duration,playback,null,automation,program,elapsed);
+        const release=audio.play(t,n.midiNote,n.velocity,Math.max(now,when),duration,playback,null,automation,program,elapsed,history);
         held.add({release,until:when+duration});
       }
       if(!repeat || epoch+length>=now+.1)break;
       epoch+=length;next=0;
     }
+    if(stream)audio.advanceAutomation(now,now+.1);
     if(!repeat && now>epoch+length+.05)stop();
   }
   function draw(){

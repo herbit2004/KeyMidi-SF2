@@ -28,15 +28,16 @@
 - `js/gaelic-score.js` 按原谱记录书写音。默认 F 大调的 B 为降 B，降 B 单簧管默认 F 为升 F。圆号与英国管按 F 调移低纯五度，单簧管移低大二度，短笛移高八度，低音提琴移低八度。音名上的临时变音按每次出现明确标注。
 - `js/gaelic.js` 展开反复，处理延音连线、两次经过的力度区别、渐快、返回和延长。开头附点四分音符为 40，换算为 MIDI 四分音符 60，快板为四分音符 132。重音、气口、收弓、拨奏与长音起伏由实际乐句控制，音高和时序没有随机扰动。
 - 15 轨分成圆号、木管、弦乐及打击乐四组。圆号 I/II 与 III/IV 各一轨，双簧管、降 B 单簧管、大管、长笛、英国管、短笛各一轨，另有五个弦乐声部、定音鼓和三角铁。每轨独立 MIDI 通道，使用 14 个旋律通道与第 10 通道的 GM 三角铁。
-- 内置 TimGM6mb 管弦乐音色。小提琴慢板用弦乐合奏，快速音型使用独奏小提琴的清晰音头。各弦乐声部用 Program Change 切换拨弦和拉弦。CC7、10、11、74、91 分别控制音量、声像、表情、亮度和混响。谱面弱音器用音色亮度及力度近似。
+- v3.1 使用 [KeyMidi Ensemble](ensemble.md)，三角铁仍由 TimGM6mb 演奏。小提琴慢板用弦乐合奏，快速音型使用独奏小提琴的清晰音头。各弦乐声部用 Program Change 切换拨弦和拉弦。CC1 给部分长音加渐入的颤音。CC7、10、11、74、91 分别控制音量、声像、表情、亮度和混响。谱面弱音器用音色亮度及力度近似。
+- 第 19–26 小节的上方颤音以组弦连贯交替，到第 27 小节再换清楚的快速分弓。第 168–171 小节的弱音高弦按弓分配起伏，听下方圆号与单簧管。第 188–189 小节两支单簧管在前，第一下拨弦有定音鼓的突强，余下两下渐弱。
 - 颤音、装饰音、反复弓和延长记号按演奏时值展开。同一谱表内的同音合奏共用一个音头，双声部并行保留不同音高。此项目是可编辑的演奏诠释。音源不模拟每名演奏员与实际乐器的全部奏法，导出 SMF 也无法保存工程专有的轨道组、音色包、释放包络、片段和所有谱面符号。
 
 ## 复现与验收
 
 运行 `node tools/score.cjs gaelic` 和 `node --test tests/gaelic.test.cjs`。曲库条目位于 `songs/index.json`，译名位于 `js/en-library.js`，无需在播放器加载生成模块。
 
-自动测试覆盖工程可复现、JSON 重开、10 个试听入口、反复及两种结尾、速度与拍号、实际 TimGM6mb 每音的采样区匹配，同一键重叠及发音中途切换音色检查。9,481 个音符各自的通道、键号、力度、起止 tick、发音时 Program 及五项控制器值，在 SMF 0 与 1 导出再读后逐项比较。两个格式都保留 39 个 MIDI 标记和完整尾休止。再导入时，音色变化可能拆成更多可编辑小轨，本版为 22 轨。
+自动测试覆盖工程可复现、JSON 重开、10 个试听入口、反复及两种结尾、速度与拍号、合奏库与 TimGM6mb 代奏时的逐音采样匹配，同一键重叠及发音中途切换音色检查。9,481 个音符各自的通道、键号、力度、起止 tick、发音时 Program 及五项控制器值，在 SMF 0 与 1 导出再读后逐项比较。两个格式都保留 39 个 MIDI 标记和完整尾休止。再导入时，音色变化可能拆成更多可编辑小轨，本版为 22 轨。
 
-按内置采样区、音符释放和 110 毫秒预排时间估算，正常速度和两倍速最高分别为 104、138 个采样声部。该值为调度模型检查，不代表所有设备的实时性能。往返说明工程演奏数据在转换时得以保留，不能替代对原刻的人工校读。
+按当前合奏采样区、音符释放和 140 毫秒预排时间估算，正常速度和两倍速最高分别为 68、103 个采样声部。详见 `tests/ensemble.test.cjs`。该值为调度模型检查，不代表所有设备的实时性能。往返说明工程演奏数据在转换时得以保留，不能替代对原刻的人工校读。
 
-**English source and scope.** Complete second movement from the 1897 Arthur P. Schmidt orchestral score, plate S.436, IMSLP #27125, printed pp. 78–112 (scan pp. 77–111). The repeat and both endings are played in full. Concert pitch, measured ornaments, phrasing, releases, spatial placement and TimGM6mb articulations are interpreted for editable playback. No outside MIDI or recording was used.
+**English source and scope.** Complete second movement from the 1897 Arthur P. Schmidt orchestral score, plate S.436, IMSLP #27125, printed pp. 78–112 (scan pp. 77–111). The repeat and both endings are played in full. Concert pitch, measured ornaments, phrasing, releases, spatial placement and SoundFont articulations are interpreted for editable playback. No outside MIDI or recording was used.

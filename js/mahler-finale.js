@@ -135,21 +135,21 @@ function notation(){
 
   // 205–207. Solo 1 emerges from the upper unison, while the second
   // choir's held "Ewig" continues under the first choir's new syllables.
-  l('S',1464,'- F4 F4 F4 | F4:1.5 Gb4:.5 F4,:2 | - | - Gb4 Ab4 A4 | Eb5:3 D5 | - Bb4 C5 D5 | G5:3 F5 | - Eb5^ F5 G5 | C6 | ~:3 B5 | Bb5 | ~,:1 -:3');
-  l('A',1464,'- F4 F4 F4 | F4:1.5 Gb4:.5 F4,:2 | - | - Eb4+Gb4 F4+Ab4 F#4+A4 | C5+Eb5:3 C5+Db5 | - Bb4 C5 D5 | G5:3 F5 | Eb5 | Eb5 F5 | F#5 G5 | Ab4 | ~,:1 -:3');
-  l('A',1468,'G4+Bb4 - | - F4 | Eb4 A4 | G4',0,-2);
+  l('S',1464,'- F4 F4 F4 | F4:1.5 Gb4:.5 F4,:2 | - | - Gb4 Ab4 A4 | Eb5:3 Db5 | - B4 C5 D5 | G5:3 F5 | - Eb5^ F5 G5 | C6 | ~:3 B5 | Bb5 | ~,:1 -:3');
+  l('A',1464,'- F4 F4 F4 | F4:1.5 Gb4:.5 F4,:2 | - | - Eb4+Gb4 F4+Ab4 F#4+A4 | C5+Eb5:3 C5+Db5 | - B4 C5 D5 | G5:3 F5 | Eb5 | E5 F5 | F#5 G5 | Ab4 | ~,:1 -:3');
+  l('A',1468,'G4+Bb4 - | - F4 | Eb4 Ab4 | G4',0,-2);
   l('B',1464,'Ab3+F4:3 Ab3+F4 | Ab3+Eb4:1.5 Ab3+Eb4:.5 Ab3+Eb4:2 | Ab3+Eb4:2 Ab3+Eb4 Ab3+Eb4 | Ab3+Db4,');
   l('B',1464,'Db3:3 Db3 | C3 | Cb3:3 Cb3 | Bb2,',0,-2);
   l('B',1471,'- Bb3 | Ab3 | ~ E3 | F3 | Bb2 B2 | C3, -');
-  l('Q',1464,'- F4 F4 F4 | F4:1.5 Gb4:.5 F4,:2 | - | - Eb4+Gb4 F4+Ab4 F#4+A4 | C5+Eb5:3 C5+Db5 | - Bb4 C5 D5 | G5:3 F5 | - G4 | ~ Ab4 | Eb5 Db5');
-  l('Q',1464,'Ab3+F4 | ~ | Ab3+F4, | - | Bb3+Eb4 | B3+F4 | Ab3 Bb3 | C4 Bb3 | Ab3, -',0,-3);
-  l('Q',1464,'Db3 | C3 | Cb3 | Bb2 | G2+Eb3 | Ab2+Db3 | A2 Bb2 | C3 Bb2 | Ab2, -',0,-3);
-  l('Q',1468,'G4+Bb4 | F4+B4:3 F4+B4 | Bb4 Bb4 Db5 C5 | Eb4+Eb5 | Bb4 Cb5 | A4 Bb4',0,-4);
+  l('Q',1464,'- F4 F4 F4 | F4:1.5 Gb4:.5 F4,:2 | - | - Eb4+Gb4 F4+Ab4 F#4+A4 | C5+Eb5:3 C5+Db5 | - B4 C5 D5 | G5:3 F5 | - G4 | ~ Ab4 | Eb5 Db5');
+  l('Q',1464,'Ab3+F4 | ~ | Ab3+F4, | - | Bb3+Eb4 | B3+F4 | A3 Bb3 | C4 Bb3 | Ab3, -',0,-3);
+  l('Q',1464,'Db3 | C3 | Cb3 | Bb2 | G2+Eb3 | Ab2+D3 | A2 Bb2 | C3 Bb2 | Ab2, -',0,-3);
+  l('Q',1468,'G4+Bb4 | F4+B4:3 F4+B4 | B4 C5 Db5 D5 | Eb4+Eb5 | C5 Db5 | A4 Bb4',0,-4);
   // Muted bows gradually give way to divided tremolo. Long tremolos
   // here are continuous swells, not a machine-gun series of attacks.
-  l('V',1464,"F5^ Eb5^:1 Db5^:1 | Ab5:2 G5 F5 | Ab5^ G5^ F5^ Eb5^ | Cb6 Bb5 | C6+G6 C6+F6 | - Bb4+Bb5^ C5+C6^ D5+D6^ | - G5+G6:2 F5+F6 | - | C5 Db5 | E5 G5");
-  l('W',1464,"F4:2 Eb4 D4 | Ab4:2 G4 F4 | Bb4 Ab4 F4 Eb4 | Cb5 Bb4 | - | -:3 B4 | B4 C5 Db5 D5 | Eb5 | E5 F5 | C5+Eb5 C5+D5");
-  l('W',1464,'Ab3+F4 | Eb4+F4 | ~ | Eb4+F4 | Bb3+Eb4 | Bb3+Db4 | B3+C4 Db4+D4 | F3+D4+G4 | F3+Db4+F4 | F3+E4 C4+F4',0,-5);
+  l('V',1464,"F5^ Eb5^:1 Db5^:1 | Bb5:2 Ab5 G5 | Bb5^ Ab5^ F5^ Eb5^ | Cb6 Bb5 | C6+G6 C6+F6 | - B4+B5^ C5+C6^ D5+D6^ | - G5+G6:2 F5+F6 | - | C5 Db5 | F#5 G5");
+  l('W',1464,"F4:2 Eb4 Db4 | Bb4:2 Ab4 G4 | Bb4 Ab4 F4 Eb4 | Cb5 Bb4 | - | -:3 B4 | B4 C5 Db5 D5 | Eb5 | E5 F5 | C5+Eb5 C5+D5");
+  l('W',1464,'Ab3+F4 | Eb4+F4 | ~ | Eb4+F4 | Bb3+Eb4 | B3+F4 | B3 C4 Db4 D4 | Eb4+G4 | E4+G4 F4+Ab4 | F#4+Ab4 E4+G4',0,-5);
   l('C',1464,'Db2+Db3+Ab3 | C2+C3+Ab3 | Cb2+Cb3+Ab3 | Bb1+Bb2+Ab3 | G1+Bb2+G3 | Ab1+Ab2+F3 | A1+A2+Eb3 Bb1+Bb2+G3 | C2+C3+G3 Bb1+Bb2+G3 | Ab1+Ab2+G3 Ab1+Ab2+Ab3 | Ab1+Ab2+A3 F1+F2+E3',0,-3);
   l('F',1467,'- Eb5+Gb5 F5+Ab5 F#5+A5 | C6+Eb6:3 C6+Db6');
   l('L',1467,'- F4+Ab4 G4+Bb4 G#4+B4 | A4+C5 -',-2);
@@ -166,10 +166,11 @@ function notation(){
   l('Q',1476,'Eb4 Db4 | B3 C4');
   l('Q',1476,'C3 Bb2 | Ab2 | Bb2 -');
   l('V',1474,'B4 C5 | Db5 D5 | D5 Eb5 E5:2 | F4 -');
-  l('W',1474,'A4+Eb5 F4+C5 | Ab4+Db5 Ab4+D5 | G4 | B4 C5');
-  l('W',1474,'D4 Eb4 | E4 F4 | Db4+G4 Cb4+G4 | B3+F4 C4+F4',0,-4);
+  l('W',1470,'G4 Ab4',0,-5);
+  l('W',1474,'Ab4+Eb5 F4+C5 | Ab4+Db5 Ab4+D5 | G4 | B4 C5');
+  l('W',1474,'D4 Eb4 | E4 F4 | Eb4+G4 Db4+G4 | B3+F4 C4+F4',0,-4);
   l('C',1474,'F1+F2+F3 F1+F2+F3 | Bb1+Bb2 B1+B2 | C2+C3 Bb1+Bb2 | Ab1+Ab2 Ab1+Ab2',0,-3);
-  l('L',1476,'F4+Ab4 Fb4+Ab4 | D4+G4 Eb4+G4',0,-6);
+  l('L',1476,'Eb4+G4 Db4+G4 | B3+F4 C4+F4',0,-6);
 
   // 208–209. Figures under the B-flat pedal alternate triplets and
   // sixteenths. The low and high hand cross without a duplicated apex.
@@ -218,23 +219,24 @@ function notation(){
   // trombones and tenors. Their half-note pulse is in 2/2 at 210.
   for(const part of ['B','Q'])l(part,1486,'Bb3 G4 | F4 Eb4,');
   l('R',1486,'Bb2+Bb3 G3+G4 | F3+F4 Eb3+Eb4 | - D3+D4! Eb3+Eb4! F3+F4! | B2+B3 | ~,:1 -:3');
-  l('F',1486,'Bb4+Bb5 | B4+B5:3 C5+C6 | C5+C6 | - Bb5 D6 C6 | A5 | Ab5!:3 Bb5 | Bb5');
-  l('L',1486,'C5+F5+G5 | C#5+F5+G5:3 D5+F5+G5 | D5+F5+G5 | - G5 A5 G5 | C#5+F5 | F5+G5:3 G5+A5 | Eb5+Bb5 | G5:3 A5',-2);
+  l('F',1486,'Bb4+Bb5 | B4+B5:3 C5+C6 | C5+C6 | - D6 F6 Eb6 | B5 | C6!:3 Db6 | Db6');
+  l('L',1486,'C5+F5+G5 | C#5+F5+G5:3 D5+F5+G5 | D5+F5+G5 | - E5 G5 F5 | C#5+F5 | D5+F#5:3 Eb5+F#5 | Eb5+F#5 | F5:3 Gb5',-2);
   h('L',1486,1490,'Eb2',0,-4);
   h('C',1486,1490,'Eb1+Eb2',0,-3);
   // Measured upper-string pulse, with divisi reduced to two lines.
-  l('V',1486,"Bb4+Bb5':.25 Bb4+Bb5':.25 Bb4+Bb5':.25 Bb4+Bb5':.25 Bb4+Bb5:3 | B4+B5^:2 C5+C6^ | C5+C6^ C5+C6 | - Bb4+Bb5! D5+D6! C5+C6! | A4+A5 A4+A5 | Ab4+Ab5!:3 Bb4+Bb5 | Bb4+Bb5! Bb4+Bb5");
-  l('W',1486,'Eb5+G5 Eb5+G5 | Eb5+G5 Eb5+G5 | Eb5+G5 Eb5+G5 | C5+F5 C5+F5 | C5+G5 C5+G5 | C5+F#5 C5+F#5 | C5+G5 C5+G5 | C5+Ab5 C5+Ab5');
-  l('P',1489,'- Bb4+Bb5 D5+D6 C5+C6');
-  l('Q',1490,'C#4! Ab4 | G4 F4,');
-  l('Q',1490,'C#3! Ab3 | G3 F3,');
-  l('L',1490,'Bb1+Bb2 | ~ | G1+G2 | Gb1+Gb2',0,-1);
-  l('C',1490,'Bb2 | ~ | G2 | Gb2',0,-2);
-  l('H',1489,'G3+G4 | Bb3+Bb4! Eb4+Eb5 | D4+D5 C4+C5 | - E4+E5! G4+G5 F4+F5 | B3+B4',-7);
+  l('V',1486,"Bb4+Bb5':.25 Bb4+Bb5':.25 Bb4+Bb5':.25 Bb4+Bb5':.25 Bb4+Bb5:3 | B4+B5^:2 C5+C6^ | C5+C6^ C5+C6 | - D5+D6! F5+F6! Eb5+Eb6! | B4+B5 B4+B5 | C5+C6!:3 Db5+Db6 | Db5+Db6! Db5+Db6");
+  l('W',1486,'Eb5+G5 Eb5+G5 | Eb5+G5 Eb5+G5 | Eb5+G5 Eb5+G5 | C5+F5 C5+F5 | Eb5+Ab5 Eb5+Ab5 | E5+Ab5 E5+Ab5 | E5+Bb5 E5+Bb5 | Ab5+Cb6 Ab5+Cb6');
+  l('P',1489,'- D5+D6 F5+F6 Eb5+Eb6');
+  // The horn G-flat is the choir's C-flat, enharmonic to the high B natural.
+  l('Q',1490,'Cb4! Ab4 | G4 F4,');
+  l('Q',1490,'Cb3! Ab3 | G3 F3,');
+  l('L',1490,'Ab1+Ab2 | ~ | G1+G2 | Gb1+Gb2',0,-1);
+  l('C',1490,'Ab2 | ~ | G2 | Gb2',0,-2);
+  l('H',1489,'G3+G4 | Gb3+Gb4! Eb4+Eb5 | D4+D5 C4+C5 | - E4+E5! G4+G5 F4+F5 | B3+B4',-7);
   l('T',1492,'- E4 G4 F4 | B3',-7,-1);
   // Four desks reinforce this short figure at the octave. The rise
   // is chromatic across bars, while the 'E-wig' cantus sustains above.
-  const rise='- D6 Fb6 Eb6 | - E6 G6 F6 | - E6 G6 F6 | - F#6 A6 G6 | - F#6 A6 G6';
+  const rise='- Eb6 Gb6 Fb6 | - E6 G6 F6 | - E6 G6 F6 | - F#6 A6 G6 | - F#6 A6 G6';
   l('F',1493,rise,0,-2);
   l('V',1493,rise);
   l('P',1493,rise,-12);
@@ -244,29 +246,30 @@ function notation(){
 
   l('S',1494,'D4 | Bb4 | A4 | G4, | - F#4 | A4 G4 | F4 | E4,',0,-4);
   l('Q',1494,'D4+D5! | Bb4+Bb5 | A4+A5 | G4+G5, | - F#4+F#5! | A4+A5^ G4+G5^ | F4+F5^ | E4+E5,');
-  l('L',1494,'Eb2+G4+Bb4 | ~ | D3+F#4+A4 | G2+B3+D4');
-  l('C',1494,'Eb1+Eb2+Bb2+G3 | ~ | D2+D3+A3 | G1+G2+B2');
-  l('H',1494,'F4+Bb4 | ~ | E4+B4! | D4+B4',-7);
-  l('T',1494,'C4+Ab4! | F4+Ab4 | E4+E5! | D4+D5!',-7);
-  l('O',1494,'Eb3+G3+Bb3+F4+Bb4+D5 | ~ | D3+A3+D4+F#4+A4 | G2+B2+D3+G3+D4+G4');
+  l('L',1494,'F2+Bb4+D5 | ~ | D3+F#4+A4 | G2+B3+D4');
+  l('C',1494,'Bb2+D3+F3+Bb3 | ~ | D2+D3+A3 | G1+G2+B2');
+  l('H',1494,'F4+C5 | ~ | E4+C#5! | D4+D5',-7);
+  l('T',1494,'A3+A4! | F4+F5 | E4+E5! | D4+D5!',-7);
+  l('O',1494,'Bb2+D3+F3+Bb4+D5+F5 | ~ | D3+A3+D4+F#4+A4 | G2+B2+D3+G3+D4+G4');
 
   // pp. 213–214. Piano and harps share the triplet run over C.
   // Melodic passing notes and changed rhythm of the first descending
   // figure are explicit. The ritard is in the conductor, not in the grid.
   l('P',1498,'C2 E2 G2 C3 E3 G3 C4 E4 G4 C5:.25 E5:.25 G5:.25 C6:.25 | E6:.25 C6:.25 G5:.25 E5:.25 C5 G4 E4 C4 G3 E3 C3 G2 E2 | Eb6 D6 C6 F5 D5 C5 F4 D4 C4 F3 D3 C3 | G6 E6 C6 G5 E5 C5 G4 E4 C4 G3 E3 C3');
-  l('F',1498,'E6 | ~ | F6 | G6 | A5+E6 | A5+F6 | Ab5+Eb6 | Eb6! D6 C6 Bb5');
-  l('L',1498,'G4+C5+E5 | ~ | C5+F5 | C5+E5 | E5+G5 | F#5+A5 | Eb5+G5 | D5 C5');
+  l('F',1498,'E6 | ~ | F6 | G6 | A5+G6 | A5+G6 | G6+Bb6 | Bb6! G6 F6 Eb6');
+  l('L',1498,'G4+C5+E5 | ~ | C5+F5 | C5+E5 | F5+A5 | G5+A5 | G5+Bb5 | Bb5 F5');
   h('O',1498,1502,'C3+C4+C5');
-  l('O',1498,'E3+G3+E4+G4 | ~ | F3+F4 | E3+G3+E4 | F3+A3+C4+F4+A4 | E3+A3+C4+F#4+A4 | Eb3+G3+Bb3+Eb4+Bb4');
+  l('O',1498,'E3+G3+E4+G4 | ~ | F3+F4 | E3+G3+E4 | F3+A3+C4+A4+C5 | A3+C#4+G4+A4 | Eb3+G3+Bb3+Eb4+Bb4');
+  l('O',1503,'F4:3 E4');
   h('R',1498,1502,'C2',0,-2);
   h('L',1498,1502,'C2',0,-3);
-  l('H',1498,'C5+G5 | ~ | C5+F5 | C5+E5 | F4+B4 | G4+C5 | - F3+F4! G3+G4! Ab3+Ab4! | Ab4+Db5:3 C5',-7);
-  l('T',1498,'- D#4+D#5 | E5^ D5^ | B4 | C5 | - C5! | C5! D5! | F5! | D5! C5! Bb4! Ab4!',-7);
+  l('H',1498,'G4+G5 | ~ | C5+G5 | B4+G5 | G4+E5 | G#4+E5 | - F3+F4! G3+G4! Ab3+Ab4! | Ab4+Eb5:3 D5',-7);
+  l('T',1498,'- C#4+C#5 | E5^ D5^ | C5 | B4 | - C5! | D5! E5! | F5! | ~:1 D5! C5! Bb4!',-7);
   l('A',1498,'E4 | ~ | F4 | G4 | A4 | ~ | Bb4 | ~');
-  l('B',1498,'C4+E4 | ~ | C4+F4 | C4+E4 | E4+G4 | F#4+A4');
-  l('B',1500,'C4 | Bb3:3 Bb3 | F3+Bb3 | F3+B3:3 E3+B3',0,-2);
-  l('V',1498,'C6+E6 C6+E6 | C6+E6 C6+E6 | C6+F6 C6+F6 | C6+E6 C6+E6 | C6+E6 C6+E6 | C5+D6+F6 C5+D6+F6 | C5+C6+Eb6! C5+C6+Eb6! | Eb6! D6! C6! Bb5!');
-  l('W',1498,'E5+G5 E5+G5 | E5+G5 E5+G5 | F5+Ab5 F5+Ab5 | E5+G5 E5+G5 | A4+E5+A5 A4+E5+A5 | C5+F#5+A5 C5+F#5+A5 | G5+Bb5! G5+Bb5! | Eb5+Bb5! D5+D6! C5+C6! Bb4+Bb5!');
+  l('B',1498,'C4+E4 | ~ | C4+F4 | C4+E4 | F4+A4 | G4+A4');
+  l('B',1500,'C4 | C4:3 C4 | F3+C4 | F3+C#4:3 E3+C#4',0,-2);
+  l('V',1498,'C6+E6 C6+E6 | C6+E6 C6+E6 | C6+F6 C6+F6 | C6+E6 C6+E6 | G6+A6 G6+A6 | C#5+G6+A6 C#5+G6+A6 | Bb4+G6+Bb6! Bb4+G6+Bb6! | Bb6! G6! F6! Eb6!');
+  l('W',1498,'E5+G5 E5+G5 | E5+G5 E5+G5 | F5+Ab5 F5+Ab5 | E5+G5 E5+G5 | A4+A5+C6 A4+A5+C6 | C#5+A5+C#6 C#5+A5+C#6 | G5+Bb5! G5+Bb5! | G5+Bb5! G5+G6! F5+F6! Eb5+Eb6!');
   l('C',1498,'C2+G2+C3+E3 C2+G2+C3+E3 | C2+E3+G3 C2+E3+G3 | C2+F3+Ab3 C2+F3+Ab3 | C2+E3+G3 C2+E3+G3 | - F2! G2! A2! | F2+F3:3 E2+E3 | - Bb2! C3! Db3! | Eb2+Eb3+Bb3:3 Eb3+Bb3');
   l('L',1502,'- F2! G2! A2! | F2+F3:3 E2+E3 | Eb2+Eb3 | ~');
   l('R',1502,'- F1+F2! G1+G2! A1+A2! | F2+F3:3 E2+E3 | - Bb2+Bb3! C3+C4! Db3+Db4! | Eb3+Bb3+Db4:3 Eb3+Bb3+C4');
@@ -312,7 +315,7 @@ function notation(){
   l('S',1514,women,0,-2);
   l('S',1514,'- Ab4 | Ab4 Ab4 | Ab4:3 Ab4 | Ab4, - | - Ab4 | Ab4 Ab4',0,-4);
   l('A',1514,'- C5 | D5 Eb5 | Eb5:3 Eb5 | Eb5, - | - Bb4+C5 | C5+Eb5 C5+F5',0,-3);
-  l('Q',1514,'- Eb4 | Eb4 Eb4 | C5:3 C5 | C5, - | - Bb4+D5 | Bb4+D5 Bb4+D5',0,-3);
+  l('Q',1514,'- Eb4 | Eb4 Eb4 | C5:3 C5 | C5, - | - Ab4+C5 | Ab4+C5 Ab4+C5',0,-3);
   l('B',1515,'- C4 G4:2 | - C4 | D4 Eb4 | Eb4+Ab4 | - F4 G4 Ab4');
   l('V',1512,'Eb6 | D6 | ~ C6^ | D6^ Eb6^ | G6 | ~ | G6 Eb6^ | Eb6^ F6^');
   l('W',1512,'Eb5 | D5 | ~ C5^ | D5^ Eb5^ | G5 | ~ | G5 Eb5^ | Eb5^ F5^');
@@ -335,8 +338,8 @@ function notation(){
   l('Q',1520,'Bb3+Ab4 | ~, - | - | D4! Eb4! F4! | Bb3+Ab4 | ~ | ~, - | - Ab4! | G4^',0,-3);
   l('F',1520,'Ab5+Ab6! | ~ - | - F6! | G6! Ab6! | G5+Bb5 | ~ | F6 | G6! F6! | Eb6!:1 -');
   l('L',1520,'Bb2+F4+Ab4+Ab5 | ~ - | - F5 | G5! Ab5! | Bb2+Eb4+G4+Bb4 | ~ | ~ | ~ | Eb5+G5!:1 -');
-  l('H',1520,'Eb5^:3 Bb4 | D5 C5 | - Bb4^ A4^ Eb4^ | G4 | F4+Ab4+Eb5 | ~ | G4+Eb5 | ~ | Bb4+Eb5!:1 -',-7);
-  l('R',1520,'Ab4:3 Eb4 | G4^ F4 | - Eb4! D4! Ab3! | C4^ | Bb2+Eb3+Ab3 | ~ | Bb2+Db3+G3 | ~ | Eb3+G3+Bb3!:1 -');
+  l('H',1520,'Eb5^:3 Bb4 | D5 C5 | - Bb4^ A4^ Eb4^ | G4 | G4+Bb4+Eb5 | ~ | G4+Eb5 | ~ | Bb4+Eb5!:1 -',-7);
+  l('R',1520,'Ab4:3 Eb4 | G4^ F4 | - Eb4! D4! Ab3! | C4^ | Bb2+Ab3+C4 | ~ | Bb2+F3+Ab3 | ~ | Eb3+G3+Eb4!:1 -');
   // Trumpets' upper octave is kept for the long handover to the
   // distant players. It is paired with trombones in the written lower octave.
   l('T',1524,'Bb3+Bb4! F3+F4 | - F3+F4 G3+G4 A3+A4 | D4+D5 | D4+D5 C4+C5',5,2);
@@ -357,12 +360,12 @@ function notation(){
   h('C',1528,1538,'Eb1+Eb2+Eb3',0,2);
   h('L',1528,1552,'Eb2+Eb3',0,-5);
   h('O',1528,1534.25,'Eb2+Eb3',0,-1);
-  l('O',1528,'G3+Eb4+Bb4! | ~ | Bb3+C4+Eb4+Ab4+C5+Ab5 | Bb3+Eb4+G4+Bb4+D5+G5 Ab3+Eb4+G4+C5+F5',0,-2);
+  l('O',1528,'G3+Eb4+Bb4! | ~ | C4+Eb4+Ab4+C5+Eb5+Ab5 | Bb3+Eb4+G4+Bb4+Eb5+G5 Ab3+Eb4+Ab4+C5+F5',0,-2);
   // Keep the main trumpet call in the higher register, with the
   // lower octave and inner notes projected by the three trombones.
   l('T',1528,'Bb4! | F4^ | Eb5! | D5! C5! | Bb4! | C5^ | F4^ | Eb5! | ~ | D5 C5',5,5);
-  l('T',1528,'F4 | Cb4 | G4+Bb4 | F4+Bb4 Eb4+G4 | D4+Bb4 | Eb4+F4 | Cb4+Eb4 | G4+Bb4 | ~ | F4+Bb4 Eb4+G4',5,-3);
-  l('R',1528,'G3+Bb3+Eb4! | F3+Ab3+Bb3 | Ab3+C4+F4! | G3+Bb3+Eb4 F3+Ab3+C4 | G3+Bb3+Eb4 | F3+Ab3+C4 | F3+Ab3+Bb3 | Ab3+C4+F4! | ~ | G3+Bb3+Eb4 F3+Ab3+C4 | Eb3+G3+Bb3!:1 -');
+  l('T',1528,'D4+F4 | Bb3+D4 | G4+Bb4 | F4+Bb4 Eb4+G4 | D4+F4 | Eb4+G4 | Bb3+D4 | G4+Bb4 | ~ | F4+Bb4 Eb4+G4',5,-3);
+  l('R',1528,'G3+Bb3+Eb4! | Eb3+G3+Bb3 | C4+Eb4+Ab4! | Bb3+Eb4+G4 Ab3+Eb4+F4 | G3+Bb3+Eb4 | Ab3+C4+F4 | Eb3+G3+Bb3 | C4+Eb4+Ab4! | ~ | Bb3+Eb4+G4 Ab3+Eb4+F4 | Eb3+G3+Eb4!:1 -');
   l('R',1532,'Eb3.:1 -:1 C3+Ab3:2 | Bb2+G3 F3+Eb4 | G3+Eb4:1.5 F3+D4:.5 Eb3+C4:2 | Eb4 | D4! C4^ | Bb3',0,1);
 
   // 219. The chromatic change E-flat major -> F# diminished seventh
@@ -475,4 +478,4 @@ function notation(){
   return s;
 }
 function create(Project){return notation().create(Project);}
-module.exports={title,create,notation};
+module.exports={fx:require('../tools/ensemble-mix.cjs').hall('mahler-finale'),title,create,notation};

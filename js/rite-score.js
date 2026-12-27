@@ -180,6 +180,6 @@ function realise(song){
     t.clips=p.sections.filter(s=>t.notes.some(n=>n.startTime>=s.start&&n.startTime<s.end));
     p.tracks.push(t);
   }
-  return Project.parse(p);
+  return Project.parse(require('../tools/ensemble-mix.cjs')(entry.id,p));
 }
 module.exports={ppq,metre,parts,curve,realise,vocabulary};

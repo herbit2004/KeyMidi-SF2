@@ -86,7 +86,8 @@ test('PWA · release map, catalog, hashes, icons, subpath scope and MIME contrac
   assert.equal('const OfflineAssets='+JSON.stringify(pack)+';\n',source('js/offline-assets.js'));
   const catalog=JSON.parse(source('songs/index.json'));
   assert.deepEqual(catalog.map(e=>e.id).sort(),Object.keys(require('./catalog-cases.json')).sort());
-  assert.deepEqual(Array.from(pack.data,e=>e[0]),['songs/index.json',...catalog.map(e=>'songs/'+e.file),'assets/TimGM6mb.sf2']);
+  assert.deepEqual(Array.from(pack.data,e=>e[0]),['songs/index.json',...catalog.map(e=>'songs/'+e.file),
+    'assets/KeyMidi-Ensemble.sf2','assets/TimGM6mb.sf2']);
   for(const [url,n,digest] of [...pack.data,...pack.shell]){
     assert.doesNotMatch(url,/^(?:\w+:|\/)|\.\.|^(?:tests|tools|docs|local)\//);
     const bytes=fs.readFileSync(file(url));
@@ -159,7 +160,10 @@ test('PWA · stamping and bundling regenerate the current map, reject foreign UR
   assert.doesNotMatch(one,/<link rel="(?:manifest|apple-touch-icon|stylesheet)"|<script src="/);
   const payload=one.match(/id="inlineBank">([^<]+)</)[1];
   assert.equal(hash(Buffer.from(payload,'base64')),pack.data.at(-1)[2]);
-  for(const [url] of pack.data.slice(0,-1))assert.ok(one.includes('id="score-'+path.basename(url)+'"'));
+  const ensemble=one.match(/id="inlineEnsemble">([^<]+)</)[1];
+  assert.equal(hash(Buffer.from(ensemble,'base64')),pack.data.at(-2)[2]);
+  assert.match(one,/id="ensembleLicense">Copyright \(c\) 2000-2002, 2008 Frank Wen/);
+  for(const [url] of pack.data.filter(([url])=>url.startsWith('songs/')))assert.ok(one.includes('id="score-'+path.basename(url)+'"'));
   fs.writeFileSync(path.join(dir,'index.html'),stamped.replace('js/offline.js','local/private.js'));
   assert.throws(()=>run('tools/pwa.py'));
   fs.writeFileSync(path.join(dir,'index.html'),stamped);

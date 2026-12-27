@@ -60,7 +60,7 @@ function notation(){
   // 2. The English horn emerges above the last sustained A.
   A(10,0,24,'~E3',60);Bass(10,0,24,'~Bb3',60);
   E(10,0,2,'G#4 C#5 B4,C#5|A#4:4/3 G#4:4/3 C#5:4/3',80);
-  E(11,0,six,'G4,C#5|A#4:4/3 G4:4/3 C#5 - - D#5 A#4:4/3 C#5 G4',79);
+  E(11,0,six,'G#4,C#5|A#4:4/3 G#4:4/3 C#5 - - D#5 A#4:4/3 C#5 G#4',79);
   E(12,0,8,'~A#4',76);
   // 3. Bass clarinet II reads in bass clef. The clef change matters:
   // down a whole step here instead of a compound ninth.
@@ -136,7 +136,7 @@ function notation(){
   // p. 5. Third flute, alto flute in G and cor anglais in parallel.
   O(27,0,tri,'G#5|E5 C#5 G5 G#5,F#5|E#5 C#5 G5',88);
   O(28,0,2,'G#5,F#5|E5',82);
-  A(27,0,.5,'F#5 F5 E5 F#5 E5 Eb5 D5 C5 G#5 G5 F#5 F5 E5 F#5 E5 D5',82);
+  A(27,0,.5,'G5 F#5 F5 E5 F#5 E5 Eb5 D5 C5 G#5 G5 F#5 F5 E5 Eb5 D5',82);
   A(28,0,1,'C#5',75);
   A(27,0,six,'C4 C4 G#4 E5 G4 C4 C4 C4 G4 E5 G#4 C4',73);A(28,0,1,'G#3',70);
   Bass(27,4,.5,'B5 D6 C#6 C6 B5 Bb5 A5 Ab5',81);Bass(28,0,1,'G5',72);
@@ -220,12 +220,14 @@ function notation(){
   E(45,0,2,'C5 F5 C5,F5|D5:4',79);B(45,0,2,'D3 E3 G3|F3:4/3 E3:4/3 D3:4/3',80);
 
   // p. 6, rehearsal 8. Each of the three bass voices is independent.
-  const decet='G4 A4 D5 C5 B4 A4 B4 G4 A4 F4';
+  // pp. 6–7. The first three groups are ordinary thirty-seconds.
+  // The first group marked 10 starts on A, subsequent ones on G.
+  const eight='A4 B4 D5 C5 B4 A4 B4 G4',decet='G4 A4 B4 D5 C5 B4 A4 G4 A4 F4';
   G(46,0,8+tri,'G4',78);G(47,tri,tri,'A4 Bb4',78);
   G(47,4,2/3,'C5|B4 A4 G4 A4 F4:4/3',77);
   G(48,0,4,'G4 A4:2 Bb4:2',78);
   G(49,0,2,'A4 B4 C5|B4:2/3 A4:2/3 F4:2/3 G4:1/2 A4:1/2 F4:1/2 G4:1/2',79);
-  G(50,0,ten,decet+' '+decet,79);
+  G(50,0,.5,'G4 A4 D5 C5 B4 A4 B4 G4 '+eight,79);
   const highCall=b=>F(b,0,4,'D#6 C#6:2 D#6|C#5:2',74);
   highCall(48);F(49,0,4,'A#4 G#4:2 G#4|G#5:2',76);highCall(50);
   P(46,0,tri,'D5:16/3 C#5 D5|C5',79);
@@ -252,7 +254,7 @@ function notation(){
   L(46,0,48,'~Bb2',68);
 
   F(51,0,4,'A#4 G#4:2 G#4|G#5:2',77);
-  G(51,0,ten,decet+' '+decet,78);P(51,0,tri,'B4 D5|C5 B4 G#4:4',81);
+  G(51,0,.5,eight,78);G(51,4,ten,eight+' A4 F4',78);P(51,0,tri,'B4 D5|C5 B4 G#4:4',81);
   B(51,0,tri,bassB,84);R(51,0,tri,'C#4 Bb3 F#4|D4 Bb3 C#4 Bb3',82);
   trill(D,51,0,8,'Bb2','B2',65,8);
 
@@ -273,9 +275,9 @@ function notation(){
   O(52,0,2,'>F5 C5',91);O(52,4,five,obRun,90);O(52,8,4+six,'C5',89);
   O(53,six,six,'F4 Bb4 Eb5 F5 C5',88);
   O(53,4,1/3,'>F5:7/3 Eb5 F5 Eb5 F5 Eb5',91);
-  O(54,0,2,'F5',87);O(54,2,1/3,'>F5:5/3 E5 F5 E5 F5 E5 F5 E5',90);
-  O(54,6,1,'>F5 C5:5',88);
-  O(55,0,five,obRun+' '+obRun,89);O(55,8,six,obSix,88);
+  O(54,0,4,'F5',87);O(54,4,1/3,'>F5:7/3 Eb5 F5 Eb5 F5 Eb5',90);
+  O(54,8,2,'>F5 C5:14/5',88);
+  O(55,0,five,'- F4 Bb4 Eb5 F5 '+obRun,89);O(55,8,six,obSix,88);
   O(56,0,1/3,'>F5:7/3 Eb5 F5 Eb5 F5 Eb5',89);
   trill(O,56,4,3.2,'F5','G5',86,7);
   const dCry='Eb6 Bb5 Db6 Ab5 Eb5',dLead='Eb5:1 Ab5:1 Eb6:1/2';
@@ -291,7 +293,7 @@ function notation(){
   // natural harmonics (sounding pitch here) and the sixth pizzicato.
   const pedal=4*(at(66)-at(57));
   C(57,0,pedal,'E2',64);
-  L(57,0,pedal,'E5+G#4+E4+B3+B2',59);
+  L(57,0,pedal,'D5+G#4+E4+B3+B2',59);
   const lowReeds=(b,first,second)=>{
     D(b,0,tri,first,80);
     D(b,0,tri,second,78);
@@ -470,7 +472,7 @@ function notation(){
   A(71,4+tri,2/3,'Eb4 Bb3 F3 Ab3',82);
   BassF(71,10,2/3,'G3 C4 D3',83);BassF(72,0,40,'Ab2',60);
   P(73,8,20,'F5',58);A(73,8,20,'E5',60);Bb(73,8,20,'Eb4+A3',59);
-  H(73,8,20,'B4+D5',62);
+  H(73,8,20,'Bb4+D5',62);
   V(72,10,6,'D6+G5+B#4+E4+A#3+F#3',63);
   V(73,4,2,'G4+G5+C#5+D#4+A3+E3',62);
   const seed='Db4 Bb3 Eb4 Bb3';
@@ -626,7 +628,11 @@ function interpret(n){
   const beat=position%ppq===0;
   if(beat)velocity+=x?1:3;
   else if(!tenuto&&!accent)velocity-=short?3:1;
-  if(pluck&&bar>=69)velocity+=key===63?4:key===58?-4:0;
+  if(pluck&&bar>=69){
+    velocity+=key===63?4:key===58?-4:0;
+    if(x%4===3)velocity-=3;
+    if((bar===69||bar>=74)&&x>=4)velocity+=bar===75?1:-2;
+  }
   if(key>88)velocity-=3;
   if(key>95)velocity-=4;
   if(active)velocity-=id==='bn'||id==='dcl'||id==='tr'?2:4;
@@ -643,6 +649,45 @@ function interpret(n){
   // Catch breath on a few written slur endings, without shortening
   // notes that carry across the barline.
   if(solo&&[2,4,5,8,12,67,68].includes(bar)&&x+len>=clock.counts[bar]*4-.01)gate*=.957;
+  // Ease across the break between the two neighbouring English horn
+  // samples. Let the line rise above the bassoon's sustained A.
+  if(id==='eh'&&bar>=10&&bar<=19){
+    velocity+=key===61?-5:key===63?5:key===66?2:0;
+    if(bar===11&&x<3&&key===66)gate*=.91;
+  }
+  // Oboe II tongues four short notes after the longer initial D sharp.
+  // Rebuild towards the sustained note at the end of each group.
+  if(id==='ob'&&bar>=20&&bar<=24&&len===six){
+    const i=Math.round(x/six)%6;
+    velocity+=[0,0,-4,-2,0,2][i];
+    gate*=[1,1,.89,.94,.97,1][i];
+  }
+  // Let the upper flute lead into the slur. The two inner voices
+  // release earlier at the end of the triplets.
+  if(id==='fl'&&bar>=32&&bar<=37&&len<=2){
+    if(key<69)velocity-=2;
+    if(x>=6){velocity-=3;gate*=.91;}
+    else if(len===tri&&Math.round(x/tri)%3===1)velocity-=2;
+  }
+  // At 7 the low clarinets alternate with pizzicato cello. At 8 the
+  // C sharp and D move between the bassoons over the returning B flat.
+  // Keep the displacement audible, with less weight on each return.
+  if((id==='bcl'||id==='cl')&&bar>=39&&bar<=43&&len===tri){
+    const i=Math.round(x/tri);
+    velocity+=[0,-3,1,-2,-1,-5][i];
+    if(i%2)gate*=i===5?.85:.92;
+  }
+  if((id==='bn'||id==='reeds'||id==='cl')&&bar>=46&&bar<=51&&len===tri){
+    const i=Math.round(x/tri);
+    if(i%2){velocity-=i===5?5:3;gate*=i===5?.86:.93;}
+    else if(id!=='cl')velocity+=key===61?4:-1;
+  }
+  // At 10–11 the two low reeds and the pizzicato bass already mark
+  // the pulse. Lift the unornamented replies under the upper runs.
+  if((id==='reeds'||id==='contra')&&bar>=57&&bar<=65&&len===tri&&!n.grace.length){
+    velocity-=key<36?3:2;
+    if(!close)gate*=.94;
+  }
   if(etch&&key>88)gate*=.94;
   if(id==='upper'&&bar===73)gate*=.85;
   // The pedal and closing chord release as a group.
@@ -696,4 +741,4 @@ const entry={
 };
 const song={en,entry,clock,desks,notation,tempo,markers,form,key:'C',folders,
   level:1.48,mono:['bn','dcl','eh','tr'],interpret,graceSize,expression,control};
-module.exports={title:entry.title,ppq,at,entry,en,clock,create:()=>realise(song),notation,desks};
+module.exports={fx:require('../tools/ensemble-mix.cjs').hall('rite-opening'),title:entry.title,ppq,at,entry,en,clock,create:()=>realise(song),notation,desks};

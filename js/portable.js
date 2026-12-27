@@ -199,6 +199,8 @@ const Portable=(()=>{
         }
       }
       guard();
+      if(Ensemble.needs(p))await Ensemble.load();
+      guard();
       if(keep?.checked){
         try{await LocalProjects.db.storeResources(banks,reference);}
         catch{notes.push(t('未保存缓存，本次仍可使用'));}

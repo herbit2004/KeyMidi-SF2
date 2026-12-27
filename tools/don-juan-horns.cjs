@@ -423,6 +423,15 @@ function realise(score){
   }
   return rows;
 }
+// The inner desk keeps every measured semiquaver. Shape the bow across
+// the horn calls, the oboe's answer and the last build, with only a
+// light up-bow return. Each turn belongs to the phrase, not a beat loop.
+const innerBow=points([
+  [5,80],[5,71,8],[6,76,6],[7,69],[8,74,4],[9,68,4],[10,78,2],[11,70,12],
+  [18,78],[18,69,15],[20,77,8],[21,82,4],[22,76],[22,83,7],
+  [23,79,4],[24,73,6],[25,78,4],[26,81,6],[27,74,8],[28,79,12],
+  [35,62,4],[36,55,8],[37,61,12],[38,56,10],[39,59,4],[40,64,10]
+]);
 function attack(n){
   const {id,bar:b,x,key:k,len:l,mark:m}=n;
   const down=x===0?5:x===8?3:x%4===0?1:0;
@@ -437,11 +446,8 @@ function attack(n){
       if(b===16||b===28)v+=x*.48;
       if(b===17)v-=5;
       if(b>=22)v+=2;
-    }else if(n.pulse){
-      const pattern=[8,-3,2,-5,4,-4,1,-6];
-      v=82+pattern[x%8]+(b>=23?4:0);
-      if(b===10||b===12||b===23&&x<8)v+=3;
-    }else if(n.hold)v-=9;
+    }else if(n.pulse)v=innerBow(n.beat)-(x%2?2:0);
+    else if(n.hold)v-=9;
     else if(id==='I'&&b===5)v+=13;
     if(b>=19&&b<=22&&id!=='O'&&!horn(id)&&!(b===22&&x>=8))v-=24;
     if(id==='O'&&(b===18&&x>=12||b>=19&&b<=22))v+=l<=1?-4:l>4?4:0;
@@ -456,7 +462,7 @@ function attack(n){
       if(id==='II')v-=10;
     }else v-=id==='L'?12:l>28?8:4;
   }else if(b<41){
-    if(n.pulse)v=62+[8,-3,2,-4,5,-4,1,-6][x%8];
+    if(n.pulse)v=innerBow(n.beat)-(x%2?2:0);
     else if(n.hold)v-=id==='II'?21:8;
     else if(id==='I'||id==='II')v+=id==='I'?10:-8;
     else if(id==='L'||id==='C')v+=6;
@@ -487,7 +493,7 @@ function gate(n){
   const {id,bar:b,x,len:l,mark:m}=n;
   if(b===43)return id==='Tr'||horn(id)?l-.18:id==='I'||strings(id)?l*.89:l*.62;
   if(id==='K')return l<1?.5:Math.min(3.6,l*.9);
-  if(n.pulse)return .93;
+  if(n.pulse)return .98;
   if(n.hold)return l-.08;
   if(m.includes('_'))return l*.76;
   if(horn(id)){
@@ -604,7 +610,7 @@ function build(){
     t.clips=p.sections.filter(s=>t.notes.some(n=>n.startTime>=s.start&&n.startTime<s.end));
     p.tracks.push(t);
   }
-  return Project.parse(p);
+  return Project.parse(require('./ensemble-mix.cjs')('don-juan-horns',p));
 }
 const entry={
   id:'don-juan-horns',file:'don-juan-horns.json',title,credit:'理查·施特劳斯 · Op. 20',
@@ -620,7 +626,7 @@ const entry={
   ]
 };
 function write(target=path.resolve(__dirname,'../songs')){
-  const project=build();
+  const project={...build(),fx:require('./ensemble-mix.cjs').hall(entry.id)};
   fs.mkdirSync(target,{recursive:true});
   const catalog=path.join(target,'index.json');
   const manifest=fs.existsSync(catalog)?JSON.parse(fs.readFileSync(catalog,'utf8')):[];

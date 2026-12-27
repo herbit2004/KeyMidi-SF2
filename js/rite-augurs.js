@@ -198,15 +198,16 @@ function notation(){
   J(52,2,2,'.F3 .G3 .Ab3',85);J(53,0,2,'.Bb3 .Ab3 .G3 .F3',87);
   J(65,6,2,'.F3',91);J(66,0,2,'.G3 .Ab3 .Bb3 .Ab3',92);J(67,0,2,'.G3 .F3 .G3',90);
 
-  // 21. Chromatic lower notes oppose the upper stepwise line.
-  O(62,2,2,'Ab5|Bb5 Bb5 Ab5|Bb5',93);O(62,2,2,'Bb4 B4 Bb4',90);
-  O(63,0,2,'Bb5 Ab5|Bb5 Bb5 Ab5|Bb5',93);O(63,0,2,'B4 Bb4 B4 Bb4',90);
+  // 21. Slashed grace notes alternate between the two oboes in octaves.
+  O(62,2,2,'Ab5|Bb5 Bb5 Ab5|Bb5',93);O(62,2,2,'Bb4 Ab4|Bb4 Bb4',90);
+  O(63,0,2,'Bb5 Ab5|Bb5 Bb5 Ab5|Bb5',93);O(63,0,2,'Ab4|Bb4 Bb4 Ab4|Bb4 Bb4',90);
   for(const b of [64,67]){
-    O(b,0,2,'Bb5 Ab5 G5 F5',94);O(b,0,2,'B4 Ab4 G#4 F4',90);
+    O(b,0,2,'Bb5 Ab5 G5 F5',94);O(b,0,2,'Ab4|Bb4 Ab4 F4|G4 F4',90);
   }
-  O(65,0,2,'G5+G#4',92);O(66,2,2,'F5+F4 G5+G#4 Ab5+Ab4',92);
-  O(68,0,2,'G5+G#4 Ab5+Ab4 Bb5+B4 Ab5+Ab4',94);
-  O(69,0,2,'G5+G#4 F5+F4 G5+G#4',92);
+  O(65,0,2,'G5',92);O(65,0,2,'F4|G4',92);
+  O(66,2,2,'F5 G5 Ab5',92);O(66,2,2,'F4 F4|G4 Ab4',92);
+  O(68,0,2,'G5 Ab5 Bb5 Ab5',94);O(68,0,2,'F4|G4 Ab4 Ab4|Bb4 Ab4',94);
+  O(69,0,2,'G5 F5 G5',92);O(69,0,2,'F4|G4 F4 F4|G4',92);
   F(64,2,2,'C7|Ab5 - Ab6|F5',94);
   F(66,2,2,'Ab6|F5 - C7|Ab5',94);
   F(67,2,2,'C7|Ab5 - Ab6|F5',94);
@@ -224,16 +225,17 @@ function notation(){
   C(71,0,tri,'!D3+D4 - .G2 .F2:2',103);
   L(71,0,tri,'!D4 .F#3 .G3 .F2:2',106);
   K(71,0,tri,'>D3 D3 G2',98);
-  J(71,4,3.35,'!F2+F3',106);drum(71,4,2,'!C2',106);
+  // Both tubas have the ottava bassa sign under the fermata.
+  J(71,4,3.35,'!F1+F2',106);drum(71,4,2,'!C2',106);
 
   // 22. Piccolos hand off to oboe and clarinet. A brief space precedes
   // the English horn return over two independent trills.
-  Pic(72,0,4,'A5,C6,Eb6|E6 A5,D5,F5|B4',88);
+  Pic(72,0,4,'A5,C6,D6|E6 A5,E5,D5|B4',88);
   Pic(72,0,2,'.Db6 .Bb5',88);
-  F(72,4,4,'G#6,E6,C6|B5',92);
+  F(72,4,4,'G#6,E6,D6|B5',92);
   O(72,4,2,'.Eb6 .Bb5',95);O(73,0,2,'.Db5 .Bb4',91);
   roll(Bb,72,4,4,'A5','B5',89,5);
-  Bb(73,0,six,'A5 Eb6 Bb5 F#5 D5 Ab4 D4:2',90);
+  Bb(73,0,six,'A5 D6 A5 F#5 D5 A4 D4:2',90);
   Tp(72,0,2,'.B5 .G#5',87);T(72,4,2,'.Eb5 .Bb4',90);
   J(73,0,2,'.Db4 .Bb3 .Eb3 .Bb2',83);
   II(73,0,2,'Db4 Bb3',90);I(73,4,2,'Eb5 Bb4',90);
@@ -295,10 +297,10 @@ function notation(){
   });
   roll(S,83,0,len(83,115),'C4','D4',68,330);
   // 25. F horn in a very exposed register, answered by first flute.
-  H(89,0,2,'D5 Eb5:1 C5:1 D5 G5',85);
-  H(90,0,2,'F5 Eb5:1 D5:1 Eb5 C5',84);
-  H(91,0,6,'D5 G5|Eb5:2',83);H(92,0,25,'~D5',67);
-  H(95,2,2,'G5|Eb5 D5:10',74);
+  H(89,0,2,'D5 E5:1 C5:1 D5 G5',85);
+  H(90,0,2,'F5 E5:1 D5:1 E5 C5',84);
+  H(91,0,6,'D5 G5|E5:2',83);H(92,0,25,'~D5',67);
+  H(95,2,2,'G5|E5 D5:10',74);
   F(93,0,2,'G5 C6 F6:1 Bb5:1 C6:1 F5:1',71);
   F(94,0,2,'G5 C6 Bb5 A5:1 F5:1',72);
   F(95,0,2,'G5 C6|A5 ~G5:10',70);
@@ -545,7 +547,7 @@ function notation(){
     if(b<161)F(b,0,2,song,b<157?85:90);
     if(b>=161){
       II(b,0,2,song,92);
-      if((b-161)%4===3)I(b,0,2,song,92);
+      if((b-161)%4===3)I(b,0,2,b===172?song:'A5 D6 C6 B5:1 G6:1',92);
     }
   });
   G(153,0,2,'D5 G5|E5:1 C5:1',86);F(153,0,2,'A5,B5|A5',82);
@@ -553,7 +555,7 @@ function notation(){
   // matter: the repeated notes in the clarinets answer on x=3 and 7.
   times(153,158,b=>{
     O(b,0,1,'.Eb5+G5+A4+C5 .Eb5+G5+A4+C5',89);
-    const end=b<=154?'Eb5+G5+A4+C5':b===156?'D5+E5+G5+B4+D5':'F5+A5+B4+D5';
+    const end=b<=154?'Eb5+G5+A4+C5':b===156?'F5+G5+B4+D5':'F5+A5+B4+D5';
     O(b,4,1,'.'+end+' .'+end,91);
   });
   times(153,156,b=>{
@@ -587,7 +589,7 @@ function notation(){
   Bb(161,0,2,'.C#5',78);
   run(bass,160,4,4,'C6 Bb5 A5 G#5 G5 F#5',89,78);bass(161,0,2,'.F5',79);
   O(159,0,1,'.G5+Eb5+C5+A4 .G5+Eb5+C5+A4 - - .A5+F5+D5+B4 .A5+F5+D5+B4',91);
-  O(160,0,1,'.B5+E5+Bb4 .B5+E5+Bb4 - - .A5+F5+D5+B4 .A5+F5+D5+B4',92);
+  O(160,0,1,'.B5+G5+Eb5+C5 .B5+G5+Eb5+C5 - - .A5+F5+D5+B4 .A5+F5+D5+B4',92);
   B(155,2,4,'>F2 >Eb2',86);B(156,2,4,'>F2 >G2',83);
   for(const b of [154,156]){
     Contra(b,2,4,'>F2 >G2',86);
@@ -622,7 +624,7 @@ function notation(){
     T(b,0,1,'.'+c+':2 - '+c+' .'+trB+':2 - '+trB,b<=160?86:91);
     if(b<161)return;
     Tp(b,0,1,b===161||b===165?'.G5 .G5 .A5 .A5 .G5 .G5 .C6 .C6':
-      b===162||b===166?'.Bb5 .B5 .A5 .A5 .A5 .A5 .F5 .F5':
+      b===162||b===166?'.Bb5 .Bb5 .A5 .A5 .A5 .A5 .F5 .F5':
         '.G5 .G5 .C6 .C6 .F5 .F5 .C6 .C6',88);
   });
   // Rapid alternating strokes return to the scale fragments at 33.
@@ -701,19 +703,22 @@ function notation(){
   for(const b of [161,165,169,171]){
     run(O,b,0,8,'G5 G#5 A5 Bb5 B5 C6 C#6 D6',81,96);
     if(b<169)run(O,b+1,0,8,'Eb6 D6 Db6 C6 B5 Bb5 A5 Ab5',96,80);
-    if(b<171)O(b,0,1,'.A4+C5+Eb5+G5 .A4+C5+Eb5+G5 - - .B4+D5+F5+A5 .B4+D5+F5+A5',91);
-    if(b<169)O(b+1,0,1,'.C5+Eb5+G5+B5 .C5+Eb5+G5+B5 - - .B4+D5+F5+A5 .B4+D5+F5+A5',90);
+    // The bottom of the detached chord belongs to the English horn.
+    // Rehearsals 35 and 36 change the second oboe's opening note.
+    const top=b===161?'G5':b===171?'Eb6':'A5';
+    O(b,0,1,'.C5+Eb5+'+top+' .C5+Eb5+G5 - - .D5+F5+A5 .D5+F5+A5',91);
+    if(b<169)O(b+1,0,1,'.Eb5+G5+B5 .Eb5+G5+B5 - - .D5+F5+A5 .D5+F5+A5',90);
   }
   for(const b of [163,167,170]){
     O(b,0,1,'G5 G#5 A5 Bb5 B5 C6 C#6 D6',92);
-    O(b,0,1,'.A4+C5+Eb5+G5 .A4+C5+Eb5+G5 - - .B4+D5+F5+A5 .B4+D5+F5+A5',92);
-    if(b===170){O(b,0,1,'Eb6',91);continue;}
-    O(b+1,0,1,'Eb6 - D6 D6 C6 C6 D6 D6',93);
-    O(b+1,2,2,'!.D5+Eb5+G5 - !.D5+Eb5+G5',93);
+    O(b,0,1,'.C5+Eb5 .C5+Eb5 - - .D5+F5+A5 .D5+F5+A5',92);
+    O(b,0,1,b===170?'Eb6 .G5':'.G5 .G5',92);
+    if(b===170)continue;
+    O(b+1,0,1,b===163?'Eb6 - D6 D6 C6 C6 B5 B5':'Eb6 - D6 D6 C6 C6 D6 D6',93);
+    O(b+1,2,2,'!.C5+Eb5+G5 - !.C5+Eb5+G5',93);
   }
-  O(171,0,1,'Eb6 G5+B4+D5:1 - - .B4+D5+F5+A5 .B4+D5+F5+A5',91);
   O(172,0,1,'.Eb6 - .D6 .D6 .C6 .C6 .A5 .A5',93);
-  O(172,2,2,'!.A4+C5+Eb5+G5 - !.A4+C5+Eb5+G5',94);
+  O(172,2,2,'!.C5+Eb5+G5 - !.C5+Eb5+G5',94);
   for(const b of [161,165,169]){
     for(let k=0;k<3;k++)E(b+k,0,1,k===1&&b<169?'.G5 .G5 - - .F#5 .F#5':'.E5 .E5 - - .F#5 .F#5',89);
     E(b+3,2,2,'!.E5 - !.E5',92);
@@ -941,18 +946,32 @@ function interpret(n){
   if(strings.has(id)){
     const stamp=b<=8||b>=13&&b<=22&&id!=='v1'||b>=35&&b<=69;
     if(stamp){
-      gate=on?1.35:b>=43&&n.velocity<78?.94:1.02;
-      if(!on&&b>=43&&n.velocity<78)velocity-=4;
+      // One two-bar bow stroke pattern. An up-bow leaves room for
+      // the return. Written accents override the pattern in every desk.
+      if(on)gate=1.35;
+      else{
+        const stroke=(b%2?0:4)+x/2,subdued=b>=43&&n.velocity<78;
+        const weight=[1,-3,0,-2,-1,-4,2,-2][stroke];
+        gate=[1.10,.97,1.04,1.02,1.06,.96,1.12,1][stroke];
+        if(id==='cb'||id==='vc')gate+=.02;
+        if(subdued)gate-=.08;
+        if(b!==1||x)velocity+=subdued?Math.round(weight/2)-4:weight;
+      }
       offset=on?-.002:0;
     }else if(b>=83&&b<=114){
-      if(id==='va'||id==='vc')gate=.72;
+      if(id==='va'||id==='vc'){
+        gate=x%4?.67:.76;
+        if(x%4)velocity-=3;
+      }
+      if(id==='v2'&&x%4){velocity-=3;gate*=.93;}
       if(id==='v1'){
         gate=x%2?.68:.99;
         velocity+=x%2?-4:1;
       }
       if(id==='cb')gate=len*.90;
     }else if(b>=141&&b<=148&&['v2','va'].includes(id)){
-      gate=x%2?.73:.82;
+      gate=x%2?.71:.82;
+      if(x%4>=2)velocity-=2;
     }else if(b>=149&&len===1){
       if(st)gate=.68;
       else gate=x%2?.76:.975;
@@ -961,12 +980,54 @@ function interpret(n){
     if(id==='v1'&&b>=157&&key>=93)velocity-=key>=99?13:8;
     if(id==='cb'&&b>=161)gate=Math.min(gate,len*.86);
   }
-  if(id==='bn'&&b>=43&&b<=69)gate=on?1.41:1.14;
+  // The English horn's D flat can bury the E flat in this register.
+  // Lean through to the third note and release the two low answers.
+  // The transposed figure under the piccolo is much lighter.
+  if(id==='eh'&&st&&len===2&&b<157){
+    const back=b>=141;
+    velocity+=back?[-3,-2,1,-4][x/2]:[-5,-2,7,-4][x/2];
+    gate=[1.09,1.06,back?1.19:1.32,1][x/2];
+  }
+  if(b>=9&&b<=12){
+    if(id==='bn'){
+      velocity+=[1,-2,-3,-1,3,-2,-1,-4][x];
+      gate=[.77,.69,.65,.7,.79,.67,.71,.63][x];
+    }
+    if(id==='vc'&&x%4)velocity-=4;
+  }
+  // The same octave call first repeats, then runs downhill. The
+  // unaccented replies sit further back between the marked attacks.
+  if(id==='bn'&&b>=43&&b<=69){
+    const repeat=b===43||b===44||b===60||b===61;
+    const note=key%12;
+    if(repeat){
+      gate=on?(x===2?1.39:1.48):1.03;
+      velocity+=on?(x===6?1:-1):-3;
+    }else{
+      gate=on?1.41:note===10?1.28:note===5?1:1.14;
+      velocity+=on?0:note===10?2:note===5?-3:note===7?-1:0;
+    }
+  }
+  if(id==='ob'&&(b===62||b===63)){
+    // Alternate the two players. Only one has the slashed grace.
+    if(!n.grace.length){velocity-=4;gate=1.55;}
+    if(b===63&&x>=4)velocity+=2;
+  }
   if(id==='horn'&&b<=42&&sf)gate=1.44;
-  if(id==='horn'&&b>=149&&!sf&&len===2)gate=Math.min(gate,1.63);
+  if(id==='horn'&&b>=149&&!sf&&len===2){
+    gate=Math.min(gate,1.63);
+    // Keep the offbeat answers short enough for the upper tune to
+    // pass between them. Preserve the final rips and written accents.
+    if(b<=168&&!on&&x%4){velocity-=4;gate=1.45;}
+  }
   if(id==='ob'&&b>=141&&b<=148)gate=1.18;
   if(id==='eh'&&b>=125&&b<=132)gate=2.79;
-  if(id==='tr'&&b>=119&&b<=132)gate=len-.17;
+  if(id==='tr'&&b>=119&&b<=132){
+    gate=len-.17;
+    // Voice the cantabile towards the line shared with the cellos.
+    if(key<70)velocity-=2;
+    if(mark.includes('_')&&x===4)velocity-=2;
+  }
   if(id==='tr'&&b>=149)gate=Math.min(gate,1.23);
   if(id==='perc')gate=key===36?1.29:2.4;
   if(id==='timp')gate=b>=164?.85:Math.min(1.34,gate);
@@ -1006,4 +1067,4 @@ const entry={
 };
 const song={en,entry,clock,desks,notation,tempo,markers,form,key:'Eb',signatures:[[141,'C']],folders,
   level:1.48,interpret,graceSize,expression,control};
-module.exports={title:entry.title,ppq,at,entry,en,clock,create:()=>realise(song),notation,desks};
+module.exports={fx:require('../tools/ensemble-mix.cjs').hall('rite-augurs'),title:entry.title,ppq,at,entry,en,clock,create:()=>realise(song),notation,desks};

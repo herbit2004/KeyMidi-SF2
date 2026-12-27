@@ -27,7 +27,7 @@ const PortableZip=(()=>{
     const projects=[project,...(project.smf?.sequence?.edits||[]).map(e=>e.project)];
     for(const p of projects)for(const t of p.tracks){
       const id=t.fontId;
-      if(!id || id==='builtin' || assets.has(id))continue;
+      if(!id || id==='builtin' || id==='ensemble' || assets.has(id))continue;
       assets.set(id,{id,kind:'font',name:title(t.fontName)||id,color:t.color});
     }
     // Only the active monitor may be included, and only by explicit choice.

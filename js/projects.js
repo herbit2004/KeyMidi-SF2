@@ -44,9 +44,10 @@ const LocalProjects=(()=>{
     }catch{}
     return !recent || (fallback && fallback.when>recent.when)?fallback:recent;
   }
+  const external=font=>font && font!==audio.builtin && font.id!=='ensemble';
   async function remember(font,silent=false){
     try{
-      if(font===audio.builtin)return true;
+      if(font && !external(font))return true;
       if(!font.sourceFile || !font.id.startsWith('sf-'))throw Error('此音色无法核对原文件，请通过 HTTPS 或本机版重新载入');
       const buffer=await font.sourceFile.arrayBuffer();
       if(await bankIdentity(buffer)!==font.id)throw Error('音色文件已改变，请重新载入');
@@ -80,6 +81,7 @@ const LocalProjects=(()=>{
   }
   async function openParsed(p,fx,{work,quiet=false,allowed=()=>true}={}){
     const origin=s.last;
+    if(allowed() && Ensemble.needs(p))await Ensemble.load();
     const refs=[...new Set(p.tracks.map(t=>t.fontId).filter(k=>k?.startsWith('sf-') && !audio.banks.has(k)))];
     const notes=[];
     for(const key of refs){
@@ -113,7 +115,7 @@ const LocalProjects=(()=>{
     const ref=s.documentRef;
     const text=projectData(true),info=detail(s.p,text);
     if(include){
-      const fonts=new Set(s.p.tracks.map(t=>fontFor(t.patch,t)).filter(f=>f && f!==audio.builtin));
+      const fonts=new Set(s.p.tracks.map(t=>fontFor(t.patch,t)).filter(external));
       for(const f of fonts)await remember(f,true);
     }
     const work=await db.save(fork?null:ref.work,info,text,label);
@@ -125,7 +127,7 @@ const LocalProjects=(()=>{
   }
   function saveDialog(fork=false){
     if(s.recording)return toast('请先结束录音');
-    const more=!!s.documentRef.work,hasFonts=s.p.tracks.some(t=>fontFor(t.patch,t) && fontFor(t.patch,t)!==audio.builtin);
+    const more=!!s.documentRef.work,hasFonts=s.p.tracks.some(t=>external(fontFor(t.patch,t)));
     const defaultTitle=s.p.title==='未命名工程' || (s.documentRef.song && Catalog.hasOriginalTitle());
     modal('保存本地版本','<form id="saveLocal"><h3'+(defaultTitle?'':' translate="no"')+'>'+esc(s.p.title)+'</h3>'+
       '<label>版本备注<input type="text" maxlength="64" id="revisionNote" placeholder="可留空"></label>'+

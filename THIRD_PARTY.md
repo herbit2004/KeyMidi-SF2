@@ -9,6 +9,13 @@
 - 项目中使用 [assets/TimGM6mb.sf2](assets/TimGM6mb.sf2) 原文件，5,969,788 字节，SHA-256 为 `c5378b62028c920cb11e4803327983fee2f2cdff5dc89c708e39da417e51c854`。独立版保留完整 SF2 字节，采用 Base64 存储。没有将旧项目的 WAV 重打包。
 - [GPL v2 全文](assets/GPL-2.0.txt) 对应 [SPDX GPL-2.0-only 文本](https://github.com/spdx/license-list-data/blob/main/text/GPL-2.0-only.txt)。分发时请保留原始 SF2、版权说明和许可全文。
 
+## KeyMidi Ensemble · FluidR3 GM
+
+- [KeyMidi-Ensemble.sf2](assets/KeyMidi-Ensemble.sf2) 是从 Frank Wen 的 FluidR3 GM 3.1 制作的管弦乐选集。原始数据 © 2000–2002, 2008 Frank Wen，以 MIT 许可发布。参见 [Debian 软件包](https://packages.debian.org/trixie/fluid-soundfont-gm)、[版权记录](https://metadata.ftp-master.debian.org/changelogs/main/f/fluid-soundfont/fluid-soundfont_3.1-5.3_copyright)和随项目提供的 [COPYING 原文](assets/FluidR3-LICENSE.txt)。独立 HTML 和合奏 SF2 的 INFO 区也包含该许可。
+- 2026 年 12 月 27 日从 [Debian 原始数据归档](https://deb.debian.org/debian/pool/main/f/fluid-soundfont/fluid-soundfont_3.1.orig.tar.gz) 取得。归档 SHA-256 为 `2621acaa1c78e4abdb24bdd163230cc577e61276936d6aa6e3180582142f0343`。[发行说明文件](https://deb.debian.org/debian/pool/main/f/fluid-soundfont/fluid-soundfont_3.1-5.3.dsc)提供归档校验值。制作用的 `FluidR3_GM.sf2` 为 148,398,306 字节，SHA-256 为 `74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0`。
+- [制作脚本](tools/ensemble.cjs)选取 24 个 GM 预设，保留 Bank 和 Program，按分区选取一个声道，重采样部分素材，调整循环边界、颤音速率、音域及少数采样的微调。输出含 246 个单声道采样，共 18,329,638 字节，SHA-256 为 `b6bacb862e1d0b69b5f82c8ff53d0a8d10d4dd71e3a6b7304d82d21e853ad54f`。本项目负责选集和修改，原作者没有为本项目背书。
+- 原始 README 还致谢 Suren M. Seron、Scott Hanan、Steve Aupperle、Chris Gillman、Alex Taubr、Chris Prola、Andrew Klenk、Winfried Hubbe、Dylan、Tim、Gort、Uros Katic 和 Ethan Winer。
+
 ## Tonal.js
 
 - [assets/tonal.min.js](assets/tonal.min.js) 为 6.20.1 的官方浏览器构建，© 2015 danigb，MIT。使用 `Chord.detect`、`Chord.get`、`Key`、`Midi`、`Note` 处理本地音符。

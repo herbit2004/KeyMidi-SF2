@@ -21,6 +21,9 @@ window.workflow=async report=>{
     const old=xy();
     type('Ctrl+K');check(visible().length>=1,'Shortcut');
     type('ZCB');check(visible().length>=1,'Piano keys');
+    type('突出声部');check(visible().length===1,'Part spotlight');
+    const listen=title();
+    type('Spotlight');check(visible().some(el=>el.querySelector('summary').textContent===listen),'Find Spotlight');
     type('MIDI 2.0');await paint();check(visible().length>=1,'UMP');
     type('旧编码');await paint();check(visible().length===1,'KAR');
     const name=title();

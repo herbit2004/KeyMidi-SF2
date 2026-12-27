@@ -10,6 +10,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = "js/offline-assets.js"
 BANK = "assets/TimGM6mb.sf2"
+ENSEMBLE = "assets/KeyMidi-Ensemble.sf2"
+ENSEMBLE_HASH = "b6bacb862e1d0b69b5f82c8ff53d0a8d10d4dd71e3a6b7304d82d21e853ad54f"
 BANK_HASH = "c5378b62028c920cb11e4803327983fee2f2cdff5dc89c708e39da417e51c854"
 
 
@@ -69,12 +71,12 @@ def assets():
     icons = [item["src"] for item in manifest["icons"]]
     if not all(re.fullmatch(r"assets/keymidi-(?:\d+|maskable)\.png", icon) for icon in icons):
         raise ValueError("Unexpected application icon")
-    shell = ["index.html"] + page.urls + icons + ["assets/GPL-2.0.txt", "assets/Tonal-LICENSE.txt"]
+    shell = ["index.html"] + page.urls + icons + ["assets/GPL-2.0.txt", "assets/Tonal-LICENSE.txt", "assets/FluidR3-LICENSE.txt"]
     # The worker already has the map via importScripts and serves the exact
     # same canonical JS if offline. Excluding it breaks the circular hash.
     shell = [entry(url) for url in dict.fromkeys(shell) if url != metadata]
-    data = [entry("songs/" + name) for name in songs()] + [entry(BANK)]
-    if data[-1][2] != BANK_HASH:
+    data = [entry("songs/" + name) for name in songs()] + [entry(ENSEMBLE), entry(BANK)]
+    if data[-1][2] != BANK_HASH or data[-2][2] != ENSEMBLE_HASH:
         raise ValueError("Unexpected SF2. Check the bundled file and its license.")
     return dict(version=page.version, metadata=metadata, shell=shell, data=data)
 
@@ -94,4 +96,4 @@ def generate(check=False):
 
 if __name__ == "__main__":
     result = generate(check="--check" in sys.argv)
-    print("KeyMidi", result["version"], len(result["shell"]), "shell assets,", len(result["data"])-2, "songs and TimGM")
+    print("KeyMidi", result["version"], len(result["shell"]), "shell assets,", len(songs())-1, "songs and two SoundFonts")

@@ -4,6 +4,18 @@ const bound = (v, min, max) => Math.min(max,Math.max(min,v));
 const seconds = tc => tc <= -32768 ? 0 : 2 ** (bound(tc,-12000,8000)/1200);
 const releaseLength=(track,r)=>bound(track.tone?.release?track.tone.release/1000:seconds(r.release),.018,12);
 
+// These three specific TimGM zones sustain one cycle in six frames. Their
+// nominal -21 cent correction puts a horn D5 at 539.7 Hz instead of 587.3.
+// Retain the small relative detunings and leave the bank's data untouched.
+const brassLoopOffset=1200*Math.log2(440*2**((107-69)/12)/(22050/6))+21;
+function stockBrassLoop(r){
+  if(r.mode!==1 || r.le-r.ls!==6 || r.root!==107 || r.sample.rate!==22050 ||
+      r.tune< -23 || r.tune> -21)return false;
+  const {index,name}=r.sample;
+  return index===217 && name==='Soft Trumpet C6' ||
+    index===484 && name==='French Horns C6' || index===201 && name==='Brass C6';
+}
+
 // A one-shot may finish well before key-up. Account for its own pitch
 // envelope on a seek using the same four stages as the detune automation.
 function modulationTimes(shape,k,origin){
@@ -518,7 +530,17 @@ class Sampler {
       else this.folderFor.delete(t);
     }
   }
-  gainFor(t){return (t.level??1)*(this.folderFor?.get(t)?.level??1);}
+  // A catalog preview owns different track objects from the open document.
+  // Keep its listening balance separate from all saved faders and CC curves.
+  previewPart(tracks,lead){
+    if(!lead && !this.previewBed)return;
+    this.previewBed=lead?new Set(tracks.filter(t=>t!==lead)):null;
+    for(const t of tracks)this.applyMix(t,false,.035);
+  }
+  gainFor(t){
+    const monitor=this.previewBed?.has(t) ? .28 : 1;
+    return (t.level??1)*(this.folderFor?.get(t)?.level??1)*monitor;
+  }
   route(t,output){
     const c=this.ctx,pan=c.createStereoPanner(),level=c.createGain();
     pan.pan.value=t.pan??0;level.gain.value=this.gainFor(t);
@@ -543,7 +565,7 @@ class Sampler {
     if(!strip.midi.has(cc))strip.midi.set(cc,this.route(t,this.enableSend(cc)));
     return strip.midi.get(cc).pan;
   }
-  applyMix(t,init=false){
+  applyMix(t,init=false,smoothing=.008){
     const strip=this.mixers.get(t);
     if(!strip)return;
     const c=this.ctx;
@@ -553,7 +575,7 @@ class Sampler {
     strip.last={pan:t.pan,level,echoSend:t.echoSend,roomSend:t.roomSend,chorusSend:t.chorusSend};
     const set=(param,value)=>{
       if(init)param.value=value;
-      else param.setTargetAtTime(value,c.currentTime,.008);
+      else param.setTargetAtTime(value,c.currentTime,smoothing);
     };
     if(!init)for(const r of [...strip.dry,...strip.midi.values()]){
       if(!r)continue;
@@ -652,10 +674,26 @@ class Sampler {
     }
     return this.ctx;
   }
+  // The library can play a public mix without writing its faders into the
+  // document, a draft, or the undo stack. Monitor level stays with the user.
+  beginPreviewMix(fx){
+    // Songs without a stored scene use the same defaults as Open copy.
+    this.auditionFX=MasterMix.load(fx,this.fx);
+    this.update();
+  }
+  endPreviewMix(tracks){
+    // Muting an obsolete strip alone leaves scheduled notes and release
+    // curves consuming the voice budget when switching passages quickly.
+    const preview=new Set(tracks);
+    for(const v of this.voices)if(v.playback && preview.has(v.track))v.stop(this.ctx.currentTime,true);
+    this.previewBed=null;
+    this.auditionFX=null;
+    this.update();
+  }
   update(initial=false) {
-    const c=this.ctx, f=this.fx;
+    const c=this.ctx, f=this.auditionFX||this.fx;
     if (!c) return;
-    const dry=this.bypass||!this.effects,now=c.currentTime;
+    const dry=(!this.auditionFX && this.bypass)||!this.effects,now=c.currentTime;
     const set=(param,value)=>{
       if(initial)param.value=value;
       else if(this.targets.get(param)!==value){
@@ -666,7 +704,7 @@ class Sampler {
     this.targets??=new Map();
     set(this.wet.gain,dry?0:1);
     MasterMix.apply(this.desk,this.limiter,dry?MasterMix.scenes.legacy:f,set);
-    for (const [param, value] of [[this.master.gain,f.volume*1.65],[this.echo.gain,f.echo],
+    for (const [param, value] of [[this.master.gain,this.fx.volume*1.65],[this.echo.gain,f.echo],
       [this.delay.delayTime,f.delay],[this.feedback.gain,f.feedback],[this.room.gain,f.room],[this.pre.delayTime,f.pre]]) {
       set(param,value);
     }
@@ -715,8 +753,9 @@ class Sampler {
       if(!this.reverb.buffer)this.update();
     }
     if(cc===94 && !r.echoSend){
-      r.echoSend=ctx.createDelay(2);r.echoSend.delayTime.value=this.fx.delay;
-      r.echoFeedback=ctx.createGain();r.echoFeedback.gain.value=this.fx.feedback;
+      const fx=this.auditionFX||this.fx;
+      r.echoSend=ctx.createDelay(2);r.echoSend.delayTime.value=fx.delay;
+      r.echoFeedback=ctx.createGain();r.echoFeedback.gain.value=fx.feedback;
       r.echoSend.connect(r.echoFeedback).connect(r.echoSend);
       r.echoSend.connect(this.wet);
     }
@@ -814,6 +853,7 @@ class Sampler {
       const own=pair?.base===base?pair:null,linked=own?null:pair;
       const values=own?.values??SFMod.evaluate(base,expression?.initial,key,vel,raw);
       const r=own?.r??SFMod.prepare(base,values);
+      if(font===this.builtin && stockBrassLoop(r))r.tune+=brassLoopOffset;
       // Let the wires lead D2 at low velocities. The sharp layer comes
       // forward on accents. D#2 keeps the heavier attack at any pressure.
       if(brush && pitch===38 && base.sample.name==='Filter Snap')r.gain*=bound((velocity-52)/64,.12,1);

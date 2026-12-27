@@ -140,11 +140,11 @@ function notation(){
   l('W',8,'Bb3+F4+Bb4!:1 -',0,-1);
   l('W',10,'F3+C4+Bb4!:1 -',0,-3);
   l('C',10,'Bb1+Bb2! | F2+F3:2 G2+G3! D2+D3! | Eb2+Eb3!:2 F2+F3!:1.5 Eb2+Eb3:.5 | Eb2+Eb3:.75 D2+D3:.25 C2+C3 Ab2+Ab3!:2 | ~ | ~:1 -');
-  const lift='Bb5 G5 Eb6! D6! B4:.10 B5^:1.9 | Bb5 G5 Eb6! D6! C6:1.5 D6:.5';
+  const lift='Bb5 G5 D6! C6! B4:.10 B5^:1.9 | Bb5 G5 Eb6! D6! C6:1.5 D6:.5';
   l('V',12,lift);
   l('W',12,lift,0,-4);
-  l('W',11,'-:2 Bb4 | Bb4 G4 Eb5! D5! B4:2 | Bb4 G4 Eb5! D5! C5:1.5 D5:.5',0,-3);
-  l('W',11,'-:2 Bb3 | Bb3 G3 Eb4 D4 B3:2 | Bb3 G3 Eb4 D4 C4:.5 -:1.5',0,-4);
+  l('W',11,'-:2 Bb4 | Bb4 G4 D5! C5! B4:2 | Bb4 G4 Eb5! D5! C5:1.5 D5:.5',0,-3);
+  l('W',11,'-:2 Bb3 | Bb3 G3 D4 C4 B3:2 | Bb3 G3 Eb4 D4 C4:.5 -:1.5',0,-4);
   const highRun='Eb6 F6 G6 Ab6 F6 G6 Ab6 Bb6';
   l('V',14,highRun+' | C7^:2 C7 Ab6 C6 F6');
   l('W',14,'Eb5 F5 G5 Ab5 F5 G5 Ab5 Bb5 | Ab4+Eb5+C6:2 C6 Ab5 C5 Eb5');
@@ -164,7 +164,7 @@ function notation(){
   }
   // Oboe and B-flat clarinets take the violin turn in inversion.
   l('F',11,'-:3.5 Bb4:.5 | Bb4 G4 D5 C5 B4:1 B5:1 | Bb5 G5 Eb6! D6! C6:1 C5:.5 D5:.5',0,-5);
-  l('L',12,'C6 Bb5 F6! Eb6! C#6:1 C#5:1 | C5 Ab4 F5! Eb5! D5:1.5 Eb5:.5',-2);
+  l('L',12,'C6 A5 E6! D6! C#6:1 C#5:1 | C5 A4 F5! E5! D5:1.5 E5:.5',-2);
   l('F',13,'-:2 C6!:1.5 D6:.5 | '+highRun+' | C7:2 C7 Ab6 C6 F6');
   l('F',14,'Eb5 F5 G5 Ab5 F5 G5 Ab5 Bb5 | C6:.5 -',0,-4);
   l('L',14,'F5 G5 A5 Bb5 G5 A5 Bb5 C6 | D6:.5 -',-2,-3);
@@ -229,8 +229,8 @@ function notation(){
   l('P',21,ground,-12,-7);
   l('L',21,'F4 E4 D4 C4 D4 A3 D4 G4 | A4 G4 F4 E4 D4 E4 C4 Bb3 | A3 C4 F4 A4 B4 G4 A4 B4 | C5:1 D5 E5 F5 D5 C5 A4 | F4 E4 D4 C4 B3 G3 A3 C4 | F4:1 E4 D4 C#4:1 D4 C4',-14,-3);
   l('V',25,'Eb5:.11 G5:1.89 F5 Eb5:.5 C5:.5 | Eb5:.1 Ab5:1.9 G5 F5 Eb5 G5');
-  l('W',25,'G3:.055 Eb4:.055 Eb5:1.89 C5 Bb4 | D5:.1 F5:2.9 Eb5 D5',0,-2);
-  l('W',25,'Ab4:2 F4 G4 | A4:1.5 Bb4:.5 C5 G4:.5 D5:.5',0,-5);
+  l('W',25,'G3:.055 Eb4:.055 Eb5:1.89 C5 Bb4 | D5:.1 F5:2.9 Eb5 C5',0,-2);
+  l('W',25,'Bb4:2 F4 G4 | B4:1.5 C5:.5 D5 G4:.5 Eb5:.5',0,-5);
   const lower='Bb3:1.5 C4:.5 Eb3 G3 Bb3 C4 | Eb4:2 F4:1.5 Eb4:.5 | D4 C4 Bb3 Ab3 G3 Eb3 G3 Bb3';
   l('B',22,lower,0,4);
   l('B',25,'G4:2 F4 Eb4:.5 C4:.5 | Ab4:2 G4 F4 Eb4 C4 | Ab3,:1 -',0,3);
@@ -294,7 +294,7 @@ function notation(){
 
   // 6. Eighth-note "Veni!" calls at an octave, then the response
   // moves a bar at a time through four registers above a low A-flat.
-  l('Q',37,'-:3 Ab4! | Eb4 Db5 C5:.75 Bb4:.25 Ab4 | Ab5! | G5 F5 Eb5:2 | ~:2 Db5, - | - C5:.75 Bb4:.25 Ab4, -');
+  l('Q',37,'-:3 Ab4! | Eb4 Db5 C5:.75 Bb4:.25 Ab4 | Ab5! | G5:1.5 F5:.5 Eb5:2 | ~:2 Db5, - | - C5:.75 Bb4:.25 Ab4, -');
   l('Q',37,'- Ab3! Eb3! Db4! | C4:.75 Bb3:.25 Ab3, -:2');
   l('Q',38,'C4:.75 Bb3:.25 Ab3 Ab4:2 | G4:.75 F4:.25 Eb4 Db4:.75 C4:.25 Bb3 | Ab3 | ~ | ~ | Ab3,');
   l('Q',39,'- Ab4! Eb4! Db5! | Ab4 Eb4 Db5 C5:.75 Bb4:.25 | Ab4,');
@@ -483,4 +483,4 @@ function notation(){
   return s;
 }
 function create(Project){return notation().create(Project);}
-module.exports={title,create,notation};
+module.exports={fx:require('../tools/ensemble-mix.cjs').hall('mahler-viii'),title,create,notation};

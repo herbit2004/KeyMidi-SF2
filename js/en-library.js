@@ -1014,6 +1014,8 @@ const GM_NAMES = {
     '没有匹配的曲目': 'No matching songs',
     '定位到': 'Jump to',
     '选段试听': 'Preview a passage',
+    '突出声部': 'Spotlight',
+    '只在试听中降低伴奏，再按一次恢复合奏': 'Lower the other parts in this preview only. Press again for the full mix.',
     '复制所选段落链接': 'Copy link to this passage',
     '复制整曲链接': 'Copy link to the full piece',
     '正在读取目录…': 'Loading catalog…',

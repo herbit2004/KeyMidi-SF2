@@ -1,6 +1,6 @@
-"""Package the local app, both license texts, and the unmodified SF2 as one HTML."""
+"""Package the local app, its license texts, projects and SoundFonts as one HTML."""
 from base64 import b64encode, b64decode
-from pwa import generate, songs
+from pwa import generate, songs, BANK, ENSEMBLE
 from html import escape
 from urllib.parse import quote
 from pathlib import Path
@@ -24,9 +24,13 @@ def inline(match):
 
 def build():
     generate()
-    data = (ROOT / "assets" / "TimGM6mb.sf2").read_bytes()
-    embedded = '<script type="application/octet-stream" id="inlineBank">' + b64encode(data).decode("ascii") + "</script>"
-    for name, file in [("bankLicense", "GPL-2.0.txt"), ("tonalLicense", "Tonal-LICENSE.txt")]:
+    embedded = ""
+    banks = {"inlineBank": BANK, "inlineEnsemble": ENSEMBLE}
+    for tag, path in banks.items():
+        data = (ROOT / path).read_bytes()
+        embedded += f'<script type="application/octet-stream" id="{tag}">' + b64encode(data).decode("ascii") + "</script>"
+    for name, file in [("bankLicense", "GPL-2.0.txt"), ("tonalLicense", "Tonal-LICENSE.txt"),
+                       ("ensembleLicense", "FluidR3-LICENSE.txt")]:
         embedded += '\n<template id="' + name + '">' + escape(read("assets/" + file)) + "</template>"
     # Embed a snapshot of the same data-only shelf as Pages. Parse only
     # the chosen song on startup. Escape markup so titles cannot close tags.
@@ -49,8 +53,9 @@ def build():
     source = source.replace("<body>", "<body>\n" + embedded)
     # The bank and any future </script> inside code must survive HTML parsing.
     assert '<script src="' not in source and 'rel="stylesheet"' not in source
-    payload = re.search(r'id="inlineBank">([^<]+)</script>', source)
-    assert payload and b64decode(payload[1], validate=True) == data
+    for tag, path in banks.items():
+        payload = re.search(f'id="{tag}">([^<]+)</script>', source)
+        assert payload and b64decode(payload[1], validate=True) == (ROOT / path).read_bytes()
     OUT.parent.mkdir(exist_ok=True)
     temp = OUT.with_suffix(".tmp")
     temp.write_text(source, encoding="utf-8")

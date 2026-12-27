@@ -2,25 +2,25 @@
 
 ## 使用与更新
 
-首次联网打开时，工作台会在页面载入后准备界面和曲目目录，同时复用启动时已读取的 TimGM 和当前曲目。要带走整套曲库，请打开工程菜单里的**离线使用…**，选择下载或继续下载。下载期间可以关闭面板，请保持页面打开。重新联网或切回页面不会启动整套下载。
+首次联网打开时，工作台会在页面载入后准备界面和曲目目录，同时复用启动时已读取的 TimGM 和当前曲目。KeyMidi Ensemble 按工程需要载入。要带走整套曲库，请打开工程菜单里的**离线使用…**，选择下载或继续下载。下载期间可以关闭面板，请保持页面打开。重新联网或切回页面不会启动整套下载。
 
-出发前打开离线面板核对本机状态。当前版本的数据部分包含 27 首工程、曲目目录与 TimGM，共 29 项。就绪状态还要核对界面脚本、样式、图标和许可文件。浏览器或系统可能清理缓存，下次联网可以重新补齐。
+出发前打开离线面板核对本机状态。当前版本的数据部分包含 27 首工程、曲目目录、TimGM 和 KeyMidi Ensemble，共 30 项。就绪状态还要核对界面脚本、样式、图标和许可文件。浏览器或系统可能清理缓存，下次联网可以重新补齐。
 
 检测到新版时，先保存工程，再关闭同一工作台的所有标签页和安装窗口，重新打开即可。更新沿用浏览器的[等待与激活流程](https://web.dev/articles/service-worker-lifecycle#waiting)。工作台不会强制刷新。安装按钮取决于浏览器是否提供[安装提示](https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeinstallprompt_event)，也可以使用浏览器自身的安装或添加到主屏幕功能。
 
-安装更新时，已备齐旧版曲库、目录和 TimGM 的设备会补齐新增曲目。部分下载的设备只更新已保存的文件和目录。地址只变更版本号且内容一致时会复用缓存。启用新版后请再次核对离线状态。
+安装更新时，已备齐旧版曲库、目录和 TimGM 的设备会补齐新增曲目和 KeyMidi Ensemble。部分下载的设备只更新已保存的文件和目录。地址只变更版本号且内容一致时会复用缓存。启用新版后请再次核对离线状态。
 
-公共缓存只收录当前发布清单中的静态文件。个人工程、本机版本、草稿、自定义音色和参考音频仍由编辑器管理。离线包不会备份这些内容。重要工程请另外导出，并保留原始素材。直接打开生成的单文件 HTML 也能使用内嵌音色和曲库，无需注册服务工作线程。
+公共缓存只收录当前发布清单中的静态文件。个人工程、本机版本、草稿、自定义音色和参考音频仍由编辑器管理。离线包不会备份这些内容。重要工程请另外导出，并保留原始素材。直接打开生成的单文件 HTML 也能使用内嵌的两套音色和曲库，无需注册服务工作线程。
 
 ## Use and updates
 
 The first online visit saves the interface and catalog and reuses the SoundFont and score loaded for playback. Open **Use offline…** in the project menu and choose **Download** or **Continue download** for the complete library. You can close the panel while keeping the page open. Reconnecting or returning to the tab leaves the choice to you.
 
-Open the panel and check for **Ready** before going offline. The data counter covers the catalog, 27 scores and TimGM. Readiness also requires all interface files. Browsers may evict cached data. Reconnect and prepare the pack again if needed.
+Open the panel and check for **Ready** before going offline. The data counter covers 30 items including the catalog, 27 scores, TimGM and KeyMidi Ensemble. Readiness also requires all interface files. Browsers may evict cached data. Reconnect and prepare the pack again if needed.
 
 To finish an update, save your work and close every tab and installed window of the studio, then reopen it. Updates never force a reload. Browser installation prompts vary by platform. The self-contained HTML edition works from disk without registering a service worker.
 
-Updates add new scores to previously complete libraries, including the catalog and TimGM. Partial installations refresh the catalog and files already saved. Identical files can be reused across version changes. Check readiness again after the update.
+Updates add new scores and KeyMidi Ensemble to previously complete libraries. Partial installations refresh the catalog and files already saved. Identical files can be reused across version changes. Check readiness again after the update.
 
 Public offline files are separate from projects, draft recovery, locally stored versions, custom SoundFonts and reference audio. Export important projects and keep the original media.
 
@@ -28,7 +28,7 @@ Public offline files are separate from projects, draft recovery, locally stored 
 
 在项目根目录执行下列命令。版本号采用本次实际发布值。
 
-    python3 tools/version.py 3.0.0
+    python3 tools/version.py 3.1.0
     python3 tools/build.py
     python3 tools/pwa.py --check
     node --test tests/offline*.test.cjs
@@ -57,4 +57,4 @@ Public offline files are separate from projects, draft recovery, locally stored 
 
     python3 tools/offline_qa.py
 
-点击「执行离线检查」。测试统计冷启动资源、重复下载、安装作用域和版本查询，并核对现有草稿保持不变。随后专用服务器对应用资源返回 HTTP 503，测试重新打开英文深链接、加载真实 TimGM、比对发布目录、逐首解析、恢复测试草稿并验证速度和音高。结束后仅注销这个端口下的测试注册和公共缓存。断网、错误目录页、文件回收、版本参数变化和损坏的更新包由 Node 另行模拟。测试不操作系统安装窗口，也不验证系统回收缓存后的保留时长。
+点击「执行离线检查」。测试统计冷启动资源、重复下载、安装作用域和版本查询，并核对现有草稿保持不变。随后专用服务器对应用资源返回 HTTP 503，测试重新打开英文深链接、加载 TimGM 与 KeyMidi Ensemble、断网直达马勒终章、比对发布目录、逐首解析、恢复测试草稿并验证速度和音高。结束后仅注销这个端口下的测试注册和公共缓存。断网、错误目录页、文件回收、版本参数变化和损坏的更新包由 Node 另行模拟。测试不操作系统安装窗口，也不验证系统回收缓存后的保留时长。

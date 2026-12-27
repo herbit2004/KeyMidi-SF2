@@ -178,7 +178,7 @@ function score({first,last,title,meters=[[first,4,4]],key='Eb',keys=[],conduct,f
         const approach=clamp((future-x)*.6,-6,6);
         const lag=(left===0?0:late+(breath?3:0)-(attack?3:0)-approach)*(fast?.45:1);
         const gap=clipped?body*520:separate?Math.min(body*320,118):breath?Math.min(body*295,165):
-          tenuto?5:choir?Math.min(body*97,57):brass?Math.min(body*88,41):string?Math.min(body*34,14):pit?13:id==='O'?6:24;
+          tenuto?5:choir?Math.min(body*35,17):brass?Math.min(body*88,41):string?Math.min(body*34,14):pit?13:id==='O'?6:24;
         // Additional millisecond offsets are reserved for entrances, breaths
         // and the staggered cutoff of the final chord.
         const startTime=delay(left,lag+offsetMs),stop=delay(tail,lag-gap+offsetMs-liftMs);
@@ -219,6 +219,7 @@ function score({first,last,title,meters=[[first,4,4]],key='Eb',keys=[],conduct,f
       for(const {id:dest,...event} of controllers)if(dest===id)t.events.push(event);
       t.events.sort(Project.events.compare);
     }
+    require('../tools/ensemble-mix.cjs')(first===1?'mahler-viii':'mahler-finale',p);
     Project.events.compile(p);
     return p;
   }

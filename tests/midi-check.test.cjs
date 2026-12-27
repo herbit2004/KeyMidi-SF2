@@ -130,16 +130,24 @@ test('Repeated program initialization is not a switch; a newly committed bank an
   assert.equal(d.change.beat,3);assert.equal(d.change.to,'5:0');
   assert.equal(d.events.ump.count,1);assert.equal(d.events.perNote.n,t.notes[0]);
 });
-test('Local catalog playback maps stock-bank attacks without reusing a previous file header',async()=>{
+test('Local catalog playback maps both bundled banks without reusing a previous file header',async()=>{
   const book=require('../js/songbook'),read=file=>fs.readFileSync(path.join(__dirname,'../songs/',file));
   global.Midi=Midi;
   const {rows}=book.manifest(JSON.parse(read('index.json')));
   const shelf=book.shelf(async file=>/\.json$/i.test(file)?JSON.parse(read(file)):new Uint8Array(read(file)).buffer);
   const font=new Font(new Uint8Array(fs.readFileSync(path.join(__dirname,'../assets/TimGM6mb.sf2'))).buffer);
   font.id='builtin';
+  const ensemble=new Font(new Uint8Array(fs.readFileSync(path.join(__dirname,'../assets/KeyMidi-Ensemble.sf2'))).buffer);
+  ensemble.id='ensemble';
   assert.ok(rows.length);
   for(const entry of rows){
     const {project}=await shelf.copy(entry),s=engine(project,font);
+    if(project.tracks.some(t=>t.fontId==='ensemble')){
+      const fallback=complete(s);
+      assert.equal(fallback.matched,fallback.active,entry.id+' GM fallback');
+      assert.ok(fallback.check.some(row=>row.issue.kind==='binding'),entry.id+' marks the absent bank');
+      s.audio.banks.set(ensemble.id,ensemble);
+    }
     const d=complete(s);
     if(!project.smf?.sequence)assert.equal(d.source,null,entry.id);
     assert.ok(d.active>0,entry.id);

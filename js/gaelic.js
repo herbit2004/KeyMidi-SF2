@@ -1,7 +1,7 @@
 'use strict';
 // Amy Beach · Gaelic Symphony, Op. 32 · II. Alla Siciliana.
 // The transcription lives in gaelic-score.js. This is the performance:
-// form, conductor, desks, expression and the TimGM6mb orchestration.
+// form, conductor, desks, expression and orchestra seating.
 const {notation,meter,edges}=require('./gaelic-score');
 const title='Gaelic Symphony · II. Alla Siciliana';
 const ppq=960;
@@ -132,7 +132,7 @@ const desks=[
 // is chased on the first sounding attack in each new technique. Thus
 // repeats, seeks and the two different endings need no hard-coded reset.
 const bowing={
-  I:[[19,40],[35,45,6],[38,40,1],[55,45,6],[56,40],[89,45,6],[103,40,6],
+  I:[[27,40],[35,45,6],[38,40,1],[55,45,6],[56,40],[89,45,6],[103,40,6],
     [145,45],[156,40],[168,48],[179,45,16],[182,48,4],[188,45,12],[194,40,12],[210,45,2]],
   II:[[21,45,4],[31,40,4],[38,45,2],[43,40],[63,45,2],[65,40,4],[89,45,6],[100,40,4],
     [145,45],[156,40],[168,48],[179,45,16],[182,48,4],[188,45,12],[194,40,6],[210,45,2]],
@@ -270,6 +270,36 @@ function express(part,m,pos,again){
   if(m>=179&&m<=183&&(part==='I'||part==='II'||part==='Va'))trim-=3;
   return clamp(Math.round(94+.43*(d-50)+extra-trim),72,124);
 }
+// Page 81. One continuous trill over eight bars. The violin section
+// carries it. Save the solo samples' distinct attack for the run in m.27.
+const firstTrill=e=>e.part==='I'&&e.style==='trill'&&e.m>=19&&e.m<27;
+function trillBows(notes){
+  // Relative duration of each turn under a single bow. Enter deliberately,
+  // ease back for the pizzicato answers and accelerate into the run. Each
+  // pair of measures lands on the conductor. No timing jitter in other parts.
+  const turns=[
+    [1.68,1.36,1.10,1,.90,.81,.78,.81,.86,.89,.88,.93],
+    [1.24,1.16,1.09,1,.95,.95,.90,.85,.86,.87,.94,1.03],
+    [1.02,.97,.91,.87,.84,.81,.86,.90,.99,1.08,1.19,1.25],
+    [1.21,1.12,1.06,1,.94,.88,.85,.82,.78,.75,.80,.90]
+  ];
+  for(const [j,weights] of turns.entries()){
+    const start=at(19+2*j),stop=at(21+2*j);
+    const unit=(stop-start)/weights.reduce((a,b)=>a+b);
+    let beat=start;
+    for(const [i,weight] of weights.entries()){
+      const k=2*(j*weights.length+i),c=notes[k],d=notes[k+1];
+      const len=weight*unit,up=beat+len*(i===0?.56:.50);
+      c.startTime=tick(beat);d.startTime=tick(up);
+      // Let the next attack start speaking before lifting the old finger.
+      // End the ornament cleanly before the new program and the B natural.
+      c.endTime=tick(up+.056);
+      d.endTime=tick(beat+len+(k===notes.length-2?-.025:.046));
+      beat+=len;
+    }
+  }
+}
+const mutedBow=e=>e.style==='bow'&&(e.part==='I'||e.part==='II')&&e.m>=172&&e.m<178;
 function velocity(e,pg,density){
   const {part,m,pos,at:x,d,art,style,again,n}=e;
   const slow=meter(m)===24,pulse=slow?6:4;
@@ -284,8 +314,17 @@ function velocity(e,pg,density){
   if(art==='.')v-=1;
   if(style==='grace')v-=12;
   if(style==='light')v-=3;
-  if(style==='trill')v+=Math.round(x*1.5)%2?-9:-5;
-  if(style==='bow')v+=Math.floor(x)%2?-6:-3;
+  if(firstTrill(e)){
+    // Lean into each pair of bars, without accenting each successive C.
+    const bow=Math.sin(Math.PI*(((m-19)%2)*8+x)/16);
+    v+=-weight-5+4*bow+(n===62?2:0)+(m===19&&down?4:0);
+  }else if(style==='trill')v+=Math.round(x*1.5)%2?-9:-5;
+  if(mutedBow(e)){
+    // Pp. 104–105. Keep the muted divisions soft under the English
+    // horn. Trade bow pressure over pairs of dotted quarters.
+    const hand=part==='II'?-1:1;
+    v+=-weight-9+hand*2*Math.sin(Math.PI*x/6);
+  }else if(style==='bow')v+=Math.floor(x)%2?-6:-3;
   if(!small&&d<=1)v-=2;
   if(pg==='0:48')v+=9;
   if(pg==='0:45')v+=n>=64?6:n<42?-6:0;
@@ -321,6 +360,7 @@ function release(clock,e,pg,next){
   if(pg==='0:45')held=Math.min(length*.85,part==='Db'||part==='Vc'?.36:.27);
   else if(part==='Ti'||part==='Tri')held=Math.min(.29,length*.87);
   else if(style==='trill'||style==='grace')held=length*.92;
+  else if(mutedBow(e)&&connected&&mutedBow(next))held=length*.98;
   else if(style==='bow')held=length*.85;
   else if(art==='.')held=length*(slow?.57:.54);
   else if(art==='!')held=Math.min(length*.78,.27);
@@ -408,6 +448,7 @@ function perform(p,Project){
       }
       notes.push(note);
     }
+    if(id==='I')trillBows(notes.filter((_,i)=>firstTrill(data[i])));
     // Emit expression only inside sounding passages. Re-entering a
     // phrase restores its current level immediately, also on a repeat.
     let index=0,until=-1;
@@ -433,6 +474,6 @@ function create(Project){
   conduct(p);
   perform(p,Project);
   Project.events.compile(p);
-  return p;
+  return require('../tools/ensemble-mix.cjs')('gaelic',p);
 }
-module.exports={title,create,at,order};
+module.exports={fx:require('../tools/ensemble-mix.cjs').hall('gaelic'),title,create,at,order};
