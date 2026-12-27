@@ -13,7 +13,7 @@
 - 识别 MIDI 1.0 UMP、MIDI 2.0 Channel Voice、速度和拍号。无法解释的消息以 UMP 字保存在工程中，写回 Clip File，不交给本机设备。设备专用消息只应在可信接收端打开。低精度 MIDI 1.0 输入可转换为 MIDI 2.0。未配对的 Bank 或依赖之前参数选择的 RPN、NRPN 序列保留为 MIDI 1.0 UMP。参阅[成对 CC 与参数事件](parameter-controls.md)。
 - 单一 MIDI 2.0 通道上的逐音弯音灵敏度由 RPN 0/7 共同控制。未给定时本编辑器以 ±48 半音作为预览值。不同灵敏度或同音高的逐音曲线重叠时，先分通道。如灵敏度在音符内部改变，保留原消息，本机以起音时的范围演奏。动态分配 MPE 成员时会合并通道弯音与逐音弯音。
 - 普通 `.mid` 导入时只根据明确的 MPE 配置 RPN 0/6 识别分区，避免误改普通演奏。自动识别下区和上区，追踪管理通道踏板，提取各成员的弯音、压力、CC74 和 CC11。若使用 CC11/43，两个字节保留在成员通道上。同一通道在分区内外切换的复杂数据保留原始控制事件并给出提示。成员内多个音同时发声时，它们继承该成员共享的控制器。
-- 导出 MPE 时，按量化后实际发声区间分配相邻成员通道，尾音写入音长，复用前复位。声部不足、鼓组占用分区或组别冲突时停止转换并提示。选择**普通 MIDI**会明确舍弃逐音数据。两种 SMF 使用 7 位力度、单条 7 位或成对 14 位 CC 和 14 位弯音，额外 UMP、原生相对参数和内部音色设置需保留工程。绝对 RPN / NRPN 依据可用位宽投影。复杂的通道级参数或音色切换在 MPE 多音色接收器上的表现取决于设备。
+- 导出 MPE 时，按量化后实际发声区间分配相邻成员通道，尾音写入音长，复用前复位。声部不足、鼓组占用分区或组别冲突时停止转换并提示。选择**普通 MIDI**会明确舍弃逐音数据。两种 SMF 默认使用 7 位力度，可选 14 位力度。控制器是单条 7 位或成对 14 位 CC 和 14 位弯音，额外 UMP、原生相对参数和内部音色设置需保留工程。绝对 RPN / NRPN 依据可用位宽投影。复杂的通道级参数或音色切换在 MPE 多音色接收器上的表现取决于设备。
 - 本地回放支持逐音弯音、压力、亮度和表情，实际响应取决于 SF2 音色。通道级 CC 和弯音使用工程的 7/14 位投影。设备专用控制器、扩展参数和相对参数不映射到本机音色。原有 Web MIDI 端口只在用户启用后传输普通 MIDI 1.0 消息，不能传输原生 UMP 或此处的离线 MPE 编配。不同组的相同通道不得串到同一 MIDI 1.0 端口。本功能不探测或打开硬件。
 
 ### 原生分区和转换
@@ -57,6 +57,16 @@ Use **MIDI 2.0 & MPE** under Project or Save to review the selected conversion. 
 - The local sound path uses `MidiEvents.compile` and `lane.expression(from,to,seconds,note)` for live transport, seeks, auditions and audio bounces. The sampler applies voice-local `state.noteCents` alongside ordinary channel tuning. Session practice speed and external-clock hooks remain outside the file converters.
 - Call `Midi2.read(bytes,title)` and `Midi2.write(project)` for native interchange. `Midi2.prepare(project)` supplies routes and warnings before `Midi2.pack(plan)`. `MPE.render(project,{mode:'mpe',zone:'auto'})` returns an isolated SMF projection plus manager, count and warnings. Other choices are upper/lower zones and basic mode. Pass the projected project into `Midi.write`. Direct `Midi.write` also handles advanced projects. `Midi.exchange` applies mix and scope before projection.
 - Browser regression entry points are `tests/workflow.html?mpePlus` and `?mpePlus&en`. Node coverage runs with `node --test tests/mpe-plus.test.cjs`. Fixtures are short synthetic events, including independently assembled big-endian words. These tests do not exercise physical hardware.
+
+## 交换高精度力度
+
+有额外精度的音符导出为 MPE 或普通 MIDI 时，「MIDI 2.0 与 MPE」会显示「保留 14 位按键与松键力度」。只在接收端支持 [CC88](https://midi.org/high-resolution-velocity-prefix) 时开启。听感仍取决于接收音源与力度映射。
+
+- 从原生 16 位值提取高 14 位。在相关按键或松键之前写低位 CC88。极轻的按键至少写 128，以免高位 0 被当作松键。没有额外精度时沿用普通力度，对已有的同值前缀不会重复写。冲突时停止转换，原工程仍保留完整数据。
+- 从普通 MIDI 导出 MIDI 2.0 Clip 时，匹配到按键或抬键的 CC88 并入 16 位力度。真实 Note Off 可用低位。零力度 Note On 会消耗前缀，松键值仍为 0。已有原生 16 位值时同时保留原来的 MIDI 1.0 消息，并在预检中提示。
+- 转换只发生在输出副本。用于长期存档的完整数值和逐音属性仍应保存在工程或 MIDI 2.0 Clip 中。实时透传使用 MIDI 1.0，外接设备需要自行识别 CC88。
+
+**High-resolution velocities.** For a compatible receiver, enable **Keep 14-bit attack and release velocities** when converting fine velocities to SMF or MPE. CC88 carries the low seven bits. Conversion back to a MIDI 2.0 clip folds matched prefixes into the velocity word. Keep the project or the original MIDI 2.0 clip for all 16 bits and note attributes.
 
 ## 标准依据
 

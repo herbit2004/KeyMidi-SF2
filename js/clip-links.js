@@ -200,7 +200,7 @@ const ClipLinks=(()=>{
   // Pedal tails are derived by the channel compiler and can differ when
   // tracks have different automation. Compare key-up, not that derived tail.
   function noteData(n,base,velocity=true,relative){
-    return [tick(n.startTime-base),tick(E.keyUp(n)-base),n.midiNote,velocity?n.velocity:0,n.release,!!n.muted,
+    return [tick(n.startTime-base),tick(E.keyUp(n)-base),n.midiNote,velocity?n.velocity:0,n.release,!!n.zeroOn,!!n.muted,
       n.choke?tick(n.endTime-base):null,ordinal(n,'onOrder',n.startTime,relative),ordinal(n,'offOrder',E.keyUp(n),relative),n.midi2,n.stroke,
       n.expression && [n.expression.range,n.expression.points.map(e=>[
         tick((n.endTime-n.startTime)*e.at+(e.after||0)),e.type,e.number,e.value,relative?.get(e)?.midiOrder??e.midiOrder?.[1]])]];

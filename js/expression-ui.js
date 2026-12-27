@@ -297,6 +297,8 @@ const ExpressionUI=(()=>{
       select('xpZone',tr('MPE 分区','MPE zone'),zone,'auto')+select('xpType',tr('文件格式','File format'),formats,format)+
       select('xpGroup',tr('通道组','Group'),[],null)+'</div>'+
       '<div id="xpRoute" class="xpRoute" role="list"></div><p id="xpLegend"></p>'+
+      '<label id="xpVelocityOpt" hidden><input id="xpVelocity14" type="checkbox" aria-describedby="xpWarnings">'+
+      '<span>'+tr('保留 14 位按键与松键力度','Keep 14-bit attack and release velocities')+'</span><b>CC88</b></label>'+
       '<ul id="xpWarnings" aria-live="polite"></ul>'+
       '<section id="xpSafety" hidden aria-live="polite"><p id="xpIssue"></p><div>'+
       '<button type="button" id="xpSeparate">'+tr('保留分轨','Keep type 1')+'</button>'+
@@ -307,6 +309,7 @@ const ExpressionUI=(()=>{
     const root=$('xpExport'),route=$('xpRoute'),alerts=$('xpWarnings');
     dialog.classList.add('xpDialog');
     const safety=$('xpSafety'),spare=$('xpSpare'),accept=$('xpAccept'),type=$('xpType');
+    const velocity=$('xpVelocity14');
     function chart(){
       route.replaceChildren();$('xpLegend').textContent='';
       if(!plan)return;
@@ -336,6 +339,7 @@ const ExpressionUI=(()=>{
             (n>1?'–'+(manager?15:n+1):'');
         }).join(' / ')+' · '+tr('需要支持 MPE 的接收端','Requires an MPE receiver'):
         byCh.size+' '+tr('个通道','channels')+' · '+summary.taggedCount+' '+tr('个逐音表情','expressive notes');
+      if(plan.converted88)$('xpLegend').textContent+=' · '+tr('CC88 已并入 16 位力度','CC88 folded into 16-bit velocities');
     }
     function update(change){
       const hidden=safety.hidden;
@@ -345,11 +349,13 @@ const ExpressionUI=(()=>{
       if(change===accept)spare.checked=false;
       let blocked=false;
       const isClip=mode==='clip',isMPE=mode==='mpe';
+      const velocity14=!isClip&&summary.fineVelocity&&velocity.checked;
+      $('xpVelocityOpt').hidden=velocity.disabled=isClip||!summary.fineVelocity;
       $('xpZone').hidden=!isMPE;$('xpType').hidden=isClip;$('xpGroup').hidden=true;
       $('xpGroup').replaceChildren();
       const filename=isClip?'.midi2':'.mid';
       $('xpSave').textContent=tr('导出 ','Export ')+filename;
-      $('xpResolution').textContent=isClip?'UMP · 16 / 32 bit':'SMF · 7 / 14 bit';
+      $('xpResolution').textContent=isClip?'UMP · 16 / 32 bit':velocity14?'CC88 · 14 bit':'SMF · 7 / 14 bit';
       alerts.replaceChildren();$('xpLegend').textContent='';
       const warn=(message,failed)=>{
         const li=document.createElement('li');li.textContent=message;
@@ -357,7 +363,7 @@ const ExpressionUI=(()=>{
         alerts.append(li);
       };
       try{
-        plan=isClip?Midi2.prepare(p):Midi.expressionPlan(p,{mode,zone:$('xpZone').value,force:isMPE&&!summary.taggedCount});
+        plan=isClip?Midi2.prepare(p):Midi.expressionPlan(p,{mode,zone:$('xpZone').value,force:isMPE&&!summary.taggedCount,velocity14});
         if(!isClip)plan.channels=Midi.fileAssign(plan.project.tracks);
         if(!isClip&&!plan.project.tracks.some(t=>t.events.length||t.notes.some(n=>!n.muted&&n.velocity>0)))throw Error(tr('没有可写入标准 MIDI 的音符或事件。','No notes or events can be written to SMF.'));
         if(isClip){
@@ -408,7 +414,7 @@ const ExpressionUI=(()=>{
     }
     tabBar('xpformat',mode,id=>{if(id!==mode){mode=id;update();Motion.reveal?.($('xpReview'));}});
     $('xpSeparate').onclick=()=>{type.value='1';type.focus();update();};
-    spare.onchange=accept.onchange=e=>update(e.target);
+    spare.onchange=accept.onchange=velocity.onchange=e=>update(e.target);
     $('xpGroup').onchange=chart;type.onchange=$('xpZone').onchange=()=>update();$('xpCancel').onclick=()=>dialog.close();
     root.onsubmit=e=>{
       e.preventDefault();if(!plan||$('xpSave').disabled)return;

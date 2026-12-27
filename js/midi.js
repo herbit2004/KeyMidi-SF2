@@ -125,6 +125,11 @@ const Midi = (() => {
           pedals.set(e.beat,(pedals.get(e.beat)||0)|(1<<ch));
       }
     }
+    // An archived 9n kk 00 cannot stand in for a real 8n kk 00
+    // once a low byte for release velocity has been added in the editor.
+    let explicit;
+    if(file&&pairs)for(const [e,r] of pairs)if(e.number===88&&r.off&&!r.n.zeroOn)
+      (explicit??=new Set()).add(r.n);
     // A controller-only part can be labelled with the *last* program.
     // Choose a starting voice only from attacks preceding the first PC.
     for(const t of tracks){
@@ -167,7 +172,7 @@ const Midi = (() => {
         const up=same?n.startTime:release;
         push(n.startTime,rank(n.onOrder,n.startTime,last),[144|ch,key,Math.max(1,Math.round(n.velocity))],{note:n});
         if(modes.covers(ch,n,up))continue;
-        push(up,rank(n.offOrder,up,same?last:pedals.get(up)&(1<<ch)?last-1:1),[128|ch,key,n.release||0],{off:n,same});
+        push(up,rank(n.offOrder,up,same?last:pedals.get(up)&(1<<ch)?last-1:1),[(n.zeroOn&&!n.release?144:128)|ch,key,n.release||0],{off:n,same,...(explicit?.has(n)?{explicitRelease:true}:{})});
       }
       return {t,ch,events,midiEnd:t.midiEnd||0,...(t.layerSource?{reordered:true}:{})};
     });
@@ -758,6 +763,9 @@ const Midi = (() => {
         }
         else if(type===8 || type===9){
           marked|=(on|pending88)&bit;
+          // CA-031: 9n kk 00 consumes CC88 but ignores its low bits.
+          // Only that case differs from an ordinary 8n kk 00 release.
+          if(type===9&&pending88&bit)raw[j-1].zeroOn=true;
           pending88&=~bit;
           off|=bit;
           if(down[offset+a])down[offset+a]--;else marked|=bit;
@@ -1007,7 +1015,7 @@ const Midi = (() => {
       for(const stream of streams.values())markTies(stream,toBeat);
     }else markTies(raw,toBeat);
     if(extra.mixedTransfers(p.smf?.sysex,raw))warnings.add('同一端口的连续 SysEx 中夹有其他消息，请检查原文件的发送顺序');
-    for(const {tr,tick,status,a,b,midiOrder,packet,port} of raw){
+    for(const {tr,tick,status,a,b,midiOrder,packet,port,zeroOn} of raw){
       if(packet)continue;
       const type=status>>4,ch=status&15,bus=port*16+ch,beat=toBeat(tick);
       if(!states.has(bus))states.set(bus,E.state());
@@ -1055,6 +1063,7 @@ const Midi = (() => {
           if(item.tr!==tr)item.n.offSource=tr;
           if(midiOrder)item.n.offOrder=midiOrder;
           if(b)item.n.release=b;
+          if(zeroOn)item.n.zeroOn=true;
         }else{
           p.smf??={};p.smf.orphanOffs??=[];
           check(p.smf.orphanOffs.length<extra.maxPackets,'孤立抬键数量过多');

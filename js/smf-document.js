@@ -661,7 +661,7 @@ const SmfDocument=(()=>{
         if(old&&group.orders)group.orders.delete(e.order);
         if(old){
           e.position=old.position;
-          if(release(old.data)&&code(old.data)===d[0]&&d[2]===0)e.data=old.data;
+          if(!e.explicitRelease&&release(old.data)&&code(old.data)===d[0]&&d[2]===0)e.data=old.data;
         }
         if((e.source!=null||e.off?.offSource!=null)&&result[source]&&!split)index=source;
       }
@@ -935,6 +935,14 @@ const SmfDocument=(()=>{
   }
   function overlap(project,channels,at,E,format=0,layers=null){
     const parts=new Map(),groups=new Map(),busy=new Map(),pedals=new Map();
+    // Equal coarse releases can still differ in their CC88 low bytes.
+    let lows;
+    if(project.tracks.some(t=>t.events.some(e=>e.type==='cc'&&e.number===88&&e.midi2==null))){
+      const keys=typeof module!=='undefined'?require('./key-pressure'):KeyPressure;
+      lows=new Map();
+      for(const [e,{n,off}] of keys.prefixes(project.tracks,project))
+        if(off&&e.number===88&&(!n.zeroOn||n.release))lows.set(n,e.value);
+    }
     const reserve=(port,ch)=>{
       if(!busy.has(port))busy.set(port,new Set([9]));
       busy.get(port).add(ch);
@@ -964,7 +972,7 @@ const SmfDocument=(()=>{
         const zero=n.zeroTick!=null&&Math.abs(up-n.startTime-n.zeroTick)<1e-8;
         const stop=zero?begin:Math.max(begin+1,at(up));
         groups.get(key).push({n,source,slot,seq:seq++,begin,stop,...(layers?{key}:{}),
-          on:E.orderAt(n.onOrder,n.startTime)||Infinity,release:n.release||0,
+          on:E.orderAt(n.onOrder,n.startTime)||Infinity,release:(n.release||0)*128+(lows?.get(n)||0),
           off:E.orderAt(n.offOrder,zero?n.startTime:up)||(zero?Infinity:0)});
       }
     }
@@ -1058,6 +1066,15 @@ const SmfDocument=(()=>{
       for(const v of copies)channels.set(v,v.channel);
       return copies;
     });
+    // Spare channels inherit continuous controls. A one-shot prefix
+    // must follow just its key, even when the CC was on a sibling MTrk.
+    const keys=typeof module!=='undefined'?require('./key-pressure'):KeyPressure;
+    if([...updates.keys()].some(t=>t.events.some(keys.prefix))){
+      const pairs=keys.prefixes(plan.project.tracks,plan.project),dest=new Map();
+      for(const copies of updates.values())for(const t of copies)for(const n of t.notes)dest.set(n,t.channel);
+      for(const [source,copies] of updates)for(const t of copies)t.events=t.events.filter(e=>
+        !keys.prefix(e)||t.channel===(pairs.has(e)?dest.get(pairs.get(e).n):plan.channels.get(source)));
+    }
     const meta=plan.project.meta?.map(e=>{
       if(e.midiPrefix==null)return e;
       const route=conflict.routes.find(r=>r.id===(e.source??0)&&r.port===ports.port(e)&&r.from===e.midiPrefix);

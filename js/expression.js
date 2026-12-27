@@ -18,6 +18,16 @@ const MPE=(()=>{
     const raw=n.midi2?.[release?'release':'velocity'],v=release?n.release||0:n.velocity;
     return raw!=null && Math.max(release?0:1,raw>>>9)===Math.round(v)?raw:up(v,7,16);
   }
+  // M2-104-UM D.1.4 and D.2.1, CA-031. Discard two low bits,
+  // never turn a quiet attack into 9n kk 00. A plain 7-bit value
+  // expanded by D.1.3 carries no additional 14-bit information.
+  function fineVelocity(n,off){
+    const raw=n.midi2?.[off?'release':'velocity'];
+    if(raw==null||n.muted||n.velocity<=0||off&&n.zeroOn&&!n.release)return;
+    const coarse=Math.round(off?n.release||0:n.velocity);
+    if(Math.max(off?0:1,raw>>>9)!==coarse||raw>>>2===up(coarse,7,16)>>>2)return;
+    return Math.max(off?0:128,raw>>>2);
+  }
   function control(e){
     const bend=e.type==='bend',raw=e.midi2,v=e.value+(bend?8192:0);
     if(raw!=null && raw>>>(bend?18:25)===v)return raw;
@@ -272,7 +282,7 @@ const MPE=(()=>{
     }
     return edited;
   }
-  const offFields=['release','offOrder','offMode','offSource','zeroTick','tail','choke'];
+  const offFields=['release','offOrder','offMode','offSource','zeroTick','zeroOn','tail','choke'];
   const releaseFields=['release','releaseType','releaseAttribute'];
   function splitNote(n,beat,lane,finish=n.endTime){
     const left=cloneNote(n),right=cloneNote(n);
@@ -606,13 +616,19 @@ const MPE=(()=>{
   function configuration(beat,count){
     return [[101,0],[100,6],[6,count],[101,127],[100,127]].map(([number,value])=>({type:'cc',beat,number,value}));
   }
-  function describe(p,mode){
+  function describe(p,mode,velocity14=false){
     const warnings=[...(p.regionWarnings||[])];
-    let taggedCount=0,precise=false,other=false,tail=false,late=false;
+    let taggedCount=0,precise=false,other=false,tail=false,late=false,fine=false,quiet=false;
     for(const t of p.tracks){
       if(t.events?.some(e=>e.midi2!=null))precise=true;
       for(const n of t.notes){
-        if(n.midi2)precise=true;
+        if(n.midi2){
+          precise=true;
+          if(fineVelocity(n,false)!=null){
+            fine=true;
+            if(n.midi2.velocity<512)quiet=true;
+          }else if(!fine&&fineVelocity(n,true)!=null)fine=true;
+        }
         if(!tagged(n))continue;
         taggedCount++;
         if(n.tail)tail=true;
@@ -626,8 +642,13 @@ const MPE=(()=>{
       if(p.meta?.length||p.markers?.length||p.sections?.length||p.key && p.key!=='C')warnings.push(text(
         'SMF 文本、段落和调号保留在工程中。','SMF text, sections and key signatures stay in the project.'));
     }else{
-      if(precise||taggedCount)warnings.push(text('力度与控制器降至 7 位，弯音降至 14 位。音符属性保留在工程中。',
+      if(fine&&velocity14)warnings.push(text(
+        '精细力度保留高 14 位，需接收端支持 CC88。其他控制器为 7 位，弯音为 14 位。音符属性保留在工程中。',
+        'Fine velocities keep the top 14 bits with CC88 support. Other controls use 7 bits, bends 14. Note attributes stay in the project.'));
+      else if(precise||taggedCount)warnings.push(text('力度与控制器降至 7 位，弯音降至 14 位。音符属性保留在工程中。',
         'Velocity and controls reduce to 7 bits, bends to 14. Note attributes stay in the project.'));
+      if(quiet)warnings.push(velocity14?text('极轻按键的 14 位力度至少为 128，避免误作松键。','Very soft attacks use a minimum 14-bit velocity of 128 to avoid a Note Off.'):
+        text('极轻按键的力度至少为 1，避免误作松键。','Very soft attacks use a minimum velocity of 1 to avoid a Note Off.'));
       if(mode==='basic' && taggedCount)warnings.push(text('将省略逐音表情。','Per-note expression will be omitted.'));
       if(mode!=='basic'&&late)warnings.push(text('尾音结束后的逐音控制仅保存在工程和 MIDI 2.0 中。',
         'Per-note controls after a shortened pedal tail stay in the project and MIDI 2.0 clip.'));
@@ -640,7 +661,7 @@ const MPE=(()=>{
       if(p.tracks.some(t=>t.umpControls?.some(e=>e.status>3)))warnings.push(text('相对控制器仅保存在 MIDI 2.0 和工程中。','Relative controllers stay in MIDI 2.0 and the project.'));
       if(p.midi2?.extra?.length)warnings.push(text('额外的 UMP 消息仅保存在工程和 MIDI 2.0 文件中。','Extra UMP packets stay in the project and MIDI 2.0 clip.'));
     }
-    return {taggedCount,warnings};
+    return {taggedCount,warnings,fineVelocity:fine};
   }
   function parameters(t,shared=t.events||[]){
     const result=[],st=E.state();
@@ -662,11 +683,89 @@ const MPE=(()=>{
     const {expression,midi2,...plain}=n;
     return plain;
   };
-  function render(p,{mode='mpe',zone='auto',members=15,force=false,mixTuning=false}={}){
-    const report=describe(p,mode),warnings=new Set(report.warnings);
+  // Work on source-note identities before splitting ports, converting
+  // pedal tails, or allocating MPE voices. Never overwrite a user's CC88.
+  function velocityPrefixes(p,pairs,keys,enabled,warnings){
+    const pending=new Map(),modes=E.modeIndex(),native=new Set(),existing=[new Map(),new Map()];
+    for(const t of p.tracks)for(const e of t.events||[]){
+      if(e.type==='cc'&&e.number===88&&e.midi2!=null)native.add(key(t));
+      if(enabled)modes.add(key(t),e);
+    }
+    if(native.size)warnings.add(text(
+      '原生 MIDI 2.0 CC88 不代表力度低位，仅保留在工程和 MIDI 2.0 中。',
+      'Native MIDI 2.0 CC88 is not a velocity prefix. It stays in the project and MIDI 2.0 clip.'));
+    if(!enabled)return pending;
+    for(const [e,r] of pairs||[])if(e.number===88)existing[+r.off].set(r.n,e.value);
+    for(const t of p.tracks)for(const n of t.notes)if(n.midi2&&alive(n)){
+      for(const off of [false,true]){
+        const wide=fineVelocity(n,off);
+        if(wide==null||off&&modes.covers(key(t),n,keys.wireUp(n,p)))continue;
+        const value=wide&127,prior=existing[+off].get(n);
+        if(native.has(key(t))||prior!=null&&prior!==value)throw Error(text(
+          '已有 CC88 与精细力度冲突。请取消 14 位选项或导出 MIDI 2.0。',
+          'Existing CC88 conflicts with fine velocity. Turn off 14-bit velocity or export MIDI 2.0.'));
+        if(prior!=null)continue;
+        if(!pending.has(n))pending.set(n,{});
+        pending.get(n)[off?'offOrder':'onOrder']=value;
+      }
+    }
+    return pending;
+  }
+  // Insert low bytes after routing. Use the writer's actual fallback for
+  // unranked edits, including damper-before-release and MPE member reuse.
+  // Only projected copies at an affected port/tick receive new ranks.
+  function insertVelocities(p,tracks,values,tick,timecode){
+    const midi=typeof module!=='undefined'?require('./midi'):Midi;
+    const doc=typeof module!=='undefined'?require('./smf-document'):SmfDocument;
+    const clock=timecode&&E.clock(p),tc=timecode&&timecode.timecode(p.smf.division);
+    const at=i=>tc?clock.beat(i/tc.rate):i/(p.smf?.division||p.ppq||480);
+    const times=new Map(),changed=new Set();
+    for(const [n,fields] of values){
+      const start=tick(n.startTime);
+      if(fields.onOrder!=null)times.set(start,[]);
+      if(fields.offOrder!=null){
+        const up=E.keyUp(n,p),same=n.zeroTick!=null&&Math.abs(up-n.startTime-n.zeroTick)<1e-8;
+        times.set(same?start:Math.max(start+1,tick(up)),[]);
+      }
+    }
+    const channels=new Map(tracks.map(t=>[t,t.channel]));
+    for(const {t,events} of midi.messages(tracks,channels,tracks,true,p)){
+      for(const m of events){
+        if(!m.event&&!m.note&&!m.off)continue; // synthetic bank and preset
+        let time=tick(m.beat);
+        if(m.off&&!m.same&&time<=tick(m.off.startTime)){
+          time=tick(m.off.startTime)+1;
+          if(!times.has(time))continue;
+          // The SMF writer stretches a sub-tick note to one tick. Keep
+          // its release prefix there too, even at a new attack.
+          m.beat=at(time);
+          m.off.endTime=Math.max(m.off.endTime,m.beat);
+          if(m.off.tail)m.off.tail=m.off.endTime-m.beat;
+        }
+        const slot=times.get(time);
+        if(slot)slot.push({t,m});
+      }
+    }
+    for(const slot of times.values()){
+      let order=0;
+      for(const {t,m} of slot.sort((a,b)=>doc.compareOrder(a.m,b.m))){
+        const x=m.event||m.note||m.off,k=m.event?'midiOrder':m.note?'onOrder':'offOrder';
+        const low=values.get(x)?.[k],beat=m.beat;
+        if(low!=null){
+          t.events.push({type:'cc',number:88,value:low,beat,midiOrder:[beat,++order]});
+          changed.add(t);
+        }
+        x[k]=[beat,++order];
+      }
+    }
+    for(const t of changed)t.events.sort(E.compare);
+  }
+  function render(p,{mode='mpe',zone='auto',members=15,force=false,mixTuning=false,velocity14=false}={}){
+    const report=describe(p,mode,velocity14),warnings=new Set(report.warnings);
     const {lanes,owners:origins}=E.compile(p,false);
     const keys=typeof module!=='undefined'?require('./key-pressure'):KeyPressure;
     const pairs=p.tracks.some(t=>t.events?.some(keys.prefix))?keys.prefixes(p.tracks,p):null;
+    const generated=velocityPrefixes(p,pairs,keys,velocity14&&report.fineVelocity,warnings),values=new Map();
     const voiceKeys=new Set(),records=[],ordinary=[],seen=new Set();
     const active=new Set(p.tracks.filter(t=>t.mpe&&t.channel!==t.mpe.manager).map(t=>E.bus(t)*16+t.mpe.manager));
     const managerOnly=t=>t.mpe && t.channel===t.mpe.manager && !t.notes.length&&active.has(key(t));
@@ -685,8 +784,12 @@ const MPE=(()=>{
       const keep10=t.channel===9&&!t.mpe&&!t.fontId&&(t.midiGroup!=null||t.midiSource!=null);
       // A flattened MPE member inherits continuous manager controls,
       // never the manager's one-shot messages.
-      const keep=e=>!E.nativeStep(e)&&!pairs?.orphans?.has(e)&&(!mpe||!keys.prefix(e)||origins.has(e)&&key(origins.get(e))===id);
-      ordinary.push({id,kit:E.kit(t),keep10,t:{...strip,events:events.filter(keep).map(({midi2,...e})=>e).concat(mpe?[]:parameters(t,lanes.get(t).sharedEvents)).sort(E.compare),notes:t.notes.map(withoutPrecision)}});
+      const keep=e=>!E.nativeStep(e)&&!(e.type==='cc'&&e.number===88&&e.midi2!=null)&&
+        !pairs?.orphans?.has(e)&&(!mpe||!keys.prefix(e)||origins.has(e)&&key(origins.get(e))===id);
+      const out={...strip,events:events.filter(keep).map(({midi2,...e})=>e)
+        .concat(mpe?[]:parameters(t,lanes.get(t).sharedEvents)).sort(E.compare),notes:t.notes.map(withoutPrecision)};
+      if(generated.size)for(const [i,n] of t.notes.entries())if(generated.has(n))values.set(out.notes[i],generated.get(n));
+      ordinary.push({id,kit:E.kit(t),keep10,t:out});
     }
     // One-shot controllers belong to the source member's own key, even
     // when its new channel and its pedal-extended note length will differ.
@@ -701,6 +804,7 @@ const MPE=(()=>{
         warnings.add(text('重新分配 MPE 时无法匹配到按键或松键的 CC84、CC88 将略过。原消息保留在工程中。',
           'MPE reassignment omits CC84 or CC88 without a matching key press or release. The project retains the original messages.'));
     }
+    if(generated.size)for(const r of records)r.velocity=generated.get(r.n);
     const ppq=p.ppq||480;
     const timecode=p.smf?.division&&(typeof module!=='undefined'?require('./smf-extra'):
       typeof SmfExtra!=='undefined'?SmfExtra:null);
@@ -779,7 +883,7 @@ const MPE=(()=>{
       if(records.some(r=>r.t.patch!==patch))warnings.add(text('此分区内有多种音色。部分 MPE 乐器只使用管理通道的音色。','Some MPE devices use the manager patch for the entire zone.'));
       if(records.some(r=>E.kit(r.t)))warnings.add(text('MPE 成员通道无法保证通用 MIDI 鼓组映射。','MPE members cannot guarantee General MIDI drum mapping.'));
     }
-    for(const {t,n,index,prefixes} of records){
+    for(const {t,n,index,prefixes,velocity} of records){
       const ch=manager?15-index:index;
       if(!outputs.has(ch)){
         const out=Project.track(t.patch,tracks.length,{channel:ch,name:(t.name||'MPE')+' · '+(ch+1)});
@@ -832,6 +936,7 @@ const MPE=(()=>{
       const plain=withoutPrecision(n);
       delete plain.tail;if(!anchored)delete plain.onOrder;delete plain.offOrder;
       out.notes.push(plain);
+      if(velocity)values.set(plain,velocity);
       if(prefixes)for(const item of prefixes)movePrefixes.push({...item,t:out,n:plain});
       emit('bend',0,end);emit('pressure',0,end);emit('cc',64,end,74);emit('cc',127,end,11);
       if(t.midiEnd)out.midiEnd=Math.max(out.midiEnd||0,t.midiEnd);
@@ -839,6 +944,7 @@ const MPE=(()=>{
     for(const t of outputs.values())t.events.sort(E.compare);
     if(movePrefixes.length)keys.place({tracks,ppq},movePrefixes,true);
     tracks.push(...ordinary.map(r=>r.t));
+    if(values.size)insertVelocities(p,tracks,values,tick,timecode);
     const {midi2,...plain}=p;
     if(plain.smf?.orphanOffs?.length){
       plain.smf={...plain.smf};delete plain.smf.orphanOffs;
@@ -846,7 +952,7 @@ const MPE=(()=>{
     }
     return {project:{...plain,tracks},warnings:[...warnings],manager,count,taggedCount:report.taggedCount};
   }
-  return {MAX,MID,sizes,up,control,velocity,tagged,has,key,parseNote,parseTrack,parseClip,time,fraction,cloneNote,remapNote,precisionBefore,parameterHistory,
+  return {MAX,MID,sizes,up,control,velocity,fineVelocity,tagged,has,key,parseNote,parseTrack,parseClip,time,fraction,cloneNote,remapNote,precisionBefore,parameterHistory,
     isPitch,absolutePitch,comparePoints,placed,pedalExpression,tailViews,finishEdit,splitNote,joinNotes,local,Pool,restore,configuration,parameters,describe,render};
 })();
 if(typeof module!=='undefined')module.exports=MPE;

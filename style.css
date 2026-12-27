@@ -3708,6 +3708,11 @@ dialog.xpDialog{width:min(660px,95vw);background:#17181d;color:var(--ink);paddin
 .xpRoute div.xpUsed{color:var(--xp);background:color-mix(in srgb,var(--xp) 15%,#202229)}
 .xpRoute div.xpManager{background:var(--cyan);color:var(--base)}
 #xpLegend{min-height:20px;color:#c6c8d2}
+#xpVelocityOpt:not([hidden]){display:flex;align-items:center;gap:8px;margin:7px 0 0;padding:5px 10px;min-height:34px;border-radius:8px;background:#202229;color:var(--ink);font-size:12px;line-height:1.4;cursor:pointer}
+#xpVelocityOpt:has(:checked){background:#58ddcf18;color:var(--cyan)}
+#xpVelocity14{width:16px;height:16px;min-height:16px;padding:0;margin:0;flex:none;accent-color:var(--cyan)}
+#xpVelocity14:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+#xpVelocityOpt b{margin-left:auto;color:var(--cyan);font:12px var(--mono)}
 #xpWarnings{list-style:none;margin:10px 0 0;padding:0;max-height:28dvh;overflow:auto;overscroll-behavior:contain;color:#e5c696}
 #xpWarnings li{padding:4px 0 4px 12px;position:relative}
 #xpWarnings li:before{content:"";position:absolute;top:11px;left:0;width:4px;height:4px;border-radius:50%;background:currentColor}

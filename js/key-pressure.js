@@ -136,6 +136,16 @@ const KeyPressure=(()=>{
         offer(lane,up,rank?rank+2:up===start?last:lane.pedals.has(up)?last-1:1,t,n,true);
       }
     }
+    // An unmatched key release in a UMP clip is kept among raw words.
+    // It consumes a pending CC88 too. Never donate that low byte to a
+    // later note when an SMF conversion drops the raw packet.
+    for(const pkt of p?.midi2?.extra||[]){
+      const w=pkt.words[0],mt=w>>>28,status=w>>>20&15;
+      if(pkt.header||mt!==2&&mt!==4||w&0x8000||mt===2&&(w&128))continue;
+      if(status!==8&&!(mt===2&&status===9&&!(w&255)))continue;
+      const lane=lanes.get((w>>>24&15)*16+(w>>>16&15));
+      if(lane)offer(lane,pkt.beat,pkt.order+2,null,null,true,pkt);
+    }
     for(const e of p?.smf?.orphanOffs||[]){
       const lane=lanes.get(E.channelKey(e));
       if(lane)offer(lane,e.beat,e.order+2,null,null,true,e);
