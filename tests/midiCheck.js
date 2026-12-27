@@ -89,6 +89,26 @@ window.workflow=async report=>{
   assert(s.snapshot().data===before&&s.undoList.length===undo,'查看曲线误改工程');
   report('逐通道检查 · 单次初始值、变化曲线和首次变化定位');
   report('320 / 390 / 844 / 1280 · 轨道、事件与提示 · 首个问题与通道控制定位 · 无工程更改');
+  // An explicit target on B belongs to the next passage. Merely opening
+  // the inspector must not affect the transport or the saved A–B range.
+  s.setRange(.125,1);
+  const saved=s.snapshot().data,depth=s.undoList.length;
+  $('play').click();await paint();
+  assert(s.running&&s.loop&&s.cycling,'没有进入区间循环');
+  await open();section('events').click();
+  document.querySelector('#miRows [data-event=bend]').click();
+  assert(s.loop&&s.cycling&&s.anchorBeat===.25,'循环内定位不应关闭循环');
+  await open();section('curves').click();
+  assert(s.loop&&s.cycling,'打开检查误关循环');
+  $('miRows').querySelector('[data-curve=cc64]').click();
+  assert(s.running&&!s.loop&&!s.cycling&&s.anchorBeat===1,'定位到 B 点却回到 A 点');
+  assert(s.p.range.start===.125&&s.p.range.end===1&&s.snapshot().data===saved&&s.undoList.length===depth,'定位改变了保存范围');
+  await paint();
+  assert(!$('loop').classList.contains('on'),'循环按钮状态过期');
+  $('stop').click();$('loop').click();
+  assert(s.loop,'保留的 A–B 应能再次启用');
+  $('home').click();assert(s.beat===0&&!s.loop&&s.p.range.end===1,'回到开头与 A–B 冲突');
+  report('播放中定位到 A–B 内保持循环，定位到 B 保留范围并续播，可再次开启');
   const p=Project.create();p.tracks=Array.from({length:31},(_,i)=>Project.track('0:0',i,{name:i===0?'<b>literal</b>':'T'+i}));
   p.tracks[0].notes=Array.from({length:6400},(_,i)=>({startTime:i*.125,endTime:i*.125+.11,midiNote:48+i%8,velocity:75}));
   loadProject(p);await paint();assert(!MidiCheck.origin(s),'新工程误用旧文件头');

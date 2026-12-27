@@ -649,7 +649,7 @@ class PianoRoll {
   }
   rulerPointer(p,seek=false){
     const beat=seek?this.s.quantize(p.beat):p.beat;
-    if(seek)this.s.seek(beat);
+    if(seek)this.s.seek(beat,{jump:true});
     if(p.x<this.gutter)return this.hover();
     this.hover({x:p.x,y:this.ruler-15,blank:true},null,Lanes.rulerHint(this,beat));
   }
@@ -993,7 +993,7 @@ class PianoRoll {
     if(d.deselect && !d.dragged)s.selected.delete(d.n);
     if(d.type==='box' && Math.hypot(d.now.x-d.point.x,d.now.y-d.point.y)<5){
       s.selected=d.saved;
-      s.seek(s.quantize(d.point.beat));
+      s.seek(s.quantize(d.point.beat),{jump:true});
     }
     if(d.type==='range' && d.range)s.setRange(d.range.start,d.range.end);
     else if(d.type==='velocity' || d.type==='ramp')s.commit('',true);

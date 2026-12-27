@@ -189,8 +189,10 @@ const ReferenceTrack=(()=>{
       if(drag.loop){
         drag.range={start:Math.min(drag.start,beat),end:Math.max(drag.start,beat)};redraw();
       }else{
-        drag.position=beat;head(beat);
-        if(!drag.frame)drag.frame=requestAnimationFrame(()=>{if(drag){drag.frame=0;s.seek(drag.position);}});
+        drag.position=beat;
+        if(!s.canJump(beat,true)){cancelAnimationFrame(drag.frame);drag.frame=0;head(s.beat);return;}
+        head(beat);
+        if(!drag.frame)drag.frame=requestAnimationFrame(()=>{if(drag){drag.frame=0;s.seek(drag.position,{jump:true});}});
       }
     }
     el.onpointerdown=e=>{
@@ -204,9 +206,9 @@ const ReferenceTrack=(()=>{
       if(drag?.id!==e.pointerId)return;
       move(e);const {range,frame,position,loop}=drag;cancelAnimationFrame(frame);drag=null;
       if(loop){
-        if(range&&range.end-range.start>=1/16){s.setRange(range.start,range.end);s.seek(range.start);}
+        if(range&&range.end-range.start>=1/16&&s.setRange(range.start,range.end))s.seek(range.start);
         mode=false;active($('refLoop'),false);redraw();
-      }else s.seek(position);
+      }else if(!s.seek(position,{jump:true}))head(s.beat);
     };
     el.onpointercancel=el.onlostpointercapture=e=>{
       if(e.pointerId===drag?.id){cancelAnimationFrame(drag.frame);drag=null;redraw();}
@@ -215,7 +217,7 @@ const ReferenceTrack=(()=>{
       if(!['ArrowRight','ArrowLeft','Home','End'].includes(e.code)||s.recording)return;
       e.preventDefault();e.stopPropagation();
       const now=s.timing.seconds(s.beat);
-      s.seek(s.timing.beat(e.code==='Home'?0:e.code==='End'?duration():bound(now+(e.code==='ArrowRight'?1:-1)*(e.shiftKey?5:.25),0,duration())));
+      s.seek(s.timing.beat(e.code==='Home'?0:e.code==='End'?duration():bound(now+(e.code==='ArrowRight'?1:-1)*(e.shiftKey?5:.25),0,duration())),{jump:true});
     };
   }
   function create(){

@@ -59,6 +59,7 @@ const RecordUI=(()=>{
       const start=a.valueAsNumber,end=b.valueAsNumber;
       if(mode!=='overdub'){
         if(end<start+1/16){$('recTip').textContent='B 终点至少要比 A 起拍晚 1/16 拍。';b.focus();return;}
+        if(!s.canSetRange())return;
         if(s.running)s.stop(false);
         s.setRange(start,end);
       }

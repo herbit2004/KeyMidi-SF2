@@ -84,7 +84,15 @@ window.workflow=async report=>{
   sectionJump.click();choose('吉他独奏');await wait(85);
   assert(s.running && !s.loop && !s.cycling && s.beat>=8 && s.p.range.start===4 && s.p.range.end===8,'区间外跳转保留原范围');
   s.stop();s.setRange(null);await frame();
-  testView('roll');await Motion.settled();await frame();
+  const clipScroll=$('clipScroll');
+  Arrangement.zoom(64);await frame();
+  clipScroll.value='8';clipScroll.dispatchEvent(new Event('input'));await frame();
+  assert(+clipScroll.value>2&&$('clipHead').hidden,'缩放后手动浏览片段');
+  $('home').click();await frame();await frame();
+  assert(s.position===0&&!$('clipHead').hidden&&+clipScroll.value<.001,'片段浏览后回到开头，播放头应可见');
+  s.seek(8,{jump:true});await frame();await frame();
+  assert(s.position===8&&!$('clipHead').hidden,'暂停中定位应找回片段视口');
+  Arrangement.fit();await frame();testView('roll');await Motion.settled();await frame();
   s.start(true);await frame();
   assert(sectionJump.disabled,'录制时禁用跳段');
   const position=s.position;

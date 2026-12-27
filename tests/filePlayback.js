@@ -50,8 +50,11 @@ window.workflow=async report=>{
     report(id+' · '+patch+' · '+out.length+' frames · Δ '+diff.toExponential(2));
   }
   // A delayed declaration, a zero-volume command and a bad checksum.
-  const later=gs.slice();later[0]=24;
-  const bytes=file(0,8,36,[init,mute,bad,later]);
+  const later=gs.slice();
+  const early=half.slice();early[0]=12;
+  const firstZero=mute.slice();firstZero[0]=12;
+  const again=mute.slice();again[0]=24;
+  const bytes=file(0,8,36,[init,early,firstZero,bad,later,half,again]);
   await importFile(new File([bytes],'Review.mid',{type:'audio/midi'}));await paint();
   MidiReview.open();
   for(let i=0;i<100&&!$('midiReview')?.dataset.ready;i++)await frame();
@@ -62,7 +65,14 @@ window.workflow=async report=>{
   for(const name of ['init','volume','checksum','role'])assert(
     list.querySelector('[data-event="system-'+name+'"]'),'缺少诊断 '+name);
   assert(list.textContent.includes(I18n.lang==='en'?'Invalid GS checksum':'GS 校验失败'),'本地化 '+list.textContent);
-  list.querySelector('[data-event="system-role"]').click();await paint();
+  const volume=list.querySelector('[data-event="system-volume"]');
+  assert(volume.textContent.includes(I18n.lang==='en'?'first mute':'首次静音'),'未标出首次静音');
+  volume.click();await paint();
+  assert(!$('midiReview')&&s.beat===.25,'应定位到第一次静音 '+s.beat);
+  MidiReview.open();
+  for(let i=0;i<100&&!$('midiReview')?.dataset.ready;i++)await frame();
+  document.querySelector('#miTabs [data-tab="events"]').click();await paint();
+  $('miRows').querySelector('[data-event="system-role"]').click();await paint();
   assert(!$('midiReview')&&Math.abs(s.beat-.25)<1e-7,'定位到声明 '+s.beat);
   assert(Midi.write(s.p,0).join()===bytes.join(),'检查改变原文件');
   report('双语诊断、同端口定位和原始数据通过');

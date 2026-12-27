@@ -117,7 +117,9 @@ window.workflow=async report=>{
   const r=canvas.getBoundingClientRect();
   canvas.dispatchEvent(new MouseEvent('dblclick',{clientX:r.left+12+(canvas.clientWidth-24)/24,clientY:point(1).clientY,bubbles:true}));
   assert(!Arrangement.visible() && s.selected.size===8,'双击卷帘编辑 '+s.selected.size);
-  report('片段循环播放 · 演奏模式往返 · 双击回卷帘选择 8 个原音符');
+  assert(!s.loop&&s.position===0&&s.p.range.start===16&&s.p.range.end===20,'双击另一片段后应保留 A–B 并暂停循环');
+  s.start();await frame();assert(s.anchorBeat===0,'静止时双击打开后仍从前一循环开始');s.stop();
+  report('片段循环播放 · 演奏模式往返 · 双击回卷帘选择 8 个原音符并从该片段播放');
   const q=Project.create(),a=q.tracks[0];
   a.notes=[{midiNote:60,startTime:3,endTime:3.5,velocity:80}];
   a.events=[{type:'cc',number:64,value:127,beat:3.25},{type:'cc',number:64,value:0,beat:5}];

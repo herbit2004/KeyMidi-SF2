@@ -208,6 +208,7 @@ const FilePlayback=(()=>{
           groups.set(id,row);report.rows.push(row);
         }
         if(x.kind==='volume'){
+          if(x.level===0)row.zeroBeat??=x.beat;
           row.min=Math.min(row.min??1,x.level);
           row.max=Math.max(row.max??0,x.level);
         }

@@ -49,6 +49,7 @@ const MidiReview=(()=>{
     if(!point||stale(v)||roll.down||trackDrag||s.recording)return;
     const {t,n,beat,event}=point,index=t?s.p.tracks.indexOf(t):-1;
     if(t&&index===-1)return;
+    if(Number.isFinite(beat)&&!s.canJump(beat))return;
     close();
     if(!$('stage').hidden)Stage.mode(false);
     if(Arrangement.visible())Arrangement.open(false);
@@ -58,7 +59,7 @@ const MidiReview=(()=>{
       if(!t.visible)toast(tr('此轨已隐藏，显隐状态保持不变。','Track is hidden. Visibility is unchanged.'));
     }
     if(Number.isFinite(beat)){
-      s.seek(beat);
+      s.seek(beat,{jump:true});
       roll.left=Math.max(0,beat-roll.visible*.32);
     }
     if(t?.visible){
@@ -136,7 +137,7 @@ const MidiReview=(()=>{
       info=tr('本机近似，显式银行优先','Local estimate, explicit banks take priority');
     }else if(kind==='volume'){
       title=format+' · '+tr('主音量','Master volume');
-      info=(row.min===row.max?percent(row.min):percent(row.min)+'–'+percent(row.max))+tr(' · 文件设定值',' · file value');
+      info=(row.min===row.max?percent(row.min):percent(row.min)+'–'+percent(row.max))+(row.zeroBeat!=null?tr(' · 首次静音',' · first mute'):tr(' · 文件设定值',' · file value'));
     }else{
       const why={
         checksum:tr('GS 校验失败','Invalid GS checksum'),
@@ -149,7 +150,7 @@ const MidiReview=(()=>{
       };
       info=why[kind]+tr(' · 仅保留',' · file only');
     }
-    return {...row,title,kind:'system-'+kind,detail:port+' · '+info};
+    return {...row,beat:row.zeroBeat??row.beat,title,kind:'system-'+kind,detail:port+' · '+info};
   }
   function notices(data){
     const list=(data.source?.warnings||[]).filter(w=>!data.system||w!=='已保留 SysEx，不向设备发送');

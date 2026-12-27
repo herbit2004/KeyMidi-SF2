@@ -518,7 +518,7 @@ function render(){
     $('studio').classList.toggle('recording',s.recording);
     for(const id of ['loop','take','editNotes','home','meter','bpm','add','tone','bank','actions','open','new','catalog','sectionJump'])$(id).disabled=s.recording;
     $('home').disabled=s.recording;
-    if(s.practice)$('loop').disabled=true;
+    if(s.practice||s.clockLocked)$('loop').disabled=true;
     $('undo').disabled=s.recording || !s.undoList.length;
     $('redo').disabled=s.recording || !s.redoList.length;
   }
@@ -1003,13 +1003,13 @@ $('tone').oncontextmenu=e=>{e.preventDefault();Layers.open();};
 function loopSelection(){
   const r=Edits.bounds(s.selected);
   if(!r || s.recording)return;
-  s.setRange(r.start,r.end);
+  if(!s.setRange(r.start,r.end))return;
   if(!s.running)s.start();
   else s.seek(r.start);
 }
 function loopMenu(el){
   if(s.recording)return;
-  const r=s.p.range;
+  const r=s.p.range,locked=!!s.practice||s.clockLocked;
   popup(el,[
     '录制',
     ['录音设置…',RecordUI.settings,RecordUI.modes[s.recordMode]],
@@ -1017,8 +1017,8 @@ function loopMenu(el){
     ...RecordTools.menu(),
     '循环回放',
     ['练习模式…',PracticeUI.open,s.practice?'✓':''],
-    [s.loop?'关闭循环':'开启循环',()=>$('loop').click(),r?'A–B':'整曲'],
-    ['循环选区',loopSelection,'⌘ L',!s.selected.size],
+    [s.loop?'关闭循环':'开启循环',()=>$('loop').click(),r?'A–B':'整曲',locked],
+    ['循环选区',loopSelection,'⌘ L',locked||!s.selected.size],
     ['导出循环区间…',()=>midiExport('loop'),'MIDI',!r],
     ['设置循环区间',()=>{
       ask('循环区间','<label>起点（拍）<input type="number" step="any" min="0" name="a" value="'+formatted(r?.start??s.beat)+'" required></label><label>终点（拍）<input type="number" step="any" min="0" name="b" value="'+formatted(r?.end??(s.beat+s.clock.meter(s.beat).bar))+'" required></label><p>从第 0 拍开始计数。开启区间循环后录制可逐圈叠加。</p>','应用',data=>{
@@ -1026,8 +1026,8 @@ function loopMenu(el){
         if(b-a<1/16 || b>1e7)return toast('终点应比起点至少晚 1/16 拍');
         s.setRange(a,b);
       });
-    },r?formatted(r.start)+'–'+formatted(r.end):'拖动上尺'],
-    ['清除区间',()=>s.setRange(null),'双击上尺',!r],
+    },r?formatted(r.start)+'–'+formatted(r.end):'拖动上尺',locked],
+    ['清除区间',()=>s.setRange(null),'双击上尺',locked||!r],
     ['段落与片段…',()=>Sections.open(),r?'A–B':'编排'],
     '预备拍',
     ...[0,1,2].map(n=>[n?'预备 '+n+' 小节':'直接录制',()=>{
@@ -1071,7 +1071,7 @@ function noteTools(el,beat=s.beat){
     ['静音 / 恢复音符',()=>Edits.mute(s),'',none],
     ['选中同音高',()=>Edits.pitches(s),'',none],
     '循环与力度',
-    ['循环选区',loopSelection,'⌘ L',none],
+    ['循环选区',loopSelection,'⌘ L',none||!!s.practice||s.clockLocked],
     ['力度渐变',()=>{
       const notes=[...s.selected].sort((a,b)=>a.startTime-b.startTime);
       if(notes[0].startTime===notes.at(-1).startTime)return toast('请选不同起点的音符');
@@ -1173,7 +1173,7 @@ $('play').onclick=()=>{
 };
 $('record').onclick=()=>s.recording?s.stop():s.start(true);
 $('stop').onclick=()=>{Catalog.cancelPlay();s.stop();};
-$('home').onclick=()=>{s.seek(0);roll.left=0;roll.draw();};
+$('home').onclick=()=>Sections.locate(s.practice?.range.start??0);
 $('loop').onclick=()=>{s.loop=!s.loop;if(s.running)s.replan(s.beat);invalidate('transport');};
 $('click').onclick=()=>{s.metronome=!s.metronome;invalidate('transport');};
 $('in').onclick=()=>Arrangement.visible()?Arrangement.zoom(1.25):roll.zoom(1.25);

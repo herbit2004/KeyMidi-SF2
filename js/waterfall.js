@@ -19,7 +19,8 @@ const Waterfall=(()=>{
   }
   function valid(){
     return on && !s.recording && s.externalClock?.mode!=='follow' && s.p===travel?.p &&
-      s.running===travel.running && s.loop===travel.loop &&
+      s.running===travel.running && s.loop===travel.loop && s.practice===travel.exercise &&
+      s.viewSeek===travel.seek && s.practice?.range===travel.range &&
       (s.running?s.origin===travel.origin:s.position===travel.start);
   }
   function finish(commit=true){
@@ -31,7 +32,7 @@ const Waterfall=(()=>{
     if(!travel)return;
     const go=commit && valid(),beat=travel.view.position;
     travel=null;wake.clear();
-    if(go)s.seek(beat);
+    if(go&&(!s.practice||Math.abs(s.beat-beat)>1e-8))s.seek(beat);
     else readout.classList.remove('show');
     request();
   }
@@ -39,14 +40,19 @@ const Waterfall=(()=>{
     if(!on || !h || s.recording || s.externalClock?.mode==='follow')return;
     if(travel && !valid())finish(false);
     if(!travel){
-      const clock=s.clock,here=s.beat,range=s.loop && s.p.range;
+      const clock=s.clock,here=s.beat,range=s.practice?.range??(s.loop && s.p.range);
       const lo=range?range.start:0;
-      const hi=Math.max(lo,(range?range.end:s.length)-1/(s.p.ppq||480));
+      // End on the last practice prompt, not an empty tick which would
+      // immediately finish or repeat the exercise. During a wait the
+      // preview owns its own beat, independent of the frozen live cursor.
+      const last=s.practice?.score.groups.at(-1)?.beat;
+      const hi=Math.max(lo,last??(range?range.end:s.playbackEnd)-1/(s.p.ppq||480));
       if(hi<=lo)return;
       const view=Object.create(s,{
-        running:{value:false},position:{value:here,writable:true},clock:{value:clock}
+        running:{value:false},position:{value:here,writable:true},clock:{value:clock},practice:{value:null}
       });
       travel={p:s.p,start:s.position,origin:s.origin,running:s.running,loop:s.loop,view,
+        exercise:s.practice,range:s.practice?.range,seek:s.viewSeek,
         from:clock.seconds(lo),to:clock.seconds(hi),stream:new NoteStream(view)};
       wake.clear();
     }

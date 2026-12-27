@@ -219,3 +219,21 @@ test('Capture preserves same-block control changes around two attacks and repeat
       [[11,101,0],[11,100,0],[11,96,0],[11,96,0],[11,88,32],[9,61,81],[11,88,94],[9,66,104]]);
   }
 });
+
+test('Locked clock ignores manual destinations without disabling the loop or blocking MIDI transport',()=>{
+  const {s,t,warnings}=rig();t.notes=[note(61,0,48)];s.commit();
+  const port={id:'transport'},clock=s.externalClock=new MidiClock(s);
+  const receive=data=>clock.receive({data,target:port});
+  try{
+    clock.configure('follow',port);s.setRange(8,12);
+    receive([0xf2,32,0]);receive([0xfb]);
+    const rev=s.viewSeek;
+    assert.ok(s.clockLocked&&s.cycling);
+    assert.equal(s.seek(40,{jump:true}),false);assert.equal(s.setRange(22,33),false);
+    assert.equal(s.viewSeek,rev);close(s.beat,8);assert.ok(s.loop&&s.cycling);
+    assert.deepEqual(s.p.range,{start:8,end:12});assert.ok(warnings.length>=1);
+    receive([0xf2,36,0]);close(s.anchorBeat,9);assert.ok(s.cycling);
+    receive([0xfc]);assert.equal(s.clockLocked,false);assert.equal(s.seek(40,{jump:true}),true);close(s.beat,40);
+    assert.equal(s.loop,false);
+  }finally{s.stop();}
+});

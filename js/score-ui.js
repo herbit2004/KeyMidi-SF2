@@ -162,7 +162,7 @@ const ScoreEditor=(()=>{
     needle(beat);if(s.running)reveal(beat);
   }
   function locate(beat,n=null,add=false){
-    if(s.recording)return;
+    if(!s.canJump(beat))return;
     handling=true;
     if(n){
       if(track!==s.current)s.choose(s.p.tracks.indexOf(track),false);
@@ -178,7 +178,7 @@ const ScoreEditor=(()=>{
         }
       }
     }else if(!add)s.selected.clear();
-    s.seek(beat);
+    s.seek(beat,{jump:true});
     if(beat<roll.left||beat>roll.left+roll.visible-.05){roll.auto=false;roll.left=Math.max(0,beat-roll.visible*.2);}
     if(!within(beat)){origin=N.barAt(s.clock,beat).start;revision=null;}
     handling=false;
@@ -191,6 +191,7 @@ const ScoreEditor=(()=>{
       start=origin;
       for(let i=0;i<page.spans.length;i++)start=N.barAt(s.clock,Math.max(0,start-.0001)).start;
     }
+    if(!s.canJump(start))return;
     origin=start;revision=null;view.scrollLeft=0;locate(start);Motion.reveal?.(svg);
   }
   function jump(){

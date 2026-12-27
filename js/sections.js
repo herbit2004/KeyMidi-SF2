@@ -162,12 +162,7 @@ const Sections=(()=>{
   }
   function locate(beat){
     if(s.recording || roll.down)return;
-    const range=s.p.range;
-    if(s.loop && range && (beat<range.start || beat>=range.end)){
-      s.loop=false;
-      toast('已暂停区间循环，保留 A–B 范围');
-    }
-    s.seek(beat);
+    if(!s.seek(beat,{jump:true}))return;
     roll.auto=false;roll.left=Math.max(0,beat-.4);roll.draw();
     Arrangement.follow(beat,true);
   }
@@ -270,13 +265,14 @@ const Sections=(()=>{
       s.commit();open();
     };
     function jump(c,track){
+      if(!s.canJump(c.start))return false;
       dialog.close();if(track)s.choose(p.tracks.indexOf(track));
       locate(c.start);
     }
     $('clipSeek').onclick=withClip(jump);
-    $('clipLoop').onclick=withClip((c,track)=>{s.setRange(c.start,c.end);jump(c,track);if(!s.running)s.start();});
+    $('clipLoop').onclick=withClip((c,track)=>{if(!s.setRange(c.start,c.end))return;jump(c,track);if(!s.running)s.start();});
     $('clipSelect').onclick=withClip((c,track)=>{
-      jump(c,track);
+      if(jump(c,track)===false)return;
       s.selected=new Set(tracks(p,track).filter(tr=>tr.visible).flatMap(tr=>tr.notes.filter(n=>inside(c,n.startTime))));
       s.change('selection');
     });

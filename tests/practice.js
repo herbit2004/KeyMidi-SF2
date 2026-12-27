@@ -23,7 +23,7 @@ window.workflow=async report=>{
   const ctx=audio.start();await ctx.resume();audio.limiter.disconnect();
   const gain=ctx.createGain();gain.gain.value=0;audio.limiter.connect(gain).connect(ctx.destination);
   const note=(midiNote,startTime,endTime=startTime+.15)=>({midiNote,startTime,endTime,velocity:83});
-  const p=Project.create();p.tracks[0].name='Right hand';p.tracks[0].notes=[note(60,0),note(64,.02),note(62,.6)];
+  const p=Project.create();p.tracks[0].name='Right hand';p.tracks[0].notes=[note(60,0),note(64,.02),note(62,.6),note(65,2.3)];
   p.tracks.push(Project.track('0:0',1,{name:'Left hand',notes:[note(60,0),note(55,1.4)]}));
   p.tracks.push(Project.track('0:0',2,{name:'Backing',notes:[note(44,.25),note(48,2.5)]}));
   loadProject(p);await frame();
@@ -60,6 +60,11 @@ window.workflow=async report=>{
   };
   drag(.1,.5);assert(Math.abs(s.position-3.2)<.03,'Drag waveform to seek');
   drag(.2,.4,true);assert(s.loop&&s.p.range.end>s.p.range.start,'Shift-drag A–B');s.setRange(null);s.seek(0);
+  click('play');await frame();
+  plot.dispatchEvent(new KeyboardEvent('keydown',{code:'End',bubbles:true,cancelable:true}));
+  await wait(110);
+  assert(!s.running&&Math.abs(s.position-s.playbackEnd)<1e-7,'Seeking to reference end rewound');
+  click('home');await frame();
   const raw=JSON.parse(projectData(true)),other=await fixture('guide.wav',.1);
   assert(Object.keys(raw.reference).sort().join()==='duration,id,muted,name,offset,size,volume','Metadata-only JSON');
   raw.reference=(await ReferenceTrack.prepare(other)).descriptor;
@@ -83,6 +88,19 @@ window.workflow=async report=>{
   assert($$('#practiceNotes b').length===2 && $$('#keyboard .practiceTarget').length===2,'Keyboard targets');
   tap('KeyV');assert(s.practice.wrong===1 && s.practice.waiting,'Wrong note holds playhead');
   tap('KeyZ');assert(s.practice.hits.size===1 && s.practice.waiting,'Partial chord');
+  const frozen=s.viewSeek;
+  Sections.locate(80);await frame();
+  assert(s.practice?.waiting&&s.viewSeek===frozen&&s.practice.hits.size===1&&s.practice.wrong===1,
+    'Out-of-range navigation cleared the held chord or score');
+  drag(.78,.81);await frame();
+  assert(s.practice?.waiting&&s.viewSeek===frozen&&s.practice.hits.size===1,
+    'Out-of-range waveform seek affected a held chord');
+  assert(!s.setRange(4,8)&&s.practice?.waiting&&s.practice.hits.size===1,'Loop changed in practice');
+  Lanes.list('notes');const outside=$$('.eventList [data-go]').at(-1);
+  assert(outside.textContent.includes('2.3'),'Missing out-of-range event');
+  outside.click();await frame();
+  assert(dialog.open&&s.practice?.waiting&&s.practice.hits.size===1,'Event outside exercise changed selection');
+  dialog.close();
   tap('KeyC');assert(!s.practice.waiting,'Chord releases gate');
   await until(()=>s.practice.waiting,'Wait at second target');assert(Math.abs(s.beat-.6)<.001,'Frozen time');
   assert(s.reference.sources.size===0&&!s.reference.mediaRunning,'Reference pauses for held gate');
@@ -91,7 +109,15 @@ window.workflow=async report=>{
   tap('KeyZ');tap('KeyC');await until(()=>s.practice.waiting,'Wait at second target again');tap('KeyX');
   await until(()=>s.practice.round===3,'Repeat successful round');assert(Math.abs(s.practice.rate-.85)<.0001,'Automatic acceleration');
   tap('KeyV');click('practiceHard');assert(s.practice.repeat&&s.practice.range.end<=1,'Tricky bar');
-  click('practiceClose');await frame();
+  click('performView');await Motion.settled();await frame();
+  const stepFlow=code=>$('fallCanvas').dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true,cancelable:true}));
+  assert(Waterfall.active(),'Practice waterfall');
+  stepFlow('End');await frame();
+  assert(s.practice?.waiting&&Math.abs(s.beat-.6)<1e-6,'Flow End should land on last prompt');
+  stepFlow('Home');await frame();tap('KeyZ');stepFlow('Home');
+  assert(s.practice?.waiting&&s.practice.hits.size===1,'No movement should leave a partially held chord alone');
+  click('arrangeView');await Motion.settled();click('practiceClose');await frame();
+  report('Practice guard · score and chord preserved · flow follows prompt bounds · rewind and reference end');
   assert(!s.practice&&!s.running&&(s.practiceRate??1)===oldRate&&s.snapshot().data===original,'Leave practice without touching project');
   choose('take','练习模式…');document.querySelector('#prMode [data-wait=no]').click();
   if($('prRepeat').checked)click('prRepeat');

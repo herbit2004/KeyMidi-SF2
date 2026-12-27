@@ -743,6 +743,7 @@ const Lanes=(()=>{
     $$('.eventList [data-index]').forEach(row=>{
       const {item,type,beat}=shown[+row.dataset.index];
       row.querySelector('[data-go]').onclick=()=>{
+        if(!s.canJump(beat))return;
         dialog.close();Sections.locate(beat);
         if(type==='note'){s.selected=new Set([item]);roll.focusTrack(s.current);s.change('selection');}
         else if(type!=='marker' && type!=='signature')select(type,item.number);

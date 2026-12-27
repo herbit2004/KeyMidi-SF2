@@ -88,8 +88,15 @@ class Session {
     const sec=time-this.origin-this.passAt(time)*this.cycleSeconds;
     return Math.max(0,this.map.beat(sec));
   }
+  get clockLocked(){return this.externalClock?.mode==='follow'&&!!this.externalClock.locked;}
+  canSetRange(){
+    if(this.recording)return false;
+    if(this.clockLocked){this.notify('播放位置由外部 MIDI 时钟控制');return false;}
+    if(this.practice){this.notify('请先结束练习，再更改 A–B 循环');return false;}
+    return true;
+  }
   setRange(start,end){
-    if(this.recording)return;
+    if(!this.canSetRange())return false;
     if(start==null){delete this.p.range;this.loop=false;}
     else{
       start=Math.max(0,start);end=Math.max(start+1/16,end);
@@ -99,6 +106,7 @@ class Session {
     this.commit();
     if(this.running && this.cycling!==this.loop)this.replan(this.beat);
     this.change('transport');
+    return true;
   }
   indexTrack(t,ordered=false){
     // Keep a separate array even on sorted imports. A recording can append
@@ -992,13 +1000,40 @@ class Session {
     }
     this.audio.advanceAutomation?.(now,horizon);
   }
-  seek(beat){
-    if(this.recording)return;
+  // Check before changing selection, closing a panel or resetting a
+  // partly answered exercise. Passive replans still use locate's bounds.
+  canJump(beat,quiet=false){
+    if(this.recording)return false;
+    if(this.clockLocked){
+      if(!quiet)this.notify('播放位置由外部 MIDI 时钟控制');
+      return false;
+    }
+    const range=this.practice?.range;
+    if(!range || (beat>=range.start && beat<range.end))return true;
+    if(!quiet)this.notify('练习中只能定位到练习范围内');
+    return false;
+  }
+  seek(beat,{jump=false}={}){
+    if(this.recording)return false;
+    // An explicit destination (a curve, lyric, score or ruler) wins over
+    // an A–B loop. Replans, MIDI clock and bounded scrubbing keep looping.
+    if(jump){
+      if(!this.canJump(beat))return false;
+      const range=!this.practice&&this.loop&&this.p.range;
+      if(range&&(beat<range.start||beat>=range.end)){
+        this.loop=false;
+        this.notify('已暂停区间循环，保留 A–B 范围');
+      }
+    }
+    // Seeking to the final instant is distinct from naturally reaching
+    // it. Pause there so the scheduler cannot rewind under the pointer.
+    if(jump&&this.running&&!this.practice&&!this.loop&&beat>=this.playbackEnd-1e-8)this.stop(false);
     this.viewSeek++;
     this.position=this.practice?this.practice.locate(beat):Math.max(0,beat);
     if(this.running)this.replan(this.position);
     else this.externalClock?.point(this.position);
     this.change('transport');
+    return true;
   }
   stop(reset=true){
     const record=this.recording;

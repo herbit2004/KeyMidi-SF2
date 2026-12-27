@@ -23,7 +23,7 @@ const Arrangement=(()=>{
   const beat=px=>Math.max(0,left+(px-12)/ppb);
   const y=i=>bar+lane*i-rail.scrollTop;
   const span=()=>Math.max(1,width-24)/ppb;
-  let projection,allRows;
+  let projection,allRows,seenSeek;
   const atIndex=i=>s.trackView.tracks[i];
   const color=(t,opacity)=>t.color+opacity;
   function rebuild(restore=picked){
@@ -127,7 +127,8 @@ const Arrangement=(()=>{
     const n=picked.length,solo=picked[0],empty=!n || s.recording;
     $('clipSlice').disabled=empty;
     $('clipJoin').disabled=empty || n<2 || picked.some(u=>u.t!==solo.t);
-    $('clipCycle').disabled=$('clipRepeat').disabled=empty;
+    $('clipCycle').disabled=empty||!!s.practice||s.clockLocked;
+    $('clipRepeat').disabled=empty;
     $('clipMore').disabled=s.recording;
     const link=$('clipLink'),linked=picked.some(u=>u.linked);
     link.disabled=empty;link.classList.toggle('linked',linked);
@@ -279,11 +280,15 @@ const Arrangement=(()=>{
   function follow(b,seek=false,now=performance.now()){
     if(!visible() || !width || !height)return;
     if(seek)camera.reset();
+    const jump=seek||seenSeek!==s.viewSeek;
+    seenSeek=s.viewSeek;
     if(!manual && !s.recording){back.hidden=true;cursor(b);return;}
     const reduced=!Motion.enabled();
+    // A paused timeline must still reveal an explicit jump (for example
+    // a reference waveform seek) without snapping back during browsing.
     const next=camera.step(s,b,left,span(),now,!!drag,reduced);
     camera.indicate(back,reduced);
-    if((s.running || seek) && !drag && Math.abs(next-left)>1e-7){
+    if((s.running || jump) && !drag && Math.abs(next-left)>1e-7){
       left=next;
       if(s.recording)end=Math.max(end,b+span());
       if(s.running && manual && !Motion.sizing() && !Motion.docking()){
@@ -381,7 +386,7 @@ const Arrangement=(()=>{
     const track=!on&&split&&partAnchor();
     if(on)partsPosition=roll.parts.on?{view:s.trackView,top:rail.scrollTop,current:s.current,
       height:roll.height,offset:roll.parts.offset,scale:roll.parts.scale}:null;
-    back.hidden=true;camera.reset();roll.camera.reset();
+    seenSeek=s.viewSeek;back.hidden=true;camera.reset();roll.camera.reset();
     if(roll.down)roll.cancel();
     drag=null;
     highlight(null);
@@ -441,8 +446,9 @@ const Arrangement=(()=>{
   function edit(u=picked[0]){
     if(s.recording)return;
     if(u){
+      if(!s.running&&!s.canJump(u.start))return;
       s.choose(s.p.tracks.indexOf(u.t));s.selected=new Set(u.notes);
-      if(!s.running)s.seek(u.start);
+      if(!s.running)s.seek(u.start,{jump:true});
     }
     open(false);
     if(u){
@@ -460,7 +466,7 @@ const Arrangement=(()=>{
   }
   function loop(){
     if(!picked.length || s.recording)return;
-    const {start,end}=Clips.bounds(picked);s.setRange(start,end);
+    const {start,end}=Clips.bounds(picked);if(!s.setRange(start,end))return;
     s.seek(start);if(!s.running)s.start();
   }
   function copy(cut=false){
@@ -485,7 +491,7 @@ const Arrangement=(()=>{
       ['打开钢琴卷帘',()=>edit(),'双击'],...compactZoom(anchor),
       ['在播放头分割',split,'',empty],
       ['拼接选中片段',()=>run('join'),'',picked.length<2 || picked.some(u=>u.t!==solo.t)],
-      ['循环试听',loop,'⌘ L',empty],
+      ['循环试听',loop,'⌘ L',empty||!!s.practice||s.clockLocked],
       ['导出选中片段…',()=>midiExport('clips'),'MIDI',empty],
       ['重复…',()=>ask('重复片段','<label>追加次数<input name="count" type="number" min="1" max="64" value="1" required></label><p>按选区总长度向后重复，保留各轨之间的间隔。每份都能独立修改。</p>','重复',f=>run('repeat',{count:+f.get('count')})),'1 – 64 次',empty],
       ['关联副本…',linkedCopies,'',empty],
@@ -523,7 +529,7 @@ const Arrangement=(()=>{
     Motion.settleForEditing();
     const p=hit(e),{u,edge}=p;
     if(p.py>=bottom)return;
-    if(p.py<bar){s.seek(snap(p.b,e));cursor();return;}
+    if(p.py<bar){s.seek(snap(p.b,e),{jump:true});cursor();return;}
     if(p.header)return FolderUI.fold(p.header);
     if(!p.t)return;
     if(e.shiftKey && u){select(u,true);return;}
@@ -576,7 +582,7 @@ const Arrangement=(()=>{
       if(d.data && d.op==='move' && !d.data.delta && !d.data.offset)select(d.u);
       else if(d.data)run(d.op,d.data);
       else if(d.u)select(d.u);
-      else s.seek(snap(d.b,e));
+      else s.seek(snap(d.b,e),{jump:true});
     }
     tools();draw();
   }
