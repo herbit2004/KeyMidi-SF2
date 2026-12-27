@@ -45,10 +45,21 @@ const MPE=(()=>{
         const point={type:x.type,at:number(x.at,0,1,'MPE · Time'),value:number(x.value,0,x.type==='manage'?3:MAX,'MPE · Value',true)};
         if(x.type==='cc'||x.type==='assign')point.number=number(x.number,0,255,'MPE · Index',true);
         if(x.chased!=null)point.chased=number(x.chased,0,1e7,'MIDI 2.0 · Chase');
+        if(x.after!=null){
+          if(point.at!==1)throw Error('MPE · Release');
+          point.after=number(x.after,0,1e7-(n.endTime??n.startTime+.25),'MPE · Release');
+        }
         if(x.midiOrder!=null)point.midiOrder=E.parseOrder(x.midiOrder,number);
         return point;
-      }).sort((a,b)=>a.at-b.at);
+      }).sort(comparePoints);
       extra.expression={range,points};
+    }
+    // These pitches are absolute wire values. Keep the source key beside
+    // them so a key edit transposes every 7.9 / 7.25 value by exactly the
+    // same integer number of semitones, including after JSON and undo.
+    if(extra.midi2?.attributeType===3||extra.expression?.points.some(isPitch)){
+      const pitchKey=number(n.midi2?.pitchKey??n.midiNote,0,127,'MIDI 2.0 · Pitch key',true);
+      extra.midi2={...extra.midi2,pitchKey};
     }
     return extra;
   }
@@ -83,11 +94,89 @@ const MPE=(()=>{
     });
     return {ppq,extra,...(value.lead?{lead:number(value.lead,0,1e7,'UMP · Lead')}: {})};
   }
-  const time=(n,x)=>n.startTime+(n.endTime-n.startTime)*x.at;
+  const time=(n,x)=>x.after?n.endTime+x.after:n.startTime+(n.endTime-n.startTime)*x.at;
+  const comparePoints=(a,b)=>a.at-b.at||(a.after||0)-(b.after||0);
   const fraction=(n,beat)=>limit((beat-n.startTime)/(n.endTime-n.startTime||1),0,1);
+  // Moving a pedal edge does not stretch an existing recording. Retain
+  // points beyond a shortened tail as timed, inaudible UMP messages. A
+  // later lift can bring those points back into the sounding envelope.
+  function placed(n,x,beat){
+    const point={...x,at:fraction(n,beat)};
+    if(beat>n.endTime+1e-9)point.after=beat-n.endTime;
+    else delete point.after;
+    return point;
+  }
+  function pedalExpression(n,endTime){
+    if(!n.expression?.points.length||Math.abs(n.endTime-endTime)<1e-9)return n.expression;
+    const out={startTime:n.startTime,endTime};
+    return {...n.expression,points:n.expression.points.map(x=>placed(out,x,time(n,x)))};
+  }
+  // A longer pedal can newly expose a key-specific control from another
+  // attack, or from a raw packet once outside every voice. Project only
+  // anchored, same-route controls into playback. The note and its owner
+  // remain unchanged, so this transient view cannot add output packets.
+  function tailViews(curve,tracks,extra){
+    const expression=curve.expression,cache=new WeakMap();
+    let streams;
+    function index(){
+      streams=new Map();
+      function add(k,beat,order,x,owner){
+        if(!streams.has(k))streams.set(k,[]);
+        streams.get(k).push({beat,order,x,owner});
+      }
+      for(const t of tracks)for(const n of t.notes){
+        if(n.muted||!n.velocity)continue;
+        const k=n.midiNote;
+        if(!E.orderAt(n.onOrder,n.startTime)){
+          // Newly authored envelopes detach an earlier tail at their onset.
+          if(n.expression)add(k,n.startTime,1e11,{type:'manage',value:2},n);
+          continue;
+        }
+        for(const x of n.expression?.points||[]){
+          if(x.chased!=null)continue;
+          const beat=time(n,x),order=E.orderAt(x.midiOrder,beat);
+          if(order)add(k,beat,order,x,n);
+        }
+      }
+      const route=key(tracks[0]);
+      for(const {words:[w,v],header,beat,order} of extra||[]){
+        if(header||w>>>28!==4||((w>>>24&15)*16+(w>>>16&15))!==route)continue;
+        const s=w>>>20&15,k=w>>>8&255,b=w&255;
+        const type=({0:'cc',1:'assign',6:'bend',15:'manage'})[s];
+        if(!type||k>127||s===15&&(b>3||v!==0))continue;
+        add(k,beat,order,{type,value:s===15?b:v,...(s<=1?{number:b}:{}),midiOrder:[beat,order]});
+      }
+      for(const list of streams.values())list.sort((a,b)=>a.beat-b.beat||a.order-b.order);
+    }
+    function view(n){
+      if(!n?.tail||n.choke||!n.midi2||!E.orderAt(n.onOrder,n.startTime))return n;
+      if(cache.has(n))return cache.get(n);
+      if(!streams)index();
+      const list=streams.get(n.midiNote)||[],up=E.keyUp(n);
+      const source=n.expression?.points||[],seen=new Set(source.map(x=>x.midiOrder?.[1]));
+      const add=[];
+      let range=n.expression?.range;
+      for(let i=E.upper(list,n.startTime-1e-9);i<list.length;i++){
+        const {beat,order,x,owner}=list[i];
+        if(beat>=n.endTime)break;
+        if(beat===n.startTime&&order<=n.onOrder[1])continue;
+        if(x.type==='manage'&&(x.value&2))break;
+        if(beat<up||owner===n||seen.has(order))continue;
+        seen.add(order);
+        const point=placed(n,x,beat);
+        if(isPitch(x))point.value+=(pitchKey(n)-(owner?pitchKey(owner):n.midiNote))*2**25;
+        add.push(point);
+        range??=owner?.expression?.range;
+      }
+      const out=add.length?{...n,expression:{range:range??48,points:source.concat(add).sort((a,b)=>
+        comparePoints(a,b)||(a.midiOrder?.[1]||0)-(b.midiOrder?.[1]||0))}}:n;
+      cache.set(n,out);return out;
+    }
+    curve.expression=(from,to,seconds,n,reduce)=>expression(from,to,seconds,view(n),reduce);
+  }
   // Reframe time-relative expression when a region clips a note, or maps
   // seconds nonlinearly. The before-state at a cut belongs at the new onset.
-  function remapNote(original,out,map,start=original.startTime,end=original.endTime){
+  function remapNote(original,out,map,start=original.startTime,end=original.endTime,carry=false){
     if(!original.expression)return out;
     const previous=new Map(),inside=[];
     const id=x=>x.type+'/'+(x.number??'');
@@ -98,9 +187,9 @@ const MPE=(()=>{
         else previous.set(id(x),x);
         continue;
       }
-      if(at>end+1e-9||end<original.endTime-1e-9&&at>=end-1e-9)break;
-      const when=map(at),point={...x,at:fraction(out,when)};
-      delete point.chased;
+      if(at>end+1e-9||(end<original.endTime-1e-9||x.after)&&at>=end-1e-9)break;
+      const when=map(at),point=placed(out,x,when);
+      if(!carry)delete point.chased;
       if(E.orderAt(x.midiOrder,at))point.midiOrder=[when,x.midiOrder[1]];
       else delete point.midiOrder;
       if(Math.abs(start-at)<1e-9){
@@ -110,7 +199,9 @@ const MPE=(()=>{
       inside.push(point);
     }
     const initial=[...previous.values()].map(x=>{
-      const point={...x,at:0};delete point.midiOrder;delete point.chased;return point;
+      const point={...x,at:0};delete point.midiOrder;delete point.after;
+      if(carry)point.chased=out.startTime;else delete point.chased;
+      return point;
     });
     out.expression={range:original.expression.range,points:initial.concat(inside)};
     return out;
@@ -158,7 +249,114 @@ const MPE=(()=>{
     for(const key of ['onOrder','offOrder'])if(n[key])out[key]=n[key].slice();
     return out;
   }
-  const cents=n=>n.midi2?.attributeType===3?((n.midi2.attribute||0)/512-n.midiNote)*100:0;
+  const isPitch=x=>x.type==='cc'&&x.number===3;
+  const pitchKey=n=>n.midi2?.pitchKey??n.midiNote;
+  function absolutePitch(n,value,bits,key=n.midiNote){
+    const v=value+(key-pitchKey(n))*2**bits;
+    if(v<0||v>=2**(7+bits))throw Error(text(
+      '逐音音高超出 MIDI 2.0 范围，请调整移调量。','Per-note pitch exceeds MIDI 2.0 limits. Reduce the transposition.'));
+    return v;
+  }
+  const cents=n=>n.midi2?.attributeType===3?((n.midi2.attribute||0)/512-pitchKey(n))*100:0;
+  // Deleting an inherited attack value must also clear the receiver's
+  // persistent key state. Keep the sender's earlier packet intact, then
+  // reapply any untouched dimensions after the new reset.
+  function finishEdit(original,edited){
+    const before=original.expression?.points,after=edited.expression?.points;
+    if(!before||!after||!original.onOrder||after.some(x=>x.at===0&&x.type==='manage'&&(x.value&1)))return edited;
+    const id=x=>x.type+'/'+(x.number??'');
+    const retained=new Set(after.filter(x=>x.at===0).map(id));
+    if(before.some(x=>x.at===0&&x.type!=='manage'&&!retained.has(id(x)))){
+      after.unshift({type:'manage',at:0,value:3});
+    }
+    return edited;
+  }
+  const offFields=['release','offOrder','offMode','offSource','zeroTick','tail','choke'];
+  const releaseFields=['release','releaseType','releaseAttribute'];
+  function splitNote(n,beat,lane,finish=n.endTime){
+    const left=cloneNote(n),right=cloneNote(n);
+    left.endTime=beat;right.startTime=beat;
+    for(const k of offFields)delete left[k];
+    if(left.midi2)for(const k of releaseFields)delete left.midi2[k];
+    delete right.onOrder;delete right.zeroTick;
+    if(n.expression){
+      // Keep the first envelope at its original absolute beats even if
+      // the damper holds the physical release until after the second attack.
+      const lifted=lane?.extend(left,beat,finish);
+      if(lifted>beat+1e-8){left.endTime=lifted;left.tail=lifted-beat;}
+      // A sostenuto pedal only captures keys already down. A new attack
+      // under it cannot reproduce this tail on one channel.
+      if(n.tail&&!n.choke&&lane&&lane.extend(right,E.keyUp(n),n.endTime)<n.endTime-1e-8){
+        throw Error(text('选择延音踏板会改变分割后的逐音表情，请先调整踏板。','Sostenuto would cut off the second envelope. Adjust the pedal before splitting.'));
+      }
+      remapNote(n,left,b=>b,n.startTime,beat,true);
+      remapNote(n,right,b=>b,beat,Infinity,true);
+    }
+    return [left,right];
+  }
+  function joinNotes(notes){
+    const first=notes[0],out=cloneNote(first);
+    const last=notes.reduce((a,b)=>E.keyUp(a)>E.keyUp(b)?a:b);
+    out.endTime=last.endTime;
+    for(const k of offFields){
+      if(k!=='zeroTick'&&last[k]!=null)out[k]=Array.isArray(last[k])?last[k].slice():last[k];
+      else delete out[k];
+    }
+    for(const k of releaseFields){
+      if(last.midi2?.[k]!=null)(out.midi2??={})[k]=last.midi2[k];
+      else if(out.midi2)delete out.midi2[k];
+    }
+    if(!notes.some(tagged))return out;
+    const incompatible=()=>{throw Error(text(
+      '重叠的逐音表情、不同音高属性或弯音范围无法无损连结。请分开编辑。',
+      'Overlapping expression, different pitch attributes or bend ranges cannot be joined losslessly. Edit these notes separately.'));};
+    const values=new Map(),points=[];
+    const id=x=>x.type+'/'+(x.number??'');
+    let range,end=-1;
+    for(const n of notes){
+      if(n.startTime<end-1e-8||cents(n)!==cents(first))incompatible();
+      const source=n.expression?.points||[];
+      end=Math.max(E.keyUp(n),source.length?time(n,source.at(-1)):0);
+      if(source.some(x=>x.type==='bend')){
+        if(range!=null&&range!==n.expression.range)incompatible();
+        range=n.expression.range;
+      }
+      // Joining removes a second Note On. Clear dimensions which would
+      // otherwise leak through the junction into a neutral second voice.
+      if(values.size){
+        const covered=new Set();
+        let reset=false;
+        for(const x of source){
+          if(x.at>1e-9)break;
+          if(x.type==='manage'){if(x.value&1)reset=true;}
+          else covered.add(id(x));
+        }
+        if(!reset&&[...values.keys()].some(k=>!covered.has(k))){
+          points.push({at:fraction(out,n.startTime),type:'manage',value:1});
+          values.clear();
+        }
+      }
+      for(const x of source){
+        const at=time(n,x),point=placed(out,x,at);
+        if(x.midiOrder)point.midiOrder=x.midiOrder.slice();
+        if(isPitch(x))point.value=absolutePitch(n,x.value,25,pitchKey(out));
+        if(n!==first&&x.chased!=null&&!x.at){
+          if(values.get(id(x))===point.value)continue;
+          delete point.chased;delete point.midiOrder;
+        }
+        if(x.type==='manage'){
+          if(n!==first&&!x.at)point.value&=1; // no voice to detach at a join
+          if(!point.value&&x.value)continue;
+          if(point.value&1)values.clear();
+        }else values.set(id(x),point.value);
+        points.push(point);
+      }
+    }
+    if(notes.some(n=>n.expression)){
+      out.expression={range:range??notes.find(n=>n.expression).expression.range,points};
+    }
+    return out;
+  }
   function local(base,n,from,to,seconds,reduce=false){
     const controlValue=value=>reduce?value>>>25:value*127/MAX;
     if(!tagged(n))return base;
@@ -178,7 +376,7 @@ const MPE=(()=>{
     }
     for(const x of n.expression?.points||[]){
       const beat=time(n,x);
-      if(beat>=to)break;
+      if(beat>=to||x.after)break;
       let event;
       if(x.type==='manage' && (x.value&1)){
         const offset=seconds(beat)-seconds(from);
@@ -189,9 +387,9 @@ const MPE=(()=>{
         for(const number of touched)put({type:'cc',number,value:baseline.cc[number]},beat,x.midiOrder);
         touched.clear();continue;
       }
-      if(x.type==='bend' || x.type==='cc' && x.number===3){
+      if(x.type==='bend' || isPitch(x)){
         if(x.type==='bend')bend=(x.value/MID-1)*n.expression.range*100;
-        else absolute=(x.value/2**25-n.midiNote)*100;
+        else absolute=(x.value/2**25-pitchKey(n))*100;
         event={type:'noteCents',value:absolute+bend};
       }else if(x.type==='pressure')event={type:'pressure',value:controlValue(x.value)};
       else if(x.type==='cc' && [1,7,10,11,67,71,72,73,74,91,93].includes(x.number)){
@@ -349,7 +547,7 @@ const MPE=(()=>{
   }
   function describe(p,mode){
     const warnings=[...(p.regionWarnings||[])];
-    let taggedCount=0,precise=false,other=false,tail=false;
+    let taggedCount=0,precise=false,other=false,tail=false,late=false;
     for(const t of p.tracks){
       if(t.events?.some(e=>e.midi2!=null))precise=true;
       for(const n of t.notes){
@@ -357,6 +555,7 @@ const MPE=(()=>{
         if(!tagged(n))continue;
         taggedCount++;
         if(n.tail)tail=true;
+        if(n.expression?.points.at(-1)?.after)late=true;
         if(n.expression?.points.some(x=>x.type==='assign'||x.type==='manage'||x.type==='cc' && ![3,11,74].includes(x.number)))other=true;
       }
     }
@@ -369,6 +568,8 @@ const MPE=(()=>{
       if(precise||taggedCount)warnings.push(text('力度与控制器降至 7 位，弯音降至 14 位。音符属性保留在工程中。',
         'Velocity and controls reduce to 7 bits, bends to 14. Note attributes stay in the project.'));
       if(mode==='basic' && taggedCount)warnings.push(text('将省略逐音表情。','Per-note expression will be omitted.'));
+      if(mode!=='basic'&&late)warnings.push(text('尾音结束后的逐音控制仅保存在工程和 MIDI 2.0 中。',
+        'Per-note controls after a shortened pedal tail stay in the project and MIDI 2.0 clip.'));
       if(mode!=='basic' && other)warnings.push(text('仅转换逐音弯音、压力、亮度及表情。','Only per-note pitch, pressure, brightness and expression translate to MPE.'));
       if(mode!=='basic' && tail)warnings.push(text('成员通道的踏板尾音将写入音长。','Member pedal tails are folded into note lengths.'));
       if(p.tracks.some(t=>t.midiGroup))warnings.push(text('多个 UMP 组会重新分配到同一组 16 个通道。','UMP groups remap into one set of 16 channels.'));
@@ -426,9 +627,12 @@ const MPE=(()=>{
     }
     for(const r of records){
       const lane=lanes.get(r.t),up=E.keyUp(r.n);
-      if(!lane.pedals||r.n.choke)continue;
+      if(!lane.pedals&&!r.n.tail||r.n.choke)continue;
       const endTime=lane.extend(r.n,up,finish);
-      if(endTime>up+1e-8)r.n={...r.n,endTime,tail:endTime-up};
+      if(Math.abs(endTime-r.n.endTime)>1e-8){
+        const expression=pedalExpression(r.n,endTime);
+        r.n={...r.n,endTime,tail:endTime-up,...(expression?{expression}:{})};
+      }
     }
     records.sort((a,b)=>a.n.startTime-b.n.startTime||a.n.midiNote-b.n.midiNote);
     const pool=new Pool(0,members);
@@ -531,6 +735,6 @@ const MPE=(()=>{
     return {project:{...plain,tracks},warnings:[...warnings],manager,count,taggedCount:report.taggedCount};
   }
   return {MAX,MID,sizes,up,control,velocity,tagged,has,key,parseNote,parseTrack,parseClip,time,fraction,cloneNote,remapNote,precisionBefore,parameterHistory,
-    local,Pool,restore,configuration,parameters,describe,render};
+    isPitch,absolutePitch,comparePoints,placed,pedalExpression,tailViews,finishEdit,splitNote,joinNotes,local,Pool,restore,configuration,parameters,describe,render};
 })();
 if(typeof module!=='undefined')module.exports=MPE;

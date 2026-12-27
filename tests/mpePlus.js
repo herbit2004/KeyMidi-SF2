@@ -102,5 +102,20 @@ window.workflow=async report=>{
   const restored=member?.notes[0]?.expression;
   assert(member?.mpe?.manager===15&&restored?.range===12&&restored.points.some(x=>x.type==='bend'&&x.value!==MPE.MID),'Restored upper zone');
   assert(!s.output,'No output port opened');
+  const late=Project.create(),key={midiNote:64,velocity:74,startTime:0,endTime:1,
+    expression:{range:12,points:[{at:1,type:'bend',value:0x81112222,after:.5},{at:1,type:'bend',value:0x82224444,after:1}]}};
+  late.tracks[0].notes=[key];loadProject(late);
+  s.selected=new Set([s.current.notes[0]]);
+  await choose('editNotes','逐音表情…','Per-note expression…');$('xpDetails').open=true;await narrow();
+  assert(+$('xpTime').value===150&&$('xpValue').textContent.includes('+0.5'),'First event after tail');
+  set('xpRaw',0x90000000);assert(+$('xpTime').value===150,'Edited value moved a late point');
+  set('xpTime',100);assert(!$('xpValue').textContent.includes('+0.5 '),'Explicitly set to release');
+  press('xpUndo');assert(+$('xpTime').value===150,'Late point undo');
+  drag([.88,.5625],[.38,.7]);
+  assert(Math.abs(+$('xpTime').value-50)<1,'Late point dragged into the sounding half');
+  press('xpApply');await frame();
+  const retained=s.current.notes[0].expression.points;
+  assert(retained.length===2&&!retained[0].after&&retained[1].after===1,'Moved only one control');
+  report('踏板已缩短，两个尾音后的控制点可区分、可单独调整并可撤销');
   report('降级预检、上区分配、SMF 0 反向导入、逐音弯音恢复、窄屏布局');
 };

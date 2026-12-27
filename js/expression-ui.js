@@ -57,8 +57,22 @@ const ExpressionUI=(()=>{
     dialog.classList.add('xpDialog');
     root.style.setProperty('--xp',t.color);
     const points=()=>getExpression().points.filter(x=>kind(x)===lane);
-    const tidy=()=>getExpression().points.sort((a,b)=>a.at-b.at);
+    const tidy=()=>getExpression().points.sort(X.comparePoints);
     const bounds=()=>({left:40,top:15,w:Math.max(5,canvas.clientWidth-57),h:Math.max(5,canvas.clientHeight-42)});
+    // Keep the x-axis fixed throughout a drag, edit and undo. A shortened
+    // damper tail can leave still-writable messages past the audible note.
+    const late=getExpression().points.reduce((n,x)=>Math.max(n,x.after||0),0);
+    const span=Math.max(1e-9,note.endTime-note.startTime);
+    const end=late ? .76 : 1;
+    const position=x=>x.after?end+(1-end)*x.after/late:x.at*end;
+    const setPosition=(p,x)=>{
+      if(x<=end){p.at=bound(x/end,0,1);delete p.after;}
+      else{p.at=1;p.after=late*bound((x-end)/(1-end),0,1);}
+    };
+    if(late){
+      $('xpTime').max=String(100+100*late/span);
+      $('xpHint').textContent=tr('虚线右侧的控制点晚于尾音，仍会写入 MIDI 2.0。向左拖回发声区即可听到。','Points past the dashed line are silent and saved to MIDI 2.0. Drag them left to hear them.');
+    }
     const neutral=()=>lane==='cc11'?X.MAX:lane==='pressure'?0:X.MID;
     function label(value){
       if(lane!=='bend')return Math.round(value/X.MAX*1000)/10+'%';
@@ -73,16 +87,23 @@ const ExpressionUI=(()=>{
         canvas.width=Math.round(width*d);canvas.height=Math.round(height*d);
       }
       const c=ctx,{left,top,w,h}=bounds(),a=points();
-      const x=p=>left+p.at*w,y=p=>top+(1-p.value/X.MAX)*h;
+      const x=p=>left+position(p)*w,y=p=>top+(1-p.value/X.MAX)*h;
       c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,width,height);
       c.font='11px monospace';c.textBaseline='middle';c.lineWidth=1;
       for(let i=0;i<=4;i++){
-        const u=i/4,at=left+u*w,r=top+(1-u)*h;
+        const u=i/4,at=left+u*w*end,r=top+(1-u)*h;
         c.fillStyle=i===2?'#4b505d':'#30333c';
         c.fillRect(left,Math.round(r),w,1);c.fillStyle='#30333c';c.fillRect(Math.round(at),top,1,h);
         c.fillStyle='#969ead';c.textAlign='right';
         if(!(i%2))c.fillText(labelY(u),left-7,r,34);
         c.textAlign=i===4?'right':i===0?'left':'center';c.fillText(u*100+'%',at,top+h+14);
+      }
+      if(late){
+        const line=left+w*end;
+        c.fillStyle='#080a125c';c.fillRect(line,top,w*(1-end),h);
+        c.setLineDash([3,4]);c.strokeStyle='#a6a9b9';
+        c.beginPath();c.moveTo(line,top);c.lineTo(line,top+h);c.stroke();c.setLineDash([]);
+        c.textAlign='right';c.fillStyle='#a6a9b9';c.fillText(tr('尾音后','After'),left+w,top+h+14,w*(1-end)-3);
       }
       const base=top+(1-neutral()/X.MAX)*h;
       c.beginPath();c.moveTo(left,base);
@@ -106,14 +127,16 @@ const ExpressionUI=(()=>{
     function refresh(){
       const a=points();
       if(!a.includes(focus))focus=a[0]||null;
-      $('xpValue').textContent=focus?Number((focus.at*100).toFixed(2))+'%  ·  '+label(focus.value)+'  ·  '+(a.indexOf(focus)+1)+' / '+a.length:
+      const position=focus?.after?tr('尾音后 +','After end +')+Number(focus.after.toFixed(3))+tr(' 拍',' beats'):
+        Number(((focus?.at||0)*100).toFixed(2))+'%';
+      $('xpValue').textContent=focus?position+'  ·  '+label(focus.value)+'  ·  '+(a.indexOf(focus)+1)+' / '+a.length:
         tr('点按添加第一个控制点','Click to add the first point');
       canvas.setAttribute('aria-label',lanes.find(x=>x[0]===lane)[1]+' · '+$('xpValue').textContent);
       $('xpClear').disabled=!a.length;
       $('xpUndo').disabled=!stack.length;$('xpRedo').disabled=!redo.length;
       $('xpDelete').disabled=$('xpTime').disabled=$('xpRaw').disabled=!focus;
       $('xpApply').disabled=!dirty;
-      const fields={xpTime:focus?Number((100*focus.at).toFixed(8)):0,xpRaw:focus?.value||0,
+      const fields={xpTime:focus?Math.min(+$('xpTime').max,Number((100*focus.at+100*(focus.after||0)/span).toFixed(8))):0,xpRaw:focus?.value||0,
         xpVelocity:X.velocity(draft),xpRelease:X.velocity(draft,true),xpRange:getExpression().range};
       for(const [id,value] of Object.entries(fields))if(document.activeElement!==$(id))$(id).value=value;
       paint();
@@ -150,7 +173,8 @@ const ExpressionUI=(()=>{
       refresh();
     }
     function move(at,value){
-      focus.at=bound(at,0,1);focus.value=bound(Math.round(value),0,X.MAX);
+      if(at!=null)setPosition(focus,at);
+      focus.value=bound(Math.round(value),0,X.MAX);
       delete focus.midiOrder;delete focus.chased;
       tidy();refresh();
     }
@@ -166,8 +190,8 @@ const ExpressionUI=(()=>{
       if(!e.target.checkValidity())return;
       const v=+e.target.value;
       save();
-      if(id==='xpTime')move(v/100,focus.value);
-      else if(id==='xpRaw')move(focus.at,v);
+      if(id==='xpTime')move(v<=100?v/100*end:end+(v-100)/100*span/late*(1-end),focus.value);
+      else if(id==='xpRaw')move(null,v);
       else if(id==='xpRange')getExpression().range=v;
       else{
         const field=id==='xpVelocity'?'velocity':'release';
@@ -186,13 +210,14 @@ const ExpressionUI=(()=>{
       const p=pointer(e),{w,h}=bounds();
       let hit=null,r=e.pointerType==='touch'?18:10;
       for(const x of points()){
-        const d=Math.hypot((x.at-p.at)*w,(x.value-p.value)*h/X.MAX);
+        const d=Math.hypot((position(x)-p.at)*w,(x.value-p.value)*h/X.MAX);
         if(d<r){r=d;hit=x;}
       }
       if(canvas.hasPointerCapture?.(e.pointerId)===false&&e.isTrusted)canvas.setPointerCapture(e.pointerId);
+      if(!hit&&p.at>end)return;
       drag={pointer:e.pointerId,x:e.clientX,y:e.clientY,saved:!hit};
       if(hit)focus=hit;
-      else{save();add(p.at,p.value);}
+      else{save();add(p.at/end,p.value);}
       refresh();
     };
     canvas.onpointermove=e=>{
@@ -201,7 +226,7 @@ const ExpressionUI=(()=>{
         if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<2)return;
         save();drag.saved=true;
       }
-      const p=pointer(e);move(e.shiftKey?focus.at:p.at,p.value);
+      const p=pointer(e);move(e.shiftKey?null:p.at,p.value);
     };
     canvas.onpointerup=canvas.onlostpointercapture=e=>{if(drag?.pointer===e.pointerId)drag=null;};
     canvas.onpointercancel=e=>{if(drag?.pointer===e.pointerId){if(drag.saved)history(false);drag=null;}};
@@ -218,7 +243,7 @@ const ExpressionUI=(()=>{
       save();
       const dx=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0;
       const dy=e.key==='ArrowDown'?-1:e.key==='ArrowUp'?1:0;
-      move(focus.at+dx*.005,focus.value+dy*X.MAX*(e.shiftKey?.001:.01));
+      move(dx?bound(position(focus)+dx*.005*end,0,1):null,focus.value+dy*X.MAX*(e.shiftKey?.001:.01));
     };
     root.onkeydown=e=>{
       if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'&&!e.target.matches('input')){
@@ -228,7 +253,7 @@ const ExpressionUI=(()=>{
     function candidate(){
       const edited=clone(draft);
       if(!edited.expression.points.length&&!note.expression)delete edited.expression;
-      return edited;
+      return X.finishEdit(note,edited);
     }
     function listen(id){
       const same=previewing===id;stop?.();
@@ -238,7 +263,7 @@ const ExpressionUI=(()=>{
       previewing=id;active(el,true);el.innerHTML=icon('stop')+'<span>'+tr('停止','Stop')+'</span>';
       head.hidden=false;
       stop=auditionRows([{t,n:{...n,muted:false}}],n.startTime,n.endTime,false,b=>{
-        const {left,w}=bounds();head.style.transform='translateX('+(left+X.fraction(n,b)*w)+'px)';
+        const {left,w}=bounds();head.style.transform='translateX('+(left+X.fraction(n,b)*w*end)+'px)';
       },()=>{head.hidden=true;stop=null;previewing='';active(el,false);el.innerHTML=html;},s.automation.lanes,60,s.clock,true);
     }
     $('xpBefore').onclick=()=>listen('xpBefore');$('xpAfter').onclick=()=>listen('xpAfter');

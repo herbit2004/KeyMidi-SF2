@@ -4,6 +4,11 @@
 // once returns to the state before the entire gesture, across all tracks.
 const Edits = (()=>{
   const tick=1/480;
+  const X=typeof module!=='undefined'?require('./expression'):MPE;
+  function replace(target,note){
+    for(const key of Object.keys(target))if(!(key in note))delete target[key];
+    Object.assign(target,note);
+  }
   function bounds(notes){
     let start=Infinity,end=-Infinity;
     for(const n of notes){start=Math.min(start,n.startTime);end=Math.max(end,n.endTime);}
@@ -12,7 +17,8 @@ const Edits = (()=>{
   function clone(s,delta=0){
     const copies=new Set();
     for(const n of s.selected){
-      const k={...n,startTime:n.startTime+delta,endTime:n.endTime+delta};
+      const k=X.cloneNote(n);
+      k.startTime+=delta;k.endTime+=delta;
       s.owners.get(n).notes.push(k);copies.add(k);
     }
     s.selected=copies;
@@ -26,19 +32,25 @@ const Edits = (()=>{
     s.commit();
   }
   function split(s,beat){
-    let changed=false;
-    for(const n of [...s.selected]){
-      if(n.startTime+tick>beat || Project.events.keyUp(n)-tick<beat)continue;
-      const other={...n,startTime:beat};
-      n.endTime=beat;delete n.tail;delete n.choke;
-      s.owners.get(n).notes.push(other);
-      s.selected.add(other);changed=true;
+    const plans=[];
+    try{
+      for(const n of s.selected){
+        if(n.startTime+tick>beat || Project.events.keyUp(n)-tick<beat)continue;
+        const t=s.owners.get(n);
+        plans.push([n,t,...X.splitNote(n,beat,s.automation?.lanes.get(t),s.automation?.end)]);
+      }
+    }catch(error){return s.notify(error.message);}
+    if(!plans.length)return s.notify('请将播放头或剪刀放在音符内部');
+    for(const [n,t,left,right] of plans){
+      replace(n,left);
+      t.notes.push(right);
+      s.selected.add(right);
     }
-    if(changed)s.commit();else s.notify('请将播放头或剪刀放在音符内部');
+    s.commit();
   }
-  function groups(s,byPitch=true){
+  function groups(s,byPitch=true,selected=s.selected){
     const sorted=new Map();
-    for(const n of s.selected){
+    for(const n of selected){
       const t=s.owners.get(n);
       if(!sorted.has(t))sorted.set(t,new Map());
       const map=sorted.get(t), key=byPitch?n.midiNote:0;
@@ -47,17 +59,20 @@ const Edits = (()=>{
     }
     return [...sorted.values()].flatMap(map=>[...map.values()].map(ns=>ns.sort((a,b)=>a.startTime-b.startTime)));
   }
-  function glue(s){
-    const remove=new Set();
-    for(const notes of groups(s)){
-      const first=notes[0];
-      for(const n of notes.slice(1)){
-        first.endTime=Math.max(Project.events.keyUp(first),Project.events.keyUp(n));
-        delete first.tail;delete first.choke;
-        remove.add(n);s.selected.delete(n);
+  function glue(s,selected=s.selected){
+    const remove=new Set(),plans=[];
+    // Validate all groups before touching any of them. A rejected join
+    // must leave the score, selection and undo stack intact.
+    try{
+      for(const notes of groups(s,true,selected)){
+        if(notes.length<2)continue;
+        plans.push([notes[0],X.joinNotes(notes)]);
+        for(const n of notes.slice(1))remove.add(n);
       }
-    }
+    }catch(error){return s.notify(error.message);}
     if(!remove.size)return s.notify('请选择同一轨道上的同音高音符');
+    for(const [n,note] of plans)replace(n,note);
+    s.selected=new Set([...selected].filter(n=>!remove.has(n)));
     for(const t of s.p.tracks)t.notes=t.notes.filter(n=>!remove.has(n));
     s.commit();
   }

@@ -36,3 +36,10 @@ Use **MIDI 2.0 & MPE** under Project or Save to review the selected conversion. 
 - MIDI Association 发布的 [MPE M1-100-UM](https://midi.org/mpe-midi-polyphonic-expression) 定义分区及成员表达。
 - [MIDI Clip File M2-116-U](https://midi.org/midi-clip-file-specification-smf-midi-2-0) 与 [MMA / AMEI 公开版本](https://amei.or.jp/midistandardcommittee/MIDI2.0/MIDI2.0-DOCS/M2-116-U_v1-0_MIDI_Clip_File_Specification.pdf) 说明文件头、配置头、Delta Clockstamp、片段起止和时间基准。
 - [UMP 与 MIDI 2.0 M2-104-UM](https://midi.org/universal-midi-packet-ump-and-midi-2-0-protocol-specification) 及 [MMA / AMEI v1.1.1](https://amei.or.jp/midistandardcommittee/MIDI2.0/MIDI2.0-DOCS/M2-104-UM_v1-1-1_UMP_and_MIDI_2-0_Protocol_Specification.pdf) 涵盖 Channel Voice、逐音管理、灵敏度、音符属性与数值缩放。
+
+## 移调、踏板与剪接
+
+- 带绝对音高属性的键上移两格时，实际音高和导出的音高属性同步移高两个半音。原先的半音小数仍然有效。只改变按键力度不会重算音高。
+- 改音长会按比例移动逐音点。只改变踏板抬起时间会保留各点的原拍位。早抬踏板后，晚于尾音的点在逐音面板虚线右侧另列，位置读数可超过 100%。点按或用左右键选择。将控制点拖回虚线左侧，或在精确位置输入小于 100 的百分数，即可在发声区使用。加长延音也可听到原来的数据。MPE 转换仅写可听区间，完整信息仍可另存为工程和 MIDI 2.0 Clip。
+- 同一组、同一通道上同键重奏时，两颗正在响的音可能共用一条压力消息。保存时只写一次这条原消息，同值但分别录入的多条事件照常保留。旧文件已有的重复事件无法推断录制意图，不会自动删除。
+- 切分时后半音符从切点当时的控制状态接续。连回去时移除衔接用的重复点。如果两组同音重叠曲线、弯音范围、音高属性或选择延音状态无法由一颗音表达，编辑器会保留选择、提示原因，可改用独立声部。

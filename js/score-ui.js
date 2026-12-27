@@ -223,11 +223,7 @@ const ScoreEditor=(()=>{
     s.commit();
   }
   function tie(notes){
-    const [first,...rest]=notes,last=rest.at(-1),remove=new Set(rest);
-    first.endTime=last.endTime;
-    for(const k of ['offOrder','choke','release','tail'])if(last[k]==null)delete first[k];else first[k]=last[k];
-    track.notes=track.notes.filter(n=>!remove.has(n));
-    s.selected=new Set([first]);s.commit();
+    Edits.glue(s,notes);
   }
   function menuAt(el,hit=null){
     if(s.recording)return;

@@ -82,7 +82,7 @@ const MidiRegion=(()=>{
     const out={...e,beat};stamp(out,'midiOrder',e.beat,beat);
     return out;
   }
-  function mapped(n,map,expressionEnd=n.endTime){
+  function mapped(n,map,expressionEnd=Infinity){
     const out=copy(n),up=E.keyUp(n);
     out.startTime=map(n.startTime);out.endTime=map(n.endTime);
     if(out.tail)out.tail=Math.max(0,out.endTime-map(up));
@@ -114,10 +114,10 @@ const MidiRegion=(()=>{
           after.push(x);
         }
       }
-      const carried=[...held.values()].map(({midiOrder,chased,...x})=>({...x,at:X.fraction(n,d.end)}));
+      const carried=[...held.values()].map(({midiOrder,chased,...x})=>X.placed(n,x,d.end));
       source={...n,expression:{...n.expression,points:before.concat(carried,after)}};
     }
-    const out=mapped(source,map,trim?d.start:n.endTime);
+    const out=mapped(source,map,trim?d.start:Infinity);
     if(out.expression&&!out.expression.points.length)delete out.expression;
     return out;
   }
@@ -281,7 +281,7 @@ const MidiRegion=(()=>{
         if(last<=first)continue;
         const out=copy(n);
         out.startTime=endPoint(first);out.endTime=endPoint(last);
-        X.remapNote(n,out,endPoint,first,last);
+        X.remapNote(n,out,endPoint,first,last===n.endTime?end:last);
         // If the cut begins in a pedal tail, trigger a short key and leave
         // the actual release to the chased pedal rather than losing the tail.
         const release=Math.min(last,up>first?up:first+1/ppq);

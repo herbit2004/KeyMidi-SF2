@@ -478,6 +478,10 @@ const MidiEvents=(()=>{
       const curve=lane(playback);
       curve.events=own;curve.parameters=parameters;
       curve.playbackEvents=playback;curve.sharedEvents=shared;curve.sharedParameters=allParameters;
+      if(p.midi2&&curve.pedals){
+        const helper=typeof module!=='undefined'?require('./expression'):MPE;
+        helper.tailViews(curve,group.tracks,p.midi2.extra);
+      }
       for(const t of group.tracks){
         lanes.set(t,curve);
         if(!update)continue;
@@ -485,6 +489,10 @@ const MidiEvents=(()=>{
           if(!curve.pedals && !n.tail)continue;
           const up=keyUp(n);
           const off=n.choke?n.endTime:curve.extend(n,up,end);
+          if(n.expression&&off!==n.endTime){
+            const helper=typeof module!=='undefined'?require('./expression'):MPE;
+            n.expression=helper.pedalExpression(n,off);
+          }
           if(off-up>1e-8)n.tail=off-up;
           else delete n.tail;
           n.endTime=off;

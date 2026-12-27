@@ -104,6 +104,7 @@ const Midi2=(()=>{
       const note=q.down.shift();
       if(!note)return false;
       note.endTime=Math.max(note.startTime+1/ppq,beat);
+      if(note.startTime===beat)note.zeroTick=note.endTime-beat;
       note.offOrder=stamp(beat,order);
       if(E.isModeRelease(mode))note.offMode=mode;
       if(row.pedal||row.sostenuto&&note.captured)q.tails.push(note);
@@ -171,7 +172,12 @@ const Midi2=(()=>{
         }
         // Controller state persists until a reset. Chase that state locally
         // even if the sender prepared a per-note controller long in advance.
-        for(const x of q.held.values())if(x.beat<beat)note.pending.unshift({...x,beat,chased:beat});
+        if(q.held.size){
+          // A pre-attack message can have been consumed by a sounding
+          // sibling, including an older release tail at this very tick.
+          const own=new Set(note.pending);
+          for(const x of q.held.values())if(!own.has(x))note.pending.unshift({...x,beat,chased:beat});
+        }
         q.pending=[];
         q.down.push(note);t.notes.push(note);attached.push(note);
         continue;
@@ -317,30 +323,71 @@ const Midi2=(()=>{
       send(beat,order,voice(id,status,k||0,0,status===12?e.value<<24:X.control(e)));
     }
   }
-  function notePackets(id,n,ppq,send,reset,damper){
-    const attr=n.midi2||{},key=n.midiNote,beat=n.startTime;
-    const end=Math.max(E.keyUp(n),(Math.round(beat*ppq)+1)/ppq);
+  // An incoming key-specific packet can be heard by several sounding
+  // notes. Only reunite copies of the same anchored source packet. Two
+  // equal words at the same tick but with different wire orders both count.
+  function notePackets(id,n,ppq,send,reset,damper,originals,modes){
+    const attr=n.midi2||{},key=n.midiNote,beat=n.startTime,up=E.keyUp(n);
+    const same=n.zeroTick!=null&&Math.abs(up-beat-n.zeroTick)<1e-8;
+    const end=same?beat:Math.max(up,(Math.round(beat*ppq)+1)/ppq);
     // Mirror SMF's unmarked damper/keyup rule. An imported key release
     // with an explicit position always keeps that relative order.
-    const fallback=damper.has(Math.round(end*ppq))?1e11-8:-40;
-    const on=orderFor(n.onOrder,beat,1e11),off=orderFor(n.offOrder,end,fallback);
+    const on=orderFor(n.onOrder,beat,1e11);
+    const fallback=same?on+1:damper.has(Math.round(end*ppq))?1e11-8:-40;
+    const off=orderFor(n.offOrder,end,fallback);
     const points=n.expression?.points||[];
-    if(reset)send(beat,on-4,voice(id,15,key,3,0));
+    let first=on;
+    for(const x of points)if(!x.at&&x.chased==null)first=Math.min(first,orderFor(x.midiOrder,beat,on));
+    if(reset)send(beat,first-4,voice(id,15,key,3,0));
     for(const x of points){
-      if(x.at===0&&x.chased===n.startTime)continue;
       const at=X.time(n,x),status=({cc:0,assign:1,bend:6,pressure:10,manage:15})[x.type];
       const early=Math.round(at*ppq)===Math.round(beat*ppq);
       const late=Math.round(at*ppq)===Math.round(end*ppq);
-      const order=orderFor(x.midiOrder,at,early?on-2:late?off-1:-10);
-      send(at,order,voice(id,status,key,status===15?x.value:x.number||0,status===15?0:x.value));
+      const chase=x.at===0&&x.chased!=null;
+      const source=chase?0:orderFor(x.midiOrder,at);
+      const order=source||(status===15&&!x.at?first-4:chase?first-3:early?on-2:late?off-1:-10);
+      const value=X.isPitch(x)?X.absolutePitch(n,x.value,25):x.value;
+      const words=voice(id,status,key,status===15?value:x.number||0,status===15?0:value);
+      if(source){
+        const tag=source+'/'+Math.round(at*ppq)+'/'+words[0]+'/'+words[1];
+        const other=originals.get(tag);
+        if(other&&other!==n)continue;
+        originals.set(tag,n);
+      }
+      send(at,order,words,false,chase);
     }
-    send(beat,on,voice(id,9,key,attr.attributeType||0,X.velocity(n)*65536+(attr.attribute||0)));
-    send(end,off,voice(id,8,key,attr.releaseType||0,X.velocity(n,true)*65536+(attr.releaseAttribute||0)));
+    const pitch=attr.attributeType===3?X.absolutePitch(n,attr.attribute||0,9):attr.attribute||0;
+    send(beat,on,voice(id,9,key,attr.attributeType||0,X.velocity(n)*65536+pitch));
+    if(!modes?.covers(id,n,same?beat:up)){
+      send(end,off,voice(id,8,key,attr.releaseType||0,X.velocity(n,true)*65536+(attr.releaseAttribute||0)));
+    }
+  }
+  // Keep a chased starting value only if the actual outgoing stream no
+  // longer supplies it. This also covers a deleted/muted source, a new
+  // channel or key, a management reset, and retained raw pre-roll packets.
+  function resolveChases(packets,chases,ppq){
+    if(!chases.size)return packets;
+    const states=new Map(),skip=new Set(),slot=w=>w&0x0f0fff00;
+    for(const x of chases)states.set(slot(x.words[0]),new Map());
+    const ordered=packets.filter(({words:[w],header})=>!header&&w>>>28===4&&states.has(slot(w))&&
+      [0,1,6,10,15].includes(w>>>20&15)).sort((a,b)=>Math.round(a.beat*ppq)-Math.round(b.beat*ppq)||a.order-b.order);
+    for(const x of ordered){
+      const [w,v]=x.words,values=states.get(slot(w));
+      if((w>>>20&15)===15){if(w&1)values.clear();continue;}
+      if(chases.has(x)&&values.get(w)===v)skip.add(x);
+      else values.set(w,v);
+    }
+    return packets.filter(x=>!skip.has(x));
   }
   function prepare(p){
     const ppq=p.midi2?.ppq>32767&&p.ppq===32767?p.midi2.ppq:p.ppq||480;
     const packets=[],warnings=new Set(X.describe(p,'clip').warnings);
-    const send=(beat,order,words,header=false)=>packets.push({beat,order,words,header});
+    const chases=new Set();
+    const send=(beat,order,words,header=false,chase=false)=>{
+      const packet={beat,order,words,header};
+      packets.push(packet);
+      if(chase)chases.add(packet);
+    };
     for(const head of [true,false]){
       send(0,-90,tempo(p.bpm),head);
       send(0,-89,meter(p),head);
@@ -375,7 +422,8 @@ const Midi2=(()=>{
         send(0,-60,initialPC(id,list[0].patch));
       }
       channel(id,events,send,warnings);
-      const ranges=[],last=new Map();
+      const ranges=[],last=new Map(),originals=new Map(),modes=E.modeIndex?.();
+      if(modes)for(const e of events)modes.add(id,e);
       for(const c of parameters){
         const order=orderFor(c.midiOrder,c.beat,-22),words=voice(id,c.status,c.bank,c.index,c.value);
         send(c.beat,order,words);
@@ -387,7 +435,12 @@ const Midi2=(()=>{
         const previous=last.get(n.midiNote);
         const points=n.expression?.points||[],authored=!n.onOrder||!E.orderAt(n.onOrder,n.startTime);
         const reset=(points.length||previous?.expression) && !points.some(x=>x.type==='manage'&&!x.at) && (authored||points.some(x=>!x.midiOrder));
-        if(previous && previous.endTime>n.startTime && (previous.expression||points.length) && reset){
+        // A released tail without further points can be detached safely.
+        // A still-held key or a continuing old curve cannot be reassigned.
+        const lastPoint=previous?.expression?.points.at(-1);
+        const detaching=reset||points.some(x=>x.type==='manage'&&!x.at&&(x.value&2)&&!x.midiOrder);
+        if(previous&&detaching&&(E.keyUp(previous)>n.startTime+1e-8||
+          lastPoint&&X.time(previous,lastPoint)>n.startTime+1e-8)){
           throw Error(text('同一通道的同音高逐音曲线重叠，请分开通道。','Overlapping expression on the same key requires separate channels.'));
         }
         last.set(n.midiNote,n);
@@ -412,10 +465,10 @@ const Midi2=(()=>{
           }
           occupied=Math.max(occupied,n.endTime);living=next;
         }
-        notePackets(id,n,ppq,send,reset,damper);
+        notePackets(id,n,ppq,send,reset,damper,originals,modes);
       }
     }
-    return {ppq,packets,end,lead:p.midi2?.lead||0,warnings:[...warnings],routes:routing};
+    return {ppq,packets:resolveChases(packets,chases,ppq),end,lead:p.midi2?.lead||0,warnings:[...warnings],routes:routing};
   }
   function write(p){return pack(prepare(p));}
   return {read,write,pack,unpack,prepare,routes,voice};
