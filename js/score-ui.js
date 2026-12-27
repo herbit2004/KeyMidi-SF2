@@ -347,17 +347,40 @@ const ScoreEditor=(()=>{
       control('Summary').textContent=list.length+tr(' 轨 · ',' tracks · ')+total+tr(' 个音符',' notes');
     }
     summary();control('Range').onchange=summary;
-    formEl.onsubmit=e=>{
+    formEl.onsubmit=async e=>{
       e.preventDefault();
+      if(formEl.hasAttribute('aria-busy'))return;
+      const tracks=selectedTracks(),ext=control('Format').value,project=s.p,revision=s.last;
+      const large=project.tracks.reduce((count,t)=>count+t.notes.length+(t.events?.length||0),0)>=4096;
+      const job=new AbortController(),cancel=()=>job.abort();
+      const alive=()=>dialog.open&&formEl.isConnected&&!job.signal.aborted;
       try{
-        const xml=MusicXML.write(s.p,selectedTracks()),ext=control('Format').value;
-        const blob=ext==='mxl'?MusicXML.archive(xml):new Blob([xml],{type:MusicXML.media+'+xml'});
+        let blob;
+        if(large){
+          formEl.setAttribute('aria-busy','true');
+          for(const name of ['Apply','Range','Format'])control(name).disabled=true;
+          dialog.addEventListener('close',cancel,{once:true});
+          control('Cancel').onclick=()=>{cancel();dialog.close();};
+          control('Error').textContent='';
+          control('Summary').textContent=tr('正在生成乐谱…','Preparing score…');
+          blob=await DocumentIO.exportScore(project,tracks,ext,job.signal);
+          if(!alive())return;
+          if(s.last!==revision||s.p!==project)throw Error(tr('内容已更改，请重新导出','Score changed. Export again.'));
+        }else blob=DocumentIO.scoreBlob(project,tracks,ext);
         const link=document.createElement('a');
         link.href=URL.createObjectURL(blob);
         link.download=s.p.title.replace(/[\\/:*?"<>|]/g,'_')+'.'+ext;
         link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000);
         dialog.close();
-      }catch(err){control('Error').textContent=err.message;}
+      }catch(err){if(alive())control('Error').textContent=err.message;}
+      finally{
+        dialog.removeEventListener('close',cancel);
+        if(large&&alive()){
+          formEl.removeAttribute('aria-busy');
+          control('Format').disabled=control('Range').disabled=false;
+          summary();
+        }
+      }
     };
   }
   function save(n,group=''){

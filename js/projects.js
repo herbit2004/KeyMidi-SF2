@@ -76,7 +76,10 @@ const LocalProjects=(()=>{
     }finally{job.end();}
   }
   async function openRaw(raw,{title,work,quiet=false,allowed=()=>true}={}){
-    const p=Project.parse(raw,title),origin=s.last;
+    return openParsed(Project.parse(raw,title),raw.fx,{work,quiet,allowed});
+  }
+  async function openParsed(p,fx,{work,quiet=false,allowed=()=>true}={}){
+    const origin=s.last;
     const refs=[...new Set(p.tracks.map(t=>t.fontId).filter(k=>k?.startsWith('sf-') && !audio.banks.has(k)))];
     const notes=[];
     for(const key of refs){
@@ -88,7 +91,7 @@ const LocalProjects=(()=>{
       catch(err){notes.push(message(err));}
     }
     if(s.recording || !allowed() || origin!==s.last)return false;
-    loadProject(p,raw.fx,notes,{work});
+    loadProject(p,fx,notes,{work});
     if(quiet){savedDraft=true;clearTimeout(draftTimer);}
     return true;
   }
@@ -270,5 +273,5 @@ const LocalProjects=(()=>{
       filter.oninput=render;render();
     }catch(err){if(current())info.textContent=message(err);}
   }
-  return {db,available:!!factory,draft,recover,openRaw,save,saveDialog,open,remember,loadBank};
+  return {db,available:!!factory,draft,recover,openRaw,openParsed,save,saveDialog,open,remember,loadBank};
 })();

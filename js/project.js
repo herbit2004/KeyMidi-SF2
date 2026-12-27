@@ -247,9 +247,26 @@ const Project = (() => {
     links.sync(p);
     return p;
   }
+  // The legacy played flag belongs on every saved note, including unused
+  // takes and edited SMF 2 sequences. Prepare only those paths, so a save
+  // no longer runs a JS replacer for every field of every event and point.
+  const resetPlayed=n=>({...n,played:false});
+  function forSave(p){
+    const tracks=p.tracks.map(t=>{
+      const copy={...t,notes:t.notes.map(resetPlayed)};
+      if(t.takes?.length)copy.takes=t.takes.map(take=>({...take,
+        versions:take.versions.map(v=>({...v,notes:v.notes.map(resetPlayed)}))}));
+      return copy;
+    });
+    const result={...p,tracks},sequence=p.smf?.sequence;
+    if(sequence?.edits?.length){
+      const edits=sequence.edits.map(e=>({...e,project:forSave(e.project)}));
+      result.smf={...p.smf,sequence:{...sequence,edits}};
+    }
+    return result;
+  }
   function json(p,font,fx,indent=2) {
-    return JSON.stringify({...p,font,fx,timestamp:new Date().toISOString()},
-      (key,val)=>key==='notes'?val.map(n=>({...n,played:false})):val,indent);
+    return JSON.stringify(forSave({...p,font,fx,timestamp:new Date().toISOString()}),null,indent);
   }
   const unit=p=>4/p.denominator;
   const bar=p=>(p.beatsPerMeasure||4)*unit(p);

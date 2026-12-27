@@ -128,6 +128,7 @@ const Catalog=(()=>{
   }
   async function load(id){
     if(s.recording)return toast('请先结束录制');
+    if(typeof DocumentIO!=='undefined')DocumentIO.cancel();
     endStartup();
     const ticket=++pending,previous=s.last;
     const safe=()=>ticket===pending && s.last===previous && !s.recording;
@@ -483,6 +484,6 @@ const Catalog=(()=>{
   $('catalog').title=label;$('catalog').setAttribute('aria-label',label);
   $('catalog').onclick=open;
   return {label,open,load,boot,resume,toggleResume,hasOriginalTitle,ownsLabel,surprise:()=>load(null),
-    queuePlay,cancelPlay,get loading(){return !!loading();},get queued(){return !!loading() && startup.play;}};
+    interrupt:()=>{pending++;endStartup();},queuePlay,cancelPlay,get loading(){return !!loading();},get queued(){return !!loading() && startup.play;}};
 })();
 Catalog.boot().catch(err=>toast('载入工程失败 · '+err.message));

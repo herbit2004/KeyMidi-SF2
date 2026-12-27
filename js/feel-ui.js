@@ -284,10 +284,11 @@ const FeelUI=(()=>{
     $('feelImport').onclick=()=>file.click();
     file.onchange=async()=>{
       const chosen=file.files[0];file.value='';if(!chosen)return;
-      const seq=++request;ui.flush();
+      const seq=++request;ui.flush();DocumentIO.cancel();
       try{
         const data=/\.json$/i.test(chosen.name)?{template:Feel.parse(JSON.parse(await chosen.text()))}:
-          {p:Midi.read(await chosen.arrayBuffer(),chosen.name.replace(/\.[^.]+$/,'')).project};
+          await DocumentIO.read(chosen,({project})=>({p:project}));
+        if(!data)return;
         if(!ui.root.isConnected || seq!==request || !dialog.open)return;
         imported=data;
         const first=data.p?.tracks.findIndex(t=>t.notes.length);

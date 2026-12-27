@@ -875,7 +875,9 @@ function loadProject(project,fx=null,notes=[],documentRef={}){
 }
 async function importFile(file,opts=null){
   if(!file || s.recording)return;
-  const ext=file.name.split('.').pop().toLowerCase(), title=file.name.replace(/\.[^.]*$/,'');
+  DocumentIO.cancel();
+  Catalog.interrupt();
+  const ext=file.name.split('.').pop().toLowerCase();
   try{
     if(ReferenceAudio.supported(file.name)){
       return await ReferenceTrack.importFile(file);
@@ -883,19 +885,17 @@ async function importFile(file,opts=null){
       return await importBanks([file],opts);
     }else if(ext==='zip'){
       await Portable.importZip(file);
-    }else if(['xml','musicxml','mxl'].includes(ext)){
-      const {project,warnings}=await MusicXML.open(file,title);
-      if(s.recording)return;
-      loadProject(project,null,warnings);
-      ScoreEditor.show(true);
-    }else if(ext==='json'){
-      if(/\.kmsync\.json$/i.test(file.name))return await SyncUI.importFile(file);
-      const raw=JSON.parse(await file.text());
-      await LocalProjects.openRaw(raw,{title});
-    }else if(['mid','midi','midi2'].includes(ext)){
-      const {project,warnings,source}=(ext==='midi2'?Midi2:Midi).read(await file.arrayBuffer(),title);
-      if(project.smf?.sequence)return ExchangePlus.sequences(project,warnings,true);
-      loadProject(project,null,warnings,MidiCheck.remember({},source,warnings));
+    }else if(/\.kmsync\.json$/i.test(file.name)){
+      return await SyncUI.importFile(file);
+    }else if(['xml','musicxml','mxl','json','mid','midi','midi2'].includes(ext)){
+      return await DocumentIO.read(file,({project,fx,warnings,source},allowed)=>{
+        if(ext==='json')return LocalProjects.openParsed(project,fx,{allowed});
+        if(['xml','musicxml','mxl'].includes(ext)){
+          loadProject(project,null,warnings);
+          ScoreEditor.show(true);
+        }else if(project.smf?.sequence)return ExchangePlus.sequences(project,warnings,true);
+        else loadProject(project,null,warnings,MidiCheck.remember({},source,warnings));
+      });
     }else throw Error('请选择音色、参考音频、JSON、MIDI、MusicXML 或工程 ZIP');
   }catch(err){
     const message='导入失败 · '+err.message;
@@ -1345,6 +1345,7 @@ document.addEventListener('keydown',e=>{
   const code=e.code;
   if(Arrangement.key(e,command)){e.preventDefault();return;}
   if(roll.down && code==='Escape'){roll.cancel();return;}
+  if(code==='Escape'&&DocumentIO.cancel()){e.preventDefault();return;}
   if(roll.down && (command || code.startsWith('Arrow') || ['Delete','Enter','Home'].includes(code)))return;
   if(Shortcuts.handle(e) || command)return;
   if(code==='Escape'){

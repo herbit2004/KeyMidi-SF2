@@ -99,8 +99,11 @@ class Session {
     if(this.running && this.cycling!==this.loop)this.replan(this.beat);
     this.change('transport');
   }
-  indexTrack(t){
-    const notes=t.notes.slice().sort((a,b)=>a.startTime-b.startTime);
+  indexTrack(t,ordered=false){
+    // Keep a separate array even on sorted imports. A recording can append
+    // to the source while its block index still covers the old prefix.
+    const notes=t.notes.slice();
+    if(!ordered)notes.sort((a,b)=>a.startTime-b.startTime);
     const idx=Project.events.intervals(notes);
     idx.original=t.notes;
     this.timeline.set(t,idx);
@@ -136,6 +139,10 @@ class Session {
     this.refreshTracks();
     this.audio.syncMix?.(this.p.tracks,this.p.folders||[]);
     this.timing=Project.clock(this.p);
+    // An old playback clock closes over its source document. A stopped
+    // session must not retain that entire graph after load or undo. While
+    // running, keep the old map until replan has read the current beat.
+    if(!this.running){this.map=this.timing;this.practiceClock=null;}
     this.automation=Project.events.compile(this.p);
     // Keep local-only gain and part hints off the editable channel lanes.
     this.filePlayback=this.p.smf?.sysex?.length?
@@ -146,11 +153,14 @@ class Session {
     this.owners=new Map();
     this.timeline=new Map();
     for(const t of this.p.tracks){
+      let previous=-Infinity,ordered=true;
       for(const n of t.notes){
         this.owners.set(n,t);
         this.length=Math.max(this.length,n.endTime);
+        if(n.startTime<previous)ordered=false;
+        previous=n.startTime;
       }
-      if(t.notes.length>=384)this.indexTrack(t);
+      if(t.notes.length>=384)this.indexTrack(t,ordered);
     }
     if(!this.length && this.p.meta)for(const e of this.p.meta)if(e.type===5)this.length=Math.max(this.length,e.beat+1);
     for (const n of this.selected) if (!this.owners.get(n)?.visible) this.selected.delete(n);
@@ -186,7 +196,7 @@ class Session {
     }
     if(!velocityOnly)this.refresh();
     const now=performance.now(), snap=this.snapshot();
-    if(snap.data===this.last.data && snap.midiFile?.data===this.last.midiFile?.data && snap.documentRef===this.last.documentRef){
+    if(snap.documentRef===this.last.documentRef && snap.data===this.last.data && snap.midiFile?.data===this.last.midiFile?.data){
       this.last.active=this.active;
       this.change(velocityOnly?'selection':'track');
       return;

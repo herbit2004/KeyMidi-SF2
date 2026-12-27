@@ -55,10 +55,9 @@ const MidiRegions=(()=>{
     const doc=s.p,serial=++generation;
     try{
       if(!/\.(?:mid|midi2?)$/i.test(file.name))throw Error('请选择一个 MIDI 文件');
-      const raw=await file.arrayBuffer();
-      if(doc!==s.p||serial!==generation||s.recording)return;
-      const {project,warnings}=(/\.midi2$/i.test(file.name)?Midi2:Midi).read(raw,file.name.replace(/\.(?:mid|midi2?)$/i,''));
-      mergeDialog(project,file.name,warnings);
+      await DocumentIO.read(file,({project,warnings})=>{
+        if(doc===s.p&&serial===generation)mergeDialog(project,file.name,warnings);
+      });
     }catch(err){toast(tr('合并失败 · ','Merge failed · ')+I18n.t(err.message));}
   }
   $('mergeFile').onchange=e=>{open(e.target.files[0]);e.target.value='';};

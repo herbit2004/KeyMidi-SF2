@@ -19,7 +19,8 @@ def read(path):
 def inline(match):
     source = read(match.group(1).split("?", 1)[0])
     source = re.sub(r"(?m)^//# sourceMappingURL=.+$", "", source)
-    return "<script>\n" + source.replace("</script", r"<\/script") + "\n</script>"
+    path = escape(match.group(1).split("?", 1)[0])
+    return f'<script data-km-source="{path}">\n' + source.replace("</script", r"<\/script") + "\n</script>"
 
 
 def build():

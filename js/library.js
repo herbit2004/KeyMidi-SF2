@@ -20,13 +20,16 @@ function switchBank(font){
   audio.font=font;
   invalidate('init');
 }
+let fileRequest=0;
 async function importFiles(files,opts){
   if(!files.length||s.recording)return;
   const banks=files.filter(f=>/\.sf[23]$/i.test(f.name));
   const rest=files.filter(f=>!banks.includes(f));
   if(rest.length>1)return toast('一次请打开一个工程，可附带多个 SF2 或 SF3 文件');
+  const request=++fileRequest,base=s.last;
+  if(rest.length){DocumentIO.cancel();Catalog.interrupt();}
   if(banks.length)await importBanks(banks,{...opts,quiet:!!rest.length});
-  if(rest.length)await importFile(rest[0]);
+  if(rest.length&&request===fileRequest&&base===s.last)await importFile(rest[0]);
 }
 async function importBanks(files,opts={}){
   let last,failed=[],linked=0;
