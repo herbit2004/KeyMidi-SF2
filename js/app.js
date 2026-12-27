@@ -595,7 +595,7 @@ function keyColor(el,tracks){
   el.style.setProperty('--ink',luma<132?'#fff':'#15161c');
 }
 function refreshLights(force=false){
-  const live=[...s.live.values()], time=audio.ctx?.currentTime ?? 0;
+  const live=[...s.live.values()].filter(k=>!k.linked), time=audio.ctx?.currentTime ?? 0;
   const heard=s.playing.filter(e=>e.at<=time && e.until>time);
   const liveSet=new Set(live.map(k=>k.pitch)), playSet=new Set(heard.map(e=>e.n.midiNote));
   const light=s.p.tracks.indexOf(s.current)+'|'+s.key+'|'+heard.map(e=>e.at).join()+'|'+live.map(k=>k.pitch+'-'+k.track.patch+(k.held?'*':'')).join()+'/'+heard.map(e=>e.n.midiNote+'-'+e.t.patch).join()+'/'+s.pedals.size;
@@ -1305,7 +1305,7 @@ function clearKeyHint(){
   if(!hoverKey)return;
   hoverKey=null;$('keyHint').hidden=true;
   for(const key of $('keyboard').children)key.classList.remove('related');
-  describeKey([...s.live.values()].at(-1));
+  describeKey([...s.live.values()].findLast(k=>!k.linked));
 }
 window.addEventListener('scroll',clearKeyHint,true);
 window.addEventListener('resize',clearKeyHint);

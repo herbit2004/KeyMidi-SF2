@@ -2,6 +2,7 @@
 
 // Beat positions always refer to quarter notes, even for a non-quarter meter.
 const LinkedData=typeof module!=='undefined'?require('./clip-links'):ClipLinks;
+const VoiceKeys=typeof module!=='undefined'?require('./key-voice'):KeyVoice;
 const PressureData=typeof module!=='undefined'?require('./key-pressure'):KeyPressure;
 const RecordingData=typeof module!=='undefined'?require('./takes'):TakeBank;
 class Session {
@@ -149,6 +150,9 @@ class Session {
       (typeof module!=='undefined'?require('./file-playback'):FilePlayback).compile(this.p,this.automation.lanes,this.folderMix):null;
     this.playbackLanes=this.filePlayback?.lanes||this.automation.lanes;
     this.pressureState=PressureData.capture(this.p,this.automation);
+    this.keyParts=this.keyPlan();
+    VoiceKeys.illustrate(this.keyParts,this.automation.lanes,this.timing);
+    this.soundingKeys=null;
     this.length=this.automation.end;
     this.owners=new Map();
     this.timeline=new Map();
@@ -168,6 +172,12 @@ class Session {
     }
     for (const n of this.selected) if (!this.owners.get(n)?.visible) this.selected.delete(n);
     this.limitSelection();
+  }
+  keyPlan(accept){
+    return VoiceKeys.build(this.p,this.playbackLanes,this.pressureState?.pairs,accept||((n,t)=>this.audible(t)));
+  }
+  voiceExpression(lane,n,part,from,end,seconds,stream=false){
+    return VoiceKeys.expression(lane?.expression(from,end,seconds,n,false,stream),n,part,seconds,end);
   }
   visibleNotes(t,from,to){
     const idx=this.timeline.get(t);
@@ -512,7 +522,10 @@ class Session {
   applyControl(t,e,recorded){
     if(!this.controls.has(t))this.controls.set(t,Project.events.state());
     const state=Project.events.apply(this.controls.get(t),e);
-    if(e.type==='cc'&&e.number===121&&this.damped(t))state.cc[64]=127;
+    if(e.type==='cc'&&e.number===121){
+      delete state.previousKey;
+      if(this.damped(t))state.cc[64]=127;
+    }
     this.audio.control?.(t,state,e);
     if(this.traceControl)this.traceControl(t,state,this.audio.ctx?.currentTime??0);
     if(e.type==='cc'){
@@ -574,11 +587,12 @@ class Session {
   // Editor clicks follow the same channel and same-tick patch as playback.
   // They never send a note to a physical output or start a recording.
   preview(t,n,duration,when){
-    const lane=this.playbackLanes.get(t);
-    if(lane&&(n.expression||n.midi2?.attributeType===3)){
+    const lane=this.playbackLanes.get(t),part=this.keyParts?.get(n);
+    if(lane&&(n.expression||n.midi2||part)){
       // A short editor preview follows the note's own attack, including
       // its zero-time points. Do not advance a long envelope during a click.
-      const env=lane.expression(n.startTime,n.startTime+1e-9,b=>b,n);
+      const env=VoiceKeys.expression(lane.expression(n.startTime,n.startTime+1e-9,b=>b,n),n,part,
+        this.timing.seconds,n.startTime+1e-9)||{initial:lane.at(n.startTime,n.onOrder),changes:[]};
       const program=this.resolve(t,env.initial,Project.pitch(t,n.midiNote));
       return this.audio.play(t,n.midiNote,n.velocity,when,duration,false,null,env,program);
     }
@@ -632,10 +646,12 @@ class Session {
       }
     }
     const start=this.recordBeat;
-    const off=this.audio.play(track,pitch,velocity,undefined,undefined,false,regions,
-      state?{initial:state,changes:[]}:undefined,program);
+    const gesture=VoiceKeys.attack(track,state,pitch,velocity,this.live,this.audio.ctx?.currentTime??0);
+    if(gesture.source)this.traceVoice?.('off',gesture.source,this.audio.ctx.currentTime);
+    const off=gesture.off||this.audio.play(track,pitch,velocity,undefined,undefined,false,regions,gesture.env,program);
     this.output?.liveOn(id,track,pitch,velocity,this.program(track,state),layered?this.layerTargets():undefined,state);
     const k={track,pitch,soundingPitch:Project.pitch(track,pitch),program,velocity,off,held:false};
+    if(gesture.glide)k.glide=gesture.glide;
     this.live.set(id,k);
     this.traceVoice?.('on',k,this.audio.ctx.currentTime);
     this.recordTools?.voice('on',k);
@@ -702,6 +718,8 @@ class Session {
     }
     const k=this.live.get(id);
     if(!k)return;
+    const state=this.controls.get(k.track);
+    if(state?.cc[88]!=null)delete state.cc[88];
     this.recordTools?.voice('up',k,velocity);
     if(k.record){
       this.extendTake(k);
@@ -741,6 +759,9 @@ class Session {
   }
   allOff(){
     this.recordTools?.cancelHeld();
+    for(const state of this.controls.values()){
+      delete state.previousKey;delete state.cc[84];delete state.cc[88];
+    }
     for(const source of [...this.pedals])this.sustain(source,false);
     for(const t of [...this.sostenuto])if(this.sostenuto.has(t))this.control(t,{type:'cc',number:66,value:0});
     this.layerKeys.clear();
@@ -791,6 +812,7 @@ class Session {
       if(!idx || idx.original!==t.notes || idx.items.length!==t.notes.length)idx=this.indexTrack(t);
       this.queues.push({t,idx,cursor:0});
     }
+    if(this.keyParts)this.keyParts=this.keyPlan((n,t)=>this.audible(t)&&!this.capture?.armed.has(t)&&!this.practice?.skip(n));
     this.reference?.plan();
     this.output?.prepare(this);
     this.externalClock?.prepare(start);
@@ -809,6 +831,7 @@ class Session {
   }
   resetPass(pass,beat){
     this.due=[];
+    this.soundingKeys=null;
     for(const q of this.queues){
       q.cursor=q.idx.first(beat);
       // Carry only notes still held across the seek / loop boundary. Exact
@@ -824,15 +847,26 @@ class Session {
   trigger(n,t,base,now,resume=false){
     if(n.velocity<=0 || n.muted || this.practice?.skip(n))return;
     const at=Math.max(now,this.anchorTime,base+this.map.seconds(Math.max(this.beginBeat,n.startTime)));
-    const lane=this.playbackLanes.get(t);
-    const end=Math.min(this.endBeat,lane?.soundingEnd(n)??n.endTime);
+    const part=this.keyParts?.get(n),first=part?.first||part;
+    const end=Math.min(this.endBeat,part?.next?.n.startTime??this.playbackLanes.get(t)?.soundingEnd(n)??n.endTime);
     const until=base+this.map.seconds(end);
     if(at>=until-1e-8)return;
     // Keep the exact seek beat. Subtracting two absolute times can put a
     // resumed note just before a controller change at the cursor.
     const from=Math.max(n.startTime,this.beginBeat,at===this.anchorTime&&Number.isFinite(this.anchorBeat)?this.anchorBeat:this.map.beat(at-base));
     const stream=!!this.audio.advanceAutomation && !this.audio.ctx.startRendering;
-    const expression=lane?.expression(from,end,this.map.seconds,n,false,stream);
+    const display={n,t,at,until,from,soundingPitch:Project.pitch(t,n.midiNote)};
+    // A CC84 continuation moves the original sample without a new attack.
+    // The active key and its colour still change at every destination.
+    let audioEnd=end;
+    if(first?.last){
+      if(this.soundingKeys?.has(first)){this.playing.push(display);return;}
+      n=first.n;t=first.t;
+      audioEnd=Math.min(this.endBeat,first.last.end);
+      if(n!==display.n)resume=true;
+    }
+    const lane=this.playbackLanes.get(t);
+    const expression=this.voiceExpression(lane,n,first,from,audioEnd,this.map.seconds,stream);
     const program=this.resolve(t,expression?.initial,Project.pitch(t,n.midiNote));
     const font=this.audio.bankFor(program,t),patch=font?.index.get(program);
     if(!patch)return;
@@ -841,8 +875,10 @@ class Session {
     // Only a held note crossing a seek, pause or loop needs an offset.
     // Ordinary scheduling jitter must never cut off an instrument's attack.
     const elapsed=resume?Math.max(0,at-base-this.map.seconds(n.startTime)):0;
-    this.audio.play(t,n.midiNote,n.velocity,at,until-at,true,regions,expression,program,elapsed);
-    this.playing.push({n,t,at,until,from,soundingPitch:Project.pitch(t,n.midiNote)});
+    const duration=first?.last?base+this.map.seconds(audioEnd)-at:until-at;
+    this.audio.play(t,n.midiNote,n.velocity,at,duration,true,regions,expression,program,elapsed);
+    if(first?.last)(this.soundingKeys??=new Set()).add(first);
+    this.playing.push(display);
   }
   // Audio is scheduled in absolute seconds. Frames only move the cursor.
   schedule(){

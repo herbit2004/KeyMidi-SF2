@@ -327,6 +327,7 @@ const Waterfall=(()=>{
     if(s.p!==project)clear();
     if(kind==='on'){
       const entry={pitch:k.pitch,t:k.track,velocity:k.velocity,start:time,up:Infinity,end:Infinity,ink:NoteInk.series()};
+      if(k.glide)entry.glide=k.glide;
       NoteInk.observe(entry.ink,s.controls.get(k.track),k.pitch,time,span);
       pressed.set(k,entry);traces.push(entry);
       // Keep short taps even when press and release fall between frames.
@@ -360,6 +361,7 @@ const Waterfall=(()=>{
     s.traceVoice=trace;s.traceControl=control;
     const now=audio.ctx?.currentTime??0;
     for(const k of s.live.values()){
+      if(k.linked)continue;
       trace('on',k,now);
       if(k.held)trace('up',k,now);
     }
@@ -465,7 +467,7 @@ const Waterfall=(()=>{
       }
       return;
     }
-    const profile=outline?e.ink:NoteInk.read(s.automation.lanes.get(e.t),e.n);
+    const profile=outline?NoteInk.live(e.ink,e.glide):NoteInk.read(s.automation.lanes.get(e.t),e.n);
     const first=profile.points[0],clock=travel?.view.clock||s.clock;
     const full=col.size*(outline?1.1:1)*NoteInk.weight(e.velocity);
     // Project the complete musical note, even on a seek into its middle.

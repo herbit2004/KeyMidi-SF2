@@ -120,7 +120,7 @@ class NoteStream {
         // silent. In paused preview a sustained note can cross the cursor.
         if(start>=seconds || s.running && start<=0)return;
         const lane=(s.playbackLanes||s.automation.lanes).get(t);
-        const stop=Math.min(end,lane?.soundingEnd(n)??n.endTime);
+        const stop=Math.min(end,s.keyParts?.get(n)?.next?.n.startTime??lane?.soundingEnd(n)??n.endTime);
         const from=Math.max(first,n.startTime);
         if(stop<=from || stop<=lo)return;
         const pitch=this.project.pitch(t,n.midiNote);

@@ -311,7 +311,7 @@ class PianoRoll {
         c.fillText(Project.noteName(pitch),g-keys*.5,y+row*.5,keys-2);
       }else{c.fillStyle=tone.body;c.fillRect(0,y,4,row);}
     };
-    for(const {track,pitch} of s.live.values())key(track,pitch);
+    for(const {track,pitch,linked} of s.live.values())if(!linked)key(track,pitch);
     if(this.playNotes)for(const n of this.playNotes){
       const t=s.owners.get(n);
       if(t?.visible)key(t,n.midiNote);
@@ -656,13 +656,17 @@ class PianoRoll {
   info(n,beat=n.startTime){
     const label=Project.noteName(n.midiNote)+'  ·  '+(+n.startTime.toFixed(3))+' → '+(+n.endTime.toFixed(3))+' 拍  ·  力度 '+n.velocity;
     const lane=this.s.automation.lanes.get(this.s.owners.get(n));
-    if(!NoteInk.active(lane,n))return label;
+    const part=this.s.keyParts?.get(n);
+    if(!NoteInk.active(lane,n)&&n.midi2?.velocity==null)return label;
     const at=bound(beat,n.startTime,n.endTime-1e-9);
     const state=NoteInk.at(lane,n,at),details=n.expression?['MPE']:[];
     const point=NoteInk.capture(state,n.midiNote,at,Lanes.active);
+    if(part?.from!=null)details.push((part.source!=null?'CC84 ':'CC65 ')+Project.noteName(part.from)+' → '+Project.noteName(n.midiNote)+' '+Math.round(part.time*1000)+' ms');
+    if(n.midi2?.velocity!=null)details.push('16 bit '+MPE.velocity(n));
+    else if(part?.low!=null)details.push('14 bit '+(n.velocity*128+part.low));
     if(point.bend)details.push('PB '+(point.bend>0?'+':'')+Math.round(point.bend*100)+'¢');
     const chosen=this.lane && Lanes.active.type==='cc'?Lanes.active.number:null;
-    for(const id of new Set([chosen,7,11]))if(id!=null && state.cc[id]!=null)details.push('CC'+id+' '+(+state.cc[id].toFixed(2)));
+    for(const id of new Set([chosen,7,11]))if(id!=null && id!==84 && id!==88 && state.cc[id]!=null)details.push('CC'+id+' '+(+state.cc[id].toFixed(2)));
     if(this.lane && ['pressure','poly'].includes(Lanes.active.type) && point.value!=null)details.push('AT '+(+point.value.toFixed(2)));
     return details.length?[I18n.t(label),...details].join(' · '):label;
   }

@@ -105,6 +105,51 @@ function brushMotion(ctx,filter,amp,at,duration,elapsed){
   return hand;
 }
 
+// A pitch slide runs on the audio clock in cents. For long samples and
+// offline loop release, integrate the actual ramp rather than pretending
+// its final pitch applied to the entire note. Times are relative to attack.
+function keySlide(segments){
+  if(!segments?.length)return;
+  const targetAt=(s,t)=>t>=s.b?s.target:s.initial+(s.target-s.initial)*(t-s.a)/(s.b-s.a);
+  const ratio=v=>2**(v/1200);
+  function startIndex(t){
+    let lo=0,hi=segments.length;
+    while(lo<hi){
+      const mid=(lo+hi)>>1;
+      if(segments[mid].a<=t)lo=mid+1;else hi=mid;
+    }
+    return lo-1;
+  }
+  function cents(t){
+    const i=startIndex(t);
+    return i<0?0:targetAt(segments[i],t);
+  }
+  function distance(from,to){
+    let result=0;
+    for(let i=startIndex(from);from<to;i++){
+      const s=segments[i],end=Math.min(to,segments[i+1]?.a??Infinity);
+      if(!s){result+=end-from;from=end;continue;}
+      if(from<s.b){
+        const right=Math.min(s.b,end),leftPitch=targetAt(s,from);
+        const logStep=(targetAt(s,right)-leftPitch)*Math.LN2/1200;
+        result+=(right-from)*ratio(leftPitch)*(logStep?Math.expm1(logStep)/logStep:1);
+        from=right;
+      }
+      result+=(end-from)*ratio(s.target);from=end;
+    }
+    return result;
+  }
+  function schedule(param,at,elapsed){
+    param.setValueAtTime(cents(elapsed),at);
+    for(let i=Math.max(0,startIndex(elapsed));i<segments.length;i++){
+      const s=segments[i],a=Math.max(elapsed,s.a),b=Math.min(s.b,segments[i+1]?.a??Infinity);
+      if(a>elapsed)param.setValueAtTime(targetAt(s,a),at+(a-elapsed));
+      if(b>a)param.linearRampToValueAtTime(targetAt(s,b),at+(b-elapsed));
+    }
+  }
+  return {schedule,distance,rate:t=>ratio(cents(t))};
+}
+
 // A voice has a dedicated expression gain. This lets a held note follow
 // pressure, pitch, dynamic sends and CCs without rewriting its volume envelope.
 function expressiveVoice(ctx,src,pan,filter,region,getReturn,mod,settings){
@@ -168,9 +213,10 @@ function expressiveVoice(ctx,src,pan,filter,region,getReturn,mod,settings){
     for(let i=0;i<(bends?.length||0);i++){
       const [from,r]=bends[i];
       if(from>=time)break;
-      pos+=(Math.min(time,bends[i+1]?.[0]??time)-from)*r;
+      const end=Math.min(time,bends[i+1]?.[0]??time);
+      pos+=r*(settings.slide?settings.slide.distance(from-at+settings.elapsed,end-at+settings.elapsed):end-from);
     }
-    return {pos,rate:lastRate};
+    return {pos,rate:lastRate*(settings.slide?.rate(time-at+settings.elapsed)??1)};
   }
   const controls=expression?.timeline?.((state,offset)=>update(state,at+offset));
   const advance=master&&controls?(now,until)=>{controls(now,until);master(now,until);}:master||controls;
@@ -585,11 +631,11 @@ class Sampler {
         nextHits.set(v.group,Math.min(v.at,nextHits.get(v.group)??Infinity));
       }
     }
-    const layers=[];
+    const layers=[],slide=keySlide(expression?.slides),strength=expression?.velocity??velocity;
     for (const base of regions) {
       if(swirl && base!==swirl)continue;
       const key=base.fixedKey>=0?base.fixedKey:pitch;
-      const vel=base.fixedVel>=0?base.fixedVel:velocity;
+      const vel=base.fixedVel>=0?base.fixedVel:strength;
       const raw=pitch-(track.transpose||0);
       // Derive only pitch from the right-hand zone, whichever side
       // appears first in the file. Each keeps its own pan, filter, gain
@@ -598,7 +644,7 @@ class Sampler {
       if(pair && !pair.r){
         const b=pair.base;
         pair.key=b.fixedKey>=0?b.fixedKey:pitch;
-        pair.vel=b.fixedVel>=0?b.fixedVel:velocity;
+        pair.vel=b.fixedVel>=0?b.fixedVel:strength;
         pair.values=SFMod.evaluate(b,expression?.initial,pair.key,pair.vel,raw);
         pair.r=SFMod.prepare(b,pair.values);
       }
@@ -643,7 +689,7 @@ class Sampler {
       // Resume from the current sample loop and envelope stage. The
       // cursor's tuning approximates any earlier bends without replaying
       // unbounded automation. A finished one-shot stays silent.
-      const offset=elapsed>0?loopOffset(src,elapsed*tunedRate(src.playbackRate.value,linked?.values||values,expression?.initial)):0;
+      const offset=elapsed>0?loopOffset(src,(slide?slide.distance(0,elapsed):elapsed)*tunedRate(src.playbackRate.value,linked?.values||values,expression?.initial)):0;
       if(offset>=src.buffer.duration)continue;
       if(this.voices.size>=144){
         // Reserve a slot at the attack, not at the lookahead callback.
@@ -670,6 +716,18 @@ class Sampler {
         node=node.connect(filter);
       }
       const mod=modulation(c,src,filter,r,key,at,SFMod.rules(base).some(m=>m.dest===13),elapsed,linked);
+      let pitchControl;
+      function controller(){
+        if(tuning.modPitch && c.createConstantSource && !pitchControl){
+          pitchControl=c.createConstantSource();
+          pitchControl.connect(src.detune);pitchControl.start(Math.max(at,c.currentTime));
+        }
+        return pitchControl?.offset||src.detune;
+      }
+      if(slide){
+        // Preserve an independent SoundFont modulation envelope on detune.
+        slide.schedule(controller(),at,elapsed);
+      }
       const afterSource=node;
       if(mod.tremolo)node=node.connect(mod.tremolo);
       let hand;
@@ -680,7 +738,7 @@ class Sampler {
       pan.pan.value=bound(r.pan,-1,1);
       node.connect(amp).connect(pan);
       const controls=expressiveVoice(c,src,pan,filter,r,cc=>this.midiSend(track,cc),mod,
-        {key,raw,velocity:vel,at,offset,expression,values,base,linked,wet:this.effects});
+        {key,raw,velocity:vel,at,offset,expression,values,base,linked,wet:this.effects,slide,elapsed});
       controls.output.connect(input);
       const peak=bound(r.gain,.000001,2);
       const t0=at-elapsed+seconds(r.delay), t1=t0+seconds(r.attack)+(track.tone?.attack||0)/1000, t2=t1+seconds(r.hold+r.keyHold*(60-key));
@@ -701,7 +759,20 @@ class Sampler {
       src.start(at,offset);
       const voice={track,playback,preset,channel,group:r.group,expression:controls,at,off:Infinity,until:Infinity};
       let timer,releaseSource,exit,releaseLevel,choke=Infinity;
-      const dispose=()=>{clearTimeout(timer);mod.dispose();this.voices.delete(voice);};
+      const dispose=()=>{clearTimeout(timer);pitchControl?.stop();mod.dispose();this.voices.delete(voice);};
+      if(!playback && duration==null){
+        let previous=slide;
+        voice.move=(time,keyDistance,duration)=>{
+          const param=controller(),t=time-at;
+          const current=previous?1200*Math.log2(previous.rate(t)):0,target=keyDistance*100;
+          param.cancelScheduledValues(time);
+          if(duration>0){
+            param.setValueAtTime(current,time);
+            param.linearRampToValueAtTime(target,time+duration);
+          }else param.setValueAtTime(target,time);
+          previous=keySlide([{a:t,b:t+duration,initial:current,target}]);
+        };
+      }
       voice.stop=(time=c.currentTime,cut=false)=>{
         if(cut && time<=c.currentTime)this.voices.delete(voice);
         if(voice.until<=time || (voice.off<=time && !cut) || time>=choke)return;
@@ -728,6 +799,7 @@ class Sampler {
         // the pending kit hit's short fade rather than chopping a long tail.
         if(!cut && choke<voice.until)g.setTargetAtTime(0,choke,.0015);
         hand?.stop(voice.until);
+        pitchControl?.stop(voice.until);
         if(releaseSource){
           releaseSource.stop(voice.until);
           if(voice.until<exit)src.stop(voice.until);
@@ -766,7 +838,16 @@ class Sampler {
       if(hit!=null && hit<voice.until)voice.stop(hit,true);
     }
     if(layers.length)this.onSound?.();
-    return () => layers.forEach(v=>v.stop());
+    const release=()=>layers.forEach(v=>v.stop());
+    if(!playback && duration==null)release.move=(key,duration)=>{
+      const time=c.currentTime;
+      let moved=false;
+      for(const v of layers)if(this.voices.has(v)&&v.off>time){
+        v.move(time,key+(track.transpose||0)-pitch,duration);moved=true;
+      }
+      return moved;
+    };
+    return release;
   }
   silence(onlyPlayback=false) {
     for (const v of this.voices) if (!onlyPlayback || v.playback) v.stop(this.ctx.currentTime,true);

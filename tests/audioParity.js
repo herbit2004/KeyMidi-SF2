@@ -71,6 +71,13 @@ window.workflow=async report=>{
     }
     await compare('SMF '+fmt+' · +7 / −5',q,2);
   }
+  {
+    const p=Project.create();p.bpm=120;
+    const t=p.tracks[0];t.patch='0:0';
+    t.notes=[note(60,0,1.25),note(64,0,2),note(72,1,2)];
+    t.events=[cc(0,5,75),cc(0,88,117),cc(.75,84,60),bend(1.5,-3200)];
+    await compare('CC84 + CC88 · two sounding keys, one slide',p,2);
+  }
   for(const held of [false,true]){
     const p=Project.create();p.bpm=120;
     const t=p.tracks[0];t.patch='0:48';t.tone={release:18};

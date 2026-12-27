@@ -71,6 +71,8 @@ const Bounce=(()=>{
     if(!(end>start))throw Error('此范围没有音符');
     // Bucket notes once. Filtering one combined array for every stem was
     // quadratic in the number of tracks when importing a large orchestra.
+    const keyParts=session.keyParts&&session.keyPlan((n,t)=>session.audible(t)&&
+      (mode!=='current'||t===session.current)&&(scope!=='selection'||session.selected.has(n)));
     const stems=mode==='stems',title=clean(p.title),tracks=[],missing=[],mix=[],jobs=[];
     let first=start;
     for(const [index,t] of all.entries()){
@@ -104,7 +106,7 @@ const Bounce=(()=>{
     if(!stems)jobs.push({name:title,rows:mix});
     for(const {rows} of jobs)rows.sort((a,b)=>a.n.startTime-b.n.startTime);
     const name=fileName(title,stems);
-    return {clock,crop,frames,start,end,rate,bits,mono,normalize,fx,jobs,missing,offset,name,
+    return {clock,keyParts,voiceExpression:session.voiceExpression,crop,frames,start,end,rate,bits,mono,normalize,fx,jobs,missing,offset,name,
       ...layout(jobs,frames,wavSize,stems),
       folders:p.folders?.map(g=>({...g}))||[],tracks,
       output,mode,seconds:output/rate,title,session,automation:session.automation,playbackLanes:session.playbackLanes,
@@ -128,10 +130,12 @@ const Bounce=(()=>{
         const at=Math.max(0,seconds(n.startTime)-p.offset);
         if(at>=until)break;
         cursor++;
+        const part=p.keyParts?.get(n);
+        if(part?.first)continue;
         const lane=(p.playbackLanes||p.automation.lanes).get(t);
-        const release=Math.min(p.end,lane?.soundingEnd(n)??n.endTime),len=seconds(release)-p.offset-at;
+        const release=Math.min(p.end,part?.last?.end??lane?.soundingEnd(n)??n.endTime),len=seconds(release)-p.offset-at;
         if(len<=0)continue;
-        const expr=lane?.expression(n.startTime,release,seconds,n);
+        const expr=p.voiceExpression(lane,n,part,n.startTime,release,seconds);
         const program=p.session.resolve(t,expr?.initial,Project.pitch(t,n.midiNote));
         const file=engine.bankFor(program,t),preset=file?.index.get(program);
         const matches=preset && file.match(preset,Project.pitch(t,n.midiNote),n.velocity);

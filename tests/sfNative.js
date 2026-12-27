@@ -97,6 +97,17 @@ else{
     report('Stereo · '+wave.length+' frames · Δ '+error.toExponential(2)+' · '+Math.round(first)+' → '+Math.round(last)+' Hz');
     const loop=new SoundFont(nativeFixture({zones:[{gen:[[38,-1200],[54,3]]}]}));
     const held=(await render(loop)).getChannelData(0);
+    const glide=KeyVoice.expression(null,{velocity:127},{n:{midiNote:60,startTime:0},from:48,time:.32},b=>b,.5);
+    const sliding=(await render(loop,glide)).getChannelData(0);
+    const early=crossings(sliding,.02,.1),late=crossings(sliding,.36,.46);
+    assert(early>=100&&early<=130&&Math.abs(late-200)<11,'Glide frequency '+early+' → '+late);
+    const strength=async low=>{
+      const env=KeyVoice.expression(null,{velocity:37},{low},t=>t,.5);
+      return peak((await render(loop,env,.5,37)).getChannelData(0),.08,.25);
+    };
+    const ratio=(await strength(127))/(await strength(0));
+    assert(ratio>1.03&&ratio<1.09,'CC88 velocity ratio '+ratio);
+    report('Portamento · '+Math.round(early)+' → '+Math.round(late)+' Hz · CC88 ×'+ratio.toFixed(4));
     const cut=(await render(loop,{initial:Project.events.state(),changes:[],cut:.375})).getChannelData(0);
     assert(peak(held,.43,.49)>.03 && peak(held,.505,.52)>.01 && peak(held,.57,.63)<1e-5,'松键播放尾段');
     assert(peak(cut,.27,.36)>.03 && peak(cut,.4,.6)<1e-5,'提前切音改变了之前的循环');

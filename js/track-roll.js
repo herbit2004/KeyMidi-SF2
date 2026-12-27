@@ -181,7 +181,7 @@ class TrackRoll {
       if(!sounding.has(t))sounding.set(t,new Set());
       sounding.get(t).add(pitch);
     };
-    if(!r.baking)for(const {track,pitch} of s.live.values())add(track,pitch);
+    if(!r.baking)for(const {track,pitch,linked} of s.live.values())if(!linked)add(track,pitch);
     for(const {t,n} of s.playing)if(r.playNotes?.has(n))add(t,n.midiNote);
     for(const p of this.rows){
       if(!p.visible)continue;

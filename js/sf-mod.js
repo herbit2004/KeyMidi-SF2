@@ -61,7 +61,10 @@ const SFMod=(()=>{
       if(paired(s.cc,index)){value=value*128+s.cc[index+32];max=16383;}
     }
     else switch(index){
-      case 2:value=velocity;break;
+      case 2:
+        if(typeof velocity==='object'){value=velocity.value;max=velocity.max;}
+        else value=velocity;
+        break;
       case 3:value=key;break;
       case 10:value=s.poly[raw]||0;break;
       case 13:value=s.pressure;break;

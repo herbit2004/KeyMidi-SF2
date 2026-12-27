@@ -71,6 +71,26 @@ const NoteInk=(()=>{
     for(const c of x.changes)if(c.offset<=1e-10)E.apply(x.initial,c.event);
     return x.initial;
   }
+  function slideProfile(row,slide,start,end){
+    if(!slide)return row;
+    const {clock,cents,time}=slide,at=clock.seconds(start);
+    const dt=Math.min(time,clock.seconds(end)-at);
+    if(!(dt>0))return row;
+    // Sample only the glide, preserving controller events elsewhere.
+    // Fixed musical coordinates avoid shape changes at viewport edges.
+    const points=row.points;row.points=[];
+    let index=0;
+    const put=(p,beat)=>append(row,{...p,beat,bend:p.bend+cents*.01*clamp(1-(clock.seconds(beat)-at)/time)});
+    for(let i=0;i<=16;i++){
+      const beat=!i?start:Math.min(end,clock.beat(at+dt*i/16));
+      while(index<points.length&&points[index].beat<=beat){
+        const p=points[index++];put(p,p.beat);
+      }
+      if(index)put(points[index-1],beat);
+    }
+    for(;index<points.length;index++)append(row,points[index]);
+    return row;
+  }
   function read(lane,n,focus){
     if(!active(lane,n))return plain;
     const prior=cache.get(n);
@@ -90,7 +110,7 @@ const NoteInk=(()=>{
         E.apply(st,x.event);
         if((i+1)%stride===0||i===changes.length-1)append(row,capture(st,k,start+x.offset,focus));
       }
-      return row;
+      return slideProfile(row,lane.slides?.get(n),start,end);
     }
     // At the exact attack both sides of a controller tie project to one
     // pixel. Read through the tick, exactly as for a seek into that note.
@@ -111,11 +131,21 @@ const NoteInk=(()=>{
       if(e.type==='program' || e.type==='poly' && e.number!==k)continue;
       append(row,capture(st,k,e.beat,focus));
     }
-    return row;
+    return slideProfile(row,lane.slides?.get(n),start,end);
   }
   // A live trace has its own audio-clock coordinates and no project state.
   // Only append changes. Coalesce controller bursts below one display pixel.
+  const wallClock={seconds:identity,beat:identity};
+  function live(row,glide){
+    if(!glide)return row;
+    if(row.rendered)return row.rendered;
+    const start=row.points[0].beat,end=glide.at+glide.time;
+    if(end<=start)return row;
+    const time=end-start,cents=glide.cents*time/glide.time;
+    return row.rendered=slideProfile({...row},{time,cents,clock:wallClock},start,end);
+  }
   function observe(row,st,k,now,window){
+    if(row.rendered)row.rendered=null;
     const last=row.points.at(-1);
     const point=capture(st||neutral,k,now);
     if(last && row.points.length>1 && now-last.beat<.007)point.beat=last.beat;
@@ -214,6 +244,6 @@ const NoteInk=(()=>{
     }
     c.restore();
   }
-  return {tint,weight,opacity,width,pitch,active,at,capture,series,observe,read,project,path,lines};
+  return {tint,weight,opacity,width,pitch,active,at,capture,series,observe,read,live,project,path,lines};
 })();
 if(typeof module!=='undefined')module.exports=NoteInk;
