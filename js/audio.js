@@ -2,6 +2,7 @@
 
 const bound = (v, min, max) => Math.min(max,Math.max(min,v));
 const seconds = tc => tc <= -32768 ? 0 : 2 ** (bound(tc,-12000,8000)/1200);
+const releaseLength=(track,r)=>bound(track.tone?.release?track.tone.release/1000:seconds(r.release),.018,12);
 
 // Web Audio detune is in cents. This keeps modulation on the audio clock,
 // including when the UI thread is busy or a note is released mid-attack.
@@ -159,11 +160,12 @@ function keySlide(segments){
 function expressiveVoice(ctx,src,pan,filter,region,getReturn,mod,settings){
   const {raw,key,velocity,at,expression,values,base,wet,linked}=settings;
   const gain=ctx.createGain(),rate=src.playbackRate.value;
-  let master;
-  if(expression?.master){
+  let master,masterGain;
+  if(expression?.master||settings.tailGain){
     const level=ctx.createGain();
     pan.connect(level);level.connect(gain);
-    master=expression.master(level.gain,at);
+    masterGain=level.gain;
+    master=expression.master?.(masterGain,at,settings.life);
   }else pan.connect(gain);
   let bankRoom,room,chorus,lastRate=rate,continuation=1;
   // Only offline loop-until-release needs the complete pitch history.
@@ -210,6 +212,7 @@ function expressiveVoice(ctx,src,pan,filter,region,getReturn,mod,settings){
   if(expression?.changes.length){
     const state=Project.events.clone(expression.initial);
     for(const {event,offset} of expression.changes){
+      if(offset>=settings.life)break;
       Project.events.apply(state,event);update(state,at+offset);
     }
   }
@@ -230,7 +233,7 @@ function expressiveVoice(ctx,src,pan,filter,region,getReturn,mod,settings){
     continuation=next.playbackRate.value/lastRate;
     src=next;last.set(src.playbackRate,src.playbackRate.value);mod.retarget(next);
   }
-  return {output:gain,update,position,advance,retarget};
+  return {output:gain,masterGain,update,position,advance,retarget};
 }
 
 // A stacked key often has several regions using the very same operators.
@@ -254,6 +257,10 @@ function followRelease(sampler,track,program,font,layers,start,plan){
   let end=start;
   for(const v of layers)if(v.releaseEnd>end)end=v.releaseEnd;
   if(end<=start)return;
+  const setLevel=plan.masterAt!=null?(value,offset)=>{
+    const time=start+offset;
+    for(const v of layers)if(v.releaseEnd>time+1e-9)v.expression.masterGain?.setTargetAtTime(value,time,.004);
+  }:null;
   const advance=plan.follow(end-start,(state,offset,event)=>{
     const time=start+offset,custom=event?.type==='cc'&&!releaseCC.has(event.number);
     let rules,values;
@@ -263,7 +270,7 @@ function followRelease(sampler,track,program,font,layers,start,plan){
       values=v.expression.update(state,time,false,same?values:null);
       rules=v.releaseRules;
     }
-  });
+  },setLevel);
   if(!advance)return;
   const ctx=sampler.ctx,route=Project.events.channelKey(track),binding=track.fontId,device=track.midiDevice;
   function run(now,until){
@@ -629,7 +636,7 @@ class Sampler {
   advanceAutomation(now,horizon){
     let tails;
     for(const v of this.voices){
-      if(v.expression?.advance && v.off>now)v.expression.advance(now-v.at,Math.min(horizon,v.off)-v.at);
+      if(v.expression?.advance && v.off>now && v.until>now)v.expression.advance(now-v.at,Math.min(horizon,v.off,v.until)-v.at);
       if(v.follow&&v.off<=horizon&&v.releaseEnd>now)(tails??=new Set()).add(v.follow);
     }
     // All layers finish their held events before the shared cursor advances.
@@ -754,8 +761,11 @@ class Sampler {
         for(const v of this.voices){
           if(v.until<=at || v.stolen<=at || v.at>at)continue;
           count++;
-          const rank=v.off<=at?0:v.playback?1:2;
-          if(rank<best){victim=v;best=rank;}
+          // Prefer attenuated releases. After four time constants (~35 dB)
+          // keep FIFO so a stream of nearly finished short tails doesn't
+          // repeatedly displace longer ones. Held and live ranks stay put.
+          const rank=v.off<=at?Math.max(-.5,(v.off-at)/(v.fade||.012)):v.playback?1:2;
+          if(rank<best-1e-9){victim=v;best=rank;}
         }
         if(count>=144){
           victim.stop(at,true);
@@ -792,8 +802,29 @@ class Sampler {
       }
       pan.pan.value=bound(r.pan,-1,1);
       node.connect(amp).connect(pan);
+      const timed=playback&&Number.isFinite(duration),plan=timed&&expression?.release;
+      const custom=(plan||timed&&r.mode!==1)&&(base.imod?.some(m=>m.value)||base.pmod?.some(m=>m.value)||
+        linked?.base.imod?.some(m=>m.value)||linked?.base.pmod?.some(m=>m.value));
+      let spent=Infinity,life=Infinity;
+      // Fixed-rate one-shots can run out long before their nominal release.
+      // Bound automation and slot accounting, never the native source. Keep
+      // a render quantum of headroom for sample alignment and rate rounding.
+      if(timed && r.mode!==1 && (!expression||expression.fixedRate||plan?.fixedRate) &&
+        !custom && !linked && !slide && !r.modPitch && !r.lfoPitch && !r.vibPitch && !values[5] && !values[6]){
+        const rate=tunedRate(src.playbackRate.value,values,expression?.initial);
+        if(r.mode===3){
+          // A live mode-3 loop exits on a timer. Don't predict its slot end.
+          const pos=loopOffset(src,offset+duration*rate);
+          spent=duration+(src.buffer.duration-pos)/rate;
+        }else{
+          spent=(src.buffer.duration-offset)/rate;
+          life=spent+128/c.sampleRate;
+        }
+      }
+      const tailGain=plan?.masterAt!=null && plan.masterAt<Math.min(
+        releaseLength(track,r),spent-duration,(expression.cut??Infinity)-duration);
       const controls=expressiveVoice(c,src,pan,filter,r,cc=>this.midiSend(track,cc),mod,
-        {key,raw,velocity:vel,at,offset,expression,values,base,linked,wet:this.effects,slide,elapsed});
+        {key,raw,velocity:vel,at,offset,expression,values,base,linked,wet:this.effects,slide,elapsed,life,tailGain});
       controls.output.connect(input);
       const peak=bound(r.gain,.000001,2);
       const t0=at-elapsed+seconds(r.delay), t1=t0+seconds(r.attack)+(track.tone?.attack||0)/1000, t2=t1+seconds(r.hold+r.keyHold*(60-key));
@@ -834,7 +865,7 @@ class Sampler {
         if(cut){choke=time;if(voice.releaseEnd)voice.releaseEnd=Math.min(voice.releaseEnd,time);}
         else mod.release(time);
         voice.off=Math.min(voice.off,time);
-        const tail=cut ? .012 : bound(track.tone?.release?track.tone.release/1000:seconds(r.release),.018,12);
+        const tail=cut ? .012 : releaseLength(track,r);
         if(cut && time<=at){
           // A cancelled lookahead attack has no sounding level to hold.
           g.cancelScheduledValues(time);g.setValueAtTime(0,time);
@@ -849,6 +880,7 @@ class Sampler {
           if(!cut)releaseLevel={at:time,peak:value,tau:tail/8};
         }
         g.setTargetAtTime(0,time,tail/8);
+        if(!cut)voice.fade=tail;
         voice.until=Math.min(voice.until,time+tail);
         // An earlier, manual key-up cancels scheduled gain events. Keep
         // the pending kit hit's short fade rather than chopping a long tail.
@@ -886,25 +918,14 @@ class Sampler {
         const cut=expression?.cut??Infinity;
         voice.stop(at+Math.min(duration,cut),cut<=duration+1e-8);
         // An earlier note can still be in its release when CC120 arrives.
-        // Shorten only its gain tail, preserving the scheduled loop exit.
-        if(cut>duration+1e-8 && at+cut<voice.until)g.setTargetAtTime(0,at+cut,.0015);
+        // Preserve the scheduled loop exit but retire its slot after the fade.
+        if(cut>duration+1e-8 && at+cut<voice.until)voice.stop(at+cut,true);
       }
       const hit=nextHits?.get(r.group);
       if(hit!=null && hit<voice.until)voice.stop(hit,true);
-      if(playback && expression?.release && Number.isFinite(duration)){
-        const plan=expression.release,start=at+duration;
-        const custom=base.imod?.some(m=>m.value)||base.pmod?.some(m=>m.value)||
-          linked?.base.imod?.some(m=>m.value)||linked?.base.pmod?.some(m=>m.value);
-        let end=Math.min(voice.until,choke,at+(expression.cut??Infinity));
-        // A one-shot can run out of data long before its nominal envelope
-        // (e.g. short drum hits with multi-second release generators).
-        // Use the buffer limit only for an unmodulated, constant pitch.
-        if(r.mode!==1 && plan.fixedRate && !custom && !linked && !expression.slides &&
-          !r.modPitch && !r.lfoPitch && !r.vibPitch && !values[5] && !values[6]){
-          const rate=tunedRate(src.playbackRate.value,values,expression.initial);
-          const pos=r.mode===3?loopOffset(src,offset+duration*rate):offset+duration*rate;
-          end=Math.min(end,start+(src.buffer.duration-pos)/rate);
-        }
+      voice.until=Math.min(voice.until,at+life);
+      if(plan){
+        const start=at+duration,end=Math.min(voice.until,choke,at+(expression.cut??Infinity),at+spent);
         if(end>start+plan.first+1e-9){
           voice.releaseEnd=end;voice.customCC=custom;
           if(regions.length>1 && !linked && !(base.fixedKey>=0) && !(base.fixedVel>=0)){

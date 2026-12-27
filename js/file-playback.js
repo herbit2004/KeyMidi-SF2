@@ -52,8 +52,8 @@ const FilePlayback=(()=>{
   }
   // Same-tick Note On orders come from the per-port SMF stream. A dragged
   // note whose stamp no longer matches its beat follows all controls there.
-  function through(list,beat,stamp){
-    const rank=E.orderAt(stamp,beat)||Infinity;
+  function through(list,beat,stamp,before=false){
+    const rank=before?-Infinity:E.orderAt(stamp,beat)||Infinity;
     let lo=0,hi=list.length;
     while(lo<hi){
       const i=(lo+hi)>>>1,x=list[i];
@@ -75,36 +75,41 @@ const FilePlayback=(()=>{
     const pg=state.program??+track.patch.split(':')[1];
     return {kit:request.kit,patch:(request.kit?128:bank)+':'+pg};
   }
-  // Each voice gets a cursor into one immutable port-level gain curve.
-  // Late real-time timers chase with a binary search, never replay a burst.
+  // Held and released voices follow the same immutable port curve.
+  // A late callback chases one value instead of replaying a missed ramp.
+  function gainCursor(values,pos,to,seconds,origin,duration,set){
+    const offset=i=>values[i]?.beat<to?seconds(values[i].beat)-origin:Infinity;
+    let next=offset(pos);
+    return (now,until)=>{
+      if(now>=duration-1e-9 || next>=duration)return false;
+      if(next<now){
+        let lo=pos+1,hi=values.length;
+        while(lo<hi){
+          const mid=(lo+hi)>>>1;
+          if(offset(mid)<now)lo=mid+1;else hi=mid;
+        }
+        pos=lo;next=offset(pos);
+        set(values[pos-1].gain,now);
+      }
+      while(next<duration && next<=until){
+        set(values[pos++].gain,next);
+        next=offset(pos);
+      }
+      return next<duration;
+    };
+  }
   function master(values,from,to,seconds,stamp,stream){
     if(!values.length||from>=to)return;
     const first=through(values,from,stamp),initial=values[first-1]?.gain??1;
     if(initial===1&&!(values[first]?.beat<to))return;
     const origin=seconds(from);
-    return (param,at)=>{
+    return (param,at,life=Infinity)=>{
       param.setValueAtTime(initial,at);
       if(!(values[first]?.beat<to))return;
-      let pos=first;
-      const advance=(now,until)=>{
-        if(pos<values.length&&values[pos].beat<to&&seconds(values[pos].beat)-origin<now){
-          let lo=pos+1,hi=values.length;
-          while(lo<hi){
-            const mid=(lo+hi)>>>1,beat=values[mid].beat;
-            if(beat<to&&seconds(beat)-origin<now)lo=mid+1;else hi=mid;
-          }
-          pos=lo;
-          param.setTargetAtTime(values[pos-1].gain,at+now,.004);
-        }
-        while(pos<values.length&&values[pos].beat<to){
-          const x=values[pos],offset=seconds(x.beat)-origin;
-          if(offset>until)break;
-          param.setTargetAtTime(x.gain,at+offset,.004);
-          pos++;
-        }
-      };
+      const advance=gainCursor(values,first,to,seconds,origin,life,
+        (value,offset)=>param.setTargetAtTime(value,at+offset,.004));
       if(stream)return advance;
-      advance(0,Infinity);
+      advance(0,life);
     };
   }
   function monitor(t,lane,bus){
@@ -115,14 +120,35 @@ const FilePlayback=(()=>{
     };
     const at=(beat,stamp)=>decorate(lane.at(beat,stamp),beat,stamp);
     function expression(from,to,seconds,n,reduce=false,stream=false){
-      const env=lane.expression(from,to,seconds,n,reduce,stream)||{initial:E.state(),changes:[]};
+      const env=lane.expression(from,to,seconds,n,reduce,stream)||{initial:E.state(),changes:[],fixedRate:true};
       decorate(env.initial,n?.startTime??from,n?.onOrder);
       // A resumed voice takes its timbre from the original attack, but
       // follows the port volume at the seek point.
       env.master=master(bus.volumes,from,to,seconds,n?.onOrder,stream);
       return env;
     }
-    return {...lane,at,expression,fileLocal:true};
+    function release(from,limit,seconds,stream,key){
+      const channel=lane.release(from,limit,seconds,stream,key),values=bus.volumes;
+      if(!values.length||values.at(-1).beat<from)return channel;
+      // A change exactly at key-up belongs to the release, never both.
+      const pos=through(values,from,null,true);
+      if(!(values[pos]?.beat<limit))return channel;
+      const origin=seconds(from),masterAt=seconds(values[pos].beat)-origin;
+      if(masterAt>=12)return channel; // sampler's hard release ceiling
+      function follow(duration,update,setLevel){
+        const controls=channel?.follow(duration,update);
+        if(masterAt>=duration||!setLevel)return controls;
+        if(Number.isFinite(limit))duration=Math.min(duration,seconds(limit)-origin);
+        const level=gainCursor(values,pos,limit,seconds,origin,duration,setLevel);
+        if(!stream){level(0,duration);return;}
+        return (now,until)=>{
+          const active=controls?.(now,until);
+          return level(now,until)||active;
+        };
+      }
+      return {...channel,first:Math.min(masterAt,channel?.first??Infinity),masterAt,follow};
+    }
+    return {...lane,at,expression,release,fileLocal:true};
   }
   const eligible=t=>t.midiSource!=null&&t.channel!=null&&!t.mpe&&!t.fontId&&t.midiGroup==null;
   function compile(p,original,mix){
@@ -189,6 +215,7 @@ const FilePlayback=(()=>{
       }
     }
     report.rows.sort(compare);
+    let end=0;
     for(const t of p.tracks){
       if(!eligible(t))continue;
       const data=ports.get(t.midiPort||0),roles=data?.roles.get(t.channel);
@@ -204,10 +231,11 @@ const FilePlayback=(()=>{
       if(!local)continue;
       let first;
       for(const n of t.notes)if(!n.muted&&n.velocity>0&&(!first||n.startTime<first.startTime))first=n;
+      if(first&&mix.audible(t))end=Math.max(end,data.volumes.at(-1)?.beat||0);
       const value=curve.at(first?.startTime??0,first?.onOrder).fileVoice;
       if(value)initial.set(t,value);
     }
-    return {lanes,initial,report};
+    return {lanes,initial,report,end};
   }
   return {compile};
 })();

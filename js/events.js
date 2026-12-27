@@ -498,6 +498,7 @@ const MidiEvents=(()=>{
       const origin=seconds(from);
       const cut=cuts.length?cuts[through(cuts,from,n?.onOrder)]:null;
       const base=cut?{initial,changes,cut:seconds(cut.beat)-origin}:{initial,changes};
+      if(!pitchMotion&&!perNote)base.fixedRate=true;
       // A long channel lane can span thousands of events per held note.
       // Real-time samplers read only their current window. Offline, MPE,
       // MIDI output and small envelopes retain the full ordered array.

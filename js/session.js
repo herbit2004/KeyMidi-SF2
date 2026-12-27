@@ -153,7 +153,8 @@ class Session {
     this.keyParts=this.keyPlan();
     VoiceKeys.illustrate(this.keyParts,this.automation.lanes,this.timing);
     this.soundingKeys=null;
-    this.length=this.automation.end;
+    // A final, recognized file-volume fade can follow the last key-up.
+    this.length=Math.max(this.automation.end,this.filePlayback?.end||0);
     this.owners=new Map();
     this.timeline=new Map();
     for(const t of this.p.tracks){

@@ -81,6 +81,55 @@ window.workflow=async report=>{
     report('R/L before pan '+before.toFixed(2)+' → '+after.toFixed(2)+' dB');
     assert(before>4&&after<-4,'No stereo movement after pedal release');
   }
+  // A Master Volume in the file remains effective after the last key-up.
+  // Exercise a real format-0 track (PPQ 96) through both schedules. The
+  // sampler must not restart the attack when volume comes back.
+  {
+    const master=(delta,value)=>[delta,240,7,127,127,4,1,value&127,value>>7,247];
+    function load(after){
+      const track=[0,192,102,0,144,60,82,12,128,60,45,...master(36,after),...master(48,16383),0,255,47,0];
+      const bytes=Uint8Array.of(77,84,104,100,0,0,0,6,0,0,0,1,0,96,77,84,114,107,0,0,0,track.length,...track);
+      return Midi.read(bytes.buffer).project;
+    }
+    const control=await compare('File volume · full',load(16383),2,.95);
+    const moved=await compare('File volume · cut and return after release',load(0),2,.95);
+    const diff=(from,to)=>{
+      let full=0,cut=0,error=0;
+      for(let ch=0;ch<2;ch++){
+        const a=control.getChannelData(ch),b=moved.getChannelData(ch);
+        for(let i=Math.floor(from*44100);i<to*44100;i++){
+          full+=a[i]*a[i];cut+=b[i]*b[i];error+=(a[i]-b[i])**2;
+        }
+      }
+      assert(full>1e-8,'Release comparison needs sounding layers');
+      return {delta:10*Math.log10((cut+1e-20)/full),rms:Math.sqrt(error/full)};
+    };
+    const pre=diff(.13,.23),middle=diff(.32,.47),late=diff(.59,.7);
+    report('Tail during mute '+middle.delta.toFixed(1)+' dB · after restore '+late.delta.toFixed(2)+' dB');
+    assert(pre.rms<.0001&&middle.delta<-60&&late.rms<.001,'Volume missed the released key or restarted its envelope');
+  }
+  // These 143 one-shot drum samples finish before a second piano attack.
+  // Delaying ended callbacks must not make a still-held key disappear.
+  {
+    function notes(count){
+      const p=Project.create();p.bpm=120;
+      const drums=Project.track('128:0',1,{channel:9,level:.02,notes:
+        Array.from({length:count},()=>({...note(60,.005,1.5),velocity:88}))});
+      p.tracks=[Project.track('0:0',0,{channel:0,notes:[note(60,0,2),note(64,.5,2)]}),drums];
+      return p;
+    }
+    const clear=await compare('Held piano',notes(0),1);
+    const busy=await compare('Held piano + spent percussion',notes(143),144);
+    let ref=0,delta=0;
+    for(let ch=0;ch<2;ch++){
+      const a=clear.getChannelData(ch),b=busy.getChannelData(ch);
+      for(let j=Math.round(.55*44100);j<.92*44100;j++){
+        ref+=a[j]*a[j];delta+=(a[j]-b[j])**2;
+      }
+    }
+    report('Piano after percussion · relative difference '+Math.sqrt(delta/ref).toExponential(2));
+    assert(ref>1e-6&&delta/ref<1e-6,'Expired percussion affected the piano');
+  }
   if(new URLSearchParams(parent.location.search).has('tailSample')){
     // Optional local CC0 sample, served only by the audit preview. Take
     // one voice directly from the imported file and isolate its CC10.

@@ -178,7 +178,9 @@ test('SF2 自动释放 · 调度 CC120 时采用快速收音，早先的松键�
   near(plan(.4,.2).stops.at(-1),.212);
   const tail=plan(.08,.4,92);
   assert.ok(tail.targets.some(([v,t])=>v===0 && t===.4));
-  assert.ok(tail.stops.includes(.08));near(tail.stops.at(-1),.68);
+  assert.ok(tail.stops.includes(.08)); // original loop exits on key-up
+  near(tail.stops.at(-2),.68); // the continuation first gets its natural end
+  near(tail.stops.at(-1),.412); // CC120 then retires it after its 12 ms fade
 });
 
 const sameTickProgram=[
