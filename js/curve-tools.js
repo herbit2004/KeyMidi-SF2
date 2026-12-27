@@ -307,6 +307,7 @@ const CurveTools=(()=>{
   // priority if a channel gesture cannot be unambiguously attributed.
   function follow(s,saved,duplicate=false){
     const groups=new Map(),moved=new Set(),changed=new Map();
+    const keys=typeof module!=='undefined'?require('./key-pressure'):KeyPressure;
     let skipped=0;
     for(const [note,before,track] of saved){
       const owner=track||s.owners.get(note);
@@ -327,7 +328,9 @@ const CurveTools=(()=>{
       }
       const overlap=E.intervals(others.sort((a,b)=>a.startTime-b.startTime));
       for(const e of source){
-        if(!followable(e)||s.pressureState?.pairs?.has(e))continue;
+        // A reset or unmatched release can consume the prefix inside
+        // another note. Never move it as a continuous gesture.
+        if(!followable(e)||keys.prefix(e))continue;
         // Session.commit handles key-specific moves and fan-out, including
         // controls stored on another MTrk and same-key pedal overlaps.
         if(s.pressureState&&!duplicate&&e.type==='poly')continue;
@@ -347,7 +350,6 @@ const CurveTools=(()=>{
         if(pitch)next.number=note.midiNote;
         if(E.orderAt(e.midiOrder,e.beat)){
           next.midiOrder=[beat,e.midiOrder[1]];
-          const keys=typeof module!=='undefined'?require('./key-pressure'):KeyPressure;
           for(const x of match)keys.moveOrder(x.note,e,beat);
         }
         changed.set(e,{owner,next});

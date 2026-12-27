@@ -182,7 +182,11 @@ test('MPE · moved note preserves both velocity bytes, only unmatched cross-time
   const result=M.exchange(reopen(v.p));
   assert.ok(!result.warnings.some(x=>x.includes('CC88')));
   assert.deepEqual(channel(wire(v.p),1),[[97,177,84,47],[97,177,88,88],[97,145,60,90],[108,177,88,39],[108,129,60,42]]);
-  const loose=session([[[0,176,88,91],[5,144,60,90],[20,128,60,9]]]).p;
+  const early=session([[[0,176,88,91],[5,144,60,90],[20,128,60,9]]]).p;
+  const plan=X.render(early,{force:true});
+  assert.ok(!plan.warnings.some(x=>x.includes('CC88')));
+  assert.deepEqual(channel(wire(plan.project),1),[[5,177,88,91],[5,145,60,90],[20,129,60,9]]);
+  const loose=session([[[5,144,60,90],[20,128,60,9],[21,176,88,91]]]).p;
   assert.ok(X.render(loose,{force:true}).warnings.some(x=>x.includes('CC88')));
   assert.equal(M.exchange(loose).warnings.some(x=>x.includes('CC88')),false);
 });

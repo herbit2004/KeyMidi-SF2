@@ -152,7 +152,7 @@ const SelectPlus=(()=>{
   function plan(ctx,rows,o={}){
     const {p,ppq}=ctx;
     const kind=o.kind||'select',targets=new Map(),edits=[];
-    let limited=0,changed=0,pairs;
+    let limited=0,changed=0;
     if(kind==='move'&&!p.tracks[o.track])throw Error('track');
     for(const {n:original,t:source,index} of rows){
       let t=source,n=original;
@@ -173,8 +173,7 @@ const SelectPlus=(()=>{
           const events=p.tracks.filter(track=>track===source||source.channel!=null&&track.channel===source.channel)
             .flatMap(track=>track.events).sort(P.events.compare);
           // One-shot prefixes are copied with selected keys at commit.
-          if(events.some(keys.prefix))pairs??=keys.prefixes(p.tracks,p);
-          clone.events=JSON.parse(JSON.stringify(pairs?events.filter(e=>!pairs.has(e)):events));
+          clone.events=JSON.parse(JSON.stringify(events.filter(e=>!keys.prefix(e))));
           targets.set(source,clone);
         }
         t=targets.get(source);

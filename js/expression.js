@@ -664,7 +664,9 @@ const MPE=(()=>{
   };
   function render(p,{mode='mpe',zone='auto',members=15,force=false,mixTuning=false}={}){
     const report=describe(p,mode),warnings=new Set(report.warnings);
-    const {lanes}=E.compile(p,false);
+    const {lanes,owners:origins}=E.compile(p,false);
+    const keys=typeof module!=='undefined'?require('./key-pressure'):KeyPressure;
+    const pairs=p.tracks.some(t=>t.events?.some(keys.prefix))?keys.prefixes(p.tracks,p):null;
     const voiceKeys=new Set(),records=[],ordinary=[],seen=new Set();
     const active=new Set(p.tracks.filter(t=>t.mpe&&t.channel!==t.mpe.manager).map(t=>E.bus(t)*16+t.mpe.manager));
     const managerOnly=t=>t.mpe && t.channel===t.mpe.manager && !t.notes.length&&active.has(key(t));
@@ -681,21 +683,23 @@ const MPE=(()=>{
       const events=mpe?seen.has(id)?[]:lanes.get(t).playbackEvents:t.events||[];
       seen.add(id);
       const keep10=t.channel===9&&!t.mpe&&!t.fontId&&(t.midiGroup!=null||t.midiSource!=null);
-      ordinary.push({id,kit:E.kit(t),keep10,t:{...strip,events:events.filter(e=>!E.nativeStep(e)).map(({midi2,...e})=>e).concat(mpe?[]:parameters(t,lanes.get(t).sharedEvents)).sort(E.compare),notes:t.notes.map(withoutPrecision)}});
+      // A flattened MPE member inherits continuous manager controls,
+      // never the manager's one-shot messages.
+      const keep=e=>!E.nativeStep(e)&&!pairs?.orphans?.has(e)&&(!mpe||!keys.prefix(e)||origins.has(e)&&key(origins.get(e))===id);
+      ordinary.push({id,kit:E.kit(t),keep10,t:{...strip,events:events.filter(keep).map(({midi2,...e})=>e).concat(mpe?[]:parameters(t,lanes.get(t).sharedEvents)).sort(E.compare),notes:t.notes.map(withoutPrecision)}});
     }
     // One-shot controllers belong to the source member's own key, even
     // when its new channel and its pedal-extended note length will differ.
-    const keys=typeof module!=='undefined'?require('./key-pressure'):KeyPressure;
     const movePrefixes=[];
-    if(records.length&&p.tracks.some(t=>(voiceKeys.has(key(t))||managerOnly(t))&&t.events?.some(keys.prefix))){
-      const pairs=keys.prefixes(p.tracks,p),owners=new Map(records.map(r=>[r.n,r]));
+    if(pairs){
+      const owners=new Map(records.map(r=>[r.n,r]));
       for(const [e,pair] of pairs){
         const r=owners.get(pair.n);
         if(r)(r.prefixes??=[]).push({e,off:pair.off});
       }
       if(p.tracks.some(t=>(voiceKeys.has(key(t))||managerOnly(t))&&t.events?.some(e=>keys.prefix(e)&&!pairs.has(e))))
-        warnings.add(text('重新分配 MPE 时无法匹配到同刻按键或松键的 CC84、CC88 将略过。原消息保留在工程中。',
-          'MPE reassignment omits CC84 or CC88 without a matching key at the same time. The project retains the original messages.'));
+        warnings.add(text('重新分配 MPE 时无法匹配到按键或松键的 CC84、CC88 将略过。原消息保留在工程中。',
+          'MPE reassignment omits CC84 or CC88 without a matching key press or release. The project retains the original messages.'));
     }
     const ppq=p.ppq||480;
     const timecode=p.smf?.division&&(typeof module!=='undefined'?require('./smf-extra'):

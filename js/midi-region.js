@@ -69,8 +69,10 @@ const MidiRegion=(()=>{
           // the member's sounding duration during the cut.
           g.playback=master.flatMap(t=>t.events).concat(g.events).sort(E.compare);
         }else{
-          g.source.push(...master);
-          g.events=master.flatMap(t=>t.events).concat(g.events);
+          // A manager's one-shot packets never address member keys.
+          const shared=master.map(t=>t.events.some(keys.prefix)?{...t,events:t.events.filter(e=>!keys.prefix(e))}:t);
+          g.source.push(...shared);
+          g.events=shared.flatMap(t=>t.events).concat(g.events);
           g.parameters=master.flatMap(t=>t.umpControls||[]).concat(g.parameters);
         }
       }
@@ -305,7 +307,7 @@ const MidiRegion=(()=>{
   function sliceChannel(q,g,targets,start,end,origin,notes,ppq,previousEnd){
     const gate=end-start,offset=start-origin,body=[],carry=[],boundary=[];
     const curve=g.curve??=E.lane(g.playback||g.events);
-    const included=g.pairs?.size?new Set():null;
+    const included=g.pairs?.size?new Map():null,pending=[];
     const endPoint=beat=>beat-origin;
     let owns=false;
     for(const t of g.parts){
@@ -325,19 +327,38 @@ const MidiRegion=(()=>{
         delete out.tail;
         if(release<last-eps)out.tail=last-release;
         if(first===n.startTime)stamp(out,'onOrder',first,out.startTime);else delete out.onOrder;
-        if(release===up)stamp(out,'offOrder',up,endPoint(up));else delete out.offOrder;
+        if(release===up){
+          const wire=keys.wireUp(n);
+          stamp(out,'offOrder',wire,endPoint(wire));
+        }else delete out.offOrder;
         if(first===start&&n.startTime<start)carry.push({n,out,t,onset:curve.at(n.startTime,n.onOrder)});
         else if(first===start)boundary.push(out);
-        target.notes.push(out);owns=true;included?.add(n);
+        target.notes.push(out);owns=true;included?.set(n,out);
       }
     }
     if(carry.length&&included){
       const held=new Map(carry.map(a=>[a.n,a]));
       for(const [e,{n,off}] of g.pairs)if(e.number===88&&!off&&held.has(n))held.get(n).velocity=e.value;
     }
+    const deferred=new Map();
+    const retrigger=included&&carry.some(({n})=>E.keyUp(n)<=start);
     for(const e of g.events){
       const pair=g.pairs?.get(e);
-      if(pair&&!included.has(pair.n))continue;
+      if(g.pairs?.orphans?.has(e))continue;
+      if(pair){
+        const {n,off,edge}=pair,out=included.get(n);
+        if(!out||edge<start||edge>end)continue;
+        // Re-send a prefix excluded by the left cut on the real edge,
+        // never on a resumed note. Keep a chain of updates in order.
+        const bit=off?2:1;
+        // The extra one-tick key-up used for a pedal tail can consume
+        // an in-range CC88. Keep the actual velocity with its own key.
+        if(e.beat<start||deferred.get(n)&bit||retrigger&&e.number===88&&e.beat<=start+1/ppq){
+          deferred.set(n,(deferred.get(n)||0)|bit);
+          pending.push({e,t:targets.get(pair.t),n:out,off,anchor:true});
+          continue;
+        }
+      }
       // The half-open range still carries an included key's Note Off.
       if(e.beat>=start&&(e.beat<end||e.beat===end&&pair?.off))body.push(eventAt(e,e.beat-start));
     }
@@ -375,6 +396,7 @@ const MidiRegion=(()=>{
       for(const e of [...body,...parameters])if(!e.beat)ties.push([e,'midiOrder',0]);
       for(const n of boundary){
         if(n.onOrder)ties.push([n,'onOrder',offset]);
+        if(n.zeroTick!=null&&E.orderAt(n.offOrder,offset))ties.push([n,'offOrder',offset]);
         for(const x of n.expression?.points||[])if(x.at===0&&x.midiOrder)ties.push([x,'midiOrder',offset]);
       }
       const ranks=[...new Set(ties.map(([e,key,at])=>E.orderAt(e[key],at)))].sort((a,b)=>a-b);
@@ -386,6 +408,7 @@ const MidiRegion=(()=>{
     for(const number of [64,66,67])if(state.cc[number]>=64)body.push({beat:gate,type:'cc',number,value:0});
     for(const e of [...prior.events,...body])target.events.push(eventAt(e,e.beat+offset));
     for(const a of carry)if(a.out.onOrder)a.out.onOrder[0]=offset;
+    keys.place(q,pending);
     if(history.length||parameters.length){
       target.umpControls??=[];
       for(const e of [...history,...parameters])target.umpControls.push(eventAt(e,e.beat+offset));
@@ -422,7 +445,7 @@ const MidiRegion=(()=>{
       const controls=missing?M.projectControls(g.source,g.parts):null;
       for(const t of g.parts){
         let events=controls?.get(t)||t.events;
-        if(g.pairs?.size)events=events.filter(e=>!g.pairs.has(e)||chosen.has(g.pairs.get(e).t));
+        if(g.pairs)events=events.filter(e=>!g.pairs.orphans?.has(e)&&(!g.pairs.has(e)||chosen.has(g.pairs.get(e).t)));
         targets.get(t).events=preview?events:copy(events);
         const parameters=params?.get(t)||t.umpControls;
         if(parameters?.length)targets.get(t).umpControls=preview?parameters:copy(parameters);
@@ -488,6 +511,9 @@ const MidiRegion=(()=>{
       if(!has(t)||t.mpe&&t.channel===t.mpe.manager&&!t.notes.length)continue;
       if(options.audible && !mix.audible(t))continue;
       const q=pick(p,[t]);
+      // A CC-only track can be empty after all its prefixes were
+      // transferred to their notes in another ZIP entry.
+      if(!has(q.tracks[0]))continue;
       q.midiEnd=max;
       q.tracks[0].midiEnd=max;
       parts.push(q);sources.push(t);
@@ -570,7 +596,7 @@ const MidiRegion=(()=>{
           // Null channels are private lanes in the local sampler. Duplicate
           // the one source stream for each independent program part.
           if(!preview){
-            v.events=g.events.map(e=>({...e}));
+            v.events=g.events.filter(e=>!g.pairs?.has(e)||g.pairs.get(e).t===v).map(e=>({...e}));
             if(g.parameters.length)v.umpControls=g.parameters.map(e=>({...e}));
           }
           if(drums)v.independentDrum=true;
@@ -588,7 +614,7 @@ const MidiRegion=(()=>{
       const manager=byKey.get(managerKey(t));
       if(manager&&manager!==g&&!preview){
         for(const v of g.parts){
-          v.events=manager.events.concat(v.events).sort(E.compare);
+          v.events=manager.events.filter(e=>!keys.prefix(e)).concat(v.events).sort(E.compare);
           if(manager.parameters.length)v.umpControls=manager.parameters.concat(v.umpControls||[]).sort(E.compare);
           if(mapping.get(v).to!=null)break;
         }

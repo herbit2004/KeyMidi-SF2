@@ -154,9 +154,10 @@ const Midi = (() => {
       }
       initialized.add(ch);
       for(const e of controls.get(t)){
+        if(!file&&pairs?.orphans?.has(e))continue;
         const pair=pairs?.get(e);
         if(pair&&(!controls.has(pair.t)||pair.n.muted||pair.n.velocity<=0||
-          pair.off&&modes.covers(ch,pair.n,e.beat)))continue;
+          pair.off&&modes.covers(ch,pair.n,pair.edge)))continue;
         push(e.beat,rank(e.midiOrder,e.beat,2),E.bytes(e,ch),pair&&!file?{event:e,forKey:pair.n}:{event:e});
       }
       for(const n of t.notes){
@@ -210,6 +211,16 @@ const Midi = (() => {
     return result;
   }
   const hasData=t=>t.notes.some(n=>!n.muted && n.velocity>0)||t.events?.length;
+  // A file-only Note Off also consumes a velocity prefix. safeOffs
+  // validates and copies the packets, so use their wire address and rank.
+  function droppedPrefixes(p,safe){
+    if(safe.length===p.smf.orphanOffs.length||!p.tracks.some(t=>t.events?.some(pressure.prefix)))return;
+    const id=e=>[Project.events.channelKey(e),e.source,e.beat,e.order,e.key].join('/');
+    const kept=new Set(safe.map(id)),drop=new Set();
+    for(const [e,{orphan}] of pressure.prefixes(p.tracks,p).orphans||[])
+      if(!kept.has(id(orphan)))drop.add(e);
+    return drop.size?drop:null;
+  }
   // This is an export projection. Keep the editable source intact for undo.
   function projectOffs(p,channels,warnings,omit=false){
     const original=p.smf?.orphanOffs;
@@ -217,6 +228,8 @@ const Midi = (() => {
     const safe=omit?[]:extra.safeOffs(p,channels,extra.ticks(p,Project.clock(p)).at,Project.events);
     if(safe.length===original.length)return p;
     warnings.add(omit?'局部、混音或通道重排导出已略过孤立抬键':'已略过可能截断新音符或失去原轨的孤立抬键');
+    const drop=droppedPrefixes(p,safe);
+    if(drop)for(const t of p.tracks)t.events=t.events.filter(e=>!drop.has(e));
     return {...p,smf:{...p.smf,orphanOffs:safe}};
   }
   // A muted source cannot quietly become conductor data when rebuilding
@@ -541,6 +554,10 @@ const Midi = (() => {
     if(!tracks.length && !pattern && !fileEvents(p))throw Error('没有可导出的音符或事件');
     if(format!==0 && format!==1)throw Error('请选择 MIDI 0 或 1');
     const {division,at}=extra.ticks(p,Project.clock(p)),rows=outputTracks(tracks,format,p);
+    // Direct writes bypass exchange. Recheck before building source maps.
+    const safe=p.smf?.orphanOffs?.length?extra.safeOffs(p,fileAssign(tracks),at,Project.events):null;
+    const drop=safe&&droppedPrefixes(p,safe);
+    if(drop)for(const row of rows)row.events=row.events.filter(m=>!drop.has(m.event));
     if(format&&!p.midiFile)lyricRows(rows,p);
     if(!format&&ports.multiple(tracks)&&p.midiFile?.format!==0)
       throw Error('多端口工程请保留格式 1，或先合并端口');
@@ -630,13 +647,11 @@ const Midi = (() => {
       dest.push({beat:m.beat,source:m.source,associated,...fields,order:m.type===0?-3:m.type===84?-2:-1,
         ...(m.type===1||m.type===5?{textIndex:textIndex++}:{}),data:[255,m.type,...vlq(m.data.length),...m.data]});
     }
-    if(p.smf?.orphanOffs?.length){
-      // Recheck even a direct write, including after an export preview. Device
-      // playback and Midi.messages() never see these file-only key releases.
+    if(safe){
+      // Device playback never sees these file-only key releases.
       const target=new Map();
       if(format)for(const row of rows)if(row.t.midiSource!=null && row.t.channel===row.ch)
         target.set(row.t.midiSource*16+row.ch,row.events);
-      const safe=extra.safeOffs(p,fileAssign(tracks),at,Project.events);
       if(!rows.length && !pattern && !fileEvents(p,safe))throw Error('没有可导出的音符或事件');
       for(const e of safe){
         const events=target.get(e.source*16+e.channel)||bySource.get(e.source)||conductor;

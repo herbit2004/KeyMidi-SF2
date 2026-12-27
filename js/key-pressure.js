@@ -81,45 +81,79 @@ const KeyPressure=(()=>{
   }
 
   // CC84 addresses the next attack, CC88 the next attack or release.
-  // Keep the actual controls editable on their original tracks. Infer only
-  // same-tick pairs, per route, never across a reset or between members.
+  // The controls stay editable at their source time. Match only within
+  // one MIDI port/group/channel, with the same fallbacks as Midi.messages.
   const prefix=e=>e.type==='cc'&&(e.number===84||e.number===88)&&e.midi2==null;
   function wireUp(n,p){
     const up=E.keyUp(n,p);
     return n.zeroTick!=null&&Math.abs(up-n.startTime-n.zeroTick)<1e-8?n.startTime:up;
   }
   function prefixes(tracks,p){
-    const lanes=new Map(),paired=new Map();
+    const lanes=new Map(),paired=new Map(),modes=E.modeIndex(),last=Number.MAX_SAFE_INTEGER;
     for(const t of tracks){
-      for(const e of t.events||[])if(prefix(e)){
-        const id=E.channelKey(t);
-        if(!lanes.has(id))lanes.set(id,new Map());
-        const times=lanes.get(id);
-        if(!times.has(e.beat))times.set(e.beat,[]);
-        times.get(e.beat).push({e,owner:t,order:E.orderAt(e.midiOrder,e.beat)});
-      }
+      const id=E.channelKey(t);
+      if(!lanes.has(id)&&t.events?.some(prefix))lanes.set(id,{points:[],pedals:new Set()});
     }
     if(!lanes.size)return paired;
     for(const t of tracks){
-      const times=lanes.get(E.channelKey(t));
-      if(!times)continue;
-      for(const e of t.events||[])if(e.type==='cc'&&e.number===121)times.get(e.beat)?.push({order:E.orderAt(e.midiOrder,e.beat)});
-      for(const n of t.notes){
-        const start=n.startTime,up=wireUp(n,p);
-        times.get(start)?.push({t,n,order:E.orderAt(n.onOrder,start)||Infinity});
-        if(!n.offMode)times.get(up)?.push({t,n,off:true,order:E.orderAt(n.offOrder,up)||-1});
+      const lane=lanes.get(E.channelKey(t));
+      if(!lane)continue;
+      for(const e of t.events||[])if(e.type==='cc'){
+        // Preserve the array order of unranked, hand-drawn resets.
+        if(e.number===121||prefix(e))lane.points.push({e,owner:t});
+        if((e.number===64||e.number===66)&&e.value>=64)lane.pedals.add(e.beat);
+        modes.add(lane,e);
       }
     }
-    for(const e of p?.smf?.orphanOffs||[])
-      lanes.get(E.channelKey(e))?.get(e.beat)?.push({off:true,order:e.order});
-    for(const times of lanes.values())for(const [beat,items] of times){
-      const attacks=[],velocities=[];
-      for(const item of items.sort((a,b)=>a.order-b.order)){
-        if(item.e){(item.e.number===84?attacks:velocities).push(item);continue;}
-        const pending=item.off?velocities:attacks.concat(velocities).sort((a,b)=>a.order-b.order);
-        if(item.n)for(const {e,owner} of pending)paired.set(e,{...item,owner,beat});
-        velocities.length=0;
-        if(!item.off)attacks.length=0;
+    for(const {points} of lanes.values())points.sort((a,b)=>E.compare(a.e,b.e));
+    // Store only the first attack and first velocity in each interval
+    // between controls. A sparse CC lane needn't buffer the entire score.
+    function offer(lane,edge,order,t,n,off,orphan){
+      const points=lane.points;
+      let i=0,j=points.length;
+      while(i<j){
+        const k=(i+j)>>>1,e=points[k].e;
+        if(e.beat<edge||e.beat===edge&&E.orderAt(e.midiOrder,edge)+2<=order)i=k+1;
+        else j=k;
+      }
+      if(!i)return;
+      const point=points[i-1],before=x=>!x||edge<x.edge||edge===x.edge&&order<x.order;
+      const attack=!off&&before(point.attack),velocity=before(point.velocity);
+      if(!attack&&!velocity)return;
+      const candidate={t,n,edge,order,off,orphan};
+      if(attack)point.attack=candidate;
+      if(velocity)point.velocity=candidate;
+    }
+    for(const t of tracks){
+      const lane=lanes.get(E.channelKey(t));
+      if(!lane)continue;
+      for(const n of t.notes){
+        const start=n.startTime,up=wireUp(n,p);
+        const on=E.orderAt(n.onOrder,start);
+        offer(lane,start,on?on+2:last,t,n,false);
+        if(modes.covers(lane,n,up))continue;
+        const rank=E.orderAt(n.offOrder,up);
+        offer(lane,up,rank?rank+2:up===start?last:lane.pedals.has(up)?last-1:1,t,n,true);
+      }
+    }
+    for(const e of p?.smf?.orphanOffs||[]){
+      const lane=lanes.get(E.channelKey(e));
+      if(lane)offer(lane,e.beat,e.order+2,null,null,true,e);
+    }
+    for(const {points} of lanes.values()){
+      let attack,velocity;
+      for(let i=points.length-1;i>=0;i--){
+        const point=points[i];
+        if(point.e.number===121){attack=velocity=null;continue;}
+        attack=point.attack||attack;
+        velocity=point.velocity||velocity;
+        point.match=point.e.number===84?attack:velocity;
+      }
+      // Forward insertion preserves the order of repeated prefixes. An
+      // orphan Note Off consumes CC88 even if the output omits both.
+      for(const {e,owner,match} of points)if(match){
+        if(match.orphan)(paired.orphans??=new Map()).set(e,{owner,beat:e.beat,orphan:match.orphan});
+        else paired.set(e,{t:match.t,n:match.n,off:match.off,edge:match.edge,order:match.order,owner,beat:e.beat});
       }
     }
     return paired;
@@ -133,20 +167,33 @@ const KeyPressure=(()=>{
     const lanes=new Map(),changed=new Set();
     const bus=t=>t.channel==null?t:E.bus(t);
     for(const row of items){
-      const id=bus(row.t),beat=row.off?wireUp(row.n,p):row.n.startTime;
+      const id=bus(row.t),beat=row.orphan?.beat??(row.off?wireUp(row.n,p):row.n.startTime);
       if(!lanes.has(id))lanes.set(id,new Map());
       const times=lanes.get(id);
       if(!times.has(beat))times.set(beat,{up:new Map(),down:new Map(),existing:[],count:0});
-      const slot=times.get(beat),groups=row.off&&row.n.startTime!==beat?slot.up:slot.down;
+      const slot=times.get(beat);
+      slot.count++;
+      const key=row.off?'offOrder':'onOrder';
+      if(row.orphan||row.anchor&&E.orderAt(row.n[key],beat)){
+        // Inserting next to a stationary edge must not move the key
+        // across a same-tick program change, reset or another key.
+        const fixed=slot.fixed??=new Map(),x=row.orphan||row.n;
+        if(!fixed.has(x))fixed.set(x,{});
+        (fixed.get(x)[row.orphan?'order':key]??=[]).push(row);
+        continue;
+      }
+      const groups=row.off&&row.n.startTime!==beat?slot.up:slot.down;
       if(!groups.has(row.n))groups.set(row.n,[]);
-      groups.get(row.n).push(row);slot.count++;
+      groups.get(row.n).push(row);
     }
     for(const t of p.tracks){
       const times=lanes.get(bus(t));
       if(!times)continue;
       const keep=(x,k,at)=>{
         const slot=times.get(at),rank=slot&&E.orderAt(x[k],at);
-        if(rank&&!(member&&k==='onOrder'&&slot.down.has(x)))slot.existing.push([x,k,rank]);
+        if(!rank||k==='onOrder'&&slot.down.has(x)||k==='offOrder'&&
+          (slot.up.has(x)||slot.down.get(x)?.some(r=>r.off)))return;
+        slot.existing.push([x,k,rank]);
       };
       for(const e of t.events||[])keep(e,'midiOrder',e.beat);
       for(const n of t.notes){keep(n,'onOrder',n.startTime);keep(n,'offOrder',wireUp(n,p));}
@@ -158,31 +205,39 @@ const KeyPressure=(()=>{
     }
     for(const times of lanes.values())for(const [beat,slot] of times){
       let cursor=0;
-      const emit=(n,rows,off)=>{
+      const send=rows=>{
         for(const {e,t} of rows){
           t.events.push({...e,beat,midiOrder:[beat,++cursor]});
           changed.add(t);
         }
+      };
+      const emit=(n,rows,off)=>{
+        send(rows);
         n[off?'offOrder':'onOrder']=[beat,++cursor];
+      };
+      const down=()=>{
+        for(const [n,rows] of slot.down){
+          emit(n,rows.filter(r=>!r.off),false);
+          const up=rows.filter(r=>r.off);
+          if(up.length)emit(n,up,true);
+        }
       };
       for(const [n,rows] of slot.up)emit(n,rows,true);
       // A freshly allocated MPE member only has ordered automation
       // after the attack. Keep those controls on that side of the key.
-      if(member)for(const [n,rows] of slot.down)emit(n,rows,false);
+      if(member)down();
       // Keep equal ranks equal, and leave headroom below the uint32 limit
       // even when a historical project already used its largest rank.
       const limit=0xffffffff-3*slot.count-slot.existing.length;
       let last;
       for(const [x,k,rank] of slot.existing.sort((a,b)=>a[2]-b[2])){
+        const fixed=slot.fixed?.get(x)?.[k];
+        if(fixed){send(fixed);last=undefined;}
         if(rank!==last)cursor=rank>cursor&&rank<=limit?rank:cursor+1;
         if(cursor!==rank)x[k]=Array.isArray(x[k])?[beat,cursor]:cursor;
         last=rank;
       }
-      if(!member)for(const [n,rows] of slot.down){
-        emit(n,rows.filter(r=>!r.off),false);
-        const up=rows.filter(r=>r.off);
-        if(up.length)emit(n,up,true);
-      }
+      if(!member)down();
     }
     for(const t of changed)t.events.sort(E.compare);
   }
@@ -209,7 +264,7 @@ const KeyPressure=(()=>{
       }
     }
     const pairs=withPrefixes?prefixes(p.tracks,p):null;
-    if(!streams.size&&!pairs?.size)return;
+    if(!streams.size&&!pairs?.size&&!pairs?.orphans?.size)return;
     if(streams.size)for(const t of p.tracks){
       const stream=streams.get(automation.lanes.get(t));
       if(!stream)continue;
@@ -331,26 +386,62 @@ const KeyPressure=(()=>{
       }
     }
     const items=[];
-    if(state.pairs?.size){
-      const originals=new Map();
-      for(const [e,{n:source,off,t:from,beat,owner}] of state.pairs){
-        const n=state.replaced.get(source)||source,t=owners.get(n);
+    if(state.pairs){
+      const originals=new Map(),rows=[],fix=new Map();
+      const present=(e,owner,beat)=>{
         if(!originals.has(owner))originals.set(owner,new Set(owner.events));
-        if(!originals.get(owner).has(e)||e.beat!==beat||!prefix(e))continue;
+        return originals.get(owner).has(e)&&e.beat===beat&&prefix(e);
+      };
+      const detach=(e,owner)=>{
+        if(!removed.has(owner))removed.set(owner,new Set());
+        removed.get(owner).add(e);
+      };
+      let now;
+      for(const [e,{n:source,off,t:from,beat,owner,edge}] of state.pairs){
+        const n=state.replaced.get(source)||source,t=owners.get(n);
+        if(!present(e,owner,beat))continue;
         const copy=state.clones.get(source);
         if(copy&&owners.has(copy))items.push({e,t:owners.get(copy),n:copy,off});
         if(!t&&!state.removed.has(source))continue;
         const route=t!==from&&t&&E.channelKey(t)!==E.channelKey(owner);
-        if(t&&!route&&(off?wireUp(n,s.p):n.startTime)===beat)continue;
-        if(!removed.has(owner))removed.set(owner,new Set());
-        removed.get(owner).add(e);
-        if(t)items.push({e,t:route?t:owner,n,off});
+        const at=t&&(off?wireUp(n,s.p):n.startTime);
+        if(!t){detach(e,owner);continue;}
+        if(route||edge===beat&&at!==edge){
+          // Placing a tied prefix gives the edge an explicit new rank.
+          // It can move behind an unranked simultaneous Note Off.
+          fix.set(n,(fix.get(n)||0)|(off?2:1));
+          rows.push({e,t:route?t:owner,n,off,owner});
+          continue;
+        }
+        // Keep an early CC at its recorded time as long as it still
+        // reaches the same edge. A newly inserted key can steal one
+        // even if the original key has not moved.
+        const next=(now??=prefixes(s.p.tracks,s.p)).get(e);
+        // An explicitly inserted reset cancels the pending CC. Do not
+        // bypass it when the intended note itself has not moved.
+        if(!next&&!now.orphans?.has(e)&&edge===at)continue;
+        if(next?.n!==n||next.off!==off)fix.set(n,(fix.get(n)||0)|(off?2:1));
+        rows.push({e,t:owner,n,off,owner,anchor:true});
+      }
+      // Reattach repeated prefixes in their original order; the last
+      // value of each controller must still win.
+      for(const row of rows)if(!row.anchor||fix.get(row.n)&(row.off?2:1)){
+        detach(row.e,row.owner);
+        items.push(row);
+      }
+      const orphans=state.pairs.orphans&&new Set(s.p.smf?.orphanOffs);
+      for(const [e,{owner,beat,orphan}] of state.pairs.orphans||[]){
+        if(!present(e,owner,beat)||!orphans.has(orphan))continue;
+        const next=(now??=prefixes(s.p.tracks,s.p)).orphans?.get(e);
+        if(next?.orphan===orphan||!next&&!now.has(e))continue;
+        detach(e,owner);
+        items.push({e,t:owner,orphan});
       }
     }
     for(const [t,list] of removed)t.events=t.events.filter(e=>!list.has(e));
     place(s.p,items);
     for(const t of changed)t.events.sort(E.compare);
   }
-  return {mix,capture,collect,paste,edit,moveOrder,prefix,prefixes,place};
+  return {mix,capture,collect,paste,edit,moveOrder,prefix,prefixes,place,wireUp};
 })();
 if(typeof module!=='undefined')module.exports=KeyPressure;
