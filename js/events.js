@@ -226,7 +226,7 @@ const MidiEvents=(()=>{
     38:'数据 LSB',64:'延音',65:'滑音',66:'选择延音',67:'柔音',71:'共振',72:'释放',73:'起音',74:'亮度',
     91:'混响',93:'合唱',96:'数据增一',97:'数据减一',98:'NRPN LSB',99:'NRPN MSB',100:'RPN LSB',101:'RPN MSB',120:'全部静音',121:'复位控制器',122:'本机控制',123:'全部抬键',
     124:'全通道模式关',125:'全通道模式开',126:'单音模式',127:'复音模式'};
-  const label=e=>e.type==='cc'?'CC '+e.number+' '+(ccNames[e.number]||''):e.type==='poly'?'复音触后 '+e.number:
+  const label=e=>e.type==='cc'?'CC '+e.number+(ccNames[e.number]?' '+ccNames[e.number]:''):e.type==='poly'?'复音触后 '+e.number:
     ({bend:'弯音',pressure:'通道触后',program:'音色切换',tempo:'速度',meter:'拍号',velocity:'力度'})[e.type];
   function fromBytes(status,a,b){
     switch(status>>4){

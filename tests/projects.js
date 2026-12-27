@@ -20,7 +20,7 @@ window.workflow=async report=>{
     throw Error(msg+' · '+($('shelfHint')?.textContent||$('localMessage')?.textContent||''));
   };
   const select=(q,text)=>{
-    const el=$$(q).find(b=>b.textContent.includes(text));
+    const el=$$(q).find(b=>(b.querySelector('span')?.textContent??b.textContent)===I18n.t(text));
     assert(el,'缺少 '+text);el.click();
   };
   try{
@@ -29,7 +29,7 @@ window.workflow=async report=>{
     const p=Project.create();p.title='测试工程';
     p.tracks[0].notes.push({midiNote:60,startTime:0,endTime:2,velocity:101});
     loadProject(p);await frame();
-    $('save').click();select('#quick button','保存本地版本');
+    $('save').click();select('#quick button','保存本地版本…');
     $('revisionNote').value='第一版';$('saveLocal').requestSubmit();
     await readyWhen(()=>!dialog.open,'保存工程');
     const work=s.documentRef.work;
@@ -38,12 +38,14 @@ window.workflow=async report=>{
     await LocalProjects.save('修改速度');
     const second=await db.get('works',work);
     assert(second.history[0].label==='修改速度' && second.history.length===2,'历史顺序');
-    $('project').click();select('#menu button','本地工程库');
+    $('project').click();select('#menu button','本地工程库…');
     await readyWhen(()=>$('localList')?.children.length,'工程列表');
     $('localSearch').value='missing';$('localSearch').dispatchEvent(new Event('input'));
-    assert($('localList').textContent.includes('没有匹配'),'过滤');
+    await Promise.resolve();
+    assert($('localList').textContent.includes(I18n.t('没有匹配的结果')),'过滤');
     $('localSearch').value='';$('localSearch').dispatchEvent(new Event('input'));
-    select('#localList button','历史 2');
+    await Promise.resolve();
+    select('#localList button','版本历史 2');
     await readyWhen(()=>$('localList')?.textContent.includes('第一版'),'打开历史');
     s.p.bpm=108;s.commit();
     select('#localList button','恢复为新版');
@@ -56,9 +58,9 @@ window.workflow=async report=>{
     await LocalProjects.open();select('#localList button','归档');
     await readyWhen(()=>$('localList')?.querySelectorAll('.shelfRow').length===1,'归档');
     select('.shelfTools button','已归档');
-    await readyWhen(()=>$('localList')?.textContent.includes('移回'),'查看归档');
+    await readyWhen(()=>$('localList')?.textContent.includes(I18n.t('移回')),'查看归档');
     select('#localList button','移回');
-    await readyWhen(()=>$('localList')?.textContent.includes('没有已归档'),'取消归档');
+    await readyWhen(()=>$('localList')?.textContent.includes(I18n.t('没有已归档的工程。')),'取消归档');
     dialog.close();
     const concurrent=new ProjectVault(indexedDB);
     await Promise.all([db.save(work,ProjectVault.describe(s.p,projectData(true)),projectData(true),'窗口一'),

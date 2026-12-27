@@ -55,7 +55,7 @@ window.workflow=async report=>{
   const raw=JSON.parse(projectData(true));
   s.history();assert(s.current.notes.some(n=>n.midiNote===64),'择优撤销');
   loadProject(Project.parse(raw));await frame();
-  $('take').click();$$('#menu button').find(el=>el.textContent.includes('录音版本')).click();
+  $('take').click();$$('#menu button').find(el=>el.querySelector('span')?.textContent===I18n.t('录音版本…')).click();
   assert(dialog.open && $('takeGroup').options.length===2 && $('takeList').children.length===3,'工程回读、按录音组恢复');
   $('takeList').firstElementChild.lastElementChild.click();$('takeUse').click();await frame();
   assert(s.current.notes.filter(n=>n.midiNote===60).length===2,'切回原录音');

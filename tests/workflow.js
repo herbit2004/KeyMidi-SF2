@@ -34,13 +34,14 @@ window.workflow=async function(report,bundled=false){
   const tap=(p,mods)=>{pointer('down',p,mods);pointer('up',p,mods);};
   const drag=(from,to)=>{pointer('down',from);pointer('move',to);pointer('up',to);};
   const wheel=(el,point,deltaY=1,mods={})=>el.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY,...point,...mods}));
+  const quickAction=label=>$$('#quick button').find(b=>b.querySelector('span')?.textContent===I18n.t(label));
   const saveViaMenu=async (label,extension,type)=>{
     let url,name;
     const proto=HTMLAnchorElement.prototype, original=proto.click;
     try{
       proto.click=function(){url=this.href;name=this.download;};
       $('save').click();
-      const action=[...$('quick').querySelectorAll('button')].find(b=>b.textContent.includes(label));
+      const action=quickAction(label);
       assert(action && !$('quick').hidden,'保存菜单 '+label);
       action.click();
     }finally{proto.click=original;}
@@ -93,7 +94,7 @@ window.workflow=async function(report,bundled=false){
   const iconBass=trackAt(1).querySelector('.trackIcon');
   iconBass.dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse'}));
   await wait(300);
-  assert(!$('trackHint').hidden && $('trackHint').textContent.includes('独显'),'轨道提示');
+  assert(!$('trackHint').hidden && $('trackHint').textContent.includes(I18n.t('右键独显')),'轨道提示');
   dragTrack(1,center($('keyboard')));
   assert(document.body.classList.contains('dropTone') && $('trackHint').hidden,'拖动提示');
   key('Escape');await wait(20);iconBass.click();
@@ -241,7 +242,7 @@ window.workflow=async function(report,bundled=false){
   storeDraft();
   assert(JSON.parse(getDraft()).tracks[0].notes.length===3,'新建空工程不清空有音符的草稿');
   $('project').click();
-  [...$('menu').querySelectorAll('button')].find(b=>b.textContent.includes('打开本地草稿')).click();
+  [...$('menu').querySelectorAll('button')].find(b=>b.querySelector('span')?.textContent===I18n.t('打开本地草稿')).click();
   await wait(40);assert(s.current.notes.length===3 && s.p.bpm===119,'菜单恢复草稿');
   report('隔离草稿存储 · 新建空白不覆盖录音 · 从工程菜单找回');
   $('new').click();
@@ -273,7 +274,7 @@ window.workflow=async function(report,bundled=false){
   await importFile(new File([layerFixture()],'layers.sf2'));
   assert(audio.font.version==='2.04' && audio.font.low && audio.font.presets.length===1,'24 bit 载入');
   $('close').click();await wait(60);
-  assert($('patchNo').textContent.includes('内置') && patchFor('0:0')===audio.builtin.index.get('0:0'),'局部库回退');
+  assert($('patchNo').textContent.includes(I18n.t('内置')) && patchFor('0:0')===audio.builtin.index.get('0:0'),'局部库回退');
   const bytes=audio.builtin.pcm.buffer;
   await importFile(new File([bytes],'local-test.sf2'));
   assert(audio.font!==audio.builtin && audio.font.filename==='local-test.sf2','用户文件加载');
@@ -319,8 +320,9 @@ window.workflow=async function(report,bundled=false){
   assert(both.every(n=>n>10),'叠加颜色 '+both);
   assert($('chordName').textContent==='C/E','转位 '+$('chordName').textContent);
   $('harmony').click();
+  await Promise.resolve(); // Let the language observer translate the newly rendered chord.
   assert($('otherSources').textContent.includes('Cm') && $('chordDetails').textContent.includes('C/E'),'演奏与回放分开');
-  assert($('chordOrigin').textContent==='演奏' && $('chordCaption').textContent.includes('E4') && $('chordDetails').textContent.includes('第一转位'),'和弦来源、低音及转位');
+  assert($('chordOrigin').textContent===I18n.t('演奏') && $('chordCaption').textContent.includes('E4') && $('chordDetails').textContent.includes(I18n.t('第一转位')),'和弦来源、低音及转位');
   s.sustain('test',true);s.noteOff('g');
   await Motion.settled();
   const viewTime=s.beat,originalData=s.snapshot().data,originalEngine=audio.ctx,originalBank=audio.font;
@@ -334,13 +336,13 @@ window.workflow=async function(report,bundled=false){
   }
   s.selected.clear();
   report('编曲 → 演奏 → 编曲 · 原音轨、选区、延音、播放时钟与双路波形保持');
-  assert($('chordSource').textContent.includes('含延音') && $('chordName').textContent==='C/E','延音逻辑');
+  assert($('chordSource').textContent.includes(I18n.t('含延音')) && $('chordName').textContent==='C/E','延音逻辑');
   s.sustain('test',false);await wait(120);
-  assert(harmonyState[0].kind==='partial' && $('chordName').textContent==='音不全','缺音提示');
+  assert(harmonyState[0].kind==='partial' && $('chordName').textContent===I18n.t('音不全'),'缺音提示');
   s.noteOn('g',67);s.noteOn('a',57);await wait(120);
   assert(harmonyState[0].kind==='ambiguous' && $('chordName').textContent.includes(' · '),'不唯一标签');
-  assert($('chordDetails').textContent.includes('可能的和弦') && $('chordDetails').textContent.includes('Am7') && $('chordDetails').textContent.includes('C6'),'候选并列显示');
-  assert($('suggestNote').textContent.includes('仅列出'),'歧义建议');
+  assert($('chordDetails').textContent.includes(I18n.t('可能的和弦')) && $('chordDetails').textContent.includes('Am7') && $('chordDetails').textContent.includes('C6'),'候选并列显示');
+  assert($('suggestNote').textContent.includes(I18n.t('仅列出调内常用和弦')),'歧义建议');
   report('和弦助手 · 演奏 C/E 与回放 Cm 分开 · 延音 / 缺音 / Am7 和 C6 双候选');
   $('wave').click();await wait(380);
   assert($('scope').classList.contains('large') && colors().every(n=>n>10),'波形放大');
@@ -359,19 +361,20 @@ window.workflow=async function(report,bundled=false){
   $('playTrace').click();$('wave').click();s.stop();s.allOff();audio.silence();
   await wait(230);
   assert(!scope.raf && scope.peaks.every(v=>v===0),'静音后停止刷新 '+scope.peaks);
-  assert($('chordSource').textContent.includes('上次'),'结束演奏标记');
+  assert($('chordSource').textContent.includes(I18n.t('上次')),'结束演奏标记');
   const firstSuggestion=$('suggestions').querySelector('div');
   firstSuggestion.dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse'}));
   firstSuggestion.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse'}));
   assert($$('#keyboard .suggested').length===3 && $$('#chordMap .inChord').length===3,'建议键位预览');
-  assert($('chordCaption').textContent.includes('预览'),'区分预览键位与识别结果');
+  await Promise.resolve();
+  assert($('chordCaption').textContent.includes(I18n.t('预览')),'区分预览键位与识别结果');
   firstSuggestion.dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}));
   assert(!$$('#keyboard .suggested').length,'离开还原');
   firstSuggestion.firstElementChild.click();
   await wait(130);assert(energy()[0]>0 && t.notes.length===3,'试听不改工程');
   firstSuggestion.lastElementChild.click();
   await wait(120);assert(t.notes.length===6 && s.selected.size===3 && s.beat===1,'插入三和弦');
-  assert($('chordSource').textContent.includes('选区'),'显示选区和弦');
+  assert($('chordSource').textContent.includes(I18n.t('选区')),'显示选区和弦');
   $('hideHarmony').click();s.history();assert(s.current.notes.length===3,'撤销和弦');
   report('图例只控制绘图 · 静音停绘 · 本地建议试听、插入、选区识别和撤销');
   audio.silence();
@@ -393,7 +396,7 @@ window.workflow=async function(report,bundled=false){
   wheel($('snapUnit'),{},-1);assert(s.division===2,'网格精度');
   wheel($('snapRange'),{},-1);assert(s.sensitivity===16,'网格吸附');
   enter($('save'));await wait(170);
-  assert($('quick').textContent.includes('导出 MIDI'),'悬停导出');
+  assert(!$('quick').hidden && quickAction('导出 MIDI'),'悬停导出');
   key('Escape');assert($('quick').hidden,'菜单关闭');
   report('音色悬停子菜单 · 移轨与撤销 · 节拍器、磁铁、保存悬停与滚轮数值');
   $('expand').click();await wait(75);$('quickHarmony').click();await wait(75);
@@ -411,7 +414,7 @@ window.workflow=async function(report,bundled=false){
   s.snap=false;$('pencil').click();drag(point(1,60),point(3,60));await wait(32);
   $('split').click();tap(point(2,60));await wait(40);
   assert(s.selected.size===2,'剪刀分割');
-  $('editNotes').click();[...$('menu').querySelectorAll('button')].find(b=>b.textContent.includes('合并同音高')).click();
+  $('editNotes').click();[...$('menu').querySelectorAll('button')].find(b=>b.querySelector('span')?.textContent===I18n.t('合并同音高')).click();
   assert(s.current.notes.length===1,'合并');
   key('KeyD',false,{ctrlKey:true});key('KeyD',false,{metaKey:true});s.selectAll();await wait(40);
   assert(s.current.notes.length===3,'连续复制');
@@ -558,7 +561,7 @@ window.workflow=async function(report,bundled=false){
   report('V1.5 · 移调后的和弦识别和建议插入 · 原 MIDI 数据不变');
   const rawCreative=s.snapshot().data;
   $('editNotes').click();
-  $$('#menu button').find(b=>b.textContent.includes('音符处理')).click();
+  $$('#menu button').find(b=>b.querySelector('span')?.textContent===I18n.t('音符处理…')).click();
   const setOp=op=>{$('operation').value=op;$('operation').onchange();};
   for(const op of ['human','quantize','dynamics','ramp','strum','legato','reverse','mirror','scale','cleanup','arp']){
     setOp(op);assert(!$('opApply').disabled && $('opPlot').firstElementChild.width>0,'处理预览 '+op);
@@ -661,7 +664,7 @@ window.workflow=async function(report,bundled=false){
   hw(0x92,60,92);hw(0x92,64,78);hw(0x92,67,84);hw(0xb2,64,127);
   hw(0x82,60,0);hw(0x92,64,0);hw(0x82,67,0);
   await wait(125);
-  assert(s.live.size===3 && $('chordSource').textContent.includes('含延音'),'MIDI 延音 '+heldState());
+  assert(s.live.size===3 && $('chordSource').textContent.includes(I18n.t('含延音')),'MIDI 延音 '+heldState());
   hw(0xb2,64,0);
   window.dispatchEvent(new Event('pagehide'));
   const recovered=Project.parse(JSON.parse(getDraft()));

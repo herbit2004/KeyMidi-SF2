@@ -33,10 +33,13 @@ window.workflow=async report=>{
   assert(Math.abs(movement)<.5 && hit(origin)===button,'和弦预览把插入按钮移出指针范围');
   pointer(first(),'leave');
   const clean=()=>!$$('#keyboard .suggested').length && !$('chordMap').classList.contains('suggested');
-  const previewing=()=>$$('#keyboard .suggested').length===3 && $$('#chordMap .inChord').length===3 &&
-    $('chordCaption').innerText.includes('预览');
+  const previewing=async()=>{
+    const linked=$$('#keyboard .suggested').length===3 && $$('#chordMap .inChord').length===3;
+    await Promise.resolve(); // Wait for translated text, keeping the hit test and highlight checks synchronous.
+    return linked && $('chordCaption').innerText.includes(I18n.t('预览'));
+  };
   let checks=0,max=0;
-  function checkTargets(state){
+  async function checkTargets(state){
     chordPanel.scrollTop=chordPanel.scrollHeight;
     assert(chordPanel.scrollWidth<=chordPanel.clientWidth+1,state+' 横向越界');
     for(const b of $$('#suggestions button')){
@@ -48,9 +51,9 @@ window.workflow=async report=>{
         checks++;
       };
       test('原位');
-      hover(group);test('悬停');assert(previewing(),label+' 未联动');
+      hover(group);test('悬停');assert(await previewing(),label+' 未联动');
       pointer(group,'leave');test('移出');assert(clean(),label+' 移出后残留');
-      b.focus({preventScroll:true});test('聚焦');assert(previewing(),label+' 聚焦未联动');
+      b.focus({preventScroll:true});test('聚焦');assert(await previewing(),label+' 聚焦未联动');
       b.blur();test('失焦');assert(clean(),label+' 失焦后残留');
     }
   }
@@ -61,12 +64,12 @@ window.workflow=async report=>{
     await frame();await frame();
     assert(innerWidth===w && innerHeight===h,'窗口尺寸未生效 '+w+'×'+h);
     await Promise.allSettled(chordPanel.getAnimations({subtree:true}).map(a=>a.finished));
-    checkTargets(w+'×'+h);
+    await checkTargets(w+'×'+h);
     // A collapsed "other interpretations" line must fit the result slot,
     // otherwise the next tap lands on Audition on short screens.
     const target=first().lastElementChild,at=center(target);
     for(const [i,symbol] of ['C','F'].entries()){
-      assert(hit(at)===target && target.getAttribute('aria-label')==='插入 '+symbol,w+' 原位未命中 '+symbol);
+      assert(hit(at)===target && target.getAttribute('aria-label')===I18n.t('插入 '+symbol),w+' 原位未命中 '+symbol);
       hit(at).click();await afterRecognition();
       const delta=Math.max(...center(target).map((n,j)=>Math.abs(at[j]-n)));
       assert(delta<.5 && hit(at)===target,w+' 插入 '+symbol+' 后按钮偏移 '+delta+' px');
@@ -79,11 +82,11 @@ window.workflow=async report=>{
   const notes=Array.from({length:12},(_,i)=>({midiNote:60+i,startTime:i,endTime:i+1,velocity:90}));
   track.notes=notes;s.selected=new Set(notes);s.commit();await afterRecognition();
   assert(harmonyState[0]?.kind==='disjoint','选区无共同发声时间');
-  checkTargets('分离选区');
+  await checkTargets('分离选区');
   for(const n of notes){n.startTime=0;n.endTime=1;}
   s.commit();await afterRecognition();
   assert(harmonyState[0]?.names.length===12,'多行组成音');
-  checkTargets('多行组成音');
+  await checkTargets('多行组成音');
   report(sizes.length+' 个窗口尺寸连续插入及两类选区 · '+checks+' 次命中检查 · 最大位移 '+max.toFixed(2)+' px');
 
   loadProject(Project.create());await afterRecognition();
@@ -94,22 +97,22 @@ window.workflow=async report=>{
   // Some touch browsers deliver the leave before the synthetic click.
   pointer(group,'leave','touch');
   listen.dispatchEvent(new PointerEvent('click',{pointerType:'touch',bubbles:true}));
-  assert(previewing() && hit(at)===insert && audio.voices.size>0,'触控试听');
+  assert(hit(at)===insert && audio.voices.size>0 && await previewing(),'触控试听');
   await new Promise(resolve=>setTimeout(resolve,750));
   assert(clean() && s.snapshot().data===before,'触控试听结束未恢复');
   report('模拟触控 · 先离开再触发试听，声音结束后还原键位');
   hover(group);hit(center(listen)).click();
-  assert(previewing() && audio.voices.size>0 && s.snapshot().data===before && !s.live.size,'试听写入工程或没有出声');
+  assert(audio.voices.size>0 && s.snapshot().data===before && !s.live.size && await previewing(),'试听写入工程或没有出声');
   listen.focus();insert.focus();
   assert(hit(at)===insert && previewing(),'试听切换到插入时焦点丢失');
   hit(at).click();await afterRecognition();
   assert(s.current.notes.length===3 && s.selected.size===3 && s.beat===1 && $('chordName').textContent==='C','单击没有准确插入 C');
   // A browser may re-hit-test at the same point without emitting a move.
   pointer(group,'leave');pointer(group,'enter');
-  assert(clean() && $('chordOrigin').textContent==='选区' && $('chordCaption').innerText.includes('组成音'),'插入后误预览下一个和弦');
-  assert(first()===group && hit(at)===insert && insert.getAttribute('aria-label')==='插入 F','下一建议丢失原点击目标');
+  assert(clean() && $('chordOrigin').textContent===I18n.t('选区') && $('chordCaption').innerText.includes(I18n.t('组成音')),'插入后误预览下一个和弦');
+  assert(first()===group && hit(at)===insert && insert.getAttribute('aria-label')===I18n.t('插入 F'),'下一建议丢失原点击目标');
   pointer(group,'move');
-  assert(previewing() && $('chordCaption').innerText.includes('预览 F'),'移动后应能预览新的建议');
+  assert(await previewing() && $('chordCaption').innerText.includes(I18n.t('预览 F')),'移动后应能预览新的建议');
   $('chordLength').value='2';
   hit(at).click();await afterRecognition();
   assert(s.current.notes.length===6 && s.beat===3 && $('chordName').textContent==='F','第二次原地插入');

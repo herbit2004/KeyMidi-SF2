@@ -16,8 +16,9 @@ window.workflow=async report=>{
   const p=Project.create();
   p.tracks=[Project.track('0:16',0,{notes:[{startTime:0,endTime:8,midiNote:60,velocity:85}]})];
   loadProject(p);await frame();
-  const menuItem=label=>{
-    const item=$$('#menu button').find(b=>b.getAttribute('aria-label')===label || b.textContent.trim().startsWith(label));
+  const menuItem=zh=>{
+    const label=I18n.t(zh);
+    const item=$$('#menu button').find(b=>b.getAttribute('aria-label')===label || b.querySelector('span')?.textContent===label);
     assert(item && !item.disabled && !menu.hidden,'入口 '+label);
     item.click();
   };
@@ -29,7 +30,7 @@ window.workflow=async report=>{
   };
   const ramp=async (from,to,a,b,shape)=>{
     const before=s.undoList.length;
-    $('laneMenu').click();menuItem('精确渐变');
+    $('laneMenu').click();menuItem('精确渐变…');
     const form=$('ask'),f=form.elements;
     for(const [key,value] of Object.entries({from,to,a,b,shape}))f[key].value=value;
     f.to.dispatchEvent(new Event('input'));
@@ -44,7 +45,7 @@ window.workflow=async report=>{
   assert($('laneReading').textContent==='+8191','弯音播放头');
   const tip={x:roll.x(2),y:roll.h-roll.laneHeight+9,beat:2,pitch:2};
   Lanes.hover(roll,tip);
-  assert($('hint').textContent.includes('+2 半音') && roll.hotPitch==null,'半音读数或错误的琴键联动');
+  assert($('hint').textContent.includes(I18n.t('+2 半音')) && roll.hotPitch==null,'半音读数或错误的琴键联动');
   const original=s.snapshot().data;
   $('laneMenu').click();menuItem('弯音回正');await frame();
   assert(s.current.events.some(e=>e.beat===2.5 && e.value===0),'弯音回正');
@@ -57,7 +58,7 @@ window.workflow=async report=>{
   $('velocity').click();await Motion.settled();
   assert(!roll.lane && $('curveDot').hidden && $('laneReading').hidden,'随动标记未隐藏');
   $('velocity').click();await Motion.settled();
-  assert(roll.lane && !$('curveDot').hidden && $('laneName').textContent==='音量','恢复原曲线');
+  assert(roll.lane && !$('curveDot').hidden && $('laneName').textContent===I18n.t('音量'),'恢复原曲线');
   const before=s.snapshot().data;
   const raw=JSON.parse(projectData(true)),again=Project.parse(raw);
   const curves=p=>p.tracks.flatMap(t=>t.events).filter(e=>e.type==='bend' || e.type==='cc' && e.number===7)
@@ -118,11 +119,11 @@ window.workflow=async report=>{
   }finally{s.stop();}
   testView('clips');await Motion.settled();
   Lanes.list();$$('[data-go]')[0].click();await Motion.settled();await frame();
-  assert(!Arrangement.visible() && roll.lane && $('laneName').textContent==='弯音','列表定位回到卷帘');
+  assert(!Arrangement.visible() && roll.lane && $('laneName').textContent===I18n.t('弯音'),'列表定位回到卷帘');
   report('正反向拖画、局部替换、撤销、长音中途定位、音量随动与跨视图编辑');
   await lane('速度');
   $('laneMenu').click();
-  assert($$('#menu [aria-label="速度"]').length===1 && $$('#menu [aria-checked="true"]').length===1,'速度入口只出现一次');
+  assert($$('#menu [aria-label="'+I18n.t('速度')+'"]').length===1 && $$('#menu [aria-checked="true"]').length===1,'速度入口只出现一次');
   menuItem('拍号');await Motion.settled();
   assert($('laneReading').textContent==='4/4','初始拍号 '+$('laneReading').textContent);
   s.p.meters.push({beat:3,beatsPerMeasure:6,denominator:8});s.commit();
@@ -143,7 +144,24 @@ window.workflow=async report=>{
   await lane('CC 23');
   assert(roll.handles.length===2,'其他已用控制器直接选择');
   await ramp(2,3,0,127,'slow');
-  assert(track.events[0].type==='bend' && track.events[1].number===121 && shared.tracks[1].events.length===1 &&
-    shared.tracks[1].events[0].beat===4,'共用通道只替换同类同区间的点');
+  // A new sample belongs to the selected part. Replacing a point on an
+  // existing tick must preserve its original MTrk and controller order.
+  const expected=[[2,0],...Array.from({length:15},(_,i)=>[2+(i+2)/16,Math.round(127*((i+2)/16)**2)]),[4,55]];
+  const samples=p=>p.tracks.flatMap(t=>t.events.filter(e=>e.type==='cc'&&e.number===23))
+    .sort((a,b)=>a.beat-b.beat).map(e=>[e.beat,e.value]);
+  const check23=(p,what)=>assert(JSON.stringify(samples(p))===JSON.stringify(expected),what+' · '+JSON.stringify(samples(p)));
+  const other=shared.tracks[1].events;
+  assert(track.events[0].type==='bend' && track.events[0].value===4096 && track.events[1].number===121 &&
+    track.events[1].beat===2 && other.length===2 && other[0].beat===3 && other[0].value===127 &&
+    other[1].beat===4 && other[1].value===55,'共用通道保留原有点的来源与覆盖范围外的值');
+  check23(shared,'共用通道渐变值');
+  // The fixture has two conflicting static programs on channel one.
+  // Preserve the guard and align just the patches in a separate export copy.
+  const exported=Project.parse(JSON.parse(projectData(true)));
+  let conflict=false;
+  try{Midi.write(exported);}catch(err){conflict=/通道有多个音色/.test(err.message);}
+  assert(conflict,'同一通道同时指定两个固定音色必须提醒');
+  for(const key of ['patch','instrument'])exported.tracks[1][key]=exported.tracks[0][key];
+  for(const format of [0,1])check23(Midi.read(Midi.write(exported,format).buffer,'CC 23').project,'CC23 SMF '+format);
   report('速度与拍号、84 条事件示例、复位事件、共享通道与自定义 CC');
 };
