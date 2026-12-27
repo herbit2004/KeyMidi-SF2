@@ -34,7 +34,8 @@ test('SMF · 不依赖导出器构造的分轨连写、转调、变速、通道�
   assert.equal(q.tracks[0].notes[1].endTime,.125);
   for(const f of [0,1]){
     const raw=Midi.write(json(q),f);
-    assert.equal(raw[11],f?3:1,'换音色拆出的声部需回到同一 MTrk');
+    assert.equal(raw[11],f?4:1,'换音色拆出的声部需回到同一 MTrk，保留独立抬键轨');
+    if(f)assert.deepEqual(raw,new Uint8Array(input));
     const r=Midi.read(raw.buffer).project;
     assert.equal(r.clickClocks,36);assert.deepEqual(r.meters,q.meters);
     assert.deepEqual(r.tracks.map(t=>t.patch).sort(),q.tracks.map(t=>t.patch).sort());

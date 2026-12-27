@@ -754,7 +754,7 @@ function trackMenu(el,i){
         '<label>音量 (%)<input name="level" type="number" min="0" max="200" value="'+Math.round(track.level*100)+'"></label>'+
         '<label>MIDI 通道<select name="channel">'+channelOptions(track.channel)+'</select></label>'+
         '<label>音轨颜色<input name="color" type="color" value="'+track.color+'"></label>','应用',data=>{
-          track.channel=data.get('channel')===''?null:+data.get('channel');
+          s.setChannel(track,data.get('channel')===''?null:+data.get('channel'));
           track.name=data.get('name').trim();track.level=+data.get('level')/100;track.color=data.get('color');s.commit();
         });
     }],
@@ -771,8 +771,7 @@ function trackMenu(el,i){
     ['删除音轨',()=>{
       const drop=()=>{
         s.allOff();s.p.tracks.splice(i,1);
-        const sibling=track.channel==null?null:s.p.tracks.find(t=>t.channel===track.channel);
-        if(sibling){sibling.events.push(...track.events);sibling.events.sort(Project.events.compare);}
+        s.transferChannel(track);
         if(!s.p.tracks.length)s.p.tracks.push(Project.track('0:0',0));
         s.active=bound(s.active-(s.active>i?1:0),0,s.p.tracks.length-1);s.selected.clear();s.commit();
       };

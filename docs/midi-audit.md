@@ -1,0 +1,68 @@
+# MIDI 逐事件核对 · SMF event audit
+
+从仓库根目录运行。已有两个文件时只需要 Python 3 标准库。自动转存另需本机 Node，使用可信的本地编辑器代码。工具只读原件，不联网，不播放，不写音乐文件，报告只输出文件名、计数、时间位置和诊断。MIDI 内容通过内存管道交给本机程序。
+
+## 使用
+
+~~~sh
+# 直接比较原件和实际导出的两个文件
+python3 -B tools/midi-audit.py original.mid --compare export0.mid --compare export1.mid --details
+
+# 测试一个可信的本地版本，包含项目 JSON 保存再重开的路径
+python3 -B tools/midi-audit.py --editor . --via both --format both /path/to/local-midi
+
+# 优先检查音符与抬键配对，查看其他范围的统计
+python3 -B tools/midi-audit.py --editor . --via both --format 1 --require notes /path/to/local-midi
+
+# 另做 SMF 0 输入测试，独立合并原始事件，末尾保留最长 EOT
+python3 -B tools/midi-audit.py --editor . --as-zero --via both --require report --json /path/to/local-midi
+
+# 运行可复现的内存小样本测试
+python3 -B tests/test_midi_audit.py
+~~~
+
+输入可以是单文件、若干文件或目录。目录只读取第一层的 .mid 和 .midi。自动转存调用 Midi.read、Midi.exchange、Midi.write，并保留全部轨道和原始事件模式。--via both 还会走一次 Project.json 和 Project.parse。报告中的 same_bytes_as_direct 比较两条路径各自导出的字节，和能否还原原始文件属于两个问题。--as-zero 只用于构造补充输入，先把原始各轨依次按拍位合并，移除分轨信息，再以此作为新基准。
+
+## 阅读结果
+
+每个比较的 events 统计原始事件缺少或新增的次数。位移或数值改变各贡献一次缺少和一次新增。normalized 把力度为零的 Note On 和释放力度为零的 Note Off 合并核对，保留事件的精确时间、通道和所有负载。运行状态、变长字段编码等字节差异另由 bytes 判断。
+
+- checks 中的 attacks 和 releases 分别核对音高、通道、时间与按下和释放力度。pairs 优先在原轨中按先进先出配对，再从同通道同键的其他轨中取最早的按下。fifo_pairs 完全忽略轨号。合并 SMF 0 时两者可能不同。unmatched_off 是无对应按下的抬键，unterminated 是未结束的按键，zero_length 是同刻按下和抬起的音。CC120 与 CC123 在配对模型中会结束按键。
+- patch_at_attack 核对按下时最近一次程序消息生效的 Bank 和 Program，初始按 0 和 0 计算。单独的 CC0 与 CC32 只用于预选。control_at_attack 核对该时刻已有的连续控制器、弯音、通道压力及对应键的复音压力。pedal_at_release 核对放键时的 CC64 与 CC66。完整控制器事件仍逐条比较。
+- tempo_map、meter_map、key_map 保留真正生效的变化。初始假设每四分音符 500,000 微秒、4/4、C 大调。重复或显式写入的默认事件仍计入原始差异。song_end 取最晚的轨尾，包括静默。PPQ 文件按精确分数拍位核对，SMPTE 文件按精确分数秒核对，29.97 使用 30000/1001。同一比较不混用两种时间基准，格式 2 的独立序列需另行测试。
+- reordered 统计同刻共同事件中顺序发生变化的组数。raw 为原始顺序，all 为归一化的全部事件，channels 为全部通道消息的总顺序，per_channel 和 per_key 分别在每个通道或键上核对，controls 只核对通道内的控制消息。同刻跨轨采用文件轨号顺序。重复的相同事件按出现次序匹配，单纯插入与删除另计。
+- 未识别的 Meta、歌词、标记、轨名、乐器名和 SysEx 都按原始字节核对。report 不包含歌词、音符、设备数据的具体内容。--details 显示类型数量、首处差异位置与导入导出提示。--json 输出结构化汇总。
+
+## 退出条件
+
+--require 默认使用 events。0 表示所选条件通过，1 表示此范围存在差异，2 表示输入无效、导出失败或工具错误。汇总里的 deltas_by_scope 独立列出每个范围的差异份数。
+
+| 范围 | 检查内容 |
+| --- | --- |
+| bytes | 文件全部字节 |
+| tracks | 格式、分辨率、附加块、音轨归属、轨内顺序和逐事件内容 |
+| events | 精确时间、原始事件负载、次数和同刻顺序，允许改变轨道布局 |
+| channel | 归一化后的通道消息和通道内同刻顺序 |
+| notes | 有效按下、音符配对、按下与释放力度、未结束音 |
+| performance | 音符、时间与节拍、攻击与抬键控制状态，以及需要复查的设备消息、孤立按键、控制变化和重触发顺序 |
+| report | 输出所有差异，仅在输入或运行出错时失败 |
+
+performance 是用于排查的近似模型。通道默认状态、不同音源如何处理同键重叠、设备私有事件和踏板检测均可能影响实际声音。单独添加的首拍 Bank 或 Program 会显示在 initialization 和 review 中。单纯转换释放消息编码、跨通道重排、轨名变化也可能影响其他软件。核对结果无法证明真实设备的听感或字节级无损。
+
+## English
+
+Run from the repository root. Use --compare for local files or --editor with a trusted local editor tree to exercise the original-event export path in memory. The Python parser is independent of the editor. No playback, network, or intermediate music files are needed. --via both also reopens a JSON project and checks the resulting bytes against direct export. --as-zero creates a supplemental type 0 input in memory.
+
+The default events check requires exact rational positions, message payloads, multiplicities and tie order. Track layout, bytes, normalized channel streams, note pairing and modeled performance have separate checks. Equal-time events from distinct tracks follow file order. Pairs prefer the same track, while fifo_pairs ignores track identity. Collapsing tracks can change overlapping notes even when the channel messages match. The report identifies possible playback risks without predicting a device's sound. Exit codes are 0 for the requested scope, 1 for differences and 2 for an error. Use --json for counts and first positions without MIDI payloads.
+
+## 修改后的文件
+
+用 `python3 -B tools/midi-edit-audit.py /path/to/music` 运行修改测试。加 `--as-zero` 会在内存里先独立合轨。脚本从原件中选中一条按键和各类指定控制消息的首个采样，改变力度或曲线值一个单位。Python 解码器构造预期结果，逐条比较轨号、位置、消息类型、值和同刻顺序。撤销须恢复原始字节，重做和项目存取须恢复修改后的字节。有空闲通道时还会用合并后的实际抬键核对配对、音色、表情和踏板。报告不包含可重放的演奏数据。
+
+导出设置沿用原件的 0 或 1 格式，格式 2 可以导出所有独立序列。**导出原始文件** 保留导入时的字节，忽略后续修改。普通导出以当前工程的有效事件为准。在同格式完整导出时，编辑器逐条对照每个原轨，只有事件与结束时间一致才沿用原轨的原始编码。其他轨道会重新写入。按通道、乐器拆开的声部仍在原先的文件轨，旁路、静音音符、音轨和时段选区会影响导出的内容。文件内的 MIDI 通道是 0–15，界面用 1–16。Program 数字可以切换编号起点，不改事件。
+
+同通道同音高的重叠音可能在合并时错配。遇到提醒可保留格式 1，或在可行时选择空闲通道。选择后会复制相关音色切换、弯音与控制器，只改导出结果。接收方的通道定义与音源仍会影响音色。鼓组、逐音表情、跨轨抬键、设备包与通道用尽时，不自动换通道。
+
+普通 MIDI 原件在 16 MiB 以内时随本机工程保存，工程 JSON 和便携包也含原件。不要把包含私有数据的工程交给他人。同步快照会排除原件。原始 SysEx 与未配对抬键只用于文件交换，不发送到乐器。厂商专用数据可保留，软件不执行私有指令。跨格式、裁剪、写入混音和重新分配通道不保证字节相同。与其他软件交流时请确认对方是否使用相同的音源、鼓组与弯音范围。
+
+Run `python3 -B tools/midi-edit-audit.py /path/to/music` for independent comparison after edits, undo, redo, save and reload. Type 0 may pair overlapping keys differently. The export dialog offers type 1 or, where possible, duplicates shared controls on a spare channel. Original downloads ignore edits. An embedded source up to 16 MiB remains in local project JSON and portable archives and is excluded from sync sessions. Keep private data out of shared projects.

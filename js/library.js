@@ -89,7 +89,16 @@ function selectPreset(mode,index,font,p){
   if(!target || s.recording)return;
   BankHistory.update('recent',font,p);
   const old=fontFor(target.patch,target);
-  const same=t=>t.patch===p.key && !needsBank(t) && fontFor(p.key,t)===font;
+  // A part name describes the original split. An edited or shared
+  // Program Change can select another instrument at the destination.
+  const canPlay=(t,notes)=>{
+    const lane=s.automation.lanes.get(t);
+    if(!lane?.events.some(e=>e.type==='program'))return true;
+    for(const n of notes)if(s.program(t,lane.at(n.startTime,n.onOrder))!==p.key)return false;
+    return true;
+  };
+  const same=t=>t.patch===p.key && !needsBank(t) && fontFor(p.key,t)===font &&
+    (mode!=='move'||canPlay(t,s.selected));
   let existing=same(target)?target:s.p.tracks.find(same);
   if(mode==='play' && !existing && !target.fontId && target.patch===p.key){
     // The first explicit selection on an imported MIDI track associates
@@ -102,7 +111,7 @@ function selectPreset(mode,index,font,p){
   }else if(mode==='change' || (mode==='play' && !target.notes.length && !target.events.length)){
     s.allOff();
     if(target.color===Project.colorFor(target.patch,index))target.color=Project.colorFor(p.key,index);
-    if(target.patch!==p.key){
+    if(target.patch!==p.key || (mode==='change' && !canPlay(target,target.notes))){
       s.overrideProgram(target);
       if(target.patch.startsWith('128:')!==p.key.startsWith('128:'))target.channel=null;
       delete target.midiSource;

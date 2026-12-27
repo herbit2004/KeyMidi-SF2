@@ -24,6 +24,10 @@ I18n.add({
   'MIDI 孤立抬键有误':'Invalid unmatched Note Off.',
   'MIDI · 孤立抬键数量过多':'MIDI · Too many unmatched Note Offs.',
   'MIDI 附加数据有误':'Invalid MIDI extras.','MIDI 附加数据过大':'MIDI extras are too large.',
+  'MIDI 原件有误':'Invalid archived MIDI source.',
+  '非音轨扩展块仅用于文件往返':'Extra chunks are retained for file round-trips only.',
+  '超长或未定义的元数据仅用于原轨导出':'Long or undefined metadata is only retained for source-layout exports.',
+  '原件超过 16 MB，未附加原始文件':'Source exceeds 16 MB. The original was not embedded.',
   'MIDI 时间制有误':'Invalid MIDI division.','MIDI SMPTE 时间制有误':'Invalid SMPTE division.',
   'MIDI SysEx 数量有误':'Invalid number of SysEx packets.','MIDI SysEx 类型有误':'Invalid SysEx packet type.',
   'MIDI 独立序列有误':'Invalid MIDI sequence.','MIDI 序列时间制不一致':'MIDI sequences use different divisions.',
@@ -88,11 +92,13 @@ const ExchangePlus=(()=>{
     };
   }
   function exportOptions(){
-    const smf=s.p.smf;
-    if(!smf)return;
+    const smf=s.p.smf||{},file=s.p.midiFile;
+    if(!Object.keys(smf).length&&!file)return;
     const type=$('smfType'),form=$('smfExport');
     if(smf.sequence){
       type.add(new Option(text('格式 2 · 全部序列'),'2'));type.value='2';
+    }else if(file)type.value=String(file.format);
+    if(smf.sequence||file){
       const original=document.createElement('button');
       original.type='button';original.id='smfOriginal';original.textContent=text('导出原始文件');
       original.title=text('保留原始文件，不包含后续编辑');

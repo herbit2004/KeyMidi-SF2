@@ -103,6 +103,7 @@ const MidiReview=(()=>{
     ];
     $('miFlow').innerHTML=values.map(([n,text])=>'<span><b>'+count(n)+'</b>'+text+'</span>').join(icon('right'));
     const facts=[];
+    if(s.p.midiFile)facts.push(tr('含 MIDI 原件','Original MIDI embedded'));
     if(raw)facts.push(count(tracks)+' '+tr('编辑轨','editor tracks'));
     if(data.controls)facts.push(count(data.controls)+' '+tr('纯控制轨','control parts'));
     if(data.drums)facts.push(count(data.drums)+' '+tr('鼓轨','drum parts'));

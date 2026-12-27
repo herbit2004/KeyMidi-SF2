@@ -3773,3 +3773,13 @@ dialog.ksDialog{width:min(588px,95vw);padding:19px 22px;background:#17181d;color
   #kmSync .ksTabs button{font-size:11px;padding-inline:1px}
 }
 @media(prefers-reduced-motion:reduce){#kmSync *{animation:none!important;transition:none!important}}
+
+/* Show an actual merge conflict beside the export preview, not in another dialog. */
+#smfConflict{padding:10px 12px;background:#342c24;border-radius:10px;margin:8px 0;color:#f9d5ac}
+#smfConflict p{color:inherit;margin:0;font-size:12px;line-height:1.55}
+#smfConflict:has(:checked){background:#19302e;color:#95dfce}
+#smfConflict>div,#smfConflict label{display:flex;align-items:center;justify-content:flex-start;gap:10px;flex-wrap:wrap}
+#smfConflict label{margin:0;cursor:pointer;font-size:12px;color:var(--ink);gap:6px}
+#smfConflict button{background:#ffffff12;font-size:12px;height:29px;padding:0 10px;margin-top:6px}
+#smfOriginal{color:var(--dim);margin-right:auto;font-size:12px;padding-inline:6px}
+@media(max-width:480px){#smfExport .midiActions{flex-wrap:wrap}#smfExport .midiActions button{padding-inline:8px;font-size:12px}}

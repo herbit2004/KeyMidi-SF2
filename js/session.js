@@ -161,7 +161,12 @@ class Session {
     if(this.p.folders?.length)return this.folderMix.audible(t);
     return t.visible && !t.mute && t.level>0 && (t.solo || !this.p.tracks.some(x=>x.solo&&x.visible));
   }
-  snapshot(){ return {data:JSON.stringify(this.p),active:this.active,documentRef:this.documentRef}; }
+  snapshot(){
+    // The immutable source can be large. Share its string across history
+    // entries instead of copying it into every drag/velocity snapshot.
+    const {midiFile,...score}=this.p;
+    return {data:JSON.stringify(score),midiFile,active:this.active,documentRef:this.documentRef};
+  }
   commit(group='',velocityOnly=group==='velocity',source='edit'){
     // Mirror once, before building indexes and the undo snapshot. Live
     // recording is isolated until stop closes every pedal and held key.
@@ -173,7 +178,7 @@ class Session {
     }
     if(!velocityOnly)this.refresh();
     const now=performance.now(), snap=this.snapshot();
-    if(snap.data===this.last.data && snap.documentRef===this.last.documentRef){
+    if(snap.data===this.last.data && snap.midiFile?.data===this.last.midiFile?.data && snap.documentRef===this.last.documentRef){
       this.last.active=this.active;
       this.change(velocityOnly?'selection':'track');
       return;
@@ -207,7 +212,9 @@ class Session {
     to.push(this.last);
     this.last=from.pop();
     const prevRange=this.p.range;
-    this.p=JSON.parse(this.last.data);this.documentRef=this.last.documentRef;this.controls.clear();
+    this.p=JSON.parse(this.last.data);
+    if(this.last.midiFile)this.p.midiFile=this.last.midiFile;
+    this.documentRef=this.last.documentRef;this.controls.clear();
     this.recordTools?.document(this.documentRef);
     if(JSON.stringify(this.p.range)!==JSON.stringify(prevRange))this.loop=!!this.p.range;
     this.active=this.last.active;
@@ -359,23 +366,59 @@ class Session {
     }
     this.commit(relative?'velocity':'',true);
   }
+  channelSibling(t,channel=t.channel){
+    if(channel==null)return null;
+    let nearest=null,distance=Infinity;
+    for(const x of this.p.tracks){
+      if(x===t || x.channel!==channel || (x.midiGroup||0)!==(t.midiGroup||0))continue;
+      const delta=x.midiSource!=null && t.midiSource!=null?Math.abs(x.midiSource-t.midiSource):Infinity;
+      if(!nearest || delta<distance){nearest=x;distance=delta;}
+    }
+    return nearest;
+  }
+  transferChannel(t){
+    // Keep shared events on an adjacent original SMF track when their
+    // owner leaves. Concatenation also works with very dense automation.
+    const sibling=this.channelSibling(t);
+    if(!sibling)return false;
+    for(const key of ['events','umpControls'])if(t[key]?.length)
+      sibling[key]=(sibling[key]||[]).concat(t[key]).sort(Project.events.compare);
+    return true;
+  }
+  setChannel(t,next){
+    if(this.recording || t.channel===next || (next!==null && (!Number.isInteger(next)||next<0||next>15)))return false;
+    this.controls.delete(t);
+    const target=this.channelSibling(t,next),lane=this.automation.lanes.get(t);
+    if(t.midiSource!=null && this.transferChannel(t)){
+      // A part split off an imported channel needs its own pedal, bank,
+      // expression and program history. Keep the original stream intact.
+      t.events=structuredClone((target?null:lane?.sharedEvents||lane?.events)||t.events);
+      const parameters=(target?null:lane?.sharedParameters)||t.umpControls;
+      if(parameters?.length)t.umpControls=structuredClone(parameters);
+    }
+    if(target && t.midiSource!=null){
+      // Rejoining an unchanged split must not double CC96/97 or other
+      // relative controls. Compare the whole lane, not individual events.
+      const existing=this.automation.lanes.get(target);
+      for(const [key,list] of [['events',existing?.events],['umpControls',existing?.parameters]]){
+        const own=t[key];
+        if(own?.length && own.length===list?.length && own.every((e,i)=>JSON.stringify(e)===JSON.stringify(list[i])))t[key]=[];
+      }
+    }
+    t.channel=next;delete t.mpe;
+    return true;
+  }
   overrideProgram(t){
     this.controls.delete(t);
     // Split an edited instrument from an imported program-change channel.
     // Preserve controller curves for both the remaining and the edited part.
     const keep=e=>e.type!=='program' && !(e.type==='cc' && (e.number===0||e.number===32));
-    const lane=this.automation.lanes.get(t);
-    const sibling=t.channel==null?null:this.p.tracks.find(x=>x!==t &&
-      Project.events.channelKey(x)===Project.events.channelKey(t));
-    if(sibling){
-      sibling.events.push(...t.events);sibling.events.sort(Project.events.compare);
-      if(t.umpControls?.length){
-        sibling.umpControls=(sibling.umpControls||[]).concat(t.umpControls).sort(Project.events.compare);
-      }
-      if(lane?.sharedParameters?.length)t.umpControls=lane.sharedParameters.map(e=>({...e}));
+    const lane=this.automation.lanes.get(t),shared=this.transferChannel(t);
+    if(shared){
       t.channel=null;delete t.mpe;
+      if(lane?.sharedParameters?.length)t.umpControls=structuredClone(lane.sharedParameters);
     }
-    t.events=((sibling?lane?.sharedEvents:lane?.events)||t.events).filter(keep).map(e=>({...e}));
+    t.events=structuredClone(((shared?lane?.sharedEvents:null)||lane?.events||t.events).filter(keep));
   }
   writeEvent(t,e,at=this.recordBeat){
     if(!this.recording || this.counting)return;

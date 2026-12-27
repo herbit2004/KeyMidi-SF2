@@ -72,7 +72,7 @@ class MidiPort {
     let i=0;
     for(;i<this.messages.length && this.messages[i].beat<begin;i++){
       const m=this.messages[i],d=m.data,ch=d[0]&15,kind=d[0]>>4;
-      if(!chasing.has(ch))chasing.set(ch,Project.events.state());
+      if(!chasing.has(ch))chasing.set(ch,Project.events.state(true));
       const st=chasing.get(ch);
       if(m.note){
         if((m.until??m.note.endTime)>begin)notes.set(m.note,{d,ch,patch:patch(st)});
@@ -95,7 +95,7 @@ class MidiPort {
       if(ev && !(kind===11 && d[1]>=120 && d[1]!==121))Project.events.apply(st,ev);
     }
     for(const [ch,st] of chasing){
-      if(st.program!=null)this.initial.push(...Midi.preset(st.bank+':'+st.program,ch));
+      if(st.program!=null)this.initial.push(...Midi.preset(st.bank+':'+st.program,ch,true));
       for(const [num,val] of Object.entries(st.cc)){
         if(val!=null && ![6,38,66,96,97,98,99,100,101].includes(+num))this.initial.push([176|ch,+num,val]);
       }
@@ -107,7 +107,7 @@ class MidiPort {
       let current=patch(st),switched=false;
       const select=next=>{
         if(current===next)return;
-        this.initial.push(...Midi.preset(next,ch));
+        this.initial.push(...Midi.preset(next,ch,true));
         current=next;switched=true;
       };
       for(const captured of [true,false]){
@@ -297,7 +297,7 @@ function devicePanel(){
     $('trackChannel').closest('label').after(info);
   }
   $('trackChannel').onchange=e=>{
-    s.current.channel=e.target.value===''?null:+e.target.value;s.commit();
+    s.setChannel(s.current,e.target.value===''?null:+e.target.value);s.commit();
   };
   $('doneMidi').onclick=()=>dialog.close();
   $('connectMidi').onclick=()=>midiAccess?(disconnectMidi(),devicePanel()):connectMidi();

@@ -142,7 +142,7 @@ const MidiRegion=(()=>{
   // source, or half a continued F0/F7 or UMP transfer. Keep the time base.
   function restrict(p,q,selected,slice){
     const sources=new Set([...selected].map(t=>t.midiSource).filter(i=>i!=null));
-    if(q.meta)q.meta=q.meta.filter(e=>e.type!==5||e.source==null||sources.has(e.source));
+    if(q.meta)q.meta=q.meta.filter(e=>e.source==null||sources.has(e.source));
     const warnings=[],complete=!slice&&p.tracks.every(t=>selected.has(t));
     if(p.smf){
       const smf=p.smf.division?{division:p.smf.division}:{};
@@ -226,7 +226,10 @@ const MidiRegion=(()=>{
       const [bank,program]=key.split(':').map(Number);
       cc(0,bank>>7);cc(32,bank&127);send({type:'program',value:program});active=key;
     }
-    const current=patch(state);
+    // Before the first imported PC, the controls-only row can describe
+    // a later instrument. Its pending bank is restored after the seed.
+    const implicit=state.program==null && base.midiSource!=null && events.some(e=>e.type==='program');
+    const current=implicit?'0:0':patch(state);
     preset(current);
     for(const [number,value] of Object.entries(state.cc)){
       const k=+number;
@@ -350,7 +353,7 @@ const MidiRegion=(()=>{
   }
 
   function pick(p,tracks,preview=false){
-    const chosen=new Set(tracks),{tracks:omit,smf,midi2,...info}=p;
+    const chosen=new Set(tracks),{tracks:omit,smf,midi2,midiFile,...info}=p;
     const q={...(preview?info:copy(info)),tracks:[]},targets=new Map();
     for(const t of p.tracks)if(chosen.has(t)){
       const target=shell(t);
@@ -361,11 +364,13 @@ const MidiRegion=(()=>{
       // A MIDI 1 file may keep all automation on a separate conductor part.
       // Import those controls once if any original owner was omitted.
       const missing=g.source.some(t=>!chosen.has(t)&&(t.events.length||t.umpControls?.length));
-      if(missing)targets.get(g.parts[0]).events=preview?g.events:copy(g.events);
-      else for(const t of g.parts)targets.get(t).events=preview?t.events:copy(t.events);
-      if(g.parameters.length){
-        if(missing)targets.get(g.parts[0]).umpControls=preview?g.parameters:copy(g.parameters);
-        else for(const t of g.parts)if(t.umpControls)targets.get(t).umpControls=preview?t.umpControls:copy(t.umpControls);
+      const params=missing&&g.parameters.length?M.projectControls(g.source,g.parts,'umpControls'):null;
+      const controls=missing?M.projectControls(g.source,g.parts):null;
+      for(const t of g.parts){
+        const events=controls?.get(t)||t.events;
+        targets.get(t).events=preview?events:copy(events);
+        const parameters=params?.get(t)||t.umpControls;
+        if(parameters?.length)targets.get(t).umpControls=preview?parameters:copy(parameters);
       }
     }
     return restrict(p,q,chosen,false);

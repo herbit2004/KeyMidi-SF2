@@ -47,7 +47,7 @@ const SyncCore=(()=>{
       delete row.fontId;delete row.fontName;
       return row;
     })};
-    delete input.font;delete input.reference;
+    delete input.font;delete input.reference;delete input.midiFile;
     if(input.smf?.division)input.smf={division:input.smf.division};
     else delete input.smf;
     if(input.midi2)input.midi2={...input.midi2,extra:[]};
@@ -104,7 +104,7 @@ const SyncCore=(()=>{
       const earlier=old.get(t._km);
       if(earlier&&earlier.patch===t.patch)for(const k of ['fontId','fontName'])if(earlier[k]!=null)t[k]=earlier[k];
     }
-    for(const k of ['reference','font'])if(prior[k]!=null)current[k]=copy(prior[k]);
+    for(const k of ['reference','font','midiFile'])if(prior[k]!=null)current[k]=copy(prior[k]);
     if(prior.midi2?.extra?.length&&current.midi2)current.midi2.extra=copy(prior.midi2.extra);
     if(prior.smf){
       for(const k of ['sysex','sequence','orphanOffs'])if(prior.smf[k]!=null)(current.smf??={})[k]=copy(prior.smf[k]);

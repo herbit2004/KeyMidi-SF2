@@ -88,14 +88,19 @@ const Project = (() => {
       const refs=typeof module!=='undefined'?require('./reference-audio').ReferenceAudio:ReferenceAudio;
       p.reference=refs.parse(obj.reference);
     }
+    if(obj.midiFile!=null){
+      const extra=typeof module!=='undefined'?require('./smf-extra'):SmfExtra;
+      p.midiFile=extra.archive(obj.midiFile);
+    }
     if(obj.smf!=null){
       const extra=typeof module!=='undefined'?require('./smf-extra'):SmfExtra;
       p.smf=extra.parse(obj.smf,number,parse);
     }
     if(Array.isArray(obj.meta))p.meta=obj.meta.map(e=>{
-      if(![0,1,2,4,5,84,89].includes(e.type)||!Array.isArray(e.data)||e.data.length>8192)throw Error('扩展元数据有误');
+      if(!Number.isInteger(e.type)||e.type<0||e.type>127||[3,6,7,47,81,88].includes(e.type)||
+        !Array.isArray(e.data)||e.data.length>65536)throw Error('扩展元数据有误');
       const entry={beat:number(e.beat,0,1e7,'元数据位置'),type:e.type,data:e.data.map(v=>number(v,0,255,'元数据',true))};
-      if(e.type===5 && e.source!=null)entry.source=number(e.source,0,65534,'歌词音轨',true);
+      if(e.source!=null)entry.source=number(e.source,0,65534,'元数据音轨',true);
       return entry;
     });
     // Legacy imports can carry an initial FF 59 event and a placeholder C.
@@ -200,6 +205,9 @@ const Project = (() => {
           if(Object.keys(out).length)extras.notation=out;
         }
         if(n.onOrder!=null)extras.onOrder=events.parseOrder(n.onOrder,number);
+        if(n.zeroTick!=null)extras.zeroTick=number(n.zeroTick,0,100,'同刻抬键');
+        if(n.offMode===120||n.offMode===123)extras.offMode=n.offMode;
+        if(n.offSource!=null)extras.offSource=number(n.offSource,0,65534,'抬键音轨',true);
         if(n.offOrder!=null)extras.offOrder=events.parseOrder(n.offOrder,number);
         if(n.tail)extras.tail=number(n.tail,0,endTime-startTime,'踏板时长');
         if(n.choke)extras.choke=true;

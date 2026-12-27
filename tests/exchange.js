@@ -10,7 +10,7 @@ window.workflow=async report=>{
   silent.gain.value=0;audio.limiter.disconnect();audio.limiter.connect(silent).connect(ctx.destination);
   await ctx.resume();
   const menuItem=name=>{
-    const b=$$('#menu button').find(el=>el.textContent.includes(name));
+    const b=$$('#menu button').find(el=>el.textContent.includes(I18n.t(name)));
     assert(!menu.hidden && b && !b.disabled,'找不到 '+name);
     b.click();
   };
@@ -21,7 +21,7 @@ window.workflow=async report=>{
   const b=Midi.write(p);
   await importFile(new File([b],'转录.mid'));await frame();
   assert(s.current.patch==='133:26' && monitorPatch(s.current.patch)==='0:26','临时代奏');
-  assert($('patchNo').textContent.includes('代奏') && !!patchFor(s.current.patch),'代奏提示');
+  assert($('patchNo').textContent.includes(I18n.t('GM 代奏')) && !!patchFor(s.current.patch),'代奏提示');
   s.noteOn('check',64);
   assert(s.live.size===1,'代奏没有触发音符');s.noteOff('check');
   const raw=JSON.parse(projectData());
@@ -43,7 +43,7 @@ window.workflow=async report=>{
   report('Bank 133 缺少变体时以 0:26 代奏 · 保留原号 · 12.25 半音 · 重设和分组撤销');
   s.current.transpose=-2;s.current.level=.25;s.commit();await frame();
   const before=s.snapshot().data;
-  $('project').click();menuItem('MIDI 导出设置');
+  $('project').click();menuItem('MIDI 导出设置…');
   for(const w of [1440,820,700,420,360]){
     window.frameElement.style.width=w+'px';await frame();await frame();
     assert(dialog.scrollWidth<=dialog.clientWidth+1 && dialog.getBoundingClientRect().right<=w+1,'窗口溢出 '+w);

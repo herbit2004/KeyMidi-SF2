@@ -261,7 +261,8 @@ test('同 tick 踏板 · CC64 前抬键与之后抬键音长不同，零力度�
       assert.equal(a.endTime,19/96);assert.equal(E.keyUp(b),19/96);assert.equal(b.endTime,4);
       assert.deepEqual(hardware(q).slice(-4,-1),expected);
       const bytes=Midi.write(q,format);
-      assert.deepEqual(chunks(bytes).at(-1).data.filter(r=>r[0]===19).map(r=>r.slice(1)),expected);
+      assert.deepEqual(chunks(bytes).at(-1).data.filter(r=>r[0]===19).map(r=>r.slice(1)),
+        [[144,60,0],...expected.slice(1)],'保留源文件的零力度 Note On，实时输出使用标准 Note Off');
       q=Midi.read(bytes.buffer).project;
     }
   }

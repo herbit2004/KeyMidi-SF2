@@ -212,7 +212,8 @@ const Lanes=(()=>{
   }
   function at(r,p,snap=true){
     const [min,max]=range(chosen.type);
-    const beat=bound(snap?s.quantize(p.beat):p.beat,0,1e7);
+    const position=bound(snap?s.quantize(p.beat):p.beat,0,1e7);
+    const beat=isTime()?position:Math.round(position*s.p.ppq)/s.p.ppq;
     const value=Math.round(bound(min+(r.h-8-p.y)*(max-min)/(r.laneHeight-17),min,max));
     if(chosen.type==='meter')return {beat,beatsPerMeasure:value,denominator:s.clock.meter(beat).denominator};
     if(chosen.type==='tempo')return {beat,bpm:value};
@@ -303,15 +304,22 @@ const Lanes=(()=>{
     if(r.tool==='erase'){d.proposed=[];d.erase=true;}
     r.draw();
   }
-  const canRamp=()=>custom() && !['meter','program'].includes(chosen.type);
+  // Data selectors, bank changes and channel modes are discrete commands.
+  // Drawing an interpolation across adjacent selectors can rewrite unrelated
+  // parameters or send a series of channel-mode commands.
+  const discrete=e=>e.type==='cc' && CurveTools.channelData(e.number);
+  const canRamp=()=>custom() && !['meter','program'].includes(chosen.type) && !discrete(chosen);
   function transition(beat,end,a,b,shape){
-    const cut={low:Math.min(beat,end)-1e-8,high:Math.max(beat,end)+1e-9};
-    const proposed=E.ramp(beat,end,a,b,shape).map(p=>chosen.type==='tempo'?{beat:p.beat,bpm:p.value}:{...chosen,...p});
+    const ppq=s.p.ppq;
+    const cut={low:Math.round(Math.min(beat,end)*ppq)/ppq-1e-8,high:Math.round(Math.max(beat,end)*ppq)/ppq+1e-9};
+    const proposed=E.ramp(beat,end,a,b,shape,ppq).map(p=>chosen.type==='tempo'?{beat:p.beat,bpm:p.value}:{...chosen,...p});
     return {proposed,cut};
   }
   function move(r,d,p,e){
     if(d.erase||!d.dragged)return;
     const point=at(r,p,!e.altKey),start=d.from;
+    // An up/down edit must not quantize an imported event to the view grid.
+    if(d.original && d.point && Math.abs(p.x-d.point.x)<=2)point.beat=d.original.beat;
     if(chosen.type==='meter')point.denominator=start.denominator;
     const gradient=canRamp() && (!d.original||e.shiftKey) && Math.abs(point.beat-start.beat)*r.ppb>=8;
     if(gradient)Object.assign(d,transition(start.beat,point.beat,count(start),count(point)));
@@ -333,31 +341,52 @@ const Lanes=(()=>{
       }
       return;
     }
-    if(replace||timeType(type)){
+    if(replace&&!discrete(e)||timeType(type)){
       const i=E.upper(events,e.beat+1e-9)-1;
       for(let j=i;j>=0 && Math.abs(events[j].beat-e.beat)<1e-8;j--){
         if(timeType(type) || events[j].type===type && events[j].number===e.number)events.splice(j,1);
       }
     }
-    events.splice(E.upper(events,e.beat),0,e);
+    const index=E.upper(events,e.beat);
+    if(!timeType(type) && index && events[index-1].beat===e.beat && !e.midiOrder){
+      const order=E.orderAt(events[index-1].midiOrder,e.beat);
+      if(order)e.midiOrder=[e.beat,Math.min(0xffffffff,order+1)];
+    }
+    events.splice(index,0,e);
+  }
+  function setControlValue(item,value){
+    if(item.value!==value){item.value=value;delete item.midi2;}
+  }
+  // Numeric edits stay in the original array position. In particular, two
+  // CC6 messages at one tick may belong to different parameter selectors.
+  function controlPoint(item,point,t,replace){
+    if(!item)return insert(point,point.type,t,replace);
+    setControlValue(item,point.value);
+    if(point.number!=null)item.number=point.number;
+    if(item.beat===point.beat)return;
+    remove(item,item.type);
+    item.beat=point.beat;delete item.midiOrder;
+    insert(item,item.type,t,replace);
   }
   function apply(d){
     const t=d.original?owner(d.original):s.current;
+    if(!isTime()){
+      if(d.cut){
+        // Draw through the same owner and tick rules as the multi-lane editor.
+        // Resolve the covered references once, at pointer-up.
+        const events=source(),id=CurveTools.key(chosen),take=[];
+        for(let i=E.upper(events,d.cut.low);i<events.length && events[i].beat<=d.cut.high;i++){
+          const ref=events[i];
+          if(matches(ref))take.push({id,beat:ref.beat,ref});
+        }
+        CurveTools.write(s,t,take,d.proposed.map(e=>({id,beat:e.beat,value:e.value,owner:t})));
+      }else if(d.proposed.length)controlPoint(d.original,d.proposed[0],t,true);
+      else if(d.original)remove(d.original);
+      s.commit();return;
+    }
     if(d.cut){
-      // While dragging, keep only two beat boundaries. Resolve the exact
-      // event owners once on release, without a full set on every move.
-      const events=source(),arrays=new Set(),removed=new Set();
-      for(let i=E.upper(events,d.cut.low);i<events.length && events[i].beat<=d.cut.high;i++){
-        const item=events[i];
-        if(!isTime() && !matches(item))continue;
-        arrays.add(isTime()?array(chosen.type):owner(item).events);
-        removed.add(item);
-      }
-      for(const events of arrays){
-        let next=0;
-        for(const item of events)if(!removed.has(item))events[next++]=item;
-        events.length=next;
-      }
+      const events=source(),first=E.upper(events,d.cut.low);
+      events.splice(first,E.upper(events,d.cut.high)-first);
     }else if(d.original)remove(d.original);
     for(const e of d.proposed)insert(e,chosen.type,t);
     s.commit();
@@ -412,7 +441,16 @@ const Lanes=(()=>{
         // Reopen and change a range without piling up duplicate RPN groups.
         const replace=recent.length===6 && recent.every((e,i)=>e.beat===beat && e.type==='cc' &&
           e.number===msgs[i].number && (i===2||i===3||e.value===msgs[i].value));
-        track.events.splice(replace?at-6:at,replace?6:0,...msgs);
+        if(replace && recent.every((e,i)=>lane.events[index-6+i]===e)){
+          setControlValue(recent[2],msgs[2].value);
+          setControlValue(recent[3],msgs[3].value);
+        }else{
+          // Untagged controls sort before imported, explicitly ordered ones.
+          // Keep this whole RPN group after the last existing selector.
+          const order=E.orderAt(last?.midiOrder,beat);
+          if(order)msgs.forEach((e,i)=>e.midiOrder=[beat,Math.min(0xffffffff,order+i+1)]);
+          track.events.splice(at,0,...msgs);
+        }
         s.commit();toast('弯音范围 · '+spanAt(beat));
       });
     const fields=$('ask').elements;
@@ -427,7 +465,8 @@ const Lanes=(()=>{
     const e=hit(r,p);
     if(!e || p.x<r.gutter)return;
     const [lo,hi]=range(chosen.type),key=chosen.type==='tempo'?'bpm':chosen.type==='meter'?'beatsPerMeasure':'value';
-    e[key]=bound(e[key]-Math.sign(evt.deltaY)*(chosen.type==='bend'&&!evt.altKey?128:1),lo,hi);
+    const v=bound(e[key]-Math.sign(evt.deltaY)*(chosen.type==='bend'&&!evt.altKey?128:1),lo,hi);
+    if(key==='value')setControlValue(e,v);else e[key]=v;
     s.commit('controller');hover(r,p);
   }
   function context(r,p,evt){
@@ -452,7 +491,7 @@ const Lanes=(()=>{
     const e=item||defaults;
     const atStart=item===s.p;
     const title={tempo:'速度变化',meter:'拍号',signature:'调号',note:'音符',marker:'段落标记',poly:'复音触后',cc:'控制器'}[type]||E.label({type});
-    let body=atStart?'<p>工程起点</p>':number('at','位置 · 从第 0 拍开始',formatted(e.beat??e.startTime??s.beat));
+    let body=atStart?'<p>工程起点</p>':number('at','位置 · 从第 0 拍开始',e.beat??e.startTime??s.beat);
     if(type==='signature'){
       const key=atStart?s.p.key:E.signature(e)||s.clock.signature(e.beat??s.beat).key;
       const choices=tonalities.includes(key)?tonalities:[key,...tonalities];
@@ -473,8 +512,18 @@ const Lanes=(()=>{
       const val=k=>+data.get(k),beat=atStart?0:val('at');
       if(type==='note'){
         const n=item||{};
-        delete n.tail;delete n.choke;
-        Object.assign(n,{startTime:beat,endTime:beat+val('len'),midiNote:val('key'),velocity:val('vel'),release:val('release')});
+        // A velocity or release edit must not change a recorded choke or
+        // substitute the pedal lift for the original key-up time.
+        if(!item || beat!==n.startTime || val('len')!==E.keyUp(n)-n.startTime){
+          delete n.tail;delete n.choke;
+          n.startTime=beat;n.endTime=beat+val('len');
+        }
+        if(n.midi2 && (n.velocity!==val('vel') || (n.release||0)!==val('release'))){
+          n.midi2={...n.midi2};
+          if(n.velocity!==val('vel'))delete n.midi2.velocity;
+          if((n.release||0)!==val('release'))delete n.midi2.release;
+        }
+        Object.assign(n,{midiNote:val('key'),velocity:val('vel'),release:val('release')});
         if(!item)s.current.notes.push(n);
         s.selected=new Set([n]);
       }else if(type==='signature'){
@@ -486,11 +535,12 @@ const Lanes=(()=>{
         s.p.markers.sort(E.compare);
       }else{
         const t=item?owner(item):s.current;
-        if(item && !atStart)remove(item,type);
+        if(item && !atStart && timeType(type))remove(item,type);
         const point=type==='meter'?{beat,beatsPerMeasure:val('num'),denominator:val('den'),
           ...(e.denominator===val('den')?{clickClocks:e.clickClocks,notated32:e.notated32}:{})}:
           type==='tempo'?{beat,bpm:val('bpm')}:{type,beat,value:val('value'),...(data.has('number')?{number:val('number')}:{})};
-        insert(point,type,t,false);
+        if(timeType(type))insert(point,type,t,false);
+        else controlPoint(item,point,t,false);
       }
       s.commit();
       if(back)back(true);

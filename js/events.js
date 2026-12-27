@@ -205,12 +205,41 @@ const MidiEvents=(()=>{
       case 'bend':return [224|ch,(e.value+8192)&127,(e.value+8192)>>7];
     }
   }
-  function state(){
-    return {cc:{},poly:{},pressure:0,bend:0,range:2,coarse:0,fine:0,bank:0,program:null};
+  function state(chase=false){
+    const st={cc:{},poly:{},pressure:0,bend:0,range:2,coarse:0,fine:0,bank:0,program:null};
+    // Only an explicit locate needs this history. Keep the ordinary voice,
+    // recording and 32-event checkpoint states as light as before.
+    if(chase===true)st.absolute={parts:0,rpn:0,nrpn:new Map()};
+    return st;
+  }
+  function remember(st,k,v){
+    const log=st.absolute;
+    if(k===121){log.nrpn.clear();log.parts=0;return;}
+    if(k===98||k===99){log.parts|=k===99?2:1;return;}
+    if(k===100||k===101){log.parts=0;return;}
+    if(k!==6 && k!==38 && k!==96 && k!==97)return;
+    if(st.selector==='rpn'){
+      // Explicitly returning to neutral tuning is significant when seeking
+      // from a differently tuned passage. Never replay a zone configuration.
+      const id=st.cc[100];
+      if(st.cc[101]===0 && id<=2 && k===6)log.rpn|=1<<id;
+      return;
+    }
+    if(st.selector!=='nrpn'||log.parts!==3)return;
+    const id=(st.cc[99]<<7)+st.cc[98];
+    if(id===16383)return;
+    // Data Entry MSB establishes an absolute value. LSB alone and relative
+    // changes do not. An increment invalidates our last known value and is
+    // never replayed on a seek. A later absolute write may re-establish it.
+    const old=log.nrpn.get(id);
+    log.nrpn.delete(id);
+    if(k===6)log.nrpn.set(id,[v]);
+    if(k===38 && old)log.nrpn.set(id,[old[0],v]);
   }
   function apply(st,e){
     const {type,number:k,value:v}=e;
     if(type==='cc'){
+      if(st.absolute)remember(st,k,v);
       if(k===121){
         const {0:msb,32:lsb,7:volume,10:pan}=st.cc;
         st.cc={0:msb,32:lsb,7:volume,10:pan};st.bend=st.pressure=0;st.poly={};delete st.selector;
@@ -249,20 +278,28 @@ const MidiEvents=(()=>{
       .map(([number,value])=>({type:'cc',beat,number,value}));
   }
   function resumeParameters(st){
-    const data=[];
-    if(st.range!==2){
+    const data=[],rpn=st.absolute?.rpn||0;
+    if(st.absolute)for(const [id,[msb,lsb]] of st.absolute.nrpn){
+      data.push([99,id>>7],[98,id&127],[6,msb]);
+      if(lsb!=null)data.push([38,lsb]);
+    }
+    if(st.range!==2 || (rpn&1)){
       const amount=Math.round(st.range*100);
       data.push(...parameter(0,Math.floor(amount/100),amount%100));
     }
-    if(st.fine){
+    if(st.fine || (rpn&2)){
       const amount=Math.round(st.fine*8192/100+8192);
       data.push(...parameter(1,amount>>7,amount&127));
     }
-    if(st.coarse)data.push(...parameter(2,st.coarse+64));
+    if(st.coarse || (rpn&4))data.push(...parameter(2,st.coarse+64));
     if(data.length || st.selector)data.push(...selector(st));
     return data;
   }
-  function clone(st){return {...st,cc:{...st.cc},poly:{...st.poly}};}
+  function clone(st){
+    const copy={...st,cc:{...st.cc},poly:{...st.poly}};
+    if(st.absolute)copy.absolute={...st.absolute,nrpn:new Map(st.absolute.nrpn)};
+    return copy;
+  }
   function lane(events){
     // Sparse checkpoints avoid replaying an entire song when seeking or
     // creating a voice, without storing 128 controller values per event.
@@ -342,15 +379,20 @@ const MidiEvents=(()=>{
     return {events,at,extend,expression,soundingEnd,pedals:steps.some(x=>x.length)};
   }
   // The plotted ramp and the saved MIDI messages have the same samples.
-  function ramp(beat,end,a,b,shape='linear'){
-    const steps=Math.min(128,Math.max(1,Math.ceil(Math.abs(end-beat)*16)));
+  function ramp(beat,end,a,b,shape='linear',ppq=0){
+    // A MIDI lane cannot interpolate between two messages at the same tick.
+    // Evaluate the shape at the actual output tick, including reverse draws.
+    const first=Math.round(beat*ppq),last=Math.round(end*ppq);
+    if(ppq && first===last)return [{beat:last/ppq,value:b}];
+    const steps=Math.min(128,ppq?Math.abs(last-first):Infinity,Math.max(1,Math.ceil(Math.abs(end-beat)*16)));
     const result=[];
     for(let i=0;i<=steps;i++){
-      const t=i/steps;
+      const tick=Math.round(first+(last-first)*i/steps);
+      const t=ppq?(tick-first)/(last-first):i/steps;
       const amount=shape==='slow'?t*t:shape==='fast'?1-(1-t)**2:shape==='smooth'?t*t*(3-2*t):t;
       const value=Math.round(a+(b-a)*amount);
       if(value!==result.at(-1)?.value || i===steps)
-        result.push({beat:i===steps?end:beat+(end-beat)*t,value});
+        result.push({beat:ppq?tick/ppq:i===steps?end:beat+(end-beat)*t,value});
     }
     return result;
   }

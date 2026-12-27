@@ -168,10 +168,18 @@ const CurveTools=(()=>{
   function write(s,t,take,put){
     const drop=new Set(),targets=new Set(),picked=new Set(),additions=new Map();
     const ppq=s.p.ppq,slot=(id,beat)=>id+'@'+Math.round(beat*ppq);
-    for(const p of take)if(!p.reset && !p.base && p.id!=='velocity')drop.add(p.ref);
+    const origins=take.length && put.some(p=>!p.ref && p.id!=='tempo')?new Map():null;
+    for(const p of take)if(!p.reset && !p.base && p.id!=='velocity'){
+      drop.add(p.ref);
+      if(origins && p.ref && p.id!=='tempo')origins.set(slot(p.id,p.beat),p.ref);
+    }
     for(const p of put){
       if(p.reset || !Number.isFinite(p.beat) || !Number.isFinite(p.value))continue;
-      const {id,ref}=p,beat=clamp(p.beat,0,1e7),v=round(id,p.value);
+      const {id}=p,beat=clamp(p.beat,0,1e7),v=round(id,p.value);
+      // A drawn sample replacing an existing point at the same tick is
+      // a value change. Keep its MIDI order (e.g. pedal after release)
+      // and its original part, even when editing through a shared lane.
+      const ref=p.ref||origins?.get(slot(id,beat));
       if(id==='velocity'){
         if(ref && s.owners.get(ref)===t){
           if(p.velocity16!=null&&Math.max(1,p.velocity16>>>9)===v)ref.midi2={...ref.midi2,velocity:p.velocity16};
@@ -204,7 +212,8 @@ const CurveTools=(()=>{
         if(raw!=null&&X.control({...event,midi2:raw})===raw)event.midi2=raw;
         if(order)event.midiOrder=[beat,order];
       }
-      additions.set(event.midiOrder?token+'#'+order:token,{event,owner:tempo?null:p.owner||t});
+      // Distinct incoming messages may legitimately share one destination tick.
+      additions.set(tempo?token:event,{event,owner:tempo?null:p.owner||t});
     }
     if(drop.size || targets.size){
       const filter=(e,id)=>!drop.has(e) && (!targets.size || picked.has(e) || !targets.has(slot(id,e.beat)));
@@ -300,6 +309,15 @@ const CurveTools=(()=>{
       cc(0,state.bank>>7);cc(32,state.bank&127);
       events.push({beat:start,type:'program',value:state.program});
     }
+    // Checkpointed voices don't carry an entire parameter history. Build
+    // the missing values only for an explicit separation and only from
+    // the real channel controls, not a synthetic MIDI 2.0 projection.
+    const history=E.state(true);
+    for(const e of stream.sharedEvents||stream.events){
+      if(e.beat>=start)break;
+      if(e.type==='cc')E.apply(history,e);
+    }
+    state.absolute=history.absolute;
     for(const [k,value] of Object.entries(state.cc)){
       const n=+k;
       if(value!=null && (!channelData(n)||n===0||n===32))cc(n,value);

@@ -180,7 +180,16 @@ const SmfExtra=(()=>{
     if(!Object.keys(copy.smf).length)delete copy.smf;
     return copy;
   }
+  // A plain SMF archive is a private, immutable source for file export.
+  // It is never interpreted as Web MIDI input or sent by live collaboration.
+  function archive(file){
+    if(!file||valid(file.data,maxOriginal)<14)throw Error('MIDI 原件有误');
+    const head=atob(file.data.slice(0,20)),fmt=head.charCodeAt(9);
+    if(head.slice(0,4)!=='MThd'||head.charCodeAt(8)!==0||fmt>1||file.format!==fmt)throw Error('MIDI 原件有误');
+    return {format:fmt,data:file.data,...(file.conductor===true?{conductor:true}:{})};
+  }
   function original(p){
+    if(!p.smf?.sequence&&p.midiFile)return decode(archive(p.midiFile).data,maxOriginal);
     const sequence=p.smf?.sequence;
     if(!sequence)throw Error('工程没有格式 2 序列');
     const bytes=decode(sequence.original,maxOriginal),source=split(bytes);
@@ -220,11 +229,10 @@ const SmfExtra=(()=>{
     for(const entry of [...seq.edits,{index:seq.index,project:standalone(p)}]){
       const {index,project}=entry;
       if((project.smf?.division||project.ppq)!==source.division)throw Error('MIDI 序列时间制不一致');
-      const input=read(single(source,index),p.title,true).project;
-      // Compare the canonical MIDI projections. JSON-only edits, channel
-      // labels, local effects or merely changing the active sequence should
-      // not canonicalize untouched chunks, running status or extension data.
-      const current=write(project,0,true),baseline=write(input,0,true);
+      // Use the same event-level reconciliation for the edited sequence.
+      // Its private mini-file is transient, never embedded in the project.
+      const baseline=new Uint8Array(single(source,index));
+      const current=write({...project,midiFile:{format:0,data:encode(baseline)}},0,true);
       if(current.length!==baseline.length||!current.every((v,i)=>v===baseline[i]))changed.set(index,current.subarray(14));
     }
     if(!changed.size)return source.bytes;
@@ -240,6 +248,6 @@ const SmfExtra=(()=>{
     for(const row of parts){out.set(row,at);at+=row.length;}
     return out;
   }
-  return {encode,decode,timecode,ticks,remap,packets,safeOffs,parse,original,readPatterns,select,writePatterns,maxPackets,maxPacketBytes};
+  return {archive,maxOriginal,encode,decode,timecode,ticks,remap,packets,safeOffs,parse,original,readPatterns,select,writePatterns,maxPackets,maxPacketBytes};
 })();
 if(typeof module!=='undefined')module.exports=SmfExtra;
