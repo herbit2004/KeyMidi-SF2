@@ -47,7 +47,7 @@ window.workflow=async report=>{
   report('Step input · computer + MIDI, dotted eighth, rest, chord, undo, escape and manual calibration');
   const p=Project.create(),t=p.tracks[0],note=(midiNote,startTime,endTime)=>({midiNote,startTime,endTime,velocity:83});
   t.takes=[{start:0,end:6,choice:0,versions:[
-    {name:'A',notes:[note(60,0,4)],events:[]},
+    {name:'A',notes:[note(60,0,8)],events:[6,7,8].map((beat,i)=>({type:'poly',number:60,value:[51,83,0][i],beat}))},
     {name:'B',notes:[note(64,1,5),note(67,3.25,4)],events:[]}
   ]}];TakeBank.apply(t,t.takes[0],0);loadProject(p);await frame();
   const original=s.snapshot().data;
@@ -63,12 +63,16 @@ window.workflow=async report=>{
   click('compPreview');click('compSave');await frame();
   const item=s.current.takes[0];
   assert(item.choice===2 && item.versions[2].comp.length===3 && s.current.notes[0].endTime===2,'Saved cross-boundary comp');
-  const raw=JSON.parse(projectData(true));s.history();assert(s.snapshot().data===original,'Undo saved comp');
+  const tail=q=>q.tracks.flatMap(t=>t.events.filter(e=>e.type==='poly').map(e=>e.beat+'='+e.value)).join();
+  const raw=JSON.parse(projectData(true));
+  for(const q of [s.p,Project.parse(raw),...[0,1].map(f=>Midi.read(Midi.write(s.p,f).buffer).project)])
+    assert(tail(q)==='6=51,7=83,8=0','Pressure at and after B · '+tail(q));
+  s.history();assert(s.snapshot().data===original,'Undo saved comp');
   loadProject(Project.parse(raw));await frame();choose('录音版本…');click('takeComp');
   assert($('compParts').children.length===3,'Reopened comp map');click('compBack');
   $('takeList').firstElementChild.lastElementChild.click();click('takeUse');await frame();
-  assert(s.current.notes.length===1&&s.current.notes[0].endTime===4,'Restore source');
-  report('Comp takes · drag selection, numeric edits, audition, undo, JSON and original take restoration');
+  assert(s.current.notes.length===1&&s.current.notes[0].endTime===8&&tail(s.p)==='6=51,7=83,8=0','Restore source');
+  report('Comp takes · drag selection, numeric edits, audition, pedal-independent A0 beyond B, SMF 0/1, undo, JSON and original take restoration');
   click('midi');assert($('midiClockMode').value==='off','Default clock off');
   edit('inputDevice',input.id);edit('outputDevice',output.id);edit('midiClockMode','send');click('doneMidi');
   s.seek(0);click('play');await wait(140);click('stop');await frame();

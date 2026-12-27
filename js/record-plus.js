@@ -32,18 +32,54 @@ const Comping=(()=>{
         const v=versions[source],notes=v.notes.slice().sort((a,b)=>a.startTime-b.startTime);
         const events=v.events.slice().sort(midi.compare);
         const edges=new Map(),bound=keys.bindings({tracks:[v]});
-        if(bound)for(const [e,b] of bound)if(b.n){
+        let hasTail=false;
+        if(bound)for(const [e,b] of bound){
+          if(!b.n){if(e.beat>=r.end)hasTail=true;continue;}
           if(!edges.has(b.n))edges.set(b.n,[]);
           edges.get(b.n).push([e,b]);
         }
-        indices.set(source,{notes:midi.intervals(notes),events,curve:midi.lane(events),edges,bound});
+        indices.set(source,{notes:midi.intervals(notes),events,curve:midi.lane(events),edges,bound,hasTail});
       }
       return indices.get(source);
+    }
+    // A take only owns the controllers in its window. Pedals and channel
+    // cuts on neighbouring tracks still affect the actual sounding end.
+    const release=e=>e.type==='cc'&&([64,66,121].includes(e.number)||midi.isModeRelease(e.number));
+    let outside;
+    function tailPressure(events,rows,kept){
+      if(!rows.length)return;
+      const lane=session?.automation?.lanes.get(t),owners=session?.automation?.owners;
+      outside??=(lane?.sharedEvents||t.events).filter(e=>release(e)&&
+        ((owners?.get(e)||t)!==t||!bank.owns(r,e)));
+      const controls=outside.concat(events.filter(release)).sort(midi.compare);
+      const curve=midi.lane(controls),ends=new Map(),stops=new Map();
+      for(const e of controls)if(e.beat>=r.end&&!stops.has(e.beat)&&
+        (midi.isModeRelease(e.number)||e.number===121||e.value<64))
+        stops.set(e.beat,midi.orderAt(e.midiOrder,e.beat));
+      function hears(row,e){
+        const n=kept.get(row.note);
+        if(!n)return false;
+        if(!ends.has(n)){
+          let end=curve.soundingEnd(n);
+          if(n.tail&&!n.choke)end=Math.min(end,curve.extend(n,midi.keyUp(n),n.endTime));
+          ends.set(n,end);
+        }
+        const end=ends.get(n);
+        if(e.beat!==end)return e.beat<end;
+        const rank=midi.orderAt(e.midiOrder,end);
+        if(end<row.end)return rank&&rank<stops.get(end);
+        // A zero following the real key-up is its reset. A positively
+        // ranked press after that release must not hit a following key.
+        const off=midi.orderAt(n.offOrder,end);
+        return !e.value||!rank||!off||rank<=off;
+      }
+      for(const [e,bindings] of rows)if(bindings.some(row=>hears(row,e)))events.push({...e});
     }
     function render(parts){
       const comp=bank.validateComp(parts,r,versions.length);
       const events=[],notes=[],state=midi.state(),histories=new Map();
-      const target={notes,events},packets=[];
+      const target={notes,events},packets=[],tail=[];
+      let carry,kept;
       // The comp is chronological. Visit each take's parameter history at
       // most once per render, even when the user alternates many slices.
       function parameters(idx,start,before){
@@ -67,7 +103,9 @@ const Comping=(()=>{
         for(const number of pedals)if(state.cc[number]>0)add({type:'cc',number,beat,value:0});
       }
       for(const {source,start,end} of comp){
-        const idx=index(source);
+        const idx=index(source),last=end===r.end;
+        if(last&&idx.hasTail)kept=new Map();
+        let outgoing;
         if(start>r.start){
           clear(start);
           const before=idx.curve.at(start-1e-9);
@@ -105,6 +143,7 @@ const Comping=(()=>{
           if(up<b && n.tail)note.tail=b-up;
           if(n.endTime>end && end<r.end)note.choke=true;
           notes.push(note);
+          if(last)kept?.set(n,note);
           // A prefix is not a sustained CC. Select it with its attack or
           // physical key-up, including the outgoing Note Off at a seam.
           for(const [src,edge] of idx.edges.get(n)||[]){
@@ -120,16 +159,31 @@ const Comping=(()=>{
           const e=idx.events[i];
           const binding=idx.bound?.get(e);
           if(e.beat>=end){
-            if(e.beat===end&&binding?.rows&&binding.rows.some(row=>row.start<end&&row.end===end))add({...e});
-            if(e.beat>end)break;
+            if(last){
+              if(binding?.rows)tail.push([e,binding.rows]);
+            }else if(e.beat>end)break;
+            else if(binding?.rows?.some(row=>row.start<end&&row.end===end)){
+              const k=bank.pressureKey(e);
+              outgoing??=new Map();
+              outgoing.set(k,(outgoing.get(k)||0)+1);
+              add({...e});
+            }
             continue;
           }
           if(binding?.n||binding?.rows?.every(row=>row.end<=start))continue;
+          // A shared reset on both sides of a restrike is one A0. Preserve
+          // extra repeats, explicit order, key and full MIDI 2 pressure.
+          if(carry&&e.type==='poly'&&e.beat===start){
+            const k=bank.pressureKey(e),count=carry.get(k);
+            if(count){carry.set(k,count-1);continue;}
+          }
           if(e.beat>=start)add({...e});
         }
+        carry=outgoing;
         if(events.length>200000)throw Error('拼接内容过多，请缩短区间');
       }
       clear(r.end);
+      tailPressure(events,tail,kept);
       events.sort(midi.compare);
       keys.reattach({tracks:[target]},packets);
       if(target.events.length>200000)throw Error('拼接内容过多，请缩短区间');

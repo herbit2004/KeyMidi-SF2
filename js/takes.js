@@ -18,18 +18,30 @@ const TakeBank=(()=>{
     const bindings=state?keys().bindings(state.p,state):keys().bindings({tracks:[t]});
     if(!bindings)return;
     const target=new Map(),incoming=new Map(),retained=new Map();
+    const remember=e=>{
+      const id=signature(e);
+      retained.set(id,(retained.get(id)||0)+1);
+    };
     for(const [e,b] of bindings){
       const dest=b.rows?b.rows[0].t:b.t;
       const belongs=b.rows?b.rows.every(x=>(x.t===dest||punched?.has(x.t)&&punched.has(dest))&&
         inside(r,x.note.startTime)):inside(r,b.n.startTime);
       target.set(e,belongs?dest:null);
-      if(t&&b.rows&&(!belongs||dest!==t)&&midi.channelKey(b.owner)===midi.channelKey(t)){
-        const id=signature(e);
-        retained.set(id,(retained.get(id)||0)+1);
-      }
+      if(t&&b.rows&&(!belongs||dest!==t)&&midi.channelKey(b.owner)===midi.channelKey(t))remember(e);
       if(!belongs||b.owner===dest)continue;
       if(!incoming.has(dest))incoming.set(dest,[]);
       incoming.get(dest).push([b.owner,e]);
+    }
+    // A point drawn after B can have no receiver until the long take is
+    // restored. Count it only if this swap will leave it on the same lane.
+    if(t){
+      const keep=e=>{if(e.beat>=r.end-eps&&!bindings.has(e))remember(e);};
+      if(state){
+        for(const stream of state.streams.values()){
+          if(midi.channelKey(stream.points[0].owner)!==midi.channelKey(t))continue;
+          for(const {e} of stream.points)keep(e);
+        }
+      }else for(const e of t.events)if(e.type==='poly')keep(e);
     }
     return {target,incoming,retained};
   }
@@ -207,6 +219,6 @@ const TakeBank=(()=>{
     if(position!==r.end)throw Error('拼接区间或版本有误');
     return result;
   }
-  return {begin,position,add,finish,apply,choose,parse,inside,owns,candidates,validateComp};
+  return {begin,position,add,finish,apply,choose,parse,inside,owns,candidates,validateComp,pressureKey:signature};
 })();
 if(typeof module!=='undefined')module.exports=TakeBank;
