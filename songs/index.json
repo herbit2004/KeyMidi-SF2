@@ -190,7 +190,7 @@
     "id": "habanera-jazz",
     "file": "habanera-jazz.json",
     "title": "Habanera · After Hours",
-    "credit": "Georges Bizet · 1875",
+    "credit": "Georges Bizet · 1875 年原作，1910 年节选谱",
     "style": "卡门 · 波萨诺瓦与摇摆",
     "tags": "哈巴涅拉 夜场 比才 波萨诺瓦 摇摆 拉丁 爵士 七重奏 钢琴 Bossa Nova Latin Jazz swing piano septet Carmen Habanera After Hours 尼龙吉他 电钢琴 Rhodes 中音萨克斯 长笛 原声贝斯 康加鼓 打击乐 congas",
     "accent": "#eaa071",
@@ -288,7 +288,7 @@
     "file": "mahler-viii.json",
     "title": "Mahler VIII · I. Veni, creator spiritus",
     "credit": "Gustav Mahler · 1911",
-    "style": "第八交响曲 · 创造之神，请降临",
+    "style": "第一部开篇选段 · 创造之神，请降临",
     "tags": "马勒 千人交响曲 第八交响曲 第一部 降临 赞美诗 双合唱 独唱 管风琴 铜管 交响乐 Symphony No. 8 Symphony of a Thousand Veni creator spiritus Imple superna gratia soloists brass double choir organ orchestra opening 小号 圆号 单簧管 大管 长笛 定音鼓 小提琴 中提琴 大提琴 低音提琴",
     "accent": "#f3a17c",
     "cue": 0,
@@ -307,7 +307,7 @@
     "file": "mahler-finale.json",
     "title": "Mahler VIII · II. Chorus mysticus",
     "credit": "Gustav Mahler · 1911",
-    "style": "第八交响曲 · 神秘合唱与终曲",
+    "style": "第二部选段 · 神秘合唱至终曲",
     "tags": "马勒 千人交响曲 第八交响曲 第二部 终曲 神秘合唱 浮士德 一切无常者 铜管 童声 管风琴 交响乐 Symphony No. 8 Symphony of a Thousand Faust Alles Vergängliche Das Ewig-Weibliche soprano brass choir organ orchestra finale 长号 圆号 单簧管 长笛 小提琴 中提琴 大提琴 低音提琴",
     "accent": "#bcabf7",
     "cue": 0,
@@ -348,18 +348,18 @@
     "file": "clair-guitar.json",
     "title": "月光 · 古典吉他",
     "credit": "Claude Debussy · 1905",
-    "style": "降 D 调弦 · 尼龙弦独奏",
+    "style": "第六弦降至 D · 尼龙弦独奏",
     "tags": "德彪西 贝加莫组曲 月光 吉他 尼龙弦 古典 独奏 六弦 指弹 D 大调 Claude Debussy Clair de lune Suite bergamasque Drop D nylon guitar classical solo",
     "accent": "#b5a1ea",
     "cue": 0,
     "spots": [
-      {"id":"clair-guitar-bass","title":"低音回应","beat":36,"patch":"0:24","channel":2,"lane":"velocity"},
+      {"id":"clair-guitar-bass","title":"低音回应","beat":36,"patch":"0:24","channel":2,"lane":"expression"},
       {"id":"clair-guitar-questions","title":"三次问答","beat":81,"patch":"0:24","channel":0,"lane":"tempo"},
       {"id":"clair-guitar-roll","title":"慢拂过弦","beat":108,"patch":"0:24","channel":0,"lane":"bend"},
       {"id":"clair-guitar-water","title":"流水琶音","beat":117,"patch":"0:24","channel":1,"lane":"velocity"},
       {"id":"clair-guitar-high","title":"向高把位","beat":162,"patch":"0:24","channel":0,"lane":"expression"},
       {"id":"clair-guitar-return","title":"远处的歌声","beat":225,"patch":"0:24","channel":0,"lane":"velocity"},
-      {"id":"clair-guitar-ending","title":"余韵","beat":292.5,"patch":"0:24","channel":0,"lane":"expression"}
+      {"id":"clair-guitar-ending","title":"余韵","beat":292.5,"patch":"0:24","channel":1,"lane":"expression"}
     ]
   },
   {

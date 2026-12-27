@@ -65,6 +65,10 @@ test('The same brush, sax, brass and woodwind searches match actual sounding pro
     const {matches}=catalog({language:lang});
     assert.ok(!matches('bassoon solo','bass'));assert.ok(matches('double bass','bass'));
     assert.deepEqual(find('F sharp 船歌'),['barcarolle']);
+    assert.deepEqual(find('卡门 1910'),['habanera-jazz']);
+    assert.deepEqual(find('Mahler opening excerpt'),['mahler-viii']);
+    assert.deepEqual(find('马勒 第二部选段'),['mahler-finale']);
+    assert.deepEqual(find('第六弦降至 D'),['clair-guitar']);
     for(const row of rows)assert.ok(find(row.title).includes(row.id),row.id);
   }
 });
@@ -101,6 +105,8 @@ test('A failed random read tries other songs before repeating, including with on
 test('The shared cue opens on a controller or a changing velocity already present at that passage',()=>{
   for(const [id,beat,ch,lane] of [
     ['dorma-theme',36,0,'expression'],
+    ['clair-guitar-bass',36,2,'expression'],
+    ['clair-guitar-ending',292.5,1,'expression'],
     ['the-man-i-love-bridge',144,2,'velocity'],
     ['barcarolle-piu',552,0,'tempo']
   ]){
