@@ -10,7 +10,7 @@ const Technique=(()=>{
     if(!Number.isInteger(v)||v<a||v>b)throw Error('bounds');
     return v;
   };
-  const kit=t=>t.channel===9||t.patch.startsWith('128:');
+  const kit=t=>E.rhythm(t);
   const patch=value=>{
     if(typeof value!=='string'||!/^\d{1,5}:\d{1,3}$/.test(value))throw Error('patch');
     const [bank,program]=value.split(':').map(Number);

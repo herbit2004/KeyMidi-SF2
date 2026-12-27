@@ -6,7 +6,7 @@ const Feel=(()=>{
   const E=typeof module!=='undefined'?require('./events'):MidiEvents;
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const divisions=[1,2,3,4,6,8,12,16];
-  const drums=t=>t.channel===9 || t.patch.startsWith('128:');
+  const drums=t=>E.rhythm(t);
   const part=(t,n)=>drums(t)?'d'+n.midiNote:'notes';
   const valid=(v,lo,hi)=>Number.isFinite(v) && v>=lo && v<=hi;
   const median=values=>{

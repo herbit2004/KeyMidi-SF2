@@ -36,7 +36,7 @@ const Midi = (() => {
       const [bank,pg]=t.patch.split(':').map(Number);
       if(bank>16383 || pg>127)throw Error('音色编号超出标准 MIDI 范围');
       if(t.channel!=null){result.set(t,t.channel);continue;}
-      if(bank===128){
+      if(Project.events.kit(t)){
         drums.add(pg);
         if(drums.size>1)throw Error('MIDI 第 10 通道只能同时使用一种鼓组，请先统一鼓组或导出工程');
         result.set(t,9);continue;
@@ -314,8 +314,10 @@ const Midi = (() => {
     let project=advanced?.project||prepared;
     const channels=fileAssign(project.tracks);
     for(const [t,ch] of channels){
-      if(ch===9 && !t.patch.startsWith('128:'))warnings.add('第 10 通道会被 GM 乐器识别为鼓组');
-      if(ch!==9 && t.patch.startsWith('128:'))warnings.add('GM 播放器通常只在第 10 通道敲鼓');
+      // A MIDI 1.0 projection has already dropped the original UMP groups.
+      const kit=Project.events.kit(t,t.patch,!!(advanced&&p.midi2));
+      if(ch===9 && !kit)warnings.add('第 10 通道会被 GM 乐器识别为鼓组');
+      if(ch!==9 && kit)warnings.add('GM 播放器通常只在第 10 通道敲鼓');
     }
     project=projectOffs(project,channels,warnings,mix||audible);
     if(!tracks.length && !fileEvents(project))throw Error('没有可导出的音符或事件');
@@ -419,7 +421,9 @@ const Midi = (() => {
       for(const e of events)if(e.data[0]<240&&e.port==null){e.port=ports.port(t);e.device=t.midiDevice;}
       if(format){
         if(t.midiPort)events.unshift({beat:0,order:-1,route:t.midiPort,data:ports.directive(t.midiPort,t.midiDevice,text)});
-        events.unshift({beat:0,order:-1,data:text(3,t.name||Project.alias(t.patch)?.name||t.instrument)});
+        const gs=t.patch.startsWith('128:')&&!Project.events.kit(t)&&!t.mpe;
+        const key=gs?'0:'+t.patch.slice(4):t.patch;
+        events.unshift({beat:0,order:-1,data:text(3,t.name||Project.alias(key)?.name||t.instrument)});
         chunk(events,midiEnd);
       }else{
         end=Math.max(end,midiEnd);
@@ -660,7 +664,7 @@ const Midi = (() => {
       }
       const key=bus+'-'+a;
       if(type===9 && b>0){
-        const t=make(tr,ch,(ch===9?128:c.bank)+':'+(c.program??0),port);
+        const t=make(tr,ch,E.programKey(ch,c),port);
         const n={midiNote:a,velocity:b,startTime:beat};
         if(midiOrder)n.onOrder=midiOrder;
         t.notes.push(n);
@@ -694,7 +698,7 @@ const Midi = (() => {
     }
     for(const [id,{tr,ch,port,events}] of data){
       const c=states.get(port*16+ch);
-      const t=index.get(id)||make(tr,ch,(ch===9?128:c.bank)+':'+(c.program??0),port);
+      const t=index.get(id)||make(tr,ch,E.programKey(ch,c),port);
       t.events=events;
     }
     for(const e of p.smf?.orphanOffs||[]){

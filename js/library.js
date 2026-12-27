@@ -97,10 +97,11 @@ function selectPreset(mode,index,font,p){
     for(const n of notes)if(s.program(t,lane.at(n.startTime,n.onOrder))!==p.key)return false;
     return true;
   };
-  const same=t=>t.patch===p.key && !needsBank(t) && fontFor(p.key,t)===font &&
+  const collision=t=>t.patch.startsWith('128:') && !Project.events.kit(t);
+  const same=t=>t.patch===p.key && !collision(t) && !needsBank(t) && fontFor(p.key,t)===font &&
     (mode!=='move'||canPlay(t,s.selected));
   let existing=same(target)?target:s.p.tracks.find(same);
-  if(mode==='play' && !existing && !target.fontId && target.patch===p.key){
+  if(mode==='play' && !existing && !target.fontId && target.patch===p.key && !collision(target)){
     // The first explicit selection on an imported MIDI track associates
     // that instrument with its sound bank, without creating an empty track.
     existing=target;
@@ -111,9 +112,10 @@ function selectPreset(mode,index,font,p){
   }else if(mode==='change' || (mode==='play' && !target.notes.length && !target.events.length)){
     s.allOff();
     if(target.color===Project.colorFor(target.patch,index))target.color=Project.colorFor(p.key,index);
-    if(target.patch!==p.key || (mode==='change' && !canPlay(target,target.notes))){
+    if(target.patch!==p.key || collision(target) || (mode==='change' && !canPlay(target,target.notes))){
       s.overrideProgram(target);
-      if(target.patch.startsWith('128:')!==p.key.startsWith('128:'))target.channel=null;
+      const drums=p.key.startsWith('128:');
+      if(target.patch.startsWith('128:')!==drums || target.channel!=null&&!target.mpe&&(target.channel===9)!==drums)target.channel=null;
       delete target.midiSource;
     }
     target.patch=p.key;bindBank(target,font);
@@ -282,7 +284,8 @@ function library(mode='play',index=s.active,preferred){
     $('lostFonts').textContent='待重连 '+[...new Set(lost.map(t=>t.fontName))].join('、')+' · 拖入原文件自动恢复，或在管理中重新匹配。';
   }
   const area=$('bankActions');
-  const candidates=s.p.tracks.filter(t=>font.index.has(t.patch) && t.fontId!==font.id);
+  const candidates=s.p.tracks.filter(t=>font.index.has(t.patch) && t.fontId!==font.id &&
+    !(font===audio.builtin && monitorPatch(t.patch,t)!==t.patch));
   const relink=lost.filter(t=>font.index.has(t.patch));
   const inUse=s.p.tracks.filter(t=>t.fontId===font.id);
   $('bankOptions').onclick=()=>{
@@ -316,7 +319,7 @@ function library(mode='play',index=s.active,preferred){
     });
   };
   const legacy=Project.library.filter(x=>font.index.has(x.patch)).map(x=>font.index.get(x.patch));
-  let group=!built || !legacy.includes(font.index.get(target.patch))?'all':'legacy';
+  let group=!built || !legacy.includes(font.index.get(monitorPatch(target.patch,target)))?'all':'legacy';
   const banks=$('banks');
   banks.add(new Option('所有 Bank',''));
   for(const bank of new Set(font.presets.map(p=>p.bank)))banks.add(new Option('Bank '+pad(bank,3),String(bank)));
@@ -364,10 +367,11 @@ function library(mode='play',index=s.active,preferred){
     box.replaceChildren();
     const frag=document.createDocumentFragment();
     let current,lock;
+    const local=monitorPatch(target.patch,target);
     for(const p of list){
       const alias=Project.alias(p.key);
       const el=document.createElement('div');
-      const selected=target.patch===p.key && fontFor(target.patch,target)===font && ['change','play'].includes(mode);
+      const selected=local===p.key && fontFor(target.patch,target)===font && ['change','play'].includes(mode);
       if(selected)current=p;
       el.className='preset'+(selected?' chosen':'');
       if(alias && built)el.style.setProperty('--badge',alias.color);

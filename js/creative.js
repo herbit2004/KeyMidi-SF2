@@ -106,7 +106,7 @@ const Creative=(()=>{
       for(const n of notes)n.midiNote=clamp(2*o.pivot-n.midiNote,0,127);
     }else if(op==='scale'){
       const key=scale(o.key||p.key);
-      for(const {t,n} of rows)if(!t.patch.startsWith('128:'))n.midiNote=snapPitch(n.midiNote,key,o.direction);
+      for(const {t,n} of rows)if(!Project.events.kit(t))n.midiNote=snapPitch(n.midiNote,key,o.direction);
     }else if(op==='legato'){
       for(const track of group(rows)){
         const groups=chords(track,1e-7);

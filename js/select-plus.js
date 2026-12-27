@@ -6,7 +6,7 @@
 const SelectPlus=(()=>{
   const P=typeof module!=='undefined'?require('./project'):Project;
   const up=P.events.keyUp,eps=1e-8;
-  const drums=t=>t.channel===9||t.patch.startsWith('128:');
+  const drums=t=>P.events.rhythm(t);
   const isOn=n=>n.velocity>0&&!n.muted;
   const dur=n=>up(n)-n.startTime;
   const median=list=>{

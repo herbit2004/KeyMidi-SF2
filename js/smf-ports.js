@@ -4,6 +4,7 @@
 // FF 21 uses its byte as a port number. FF 09 names occupy a separate range.
 // Neither selects a physical output. No port name is used as a DOM selector.
 const SmfPorts=(()=>{
+  const E=typeof module!=='undefined'?require('./events'):MidiEvents;
   const port=t=>t.midiPort||0;
   const group=tracks=>{
     const out=new Map();
@@ -85,7 +86,7 @@ const SmfPorts=(()=>{
       const key=port(t)*16+ch;
       if(!routes.has(key)){
         if(taken.has(ch)){
-          if(ch===9||t.patch.startsWith('128:')||!spare.length)return null;
+          if(ch===9||E.kit(t)||!spare.length)return null;
           const next=spare.shift();routes.set(key,next);
           changes.push({name:label(t),from:ch,to:next});
         }else{routes.set(key,ch);taken.add(ch);}

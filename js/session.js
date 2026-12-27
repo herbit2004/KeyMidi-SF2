@@ -419,6 +419,12 @@ class Session {
         if(own?.length && own.length===list?.length && own.every((e,i)=>JSON.stringify(e)===JSON.stringify(list[i])))t[key]=[];
       }
     }
+    // Keep GS variation 1 melodic when switching its route to Auto.
+    // Leave the original Bank Select + Program Change on the lane.
+    if(next==null && t.patch.startsWith('128:') && !Project.events.kit(t) && !t.mpe){
+      t.patch='0:'+t.patch.slice(4);
+      t.instrument=Project.alias(t.patch)?.id||'sf2:'+t.patch;
+    }
     t.channel=next;delete t.mpe;
     if(changing){
       if(port)t.midiPort=port;else delete t.midiPort;
@@ -515,12 +521,31 @@ class Session {
   }
   program(t,state){
     if(state?.program==null)return t.patch;
-    const drums=t.channel===9 || (t.channel==null && t.patch.startsWith('128:'));
-    return (drums?128:state.bank)+':'+state.program;
+    const channel=t.channel??(Project.events.kit(t)?9:0);
+    return Project.events.programKey(channel,state,!!t.mpe);
   }
   resolve(t,state,pitch){
     const patch=this.program(t,state);
-    return this.audio.localPatch?.(patch,t,pitch)??patch;
+    const wire=state?.program!=null;
+    const kit=wire || t.midiSource!=null || t.midiGroup!=null?Project.events.kit(t,patch,wire):undefined;
+    return this.audio.localPatch?.(patch,t,pitch,kit)??patch;
+  }
+  // Match the sample under a key with the onset used by Session. A held
+  // note retains its own program even after a live bank or program change.
+  keyPreset(t,pitch,n){
+    const at=n?.startTime;
+    const state=at==null?this.controls.get(t):this.automation.lanes.get(t)?.at(at,n.onOrder);
+    const program=n?.program??this.resolve(t,state,pitch==null?undefined:Project.pitch(t,pitch));
+    const bank=this.audio.bankFor(program,t);
+    return {program,bank,preset:bank?.index.get(program)};
+  }
+  // Editor clicks follow the same channel and same-tick patch as playback.
+  // They never send a note to a physical output or start a recording.
+  preview(t,n,duration,when){
+    const state=this.automation.lanes.get(t)?.at(n.startTime,n.onOrder);
+    const program=this.resolve(t,state,Project.pitch(t,n.midiNote));
+    return this.audio.play(t,n.midiNote,n.velocity,when,duration,false,null,
+      state?{initial:state,changes:[]}:undefined,program);
   }
   layerTargets(pitch,velocity=this.velocity){
     const layers=Project.keyLayers(this.p);
@@ -569,8 +594,8 @@ class Session {
     const start=this.recordBeat;
     const off=this.audio.play(track,pitch,velocity,undefined,undefined,false,regions,
       state?{initial:state,changes:[]}:undefined,program);
-    this.output?.liveOn(id,track,pitch,velocity,this.program(track,state),layered?this.layerTargets():undefined);
-    const k={track,pitch,soundingPitch:Project.pitch(track,pitch),velocity,off,held:false};
+    this.output?.liveOn(id,track,pitch,velocity,this.program(track,state),layered?this.layerTargets():undefined,state);
+    const k={track,pitch,soundingPitch:Project.pitch(track,pitch),program,velocity,off,held:false};
     this.live.set(id,k);
     this.traceVoice?.('on',k,this.audio.ctx.currentTime);
     this.recordTools?.voice('on',k);

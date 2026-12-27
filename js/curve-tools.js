@@ -288,7 +288,7 @@ const CurveTools=(()=>{
     return {moved:changed.size,skipped};
   }
   function spare(s,t,midi){
-    if(t.channel===9&&!t.mpe || t.patch.startsWith('128:'))return null;
+    if(E.rhythm(t))return null;
     try{
       const group=s.p.tracks.filter(x=>E.bus(x)===E.bus(t));
       const used=new Set(midi.assign(group.filter(x=>x.channel!=null || x.notes.length || x.events.length||x.umpControls?.length)).values());

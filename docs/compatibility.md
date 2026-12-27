@@ -68,7 +68,7 @@
 - CC121 会复位弯音、触后、调制、表情、踏板和参数选择器，保留正按住的音、Bank、Program、音量、声像、音色控制、效果深度及已设的弯音范围和调音。CC122 保留发送给设备。本机回放按文件指定的端口与通道发声，不模拟外设的键盘连接或 Omni、Mono、Poly 接收路由。参见 [MIDI 1.0 通道模式表](https://midi.org/midi-1-0-control-change-messages) 和 [GM Level 1 开发指南第 5 页](https://www.freqsound.com/SIRA/MIDI%20Specification.pdf#page=314)。
 - 本机合成器响应常用控制器，包括 CC1、7、10、11、64、66、67、71、74、91、93 和 RPN 0 弯音范围、RPN 1 微调、RPN 2 粗调。自定义调制器也可使用其他 CC。控制器可以编辑、写入 MIDI 和发送给外设。不同设备对同一个控制器的听感可能不同。
 - 支持常用文本和调号元事件。初始调性在 `key`，导入的调号和中途转调在 `meta` 的 `FF 59 02 sf mi`。标准的 15 个大调和 15 个小调可编辑。老工程第 0 拍已有有效 MIDI 调号时以最后一个为准。MIDI 无法表示的旧调名在导出时用等音调代替。无效调号原样保留，跳过分析。
-- 拍号保留 FF 58 的可选 `clickClocks` 与 `notated32`。导入中因 Program Change 而拆开的音轨使用 `midiSource` 标记原轨号，若原轨和通道相同，导出格式 1 时重新合并。缺少对应音色的未绑定 MIDI 变体可临时使用内置 GM 同编号或标准鼓代奏，导出的 Bank 与 Program 不变。
+- 拍号保留 FF 58 的可选 `clickClocks` 与 `notated32`。导入中因 Program Change 而拆开的音轨使用 `midiSource` 标记原轨号，若原轨和通道相同，导出格式 1 时重新合并。缺少对应音色的未绑定 MIDI 变体可临时使用内置 GM 同编号或标准鼓代奏，导出的 Bank 与 Program 不变。GM2 和 XG 能在其他通道指定鼓组，GS 的 Bank MSB 1 也可能是旋律音色。详见[按通道和音色库选择预设](midi-patches.md)。
 - 「弯音范围」输入 0 到 127.99 半音，通过 CC101、100、6、38 写入 RPN 0，并恢复此前的参数选择。「MIDI 导出设置」可单独选择可听范围和混音转换。具体映射与限制见[交换检查表](capabilities.md)。
 - 导出会重建音轨及事件顺序。格式 2、SMPTE 时间、SysEx 与设备私有扩展不在支持范围内。MIDI 不嵌入 SF2 采样或界面设置，完整恢复请用 JSON。
 - 参阅 MIDI Association 的[文件格式说明](https://midi.org/standard-midi-files)和[控制器与 RPN 编号](https://midi.org/midi-1-0-control-change-messages)。

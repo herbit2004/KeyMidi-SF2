@@ -148,14 +148,14 @@ class MidiPort {
       this.reset(time(this.end));this.cut=true;
     }
   }
-  liveOn(id,track,pitch,velocity,patch,parts){
+  liveOn(id,track,pitch,velocity,patch,parts,state){
     if(!this.thru||this.blocked||this.failed||this.several&&this.filePort==null||this.filePort!=null&&(track.midiPort||0)!==this.filePort)return;
     if(parts&&this.filePort!=null)parts=parts.filter(t=>(t.midiPort||0)===this.filePort);
     if(parts && !this.assignment?.has(track)){
       try{this.assignment=Midi.assign(parts);}
       catch(err){this.notify('分区 MIDI 输出 · '+err.message);return;}
     }
-    const ch=track.channel??this.assignment?.get(track)??(patch.startsWith('128:')?9:0);
+    const ch=track.channel??this.assignment?.get(track)??(Project.events.kit(track,patch,state?.program!=null)?9:0);
     const group=Project.events.bus(track);
     if(this.routed.has(ch)&&this.routed.get(ch)!==group){
       this.notify(typeof I18n!=='undefined'&&I18n.lang==='en'?
@@ -163,9 +163,11 @@ class MidiPort {
       return;
     }
     this.routed.set(ch,group);
-    if(this.patches.get(ch)!==patch){
-      for(const d of Midi.preset(patch,ch))this.send(d);
-      this.patches.set(ch,patch);
+    const raw=state?.program!=null,wire=raw?state.bank+':'+state.program:patch;
+    const key=raw?'raw/'+wire:wire;
+    if(this.patches.get(ch)!==key){
+      for(const d of Midi.preset(wire,ch,raw))this.send(d);
+      this.patches.set(ch,key);
     }
     if(this.send([144|ch,pitch,velocity]))this.live.set(id,[128|ch,pitch,0]);
   }

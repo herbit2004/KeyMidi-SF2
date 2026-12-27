@@ -218,7 +218,7 @@ const MidiRegion=(()=>{
     const cc=(number,value)=>send({type:'cc',number,value});
     const patch=(st,t=base)=>{
       if(st.program!=null)return st.bank+':'+st.program;
-      return t.patch.startsWith('128:')?'0:'+t.patch.slice(4):t.patch;
+      return E.kit(t) && t.patch.startsWith('128:')?'0:'+t.patch.slice(4):t.patch;
     };
     let active;
     function preset(key){
@@ -479,7 +479,7 @@ const MidiRegion=(()=>{
       try{for(const ch of M.assign(used).values())reserved.add(ch);}catch{
         // Private sampler lanes remain editable even in an overfull bank.
         for(const t of used)if(t.channel==null){
-          if(t.patch.startsWith('128:'))reserved.add(9);
+          if(E.kit(t))reserved.add(9);
           else for(let i=0;i<16;i++)if(i!==9&&!reserved.has(i)){reserved.add(i);break;}
         }
       }
@@ -489,9 +489,12 @@ const MidiRegion=(()=>{
     const mapping=new Map(),fixed=groups(src,new Set(src.tracks)),isolated=[],renumbered=[];
     for(const g of fixed){
       const t=g.parts[0],reserved=occupied(E.bus(t));
-      const drums=t.patch.startsWith('128:')||t.channel===9&&!t.mpe;
-      let ch=drums?9:t.channel;
-      if(ch==null||reserved.has(ch)||!drums&&!t.mpe&&ch===9){
+      const drums=E.kit(t);
+      // Keep an explicit GM2 / XG drum channel if it is free.
+      let ch=drums && (t.channel==null || t.patch.startsWith('128:'))?9:t.channel;
+      if(drums && reserved.has(ch) && !reserved.has(9))ch=9;
+      const melodic10=ch===9&&!drums&&!t.mpe&&t.midiSource==null&&t.midiGroup==null;
+      if(ch==null||reserved.has(ch)||melodic10){
         ch=null;
         if(!drums)for(let i=0;i<16;i++)if(i!==9&&!reserved.has(i)){ch=i;break;}
       }

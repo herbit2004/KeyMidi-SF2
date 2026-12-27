@@ -316,8 +316,8 @@ const TechniqueUI=(()=>{
     }
     function support(data){
       const track=data.t,first=data.notes[0],state=data.playback.at(first.startTime,first.onOrder);
-      const key=data.patchKey||s.resolve(track,state);
-      const bank=fontFor(key,track),preset=patchFor(key,track);
+      const key=data.patchKey||s.resolve(track,state,Project.pitch(track,first.midiNote));
+      const bank=audio.bankFor(key,track),preset=bank?.index.get(key);
       const native=!!T.actual[data.mode]&&bank===audio.builtin;
       const region=preset&&bank.match(preset,Project.pitch(track,first.midiNote),first.velocity)[0];
       const type=native?tr('SF2 预设','SF2 preset'):tr('标准 MIDI 近似','MIDI approximation');

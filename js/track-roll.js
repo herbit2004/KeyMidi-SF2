@@ -59,7 +59,7 @@ class TrackRoll {
     }
     if(old && !old.pitches && old.manual)return {...old,i};
     if(lo>hi){
-      lo=t.patch.startsWith('128:')?36:51;hi=lo+17;
+      lo=Project.events.kit(t)?36:51;hi=lo+17;
     }
     if(old && !old.pitches){
       lo=Math.min(old.lo+2,lo);hi=Math.max(old.hi-2,hi);
@@ -191,7 +191,7 @@ class TrackRoll {
       c.fillStyle=active?'#21242d':hot?'#1f222a':'#191b21';c.fillRect(0,top,g,p.height);
       c.fillStyle=color+(active?'ff':hot?'bb':'65');c.fillRect(0,top+1,active?4:2,p.height-2);
       c.fillStyle='#101115';c.fillRect(g,top,w-g,p.height);
-      const melodic=!t.patch.startsWith('128:'),labels=[];
+      const melodic=!Project.events.kit(t),labels=[];
       for(let i=0;i<p.count;i++){
         const pitch=p.pitches?p.pitches[i]:p.hi-i;
         const y=Math.floor(p.grid+i*row),next=Math.floor(p.grid+(i+1)*row);

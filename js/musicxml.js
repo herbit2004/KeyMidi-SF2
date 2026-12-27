@@ -567,12 +567,19 @@ const MusicXML = (() => {
     };
     let size=0;
     for(const [index,t] of selection.entries()){
-      const id='P'+(index+1),clefs=N.clefs(t),drums=t.patch.startsWith('128:');
+      const id='P'+(index+1),clefs=N.clefs(t),drums=E.kit(t);
       const notes=t.notes.filter(n=>!n.muted),multi=clefs.length>1;
-      const channel=drums?10:t.channel!=null?t.channel+1:(index%15+(index%15>=9?2:1));
+      const channel=drums?10:t.channel!=null && t.channel!==9?t.channel+1:(index%15+(index%15>=9?2:1));
       const name=encode(t.name||('Track '+(index+1)));
       const instruments=new Map();
       function instrument(patch,note){
+        if(!t.fontId && (t.midiSource!=null||t.midiGroup!=null)){
+          const [bank,pg]=patch.split(':').map(Number);
+          // The notation projection has no per-key XG effect sampler.
+          // Keep a playable GM percussion part; SMF and UMP retain the bank.
+          if(drums && bank>>7===126)patch='128:0';
+          else if(bank===128 || [120,121,127].includes(bank>>7))patch=(drums?'128:':'0:')+pg;
+        }
         const key=patch+'|'+note;
         if(!instruments.has(key))instruments.set(key,{id:id+'-I'+(instruments.size+1),patch,note});
         return instruments.get(key);

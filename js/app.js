@@ -192,12 +192,12 @@ function renderHarmony(current){
         if(e.pointerType==='touch' || e.pointerType==='pen' || (!e.pointerType && matchMedia('(hover:none)').matches)){
           previewReset=setTimeout(()=>previewKeys(),duration*1000);
         }
-        const t=s.current.patch.startsWith('128:')?{patch:'0:0'}:s.current;
+        const t=Project.events.kit(s.current)?{patch:'0:0'}:s.current;
         for(const pitch of Harmony.inputNotes(voicing,t))audio.play(t,pitch,s.velocity,undefined,duration);
       };
       insert.onclick=()=>{
         if(previewChord)previewKeys();
-        if(s.running || s.current.patch.startsWith('128:'))return toast('请暂停并选择旋律音轨');
+        if(s.running || Project.events.kit(s.current))return toast('请暂停并选择旋律音轨');
         const at=s.quantize(s.beat);
         const notes=Harmony.inputNotes(voicing,s.current).map(midiNote=>({midiNote,startTime:at,endTime:at+Number($('chordLength').value)*s.clock.meter(at).unit,velocity:s.velocity}));
         s.current.visible=true;s.current.notes.push(...notes);s.selected=new Set(notes);
@@ -487,7 +487,7 @@ function render(){
     $('fontTitle').classList.toggle('unlinked',!!missing);
     $('fontInfo').textContent=currentBank?currentBank.presets.length+' 个预设 · SF'+currentBank.major+' '+currentBank.version:'选择 .sf2 / .sf3 文件';
     $('instrument').textContent=displayTone(s.current.patch);
-    $('tone').firstElementChild.innerHTML=icon(patchIcon(s.current.patch));
+    $('tone').firstElementChild.innerHTML=icon(patchIcon(monitorPatch(s.current.patch)));
     $('tone').style.setProperty('--tone',s.current.color);
     $('patchName').textContent=patchFor(s.current.patch)?.name || '—';
     const fallback=(audio.font!==currentBank || missing) && currentBank===audio.builtin && !!patchFor(s.current.patch);
@@ -695,7 +695,7 @@ function renderTracks(selectionOnly=false){
     el.style.setProperty('--track',t.color);
     el.classList.toggle('unlinked',!!needsBank(t));
     el.classList.toggle('folderMember',!!t.folder);
-    el.innerHTML='<button class="trackIcon" data-track="visible" aria-label="点击显隐 · 右键仅显示此轨 · 拖至键盘选用">'+icon(patchIcon(t.patch))+'</button><div class="trackDetails">'+
+    el.innerHTML='<button class="trackIcon" data-track="visible" aria-label="点击显隐 · 右键仅显示此轨 · 拖至键盘选用">'+icon(patchIcon(monitorPatch(t.patch,t)))+'</button><div class="trackDetails">'+
       '<button class="trackName" translate="no" title="'+esc(displayTone(t.patch,t)+' · '+I18n.t('选择本轨，再点更换整轨音色'))+'">'+esc(displayTrackName(t))+'</button>'+
       '<div class="row"><button data-track="mute" title="静音">M</button><button data-track="solo" title="独奏">S</button>'+
       '<button data-track="visible" aria-label="显示 / 隐藏音符">'+icon(t.visible?'eye':'hide')+'</button></div></div>'+
@@ -820,7 +820,7 @@ function projectData(compact=false){
   const source=s.documentRef.syncBranch?Project.parse(s.p):s.p;
   const tracks=source.tracks.map(t=>{
     const bank=fontFor(t.patch,t);
-    return t.fontId || !bank || t.midiSource!=null && bank===audio.builtin? t : {...t,fontId:bank.id,fontName:bank.filename};
+    return t.fontId || !bank || (t.midiSource!=null||t.midiGroup!=null) && bank===audio.builtin? t : {...t,fontId:bank.id,fontName:bank.filename};
   });
   return Project.json({...source,tracks},audio.builtin?.filename || audio.font?.filename,audio.fx,compact?0:2);
 }
@@ -1037,7 +1037,7 @@ function noteTools(el,beat=s.beat){
     ['和弦轨…',()=>ChordLane.menuAt(el),'分析 · 伴奏'],
     ['乐器演奏法…',()=>TechniqueUI.open(),'弦乐 · 吉他 · 装饰音'],
     ['力度响应…',()=>TechniqueUI.response(),'演奏与录制'],
-    ['鼓组步进…',()=>Drums.open(),s.current.patch.startsWith('128:')?'当前鼓组':'当前音轨'],
+    ['鼓组步进…',()=>Drums.open(),Project.events.kit(s.current)?'当前鼓组':'当前音轨'],
     ['调性与音高折叠',()=>Compose.pitchMenu(el),s.key+(roll.fold?' · 折叠':'')],
     '编辑所选音符',
     ['导出选中音符…',()=>midiExport('notes'),'MIDI',none],
@@ -1213,14 +1213,14 @@ let hoverKey=null;
 function refreshKeyRanges(){
   hoverKey=null;
   $('keyHint').hidden=true;
-  const patch=s.current.patch,bank=fontFor(patch),preset=patchFor(patch);
   const layers=Project.keyLayers(s.p);
   $('tone').classList.toggle('layered',!!layers.length);
   $('tone').title=layers.length?'分区已启用 · '+layers.length+' 轨 · 右键调整':'选择演奏音色，保留已有录音';
   for(const el of $('keyboard').children){
     const pitch=+el.dataset.pitch;
     const voices=layers.length?layerMatches(pitch):[];
-    const usable=layers.length?voices.length:preset && bank.match(preset,Project.pitch(s.current,pitch),s.inputVelocity(s.current,s.velocity)).length;
+    const {program,bank,preset}=layers.length?{}:s.keyPreset(s.current,pitch);
+    const usable=layers.length?voices.length:preset && bank.match(preset,Project.pitch(s.current,pitch),s.inputVelocity(s.current,s.velocity,program)).length;
     el.classList.toggle('outside',!!(layers.length||preset) && !usable);
     let line=el.querySelector('.keyLayers');
     if(!voices.length)line?.remove();
@@ -1235,20 +1235,21 @@ function refreshKeyRanges(){
 }
 function layerMatches(pitch){
   return s.layerTargets(pitch).filter(t=>{
-    const preset=patchFor(t.patch,t);
-    return preset && fontFor(t.patch,t).match(preset,Project.pitch(t,pitch),s.inputVelocity(t,s.velocity)).length;
+    const {program,bank,preset}=s.keyPreset(t,pitch);
+    return preset && bank.match(preset,Project.pitch(t,pitch),s.inputVelocity(t,s.velocity,program)).length;
   });
 }
 function describeKey(note,element=null){
   const pitch=note?.pitch ?? note?.midiNote;
-  const t=note?.track || s.owners.get(note) || s.current,patch=t.patch,bank=fontFor(patch,t),preset=patchFor(patch,t);
+  const t=note?.track || s.owners.get(note) || s.current;
+  const {program,bank,preset}=s.keyPreset(t,pitch,note);
   const label=$('zoneInfo'),hint=$('keyHint');
   if(!preset || pitch==null){
     label.textContent=preset?I18n.t(preset.regions.length+' 个分区 · '+(bank.encodedCount?'SF3':(bank.low?'24':'16')+' bit')):'';
     label.title='';
     return;
   }
-  const regions=bank.match(preset,Project.pitch(t,pitch),note.velocity || s.inputVelocity(t,s.velocity));
+  const regions=bank.match(preset,Project.pitch(t,pitch),note.velocity || s.inputVelocity(t,s.velocity,program));
   const samples=[...new Set(regions.map(r=>r.sample.name).filter(Boolean))];
   const partial=regions.length>1?' · '+I18n.t(regions.length+' 层'):'';
   const sound=note.soundingPitch??Project.pitch(t,pitch);
@@ -1487,7 +1488,7 @@ function startTrackDrag(e,track,el){
       if(evt.type==='pointermove')el.setPointerCapture(e.pointerId);
       ghost=document.createElement('div');
       ghost.className='ghost';
-      ghost.innerHTML=icon(patchIcon(track.patch))+'<span></span>';
+      ghost.innerHTML=icon(patchIcon(monitorPatch(track.patch,track)))+'<span></span>';
       ghost.style.setProperty('--track',track.color);
       document.body.append(ghost);
       el.dataset.dragged='yes';

@@ -467,6 +467,30 @@ const MidiEvents=(()=>{
     // either side of its event. Recover the exact original PPQ boundary.
     return orderAt(n.offOrder,up) && n.offOrder[0]>n.startTime?n.offOrder[0]:up;
   }
+  // Bank Select takes effect at the following Program Change. Use the
+  // latched bank, never pending CC0 / CC32 or opaque SysEx packets.
+  function programKey(channel,st,mpe=false){
+    const bank=st.bank||0,msb=bank>>7;
+    // Retain the conventional GM kit key for ordinary channel 10 banks.
+    // Explicit GM2 / XG roles must stay distinguishable, even on CH10.
+    const gmKit=channel===9 && !mpe && msb!==120 && msb!==121 && msb!==126 && msb!==127;
+    return (gmKit?128:bank)+':'+(st.program??0);
+  }
+  function kit(t,key=t.patch||'',wire=false){
+    if(t.mpe)return false;
+    if(!t.fontId && (wire || t.midiSource!=null || t.midiGroup!=null)){
+      const bank=+key.slice(0,key.indexOf(':')),msb=bank>>7;
+      if(msb===121)return false; // GM2 melody
+      if(msb===120 || msb===126 || msb===127)return true; // GM2 / XG kits
+      // GS variation 1 + map 0 collides numerically with SF2 bank 128.
+      if(bank===128)return t.channel==null?t.patch.startsWith('128:'):t.channel===9;
+    }
+    return key.startsWith('128:');
+  }
+  // Preserve channel 10 as a rhythm hint for unbound hand-authored rows.
+  // A bound SF2/SF3 preset and explicit imported MIDI roles take precedence.
+  const rhythm=t=>kit(t)||t.channel===9&&!t.fontId&&!t.mpe&&t.midiSource==null&&t.midiGroup==null;
+  const keyedEffects=patch=>patch==='128:56'||patch==='16128:0'||patch==='16128:1';
   const bus=t=>(t.midiPort||0)*16+(t.midiGroup||0);
   const channelKey=t=>t.channel==null?t:bus(t)*16+t.channel;
   function compile(p,update=true){
@@ -528,7 +552,7 @@ const MidiEvents=(()=>{
     }
     return {lanes,owners,end};
   }
-  return {bus,upper,intervals,compare,orderAt,parseOrder,clock,timingBytes,signatures,signature,keyBytes,keyName,setKey,
+  return {bus,programKey,kit,rhythm,keyedEffects,upper,intervals,compare,orderAt,parseOrder,clock,timingBytes,signatures,signature,keyBytes,keyName,setKey,
     normalize,isAllNotesOff,isModeRelease,survivesReset,modeIndex,ccNames,label,fromBytes,bytes,state,rangeEvents,resumeParameters,clone,apply,lane,ramp,keyUp,channelKey,compile};
 })();
 if(typeof module!=='undefined')module.exports=MidiEvents;

@@ -13,7 +13,7 @@ const ChordTrack=(()=>{
     throw Error('tonal');
   }
   const eps=1e-8,limit=1e7,cache=new Map();
-  const drums=t=>t.channel===9||t.patch.startsWith('128:');
+  const drums=t=>project().events.rhythm(t);
   const at=(chords,beat)=>{
     if(!chords?.length)return;
     const row=chords[project().events.upper(chords,beat,'start')-1];

@@ -160,7 +160,6 @@ const Project = (() => {
         for(const [key,[label,lo,hi]] of Object.entries(toneFields))
           tr.tone[key]=number(t.tone[key]??0,lo,hi,label,true);
       }
-      if(t.independentDrum&&patch.startsWith('128:'))tr.independentDrum=true;
       if(t.midiPort!=null){
         const ports=typeof module!=='undefined'?require('./smf-ports'):SmfPorts;
         Object.assign(tr,ports.parse(t,number));
@@ -182,6 +181,7 @@ const Project = (() => {
       }
       Object.assign(tr,events.normalize(t,number));
       if(t.midiGroup!=null||t.mpe!=null||t.umpControls!=null)Object.assign(tr,express.parseTrack(t,number));
+      if(t.independentDrum&&events.kit(tr))tr.independentDrum=true;
       if (/^#[0-9a-f]{6}$/i.test(t.color)) tr.color=t.color;
       const parseNote=n=>{
         const midiNote=number(n.midiNote,0,127,'音高',true);

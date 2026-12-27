@@ -271,6 +271,13 @@ const MasterMix=(()=>{
   return {knobs,scenes,load,build,apply};
 })();
 
+// TimGM approximations of selected Yamaha XG SFX kit keys. Use the
+// transposed sounding pitch. Unmapped keys keep the standard kit fallback.
+const xgEffects=[
+  {36:120,37:120,39:120,52:121,68:122,69:122,70:122,71:122,72:122,86:123},
+  {36:124,39:120,40:120,42:124,52:125,54:125,55:127,57:125,58:125,59:125,
+    60:127,68:126,69:126,84:127,85:127,86:127,87:127}
+];
 class Sampler {
   constructor(createContext=()=>new AudioContext({latencyHint:'interactive'})) {
     this.createContext=createContext;
@@ -280,10 +287,14 @@ class Sampler {
     this.mixers=new Map();
     this.fx=MasterMix.load();this.bypass=false;
   }
-  localPatch(patch,track,pitch){
-    // Imported GM/GS/XG variations may not exist in a small starter bank.
-    // A monitoring fallback must never rewrite the original CC/PC stream.
-    if(track?.midiSource==null || track.fontId || this.bankFor(patch,track))return patch;
+  localPatch(patch,track,pitch,kit){
+    // Explicit preset bindings are authoritative. An unbound import or
+    // live bank selection uses the stock GM set, independent of the last
+    // external bank browsed. Never rewrite the original channel messages.
+    if(!track || track.fontId || kit==null && track.midiSource==null && track.midiGroup==null)return patch;
+    kit??=Project.events.kit(track,patch);
+    const has=key=>this.builtin?.index.has(key);
+    if(has(patch) && (kit || !patch.startsWith('128:')))return patch;
     // GS SFX (kit 57, zero-based PC 56) uses the key as an effect ID.
     // Prefer sustained ambience for its train and wind, not a short
     // timbale or triangle. A real SFX bank always wins above. The import
@@ -293,8 +304,14 @@ class Sampler {
         72:127,75:127,78:123,79:122,81:122,82:122,83:122})[pitch];
       if(gmFX!=null&&this.builtin?.index.has('0:'+gmFX))return '0:'+gmFX;
     }
-    const gm=track.channel===9?'128:0':'0:'+patch.split(':')[1];
-    return this.builtin?.index.has(gm)?gm:patch;
+    // XG SFX kits use individual key assignments, not piano programs 0/1.
+    if(kit && pitch!=null && (patch==='16128:0' || patch==='16128:1')){
+      const id=patch==='16128:0'?xgEffects[0][pitch]:xgEffects[1][pitch];
+      if(id!=null && has('0:'+id))return '0:'+id;
+    }
+    const gm=(kit?'128:':'0:')+patch.split(':')[1];
+    if(has(gm))return gm;
+    return kit && has('128:0')?'128:0':patch;
   }
   bankFor(patch,track) {
     // Loading a new file must not silently change a different instrument.
@@ -530,10 +547,11 @@ class Sampler {
     this.voices.add(voice);
   }
   // Resolve all layers, including separately panned stereo samples, once per note.
-  play(track, pitch, velocity, when, duration, playback=false, matched, expression, program=track.patch, elapsed=0) {
+  play(track, pitch, velocity, when, duration, playback=false, matched, expression, program, elapsed=0) {
     const c=this.start();
-    const font=this.bankFor(program,track), preset=font?.index.get(program);
     pitch+=track.transpose||0;
+    program??=this.localPatch(track.patch,track,pitch);
+    const font=this.bankFor(program,track), preset=font?.index.get(program);
     if (!preset || velocity<=0 || this.gainFor(track)===0) return () => {};
     const at=Math.max(c.currentTime,when ?? 0);
     const regions=matched ?? font.match(preset,pitch,velocity);

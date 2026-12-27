@@ -36,7 +36,7 @@ const Notation = (() => {
   const drumPosition=m=>drumPositions.get(m)??(28+mod(m,7)-3);
   const drumPitch=d=>[...drumPositions].find(([m,i])=>i===d)?.[0]??38;
   function clefs(track){
-    if(track.patch.startsWith('128:'))return ['percussion'];
+    if(E.kit(track))return ['percussion'];
     if(track.clefs?.length)return track.clefs;
     let low=127,high=0,total=0;
     for(const n of track.notes){low=Math.min(low,n.midiNote);high=Math.max(high,n.midiNote);total+=n.midiNote;}

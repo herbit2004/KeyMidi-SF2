@@ -240,7 +240,7 @@ const ScoreEditor=(()=>{
       ['删除音符',()=>{s.selected=new Set(notes);s.remove();},'Delete',!editable||!notes.length],
       '谱号与音轨',['选择谱表音轨…',()=>tracksMenu(el)],
       [tr('简化短休止','Simplify short rests'),()=>{readable=!readable;paint();Motion.reveal(svg,2);},readable?'✓':''],
-      ['谱号…',()=>clefsMenu(el),'',track.patch.startsWith('128:')],
+      ['谱号…',()=>clefsMenu(el),'',Project.events.kit(track)],
       ['跳至小节…',jump], [full?'恢复分栏':'放大谱面',expand],
       '乐谱文件',['打开 MusicXML…',()=>$('open').click()],['导出 MusicXML…',exportDialog]
     ]);
@@ -262,7 +262,7 @@ const ScoreEditor=(()=>{
   function draft(hit){
     const start=nearest(hit?.beat??s.beat),staff=hit?.staff||1;
     let pitch=60;
-    if(track.patch.startsWith('128:'))pitch=N.drumPitch(hit?.degree??28);
+    if(Project.events.kit(track))pitch=N.drumPitch(hit?.degree??28);
     else if(hit)pitch=N.pitch(N.letter(hit.degree,s.clock.signature(start).key));
     return {midiNote:clip(pitch,0,127),startTime:start,endTime:start+value,velocity:s.velocity,notation:{staff}};
   }
@@ -416,7 +416,7 @@ const ScoreEditor=(()=>{
     const d=-Math.round(dy/(4*page.scale)),degree=entry.degree+d;
     const beat=Math.abs(dx)<4?n.startTime:Math.max(0,n.startTime+nearest(at.beat)-nearest(current.hit.beat));
     const key=s.clock.signature(beat).key;
-    current.pitch=clip(!d?n.midiNote:e.altKey?n.midiNote+d:track.patch.startsWith('128:')?N.drumPitch(degree):N.pitch(N.letter(degree,key)),0,127);
+    current.pitch=clip(!d?n.midiNote:e.altKey?n.midiNote+d:Project.events.kit(track)?N.drumPitch(degree):N.pitch(N.letter(degree,key)),0,127);
     current.beat=beat;
     current.target.style.transform='translate('+(current.info.x+dx/page.scale)+'px,'+(current.info.y+dy/page.scale)+'px)';
     control('Readout').hidden=false;

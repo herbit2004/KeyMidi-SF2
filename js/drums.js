@@ -15,6 +15,17 @@ const Drums=(()=>{
         matrix.get(k).push(r);
       }
     }
+    // Keyed SFX can use a different GM instrument for each row, including
+    // pitches above the range of a conventional General MIDI drum kit.
+    const effects=new Set();
+    if(bank===audio.builtin && Project.events.kit(track) && Project.events.keyedEffects(track.patch)){
+      for(let p=0;p<128;p++){
+        const pitch=Project.pitch(track,p),key=audio.localPatch(track.patch,track,pitch);
+        if(key===preset.key)continue;
+        const layers=bank.index.get(key)?.regions.filter(r=>pitch>=r.lo&&pitch<=r.hi);
+        if(layers?.length){matrix.set(p,layers);effects.add(p);}
+      }
+    }
     if(!matrix.size)return toast('这个预设在当前移调下没有可用采样');
     let notes=track.notes.map(n=>({...n})),added=new Set();
     const divs=[1,2,3,4,6,8];
@@ -23,7 +34,7 @@ const Drums=(()=>{
     const map=s.clock;
     const common=new Set([36,38,39,42,46,45,48,49,51]);
     const named={35:'大鼓',36:'底鼓',37:'边击',38:'军鼓',39:'拍手',40:'电军鼓',41:'低筒鼓',42:'闭镲',43:'中低筒鼓',44:'踏镲',45:'低嗵鼓',46:'开镲',47:'中嗵鼓',48:'高嗵鼓',49:'强音镲',51:'叮叮镲'};
-    const brushes=bank===audio.builtin && track.patch==='128:40';
+    const brushes=bank===audio.builtin && preset.key==='128:40';
     const swirl=p=>brushes && Project.pitch(track,p)===40;
     if(brushes){
       Object.assign(named,{38:'高音刷击',39:'低音刷击',40:'画圈刷奏'});
@@ -42,7 +53,7 @@ const Drums=(()=>{
     $('stepBank').textContent=displayTrackName(track);
     const name=p=>{
       const pitch=Project.pitch(track,p);
-      if(bank===audio.builtin && track.patch.startsWith('128:') && named[pitch])return I18n.t(named[pitch]);
+      if(bank===audio.builtin && Project.events.kit(track) && !effects.has(p) && named[pitch])return I18n.t(named[pitch]);
       return matrix.get(p)?.[0].sample.name || Project.noteName(p);
     };
     // Cache the per-row SF2 labels and per-column step labels. A grid
@@ -88,7 +99,7 @@ const Drums=(()=>{
         if(when==null)stopPreview();
         else len=Math.min(len,map.seconds(end)-map.seconds(beat));
       }else if(when!=null)len=Math.min(.6,seconds(n));
-      const off=audio.play(track,p,vel,when,len,false);
+      const off=s.preview(track,{midiNote:p,velocity:vel,startTime:n?.startTime??beat??from,onOrder:n?.onOrder},len,when);
       if(when!=null)offs.add({off,until:when+len});
       else if(swirl(p))preview=off;
     }

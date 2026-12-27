@@ -600,7 +600,7 @@ const MPE=(()=>{
     const voiceKeys=new Set(),records=[],ordinary=[],seen=new Set();
     const active=new Set(p.tracks.filter(t=>t.mpe&&t.channel!==t.mpe.manager).map(t=>E.bus(t)*16+t.mpe.manager));
     const managerOnly=t=>t.mpe && t.channel===t.mpe.manager && !t.notes.length&&active.has(key(t));
-    if(mode!=='basic')for(const t of p.tracks)if(t.notes.some(n=>alive(n)&&(tagged(n)||force&&!t.patch.startsWith('128:'))))voiceKeys.add(key(t));
+    if(mode!=='basic')for(const t of p.tracks)if(t.notes.some(n=>alive(n)&&(tagged(n)||force&&!E.kit(t))))voiceKeys.add(key(t));
     for(const t of p.tracks){
       const id=key(t);
       if(managerOnly(t))continue; // propagated by the member lane
@@ -612,7 +612,8 @@ const MPE=(()=>{
       const {mpe,midiGroup,umpControls,...strip}=t;
       const events=mpe?seen.has(id)?[]:lanes.get(t).playbackEvents:t.events||[];
       seen.add(id);
-      ordinary.push({id,t:{...strip,events:events.map(({midi2,...e})=>e).concat(mpe?[]:parameters(t)).sort(E.compare),notes:t.notes.map(withoutPrecision)}});
+      const keep10=t.channel===9&&!t.mpe&&!t.fontId&&(t.midiGroup!=null||t.midiSource!=null);
+      ordinary.push({id,kit:E.kit(t),keep10,t:{...strip,events:events.map(({midi2,...e})=>e).concat(mpe?[]:parameters(t)).sort(E.compare),notes:t.notes.map(withoutPrecision)}});
     }
     const ppq=p.ppq||480;
     const timecode=p.smf?.division&&(typeof module!=='undefined'?require('./smf-extra'):
@@ -642,7 +643,7 @@ const MPE=(()=>{
     }
     // Keep percussion on channel 10. Resolve ordinary collisions separately
     // so MIDI 2.0 groups never silently become the same MIDI 1.0 channel.
-    const count=pool.peak,drum=ordinary.some(r=>r.t.patch.startsWith('128:'));
+    const count=pool.peak,drum=ordinary.some(r=>r.kit && (r.t.channel==null || r.t.channel===9));
     const candidates=(zone==='auto'?[0,15]:[zone==='upper'?15:0]).map(manager=>{
       const used=new Set(count?Array.from({length:count+1},(_,i)=>manager?15-i:i):[]);
       const conflicts=ordinary.reduce((v,r)=>v+Number(used.has(r.t.channel)),0);
@@ -652,11 +653,11 @@ const MPE=(()=>{
       'The MPE zone overlaps channel 10 drums. Try the other zone or MIDI 2.0.'));
     const {manager,used}=candidates[0],taken=new Map();
     const claim=(id,ch)=>{taken.set(id,ch);used.add(ch);};
-    for(const {id,t} of ordinary)if(t.patch.startsWith('128:')&&!taken.has(id)){
+    for(const {id,t,kit} of ordinary)if(kit && (t.channel==null || t.channel===9) && !taken.has(id)){
       if(used.has(9))throw Error(text('无法合并独立鼓组，请导出 MIDI 2.0。','Independent drum groups require MIDI 2.0.'));
       claim(id,9);
     }
-    for(const {id,t} of ordinary)if(t.channel!=null && t.channel!==9&&!used.has(t.channel)&&!taken.has(id))claim(id,t.channel);
+    for(const {id,t,keep10} of ordinary)if(t.channel!=null && (t.channel!==9||keep10)&&!used.has(t.channel)&&!taken.has(id))claim(id,t.channel);
     for(const {id,t} of ordinary){
       if(!taken.has(id)){
         const free=Array.from({length:16},(_,i)=>i).find(i=>i!==9&&!used.has(i));
@@ -675,7 +676,7 @@ const MPE=(()=>{
         {beat:0,type:'program',value:program});
       tracks.push(Project.track(patch,0,{name:'MPE '+(manager?'Upper':'Lower'),channel:manager,events:setup}));
       if(records.some(r=>r.t.patch!==patch))warnings.add(text('此分区内有多种音色。部分 MPE 乐器只使用管理通道的音色。','Some MPE devices use the manager patch for the entire zone.'));
-      if(records.some(r=>r.t.patch.startsWith('128:')))warnings.add(text('MPE 成员通道无法保证通用 MIDI 鼓组映射。','MPE members cannot guarantee General MIDI drum mapping.'));
+      if(records.some(r=>E.kit(r.t)))warnings.add(text('MPE 成员通道无法保证通用 MIDI 鼓组映射。','MPE members cannot guarantee General MIDI drum mapping.'));
     }
     for(const {t,n,index} of records){
       const ch=manager?15-index:index;

@@ -208,9 +208,14 @@ const MidiRegions=(()=>{
       const base=+$('smfBase').value;
       const fragment=document.createDocumentFragment();
       const multi=SmfPorts.multiple(data.project.tracks);
+      const E=Project.events,lanes=E.compile(data.project,false).lanes;
       for(const [t,ch] of data.channels){
         const el=document.createElement('tr');
-        const [msb,lsb,pg]=Midi.preset(t.patch,ch);
+        const first=t.notes.find(n=>!n.muted&&n.velocity>0);
+        const start=first&&(lanes.get(t)||E.lane(t.events)).at(first.startTime,first.onOrder);
+        const raw=start?.program!=null,active=raw?E.programKey(ch,start,!!t.mpe):t.patch;
+        const kit=E.kit(t,active,raw);
+        const [msb,lsb,pg]=Midi.preset(raw?start.bank+':'+start.program:t.patch,ch,raw);
         // A merged track can initialize its existing patch after beat zero.
         // Only count transitions that actually change the sounding program.
         let switches=0,playing=t.patch;
@@ -218,11 +223,11 @@ const MidiRegions=(()=>{
         for(const event of t.events){
           Project.events.apply(state,event);
           if(event.type!=='program')continue;
-          const patch=(ch===9?128:state.bank)+':'+event.value;
+          const patch=Project.events.programKey(ch,state,!!t.mpe);
           if(event.beat>0&&playing!==patch)switches++;
           playing=patch;
         }
-        el.innerHTML='<td><i></i><span translate="no">'+esc(displayTrackName(t))+'</span></td><td>'+(ch+1)+(ch===9?tr(' 鼓',' Dr'):'')+
+        el.innerHTML='<td><i></i><span translate="no">'+esc(displayTrackName(t))+'</span></td><td>'+(ch+1)+(kit?tr(' 鼓',' Dr'):'')+
           '</td><td>'+msb[2]+' / '+lsb[2]+'</td><td>'+(pg[1]+base)+(switches?' <small>+'+switches+'</small>':'')+'</td>';
         if(t.midiPort||multi){
           const cell=el.children[1];

@@ -247,7 +247,7 @@ const Midi2=(()=>{
       }
       const st=E.lane(t.events).at(t.notes[0]?.startTime||0,t.notes[0]?.onOrder);
       if(st.program!=null){
-        t.patch=(t.channel===9?128:st.bank)+':'+st.program;
+        t.patch=E.programKey(t.channel,st);
         t.instrument=Project.alias(t.patch)?.id||'sf2:'+t.patch;
       }
       if(!t.umpControls.length)delete t.umpControls;
@@ -276,7 +276,7 @@ const Midi2=(()=>{
       result.set(t,id);reserved.add(id);
     }
     for(const t of tracks)if(!result.has(t)){
-      const drum=t.patch.startsWith('128:');
+      const drum=E.kit(t);
       let id=-1;
       for(let i=0;i<256;i++){
         const next=(groups.get(E.bus(t))*16+i)%256;

@@ -132,7 +132,7 @@ const Layers=(()=>{
       let group=staged.filter(d=>d.enabled);
       if(group.length<2){
         const other=staged.find(d=>d!==current && d.t.patch===(split?'0:33':'0:48'))||
-          staged.find(d=>d!==current && !d.t.patch.startsWith('128:'))||
+          staged.find(d=>d!==current && !Project.events.kit(d.t))||
           add(split && font.index.has('0:33')?'0:33':options.value);
         other.enabled=true;group.push(other);
       }
@@ -158,9 +158,10 @@ const Layers=(()=>{
       stop?.();
       const r=current.range;
       const track={...current.t,tone:{...current.tone}};
-      const pitch=bound(track.patch.startsWith('128:')?38:60,r.low,r.high);
+      const pitch=bound(Project.events.kit(track)?38:60,r.low,r.high);
       const velocity=bound(s.velocity,r.min,r.max);
-      if(!patchFor(track.patch,track) || !fontFor(track.patch,track).match(patchFor(track.patch,track),Project.pitch(track,pitch),velocity).length)
+      const {bank,preset}=s.keyPreset(track,pitch);
+      if(!preset || !bank.match(preset,Project.pitch(track,pitch),velocity).length)
         return toast('该音区内的试听键没有对应采样');
       const off=audio.play(track,pitch,velocity,undefined,Math.max(.85,(track.tone.attack||0)/1000+.4));
       stop=()=>{off();audio.cutTrack(track);audio.syncMix(s.p.tracks);};

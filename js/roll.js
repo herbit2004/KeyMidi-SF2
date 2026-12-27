@@ -118,7 +118,7 @@ class PianoRoll {
     }else if(this.fullRows){Object.assign(this,this.fullRows);}
   }
   inputPitch(raw,alt,direction=1,beat=this.s.beat){
-    if(!this.scaleLock || alt || this.pitches || this.s.current.patch.startsWith('128:'))return raw;
+    if(!this.scaleLock || alt || this.pitches || Project.events.kit(this.s.current))return raw;
     return Creative.snapPitch(raw,this.s.clock.signature(beat).key,direction);
   }
   resize(){
@@ -164,7 +164,7 @@ class PianoRoll {
     this.autoSpan=span;
     this.ppb=full?bound((this.w-this.gutter-10)/span,.001,160):this.autoScale(span);
     let lo=127,hi=0;
-    for(const t of this.s.p.tracks)if(t.visible && !t.patch.startsWith('128:')) for(const n of t.notes){
+    for(const t of this.s.p.tracks)if(t.visible && !Project.events.kit(t)) for(const n of t.notes){
       lo=Math.min(lo,n.midiNote);hi=Math.max(hi,n.midiNote);
     }
     this.auto=!full;this.fitSpan=0;
@@ -189,7 +189,7 @@ class PianoRoll {
     if(this.parts?.on){this.parts.focus(t);this.draw();return;}
     this.updatePitches();
     const values=t.notes.map(n=>n.midiNote).sort((a,b)=>a-b);
-    const pitch=values.length?values[values.length>>1]:t.patch.startsWith('128:')?42:60;
+    const pitch=values.length?values[values.length>>1]:Project.events.kit(t)?42:60;
     if(this.y(pitch)<this.ruler || this.y(pitch)>this.h-this.laneHeight-this.row) {
       if(!this.pitches || this.pitchIndex[pitch]>=0)this.center=this.pitches?this.pitchIndex[pitch]:pitch;
       this.auto=false;
@@ -350,7 +350,7 @@ class PianoRoll {
     c.save();
     c.beginPath();c.rect(0,r,w,this.height);c.clip();
     const ranges=[];
-    if(this.highlight && (parts || !s.current.patch.startsWith('128:'))){
+    if(this.highlight && (parts || !Project.events.kit(s.current))){
       const keys=s.clock.keys;
       for(let j=Math.max(0,Project.events.upper(keys,this.left)-1);j<keys.length;j++){
         const left=Math.max(g,Math.round(this.x(keys[j].beat)));
@@ -723,7 +723,7 @@ class PianoRoll {
     if(!this.s.recording && !p.blank && this.tool==='select' && !this.hit(p) && p.x>this.gutter && p.y>this.ruler && p.y<this.h-this.laneHeight){
       if(p.part && p.part.t!==this.s.current)this.s.choose(p.part.i);
       const n=this.add(p);
-      this.s.audio.play(this.s.current,n.midiNote,n.velocity,undefined,.24);
+      this.s.preview(this.s.current,n,.24);
       this.s.commit();
     }
   }
@@ -817,10 +817,10 @@ class PianoRoll {
     }
     if(!hit && this.tool==='hold' && !extend){
       d.type='hold';d.time=performance.now();d.wasVisible=s.current.visible;
-      d.n=this.add(p,true);d.off=s.audio.play(s.current,d.n.midiNote,s.velocity);
+      d.n=this.add(p,true);d.off=s.preview(s.current,d.n);
       this.holdFrame(d);
     }else if(!hit && this.tool==='pencil' && !extend){
-      d.type='add';d.n=this.add(p);d.off=s.audio.play(s.current,d.n.midiNote,s.velocity);
+      d.type='add';d.n=this.add(p);d.off=s.preview(s.current,d.n);
     }else if(hit){
       const {n,t}=hit;
       const wasSelected=s.selected.has(n);
@@ -837,7 +837,7 @@ class PianoRoll {
       d.n=n;
       d.ref={...n};
       d.saved=[...s.selected].map(note=>[note,{...note}]);
-      if(!s.running)s.audio.play(t,n.midiNote,n.velocity,undefined,.16);
+      if(!s.running)s.preview(t,n,.16);
     }else{
       d.type='box';
       if(!extend)s.selected.clear();
@@ -946,7 +946,7 @@ class PianoRoll {
       for(const [n,v] of d.saved){
         n.startTime=v.startTime+dt;n.endTime=v.endTime+dt;n.midiNote=v.midiNote+dp;
       }
-      if(dp!==(d.dp||0) && !s.running)s.audio.play(s.current,d.n.midiNote,d.n.velocity,undefined,.12);
+      if(dp!==(d.dp||0) && !s.running)s.preview(s.current,d.n,.12);
       d.dp=dp;
     }
     if(d.n)this.hover(p,{n:d.n,t:s.current},this.info(d.n));

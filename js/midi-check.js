@@ -105,7 +105,7 @@ const MidiCheck=(()=>{
         }
         if(++channel.count===2)data.shared++;
         if(t.solo&&t.visible)solo=true;
-        const row={t,index,channel,drum:t.channel===9||t.patch.startsWith('128:'),source:t.midiSource,
+        const row={t,index,channel,drum:Project.events.kit(t),source:t.midiSource,
           issues:Object.create(null),notes:t.notes.length,active:0,matched:0,min:128,max:0};
         row.firstEvent=t.events[0]||t.umpControls?.[0];
         if(t.umpControls?.length)extra('ump',t.umpControls.length,t,t.umpControls[0].beat);
@@ -122,9 +122,10 @@ const MidiCheck=(()=>{
           if(!r.attack||n.startTime<r.attack.startTime)r.attack=n;
           r.active++;data.active++;
           r.min=Math.min(r.min,n.velocity);r.max=Math.max(r.max,n.velocity);
-          const state=lane?.events.length?lane.at(n.startTime,n.onOrder):undefined;
+          const state=lane?.playbackEvents.length?lane.at(n.startTime,n.onOrder):undefined;
           const requested=s.program(t,state),pitch=Project.pitch(t,n.midiNote);
-          const cacheKey=requested==='128:56'?requested+'/'+pitch:requested;
+          const keyed=Project.events.keyedEffects(requested);
+          const cacheKey=keyed?requested+'/'+pitch:requested;
           let patch=patches.get(cacheKey);
           if(!patch){
             const actual=s.resolve(t,state,pitch),sound=audio.bankFor(actual,t),preset=sound?.index.get(actual);
@@ -132,7 +133,9 @@ const MidiCheck=(()=>{
             if(patches.size<64)patches.set(cacheKey,patch);
             else r.more=true;
           }
-          if(!r.patch||n===r.attack)r.patch=patch;
+          if(!r.patch || n===r.attack){
+            r.patch=patch;r.drum=Project.events.kit(t,requested,state?.program!=null);
+          }
           if(!patch.preset){
             issue(r,'patch',n,patch,pitch);return;
           }

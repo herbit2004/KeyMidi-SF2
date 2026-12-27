@@ -264,7 +264,7 @@ function installMenus(){
       if(Math.max(rect.left,innerWidth-rect.right)<225)return;
       tones.replaceChildren();
       action(tones,'全部音色与试听',()=>{close();library('move');},'SF2 / SF3').className='moreTones';
-      const key=t=>[fontFor(t.patch,t)?.id,t.patch].join('/');
+      const key=t=>[fontFor(t.patch,t)?.id,t.patch,monitorPatch(t.patch,t)].join('/');
       const used=new Set([...s.selected].map(n=>key(s.owners.get(n))));
       const options=new Map();
       for(const t of s.p.tracks)if(!options.has(key(t)))options.set(key(t),t);

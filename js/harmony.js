@@ -3,6 +3,7 @@
 // Inputs are MIDI note numbers, not a spectral guess. Retain the lowest
 // pitch as bass; ignore duplicated octave doublings for chord detection.
 const Harmony=(()=>{
+  const E=typeof module!=='undefined'?require('./events'):MidiEvents;
   const cache=new Map();
   const midiName=(pitch,key='C')=>Tonal.Midi.midiToNoteName(pitch,{sharps:/^(G|D|A|E|B|F#|C#|Em|Bm|F#m|C#m|G#m|D#m|A#m)$/.test(key)});
   const pretty=s=>s.replace(/^([A-G][#b]?)M(?=\/|$)/,'$1');
@@ -37,7 +38,7 @@ const Harmony=(()=>{
     return [names[item.type] || item.type,inversion].filter(Boolean).join(' · ');
   }
   function sources(live,playing,selected,owners){
-    const pitched=t=>t && !t.patch.startsWith('128:') && t.level>0;
+    const pitched=t=>t && !E.kit(t) && t.level>0;
     const held=[],down=[],play=[],sel=[];
     // Keep note editing and keyboard highlights in input coordinates, while
     // the suggestion panel names the pitch after each strip's semitone shift.
@@ -107,7 +108,7 @@ const Harmony=(()=>{
     return {contextual:degree>=0,options};
   }
   function inputNotes(voicing,track){
-    const shift=track.patch.startsWith('128:')?0:track.transpose||0;
+    const shift=E.kit(track)?0:track.transpose||0;
     return voicing.pitches.map(n=>n-shift);
   }
   return {identify,analyze,headline,description,optionsFor,sources,midiName,inputNotes};
