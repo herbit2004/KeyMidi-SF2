@@ -116,21 +116,30 @@ const Creative=(()=>{
         }
       }
     }else if(op==='cleanup'){
+      // Keep origin references on preview rows only, never in the score.
+      for(let i=0;i<rows.length;i++)rows[i].origin=source[i].n;
       const discard=new Set();
       for(const track of group(rows,true)){
-        let prev;
+        let prev,retained;
         for(const row of track){
           const {n}=row;
           if(prev){
             if(Math.abs(prev.startTime-n.startTime)<1e-8){
-              if(up(n)>up(prev))set(prev,prev.startTime,up(n));
+              (retained.merged??=[retained.origin]).push(row.origin);
+              if(up(n)>=up(prev)){
+                if(up(n)>up(prev))set(prev,prev.startTime,up(n));
+                // Match the terminal release chosen by Edits.joinEdges.
+                for(const k of ['release','zeroOn','offOrder','offMode','offSource']){
+                  if(n[k]!=null)prev[k]=n[k];else delete prev[k];
+                }
+              }
               prev.velocity=Math.max(prev.velocity,n.velocity);
               if(!n.muted)delete prev.muted;
               discard.add(row);continue;
             }
             if(up(prev)>n.startTime)set(prev,prev.startTime,n.startTime);
           }
-          prev=n;
+          prev=n;retained=row;
         }
       }
       return rows.filter(r=>!discard.has(r));
@@ -176,6 +185,14 @@ const Creative=(()=>{
   }
   function apply(s,source,rows){
     const originals=new Set(source.map(r=>r.n)),tracks=new Set(source.map(r=>r.t));
+    if(s.pressureState&&rows[0]?.origin){
+      const edits=typeof module!=='undefined'?require('./edits'):Edits,groups=[];
+      for(const {origin,n,merged} of rows){
+        if(merged)groups.push(merged);
+        s.pressureState.replaced.set(origin,n);
+      }
+      if(groups.length)edits.joinEdges(s,groups);
+    }
     for(const t of tracks)t.notes=t.notes.filter(n=>!originals.has(n));
     for(const {t,n} of rows)t.notes.push(n);
     s.selected=new Set(rows.map(r=>r.n));

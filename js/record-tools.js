@@ -204,7 +204,7 @@ const RecordTools=(()=>{
     if(s.recording)return;
     if(s.running)s.stop(false);
     let model;
-    try{model=Comping.open(t,r);}catch(err){$('takeInfo').textContent=text(err.message);return;}
+    try{model=Comping.open(t,r,s);}catch(err){$('takeInfo').textContent=text(err.message);return;}
     const map=s.timing,undo=[],total=r.end-r.start;
     let parts=model.parts,source=initial??model.choice,stop,drag=null,paintFrame;
     const name=i=>{

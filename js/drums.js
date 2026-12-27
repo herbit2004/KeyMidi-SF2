@@ -29,6 +29,7 @@ const Drums=(()=>{
     }
     if(!matrix.size)return toast('这个预设在当前移调下没有可用采样');
     let notes=track.notes.map(n=>({...n})),added=new Set();
+    const originals=s.pressureState&&new Map(notes.map((n,i)=>[n,track.notes[i]]));
     const divs=[1,2,3,4,6,8];
     let division=4,from=s.clock.locate(s.beat).start,end,step,steps,all=false,grid=[],byPitch;
     let tickId,frame,first,seq,previous=-1,stroke=null,offs=new Set();
@@ -315,6 +316,7 @@ const Drums=(()=>{
     $('stepCancel').onclick=()=>dialog.close();
     $('stepSave').onclick=()=>{
       stop();dialog.close();
+      Edits.finishDraft(s,originals,notes);
       track.notes=notes.sort((a,b)=>a.startTime-b.startTime || a.midiNote-b.midiNote);
       track.visible=true;s.choose(s.p.tracks.indexOf(track));
       s.selected=new Set(notes.filter(n=>added.has(n)));

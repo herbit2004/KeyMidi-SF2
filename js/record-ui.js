@@ -120,7 +120,7 @@ const RecordUI=(()=>{
     $('takeClose').onclick=()=>dialog.close();
     $('takeUse').onclick=()=>{
       stop?.();if(s.running)s.stop(false);
-      try{TakeBank.choose(t,r,selected);}catch(err){$('takeInfo').textContent=I18n.t(err.message);return;}
+      try{TakeBank.choose(t,r,selected,s);}catch(err){$('takeInfo').textContent=I18n.t(err.message);return;}
       s.choose(s.p.tracks.indexOf(t));s.commit();s.seek(r.start);
       dialog.close();toast(I18n.t('已采用')+' '+takeName(r.versions[selected])+' · '+I18n.t('可撤销'));
     };

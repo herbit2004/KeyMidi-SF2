@@ -110,6 +110,21 @@ const GlobalTime=(()=>{
     if(p.midiEnd!=null)p.midiEnd=move(p.midiEnd);
     if(insert)p.midiEnd=Math.max(p.midiEnd||0,z);
   }
+  // A deleted attack also removes its early or late one-shot packets.
+  // Controller data may be on a different MTrk, outside the cut itself.
+  function discardKeys(p,d){
+    if(d.insert)return;
+    const keys=local?require('./key-pressure'):KeyPressure;
+    const bound=keys.bindings(p);
+    if(!bound?.size)return;
+    const gone=n=>between(n.startTime,d.start,d.end),removed=new Map();
+    for(const [e,b] of bound){
+      if(!(b.n?gone(b.n):b.rows.every(r=>gone(r.note))))continue;
+      if(!removed.has(b.owner))removed.set(b.owner,new Set());
+      removed.get(b.owner).add(e);
+    }
+    for(const [t,drop] of removed)t.events=t.events.filter(e=>!drop.has(e));
+  }
   function notes(row,d,stats,releases){
     const {insert,move,start:a,end:z,hold}=d;
     const result=[];
@@ -150,7 +165,7 @@ const GlobalTime=(()=>{
     // Repeating an unchanged continuous value at a splice creates a synthetic
     // controller inside a neighbouring linked clip. Leave its content intact.
     const prior=new Map(),continuous=new Set([1,7,10,11,91,93]);
-    const pedal=new Map(),important=new Set([0,32,6,38,64,66,96,97,98,99,100,101]);
+    const pedal=new Map(),important=new Set([0,32,6,38,64,66,84,88,96,97,98,99,100,101]);
     for(const e of group.events){
       const t=owners.get(e);
       if(!t)continue;
@@ -228,6 +243,7 @@ const GlobalTime=(()=>{
       if(!out)continue;
       for(const v of out.versions){
         const releases=new Map();
+        discardKeys({tracks:[v]},d);
         notes(v,d,null,releases);
         controls({parts:[v],events:v.events.slice().sort(E.compare)},d,releases,out);
         if(v.comp){
@@ -247,6 +263,7 @@ const GlobalTime=(()=>{
     const oldDuration=P.clock(p).seconds(d.start);
     const links=local?require('./clip-links'):ClipLinks;
     links.beforeTimeEdit(p,d.start,d.insert?undefined:d.end);
+    discardKeys(p,d);
     conductor(p,d);
     for(const g of R.groups(p,new Set(p.tracks))){
       const releases=new Map();

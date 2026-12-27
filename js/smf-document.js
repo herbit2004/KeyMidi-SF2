@@ -340,9 +340,10 @@ const SmfDocument=(()=>{
         if(items.every(({e,control})=>!(e.order>2&&e.order<=0xffffffff+2)&&(!control||e.order===0||
           e.data[0]>>4>=13||e.data[0]>>4===11&&[1,7,10,11,33,39,42,43,91,93].includes(e.data[1]))))continue;
         // Without a recorded rank an ordinary release and a concurrent
-        // pressure reset are independent. Keep the controller owner intact.
+        // pressure reset are independent. CC88 still observes the order
+        // of releases across tracks, even with no ranks.
         if(!items.some(({e})=>e.note||e.order>2&&e.order<=0xffffffff+2||
-          e.data[0]>>4===11&&[64,66,120,121,123,124,125,126,127].includes(e.data[1])))continue;
+          e.data[0]>>4===11&&[64,66,88,120,121,123,124,125,126,127].includes(e.data[1])))continue;
         const block=items.concat(packets.get((key>>4)+'/'+time)||[]).sort((a,b)=>compareOrder(a.e,b.e));
         // Notes uninterrupted by a controller or a packet need no new
         // relative order between physical tracks.

@@ -22,21 +22,28 @@ const Comping=(()=>{
     if(next.length>256)throw Error('一个版本最多拼接 256 段');
     return next;
   }
-  function open(t,r){
-    const {versions,choice}=bank.candidates(t,r);
+  const keys=typeof module!=='undefined'?require('./key-pressure'):KeyPressure;
+  function open(t,r,session){
+    const {versions,choice}=bank.candidates(t,r,session?.pressureState);
     const parts=versions[choice].comp?.map(p=>({...p})) || [{start:r.start,end:r.end,source:choice}];
     const indices=new Map();
     function index(source){
       if(!indices.has(source)){
         const v=versions[source],notes=v.notes.slice().sort((a,b)=>a.startTime-b.startTime);
         const events=v.events.slice().sort(midi.compare);
-        indices.set(source,{notes:midi.intervals(notes),events,curve:midi.lane(events)});
+        const edges=new Map(),bound=keys.bindings({tracks:[v]});
+        if(bound)for(const [e,b] of bound)if(b.n){
+          if(!edges.has(b.n))edges.set(b.n,[]);
+          edges.get(b.n).push([e,b]);
+        }
+        indices.set(source,{notes:midi.intervals(notes),events,curve:midi.lane(events),edges,bound});
       }
       return indices.get(source);
     }
     function render(parts){
       const comp=bank.validateComp(parts,r,versions.length);
       const events=[],notes=[],state=midi.state(),histories=new Map();
+      const target={notes,events},packets=[];
       // The comp is chronological. Visit each take's parameter history at
       // most once per render, even when the user alternates many slices.
       function parameters(idx,start,before){
@@ -70,7 +77,7 @@ const Comping=(()=>{
           const defaults={7:100,10:64,11:127};
           for(const n of cc)if(midi.highByte(n-32))cc.add(n-32);
           for(const number of [...cc].sort((a,b)=>a-b)){
-            if(number>=120 || [6,38,96,97,98,99,100,101].includes(number))continue;
+            if(number>=120 || [6,38,84,88,96,97,98,99,100,101].includes(number))continue;
             const value=before.cc[number]??defaults[number]??0;
             const reset=midi.highByte(number)&&state.cc[number+32]!=null&&before.cc[number+32]==null;
             if(reset||(state.cc[number]??defaults[number]??0)!==value){
@@ -92,31 +99,48 @@ const Comping=(()=>{
             const hold=idx.curve.at(start-1e-9).cc[66]>=64 && n.tail;
             if(hold)note.onOrder=[a,1];
           }
-          if(b<n.endTime){delete note.offOrder;delete note.release;}
+          if(b<midi.keyUp(n)||a>=midi.keyUp(n)){delete note.offOrder;delete note.release;delete note.zeroOn;}
           const up=Math.max(a+Math.min(1/480,(b-a)/2),midi.keyUp(n));
           delete note.tail;
           if(up<b && n.tail)note.tail=b-up;
           if(n.endTime>end && end<r.end)note.choke=true;
           notes.push(note);
+          // A prefix is not a sustained CC. Select it with its attack or
+          // physical key-up, including the outgoing Note Off at a seam.
+          for(const [src,edge] of idx.edges.get(n)||[]){
+            if(edge.off?(edge.edge<=start&&n.startTime<start||edge.edge>end&&end<r.end)
+              :n.startTime<start&&src.number===84)continue;
+            const force=src.beat<start&&start>r.start,e={...src};
+            if(!force)events.push(e);
+            packets.push({e,n:note,t:target,off:edge.off,force});
+          }
           if(notes.length>200000)throw Error('拼接内容过多，请缩短区间');
         }
         for(let i=midi.upper(idx.events,start-1e-9);i<idx.events.length;i++){
           const e=idx.events[i];
-          if(e.beat>=end)break;
+          const binding=idx.bound?.get(e);
+          if(e.beat>=end){
+            if(e.beat===end&&binding?.rows&&binding.rows.some(row=>row.start<end&&row.end===end))add({...e});
+            if(e.beat>end)break;
+            continue;
+          }
+          if(binding?.n||binding?.rows?.every(row=>row.end<=start))continue;
           if(e.beat>=start)add({...e});
         }
         if(events.length>200000)throw Error('拼接内容过多，请缩短区间');
       }
       clear(r.end);
       events.sort(midi.compare);
-      return {name:'拼接录音',notes,events,comp};
+      keys.reattach({tracks:[target]},packets);
+      if(target.events.length>200000)throw Error('拼接内容过多，请缩短区间');
+      return {name:'拼接录音',notes,events:target.events,comp};
     }
     function save(parts){
-      const current=bank.candidates(t,r);
+      const current=bank.candidates(t,r,session?.pressureState);
       if(!t.takes?.includes(r)||current.versions.length!==versions.length||current.choice!==choice)throw Error('请重新打开录音列表');
       if(versions.length>=512)throw Error('备选录音太多，请先导出工程');
       const version=render(parts);
-      r.versions=[...versions,version];bank.apply(t,r,versions.length);
+      r.versions=[...versions,version];bank.apply(t,r,versions.length,session);
       return version;
     }
     return {parts,versions,choice,render,save};

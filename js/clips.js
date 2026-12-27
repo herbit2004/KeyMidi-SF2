@@ -5,6 +5,7 @@
 const Clips=(()=>{
   const local=typeof module!=='undefined',links=local?require('./clip-links'):ClipLinks;
   const E=local?require('./events'):MidiEvents,X=local?require('./expression'):MPE;
+  const keys=local?require('./key-pressure'):KeyPressure;
   const eps=1e-8, min=1/480, limit=1e7;
   const duration=u=>u.end-u.start;
   const inside=(u,b)=>b>=u.start-eps && b<u.end-eps;
@@ -58,8 +59,44 @@ const Clips=(()=>{
     for(const c of units){start=Math.min(start,c.start);end=Math.max(end,c.end);}
     return {start,end};
   }
-  function snapshot(units){
-    return units.map(c=>({...c,mark:null,events:c.events.map(e=>links.event(e,0)),notes:c.notes.map(n=>links.note(n,0))}));
+  // Bind one-shot controls to the note, not to whichever bar or MTrk
+  // happens to contain the packet. A separately selected controller-only
+  // region is still editable on its own. Do not mutate the row projection.
+  function gestures(units,p,session){
+    if(!p||!units.some(u=>u.notes.length))return;
+    const bound=session?keys.bindings(p,session.pressureState):keys.bindings(p);
+    if(!bound?.size)return;
+    const owner=new Map(),extra=new Map(),forget=new Map(),retained=new Set();
+    for(const u of units)for(const n of u.notes)owner.set(n,u);
+    for(const [e,b] of bound){
+      const targets=b.rows?new Set(b.rows.map(x=>owner.get(x.note))):new Set([owner.get(b.n)]);
+      const shared=targets.delete(undefined);
+      if(!targets.size)continue;
+      if(!shared){
+        if(!forget.has(b.owner))forget.set(b.owner,new Set());
+        forget.get(b.owner).add(e);
+      }else retained.add(e);
+      for(const u of targets){
+        if(!extra.has(u))extra.set(u,[]);
+        extra.get(u).push(e);
+      }
+    }
+    const events=u=>u.events.filter(e=>!bound.has(e)).concat(extra.get(u)||[]).sort(E.compare);
+    return {bound,events,forget,retained};
+  }
+  function snapshot(units,session){
+    const data=gestures(units,session?.p,session);
+    return units.map(c=>{
+      const out={...c,mark:null,events:[],notes:c.notes.map(n=>links.note(n,0))};
+      const byNote=data&&new Map(c.notes.map((n,i)=>[n,out.notes[i]])),pending=[];
+      for(const e of data?data.events(c):c.events){
+        const b=data?.bound.get(e);
+        if(b?.n&&!inside(c,e.beat))pending.push({e,t:out,n:byNote.get(b.n),off:b.off,anchor:true});
+        else out.events.push(links.event(e,0));
+      }
+      if(pending.length)keys.place({tracks:[out]},pending);
+      return out;
+    });
   }
   // A down in one bar may be released in the next. Keep that gesture
   // intact across adjacent selected bars; otherwise release at the cut.
@@ -106,7 +143,8 @@ const Clips=(()=>{
   // A controller snapshot alone cannot represent ordered gestures. For
   // instance, the same CC6 may program both pitch range and coarse tuning.
   const commands=new Set([0,32,6,38,64,66,96,97,98,99,100,101,121]);
-  function crop(u,start,end,ppq=480){
+  function crop(u,start,end,ppq=480,data,pending){
+    const kept=data&&new Map();
     const notes=[],events=[],edge=[],latest=new Map(),held=new Map();
     for(const n of u.notes){
       if(n.endTime<=start+eps || n.startTime>=end-eps)continue;
@@ -115,13 +153,23 @@ const Clips=(()=>{
       moved.startTime=first;moved.endTime=last;
       const up=E.keyUp(n),lift=Math.min(last,up>first?up:first+1/ppq);
       if(lift<last-eps)moved.tail=last-lift;else delete moved.tail;
-      if(lift!==up)delete moved.offOrder;
+      if(lift!==up){delete moved.offOrder;delete moved.zeroOn;}
       if(last<n.endTime-eps || up<=first)moved.choke=true;
       X.remapNote(n,moved,b=>b,first,last===n.endTime?Infinity:last);
       if(first===start)edge.push({beat:n.startTime,rank:E.orderAt(n.onOrder,n.startTime)||Infinity,n:moved});
       notes.push(moved);
+      kept?.set(n,moved);
     }
-    for(const e of u.events){
+    for(const e of data?data.events(u):u.events){
+      const b=data?.bound.get(e);
+      if(b?.n){
+        const n=kept.get(b.n);
+        if(!n||b.off&&(b.edge<=start||b.edge>end)||!b.off&&b.edge<start&&e.number===84)continue;
+        if(e.beat<start||e.beat===end||b.owner!==u.t){
+          pending.push({e,t:b.owner,n,off:b.off,anchor:true});
+          continue;
+        }
+      }else if(b?.rows&&(data.retained.has(e)||!b.rows.some(x=>kept.has(x.note))))continue;
       if(e.beat<start-eps){
         // Channel mode releases belong to the removed material. Replaying
         // them could silence a different part using the same channel.
@@ -130,7 +178,7 @@ const Clips=(()=>{
         if(e.type==='program'||e.type==='cc'&&commands.has(e.number))edge.push(item);
         else latest.set(e.type+':'+(e.number??''),item);
       }else if(Math.abs(e.beat-start)<eps)edge.push({beat:start,rank:E.orderAt(e.midiOrder,e.beat),e});
-      else if(e.beat<end-eps || (isLift(e) && Math.abs(e.beat-end)<eps))events.push(e);
+      else if(e.beat<end-eps || ((isLift(e)||b?.rows) && Math.abs(e.beat-end)<eps))events.push(b?{...e}:e);
     }
     // Interleave resumed attacks with their original PCs and CC66 presses.
     // A genuine attack at the cut keeps its place among same-tick events.
@@ -163,6 +211,42 @@ const Clips=(()=>{
     const lifts=['move','copy','paste','repeat'].includes(op)?endingLifts(selected):new Map();
     const copied=['copy','paste','repeat'].includes(op);
     const preserve=['split','join','rename'].includes(op);
+    const project=opt.project||{tracks:opt.allTracks||targets};
+    const data=!preserve&&op!=='paste'&&gestures(units,project,opt.session);
+    // Clipboard rows are detached from their original tracks. Re-read
+    // only their own edges, once, before merging into an occupied lane.
+    const pasted=op==='paste'&&keys.prefixes(units);
+    const pending=[],packets=[],routed=new Map(),sent=new Map();
+    function moved(u,destination,events,by){
+      const notes=u.notes.map(n=>links.note(n,by,opt.project||opt));
+      if(!data&&!pasted?.size)return {notes,events:events.map(e=>links.event(e,by,opt.project||opt))};
+      const byNote=new Map(u.notes.map((n,i)=>[n,notes[i]])),points=[];
+      const channel=E.channelKey(destination);
+      for(const e of events){
+        const b=(data?.bound||pasted).get(e);
+        const t=b&&op==='move'&&b.owner!==u.t&&E.channelKey(b.owner)===channel?b.owner:destination;
+        if(b?.n&&!inside(u,e.beat)){
+          packets.push({e,t,n:byNote.get(b.n),off:b.off,force:true});
+          continue;
+        }
+        if(b?.rows){
+          if(data.retained.has(e)&&by===0&&E.channelKey(b.owner)===channel)continue;
+          if(!sent.has(e))sent.set(e,new Map());
+          const channels=sent.get(e);
+          if(!channels.has(channel))channels.set(channel,new Set());
+          if(channels.get(channel).has(by))continue;
+          channels.get(channel).add(by);
+        }
+        const point=links.event(e,by,opt.project||opt);
+        if(b?.n)packets.push({e:point,t,n:byNote.get(b.n),off:b.off});
+        if(t===destination)points.push(point);
+        else{
+          if(!routed.has(t))routed.set(t,[]);
+          routed.get(t).push(point);
+        }
+      }
+      return {notes,events:points};
+    }
     const indices=new Map(targets.map((t,i)=>[t,i]));
     const memberships=new Map();
     let amount=0;
@@ -194,7 +278,7 @@ const Clips=(()=>{
           d.drop.add(u);
           if(!preserve){
             for(const n of u.notes)d.remove.add(n);
-            for(const e of u.events)d.remove.add(e);
+            for(const e of u.events)if(!data?.bound.has(e))d.remove.add(e);
           }
         }
         if(op==='join' || op==='delete')continue;
@@ -207,11 +291,12 @@ const Clips=(()=>{
           const {start,end}=opt;
           check(opt);
           if(start<u.start-eps || end>u.end+eps)throw Error('裁剪手柄只能向内拖动');
-          put(u.t,start,end,u.name,crop(u,start,end,opt.ppq));
+          put(u.t,start,end,u.name,crop(u,start,end,opt.ppq,data,pending));
         }else{
           const destination=targets[indices.get(u.t)+offset];
           const copies=op==='repeat'?count:1;
-          amount+=(u.notes.length+u.events.length+1)*copies;
+          const source=data?data.events(u):u.events;
+          amount+=(u.notes.length+source.length+1)*copies;
           if(amount>250000)throw Error('请分批移动或重复片段');
           for(let i=0;i<copies;i++){
             const shift=op==='repeat'?duration(range)*(i+1):delta;
@@ -219,11 +304,8 @@ const Clips=(()=>{
             const at=first<0 && first>-eps?0:first;
             const by=at-u.start;
             const link=op==='move' && u.mark?.link;
-            const events=link?u.events:u.events.concat(lifts.get(u)||[]);
-            put(destination,at,u.end+by,u.name,{
-              notes:u.notes.map(n=>links.note(n,by,opt.project||opt)),
-              events:events.map(e=>links.event(e,by,opt.project||opt))
-            },link);
+            const events=link?source:source.concat(lifts.get(u)||[]);
+            put(destination,at,u.end+by,u.name,moved(u,destination,events,by),link);
           }
         }
       }
@@ -247,7 +329,11 @@ const Clips=(()=>{
       changes.push({t,notes,events,clips,added});
     }
     for(const {t,notes,events,clips} of changes)Object.assign(t,{notes,events,clips});
+    if(data&&!copied)for(const [t,drop] of data.forget)t.events=t.events.filter(e=>!drop.has(e));
+    for(const [t,points] of routed)t.events=t.events.concat(points).sort(E.compare);
     if(!preserve)links.placedOrder(changes.map(({t,added})=>[t,added]));
+    if(pending.length)keys.place(project,pending);
+    keys.reattach(project,packets);
     if(!copied && units.some(u=>u.mark?.link))links.prune(opt.allTracks||targets);
     return result;
   }

@@ -4,6 +4,23 @@
 // once returns to the state before the entire gesture, across all tracks.
 const Edits = (()=>{
   const X=typeof module!=='undefined'?require('./expression'):MPE;
+  function dropTrack(s,t){
+    const i=s.p.tracks.indexOf(t);
+    if(i<0)return;
+    s.allOff();s.p.tracks.splice(i,1);
+    // Purge only gestures owned by removed keys, on either side of a
+    // split channel, before transferring the surviving channel events.
+    if(s.pressureState&&t.notes.length){
+      for(const n of t.notes)s.pressureState.removed.add(n);
+      const keys=typeof module!=='undefined'?require('./key-pressure'):KeyPressure;
+      keys.edit(s);
+      s.pressureState=null;
+    }
+    s.transferChannel(t);
+    if(!s.p.tracks.length)s.p.tracks.push(Project.track('0:0',0));
+    s.active=bound(s.active-(s.active>i?1:0),0,s.p.tracks.length-1);
+    s.selected.clear();s.commit();
+  }
   function replace(target,note){
     for(const key of Object.keys(target))if(!(key in note))delete target[key];
     Object.assign(target,note);
@@ -46,6 +63,11 @@ const Edits = (()=>{
       }
     }catch(error){return s.notify(error.message);}
     if(!plans.length)return s.notify('请将播放头或剪刀放在音符内部');
+    if(s.pressureState?.pairs?.size){
+      const releases=new Map(plans.map(([n,,,right])=>[n,right]));
+      for(const pair of s.pressureState.pairs.values())
+        if(pair.off&&releases.has(pair.n))pair.n=releases.get(pair.n);
+    }
     for(const [n,t,left,right] of plans){
       replace(n,left);
       t.notes.push(right);
@@ -64,6 +86,36 @@ const Edits = (()=>{
     }
     return [...sorted.values()].flatMap(map=>[...map.values()].map(ns=>ns.sort((a,b)=>a.startTime-b.startTime)));
   }
+  function joinEdges(s,groups){
+    if(s.pressureState?.pairs?.size){
+      // The outer edges survive. Interior attacks and releases no longer
+      // exist, while key pressure inside the joined span still sounds.
+      const joined=new Map(),drop=new Map();
+      for(const notes of groups){
+        const last=notes.reduce((a,b)=>Project.events.keyUp(a)>Project.events.keyUp(b)?a:b);
+        for(const n of notes)joined.set(n,{first:notes[0],last});
+      }
+      for(const [e,pair] of s.pressureState.pairs){
+        const group=joined.get(pair.n);
+        if(!group)continue;
+        if(pair.n===(pair.off?group.last:group.first))pair.n=group.first;
+        else{
+          if(!drop.has(pair.owner))drop.set(pair.owner,new Set());
+          drop.get(pair.owner).add(e);
+        }
+      }
+      for(const [t,events] of drop)t.events=t.events.filter(e=>!events.has(e));
+    }
+  }
+  // Drum grid drafts are detached so cancel/preview cannot mutate the roll.
+  function finishDraft(s,originals,notes){
+    if(!originals||!s.pressureState)return;
+    const kept=new Set(notes);
+    for(const [copy,n] of originals){
+      if(kept.has(copy))s.pressureState.replaced.set(n,copy);
+      else s.pressureState.removed.add(n);
+    }
+  }
   function glue(s,selected=s.selected){
     const remove=new Set(),plans=[];
     // Validate all groups before touching any of them. A rejected join
@@ -71,11 +123,12 @@ const Edits = (()=>{
     try{
       for(const notes of groups(s,true,selected)){
         if(notes.length<2)continue;
-        plans.push([notes[0],X.joinNotes(notes)]);
+        plans.push([notes[0],X.joinNotes(notes),notes]);
         for(const n of notes.slice(1))remove.add(n);
       }
     }catch(error){return s.notify(error.message);}
     if(!remove.size)return s.notify('请选择同一轨道上的同音高音符');
+    if(s.pressureState?.pairs?.size)joinEdges(s,plans.map(plan=>plan[2]));
     for(const [n,note] of plans)replace(n,note);
     s.selected=new Set([...selected].filter(n=>!remove.has(n)));
     for(const t of s.p.tracks)t.notes=t.notes.filter(n=>!remove.has(n));
@@ -101,6 +154,6 @@ const Edits = (()=>{
       n.velocity=bound(Math.round(y1+(y2-y1)*Math.max(0,u)**curve),0,127);
     }
   }
-  return {bounds,clone,duplicate,canSplit,split,groups,glue,mute,pitches,ramp};
+  return {bounds,clone,duplicate,canSplit,split,groups,glue,mute,pitches,ramp,dropTrack,joinEdges,finishDraft};
 })();
 if(typeof module!=='undefined')module.exports=Edits;

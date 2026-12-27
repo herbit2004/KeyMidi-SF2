@@ -782,12 +782,7 @@ function trackMenu(el,i){
       s.p.tracks.splice(i+1,0,clone);s.active=i+1;s.selected.clear();s.commit();
     }],null,
     ['删除音轨',()=>{
-      const drop=()=>{
-        s.allOff();s.p.tracks.splice(i,1);
-        s.transferChannel(track);
-        if(!s.p.tracks.length)s.p.tracks.push(Project.track('0:0',0));
-        s.active=bound(s.active-(s.active>i?1:0),0,s.p.tracks.length-1);s.selected.clear();s.commit();
-      };
+      const drop=()=>Edits.dropTrack(s,track);
       if(track.notes.length)ask('删除音轨','<p>删除「'+esc(trackName(track))+'」及其 '+track.notes.length+' 个音符？可撤销。</p>','删除',drop);else drop();
     }]
   ]);

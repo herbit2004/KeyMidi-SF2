@@ -46,4 +46,38 @@ window.workflow=async report=>{
     check(JSON.stringify(s.p)===before,'source changed');
     report('SMF '+format+' · '+width+' px · 60 → 64 → 67 · '+msg);
   }
+  {
+    // Select the keys only. Their controls live on a separate source track,
+    // and start before the selected bar. Two new neighbours must not inherit
+    // any part of these low velocity bits, key pressure or slide.
+    const p=Project.create();p.ppq=96;
+    const tone=(startTime,midiNote=60)=>({startTime,endTime:startTime+.5,midiNote,velocity:90});
+    const cc=(beat,number,value)=>({type:'cc',beat,number,value});
+    p.tracks=[Project.track('0:0',0,{channel:1,notes:[tone(4)]}),
+      Project.track('0:0',1,{channel:1,events:[cc(3.5,84,49),cc(3.75,88,9),
+        {type:'poly',number:60,beat:4.25,value:87},cc(4.375,88,31)]}),
+      Project.track('0:0',2,{channel:1,notes:[tone(11.875,65),tone(15.875,66)]})];
+    loadProject(p);await frame();
+    const saved=s.snapshot().data;
+    Sections.open();select('clipScope','0');
+    for(const [k,v] of Object.entries({clipStart:4,clipEnd:8,clipTo:12,clipCount:2})){
+      $(k).value=v;$(k).dispatchEvent(new Event('input',{bubbles:true}));
+    }
+    check($('clipCC').checked,'Include controls');
+    $('clipCopy').click();await frame();
+    check(!dialog.open&&s.selected.size===2,'Expected two copies');
+    const verify=(p,where)=>{
+      const controls=KeyPressure.prefixes(p.tracks,p);
+      check(controls.size===9,where+' · assigned '+controls.size+'/9');
+      for(const [e,{n,off}] of controls)
+        check(n.midiNote===60&&off===(e.value===31),where+' · neighbour inherited a control');
+      const all=p.tracks.flatMap(t=>t.events).filter(e=>e.type==='poly').map(e=>e.beat).sort((a,b)=>a-b);
+      check(all.join()==='4.25,12.25,16.25',where+' · pressure '+all);
+    };
+    verify(s.p,'copy');
+    for(const f of [0,1])verify(Midi.read(Midi.write(s.p,f).buffer).project,'SMF '+f);
+    s.history();check(s.snapshot().data===saved,'Undo both copies');
+    s.history(true);verify(s.p,'redo');
+    report('Section × 2 · CC84 + CC88 + pressure · control track · neighbouring keys · undo');
+  }
 };

@@ -317,6 +317,40 @@ const KeyPressure=(()=>{
     return !noOff||changes.release==null;
   }
 
+  // Check a batch of copied edges once, after all destinations validate.
+  // A bystander on another MTrk can consume an early prefix at its new
+  // time. Leave every packet in place unless the receiver actually changed.
+  function reattach(p,rows){
+    if(!rows.length)return;
+    const fix=new Map(),drop=new Map(),items=[],expected=new Map();
+    const mark=(n,off)=>fix.set(n,(fix.get(n)||0)|(off?2:1));
+    let paired;
+    for(const row of rows){
+      const {e,n,off,force}=row;
+      if(!fix.has(n))fix.set(n,0);
+      const hit=!force&&(paired??=prefixes(p.tracks,p)).get(e);
+      if(hit?.n!==n||hit.off!==off)mark(n,off);
+      expected.set(e,row);
+    }
+    // Giving the other chord member an explicit order on commit can
+    // turn the first recipient into the second. Resolve both together.
+    if(paired)for(const [e,{n,off}] of paired){
+      if(!fix.has(n))continue;
+      const planned=expected.get(e);
+      if(planned?.n!==n||planned.off!==off)mark(n,off);
+    }
+    // The last repeated prefix must still win on this edge.
+    for(const {t,e,n,off,force} of rows)if(fix.get(n)&(off?2:1)){
+      if(!force){
+        if(!drop.has(t))drop.set(t,new Set());
+        drop.get(t).add(e);
+      }
+      items.push({t,e,n,off,anchor:true});
+    }
+    for(const [t,remove] of drop)t.events=t.events.filter(e=>!remove.has(e));
+    place(p,items);
+  }
+
   // Only lanes with A0 or one-shot packets need a snapshot. Keep object references
   // until the next commit, never serialize IDs or add work to playback.
   function capture(p,automation){
@@ -357,6 +391,17 @@ const KeyPressure=(()=>{
       if(data)map.set(point,sounding(data,point.e));
     }
     return stream.byEvent=map;
+  }
+  // Read-only ownership for transactions that replace entire note arrays.
+  // Use the session's existing capture when available. For a detached
+  // document the route key suffices, without compiling or extending notes.
+  function bindings(p,state){
+    if(arguments.length===1)state=capture(p,{lanes:{get:E.channelKey}});
+    if(!state||state.p!==p)return;
+    const byEvent=new Map(state.pairs);
+    for(const stream of state.streams.values())for(const [{e,owner},rows] of address(stream))
+      if(rows.length)byEvent.set(e,{owner,rows});
+    return byEvent;
   }
   function collect(state,notes){
     const saved=new Map(),copies=new Map();
@@ -517,6 +562,6 @@ const KeyPressure=(()=>{
     place(s.p,items);
     for(const t of changed)t.events.sort(E.compare);
   }
-  return {mix,capture,collect,paste,edit,moveOrder,prefix,prefixes,place,wireUp,details,setDetails};
+  return {mix,capture,address,bindings,reattach,collect,paste,edit,moveOrder,prefix,prefixes,place,wireUp,details,setDetails};
 })();
 if(typeof module!=='undefined')module.exports=KeyPressure;

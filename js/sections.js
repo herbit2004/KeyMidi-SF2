@@ -4,6 +4,7 @@
 // replace the user's flat note/event arrays or create linked hidden takes.
 const Sections=(()=>{
   const links=typeof module!=='undefined'?require('./clip-links'):ClipLinks;
+  const keys=typeof module!=='undefined'?require('./key-pressure'):KeyPressure;
   const list=(p,t)=>t?t.clips:p.sections;
   const tracks=(p,t)=>t?[t]:p.tracks;
   const inside=(clip,b)=>b>=clip.start-1e-8 && b<clip.end-1e-8;
@@ -18,7 +19,7 @@ const Sections=(()=>{
     for(const track of tracks(p,t))for(const note of track.notes)if(inside(clip,note.startTime))n++;
     return n;
   }
-  function transfer(p,t,clip,{to,copies=1,move=false,controls=true}){
+  function transfer(p,t,clip,{to,copies=1,move=false,controls=true,session}){
     validate(clip);
     if(move)copies=1;
     if(!Number.isInteger(copies)||copies<1||copies>64||!Number.isFinite(to)||to<0 || to+duration(clip)*copies>1e7)
@@ -36,14 +37,43 @@ const Sections=(()=>{
       if(Math.abs(windows.at(-1).end-clip.start)<1e-8)seams.push({start:clip.start,end:clip.start});
     }
     const selected=[],changes=[],placed=[];
+    // The same note may own a prefix on a different MTrk, before the
+    // section, or on its final release. Project each such event once per
+    // destination, never once per receiver of a shared poly-pressure point.
+    const source=tracks(p,t),extra=new Set(),follow=new Set(),shared=new Set();
+    const bound=move||controls?(session?keys.bindings(p,session.pressureState):keys.bindings(p)):null;
+    const keyed=bound?.size&&count(p,t,clip);
+    const takes=(owner,n)=>(!t||t===owner)&&inside(clip,n.startTime);
+    const edges=new Map(),images=new Map();
+    if(keyed)for(const [e,b] of bound){
+      if(b.n){
+        if(!takes(b.t,b.n))continue;
+        edges.set(e,b);
+        if(!images.has(b.n))images.set(b.n,[]);
+        // Moving the window should not move a controller drawn before A
+        // if it can still reach the same note. A copy needs a new packet.
+        if(move&&e.beat<clip.start-1e-8)continue;
+        if(controls)images.set(e,[]);
+      }else{
+        if(!b.rows.some(x=>takes(x.t,x.note)))continue;
+        if(b.rows.some(x=>!takes(x.t,x.note)))shared.add(e);
+      }
+      follow.add(e);
+      if(controls&&t&&b.owner!==t)extra.add(b.owner);
+    }
     let total=0;
-    for(const track of tracks(p,t)){
-      const notes=track.notes.filter(n=>inside(clip,n.startTime));
-      const events=controls?track.events.filter(e=>inside(clip,e.beat)||
-        (Math.abs(e.beat-clip.end)<1e-8 && e.type==='cc' && [64,66,67].includes(e.number) && e.value<64)):[];
+    const affected=extra.size?[...source,...extra]:source;
+    for(const track of affected){
+      const borrowed=extra.has(track);
+      const notes=borrowed?[]:track.notes.filter(n=>inside(clip,n.startTime));
+      const events=controls?track.events.filter(e=>{
+        if(keyed&&bound.has(e))return follow.has(e);
+        return !borrowed&&(inside(clip,e.beat)||
+          (Math.abs(e.beat-clip.end)<1e-8 && e.type==='cc' && [64,66,67].includes(e.number) && e.value<64));
+      }):[];
       total+=(notes.length+events.length)*copies;
       if(total>250000)throw Error('一次处理的事件过多，请分段编排');
-      const moved=new Set(move?[...notes,...events]:[]);
+      const moved=new Set(move?[...notes,...events.filter(e=>!shared.has(e))]:[]);
       const newNotes=track.notes.filter(n=>!moved.has(n)),newEvents=track.events.filter(e=>!moved.has(e));
       const firstNote=newNotes.length,firstEvent=newEvents.length;
       for(const {start} of windows){
@@ -53,15 +83,20 @@ const Sections=(()=>{
           const note=links.note(n,d,p);
           if(note.endTime>1e7)throw Error('片段超出工程时间范围');
           newNotes.push(note);selected.push(note);
+          images.get(n)?.push(note);
         }
-        for(const e of events)newEvents.push(links.event(e,d,p));
+        for(const e of events){
+          if(!d&&(!move||shared.has(e))&&bound?.get(e)?.rows)continue;
+          const point=links.event(e,d,p);
+          newEvents.push(point);
+          images.get(e)?.push(point);
+        }
       }
       if(seams.length&&(notes.length||events.length))placed.push([{...track,
         notes:notes.concat(newNotes.slice(firstNote)),events:events.concat(newEvents.slice(firstEvent))},seams]);
       changes.push({track,notes:newNotes,events:newEvents});
     }
     // This editor merges into existing material. Keep such edits local.
-    const affected=tracks(p,t);
     if(move)links.isolate(affected,clip.start,clip.end);
     links.isolate(affected,to,to+duration(clip)*copies);
     links.prune(p.tracks);
@@ -69,6 +104,14 @@ const Sections=(()=>{
     if(placed.length)links.placedOrder(placed);
     for(const {track,notes,events} of changes){
       track.notes=notes;track.events=events.sort((a,b)=>a.beat-b.beat);
+    }
+    if(edges.size){
+      // Track iteration order need not match wire order. Use the original
+      // prefix sequence for each copy after seam repairs and validation.
+      const packets=[];
+      for(const [e,b] of edges)for(const [i,n] of images.get(b.n).entries())
+        packets.push({t:b.owner,e:images.get(e)?.[i]||e,n,off:b.off});
+      keys.reattach(p,packets);
     }
     if(move){
       clip.end=to+duration(clip);clip.start=to;
@@ -241,7 +284,7 @@ const Sections=(()=>{
       const edited=focus && (focus.start!==c.start||focus.end!==c.end||focus.name!==c.name);
       if(edited)throw Error('请先更新标记');
       const at=to(),copies=$('clipCount').valueAsNumber;
-      const notes=transfer(p,track,focus||c,{to:at,copies,move,controls:$('clipCC').checked});
+      const notes=transfer(p,track,focus||c,{to:at,copies,move,controls:$('clipCC').checked,session:s});
       if(track)s.choose(p.tracks.indexOf(track));
       s.selected=new Set(notes);s.commit();dialog.close();
       roll.left=Math.max(0,at-.5);roll.auto=false;roll.draw();
