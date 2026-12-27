@@ -400,7 +400,7 @@ const Arrangement=(()=>{
     if(s.recording||drag)return;
     try{
       const linked=units.some(u=>u.linked);
-      const marks=Clips.apply(rows,units,op,{...opt,allTracks:s.p.tracks});
+      const marks=Clips.apply(rows,units,op,{...opt,allTracks:s.p.tracks,ppq:s.p.ppq||480});
       if(marks.length && op!=='delete'){
         const i=s.p.tracks.indexOf(marks[0].t);
         if(i!==s.active)s.choose(i);

@@ -24,11 +24,15 @@ const SmfDocument=(()=>{
   // inherit its position before a surviving controller. In a recorded
   // channel tie either every voice has an order, or none of them do.
   function consistent(block){
-    const ranks=new Map();
+    const ranks=new Map(),attacks=new Set();
     for(const e of block){
       if(e.data[0]>=240)continue;
       const id=(e.port||0)*16+(e.data[0]&15);
       const rank=e.order>2&&e.order<=0xffffffff+2?e.order:0;
+      // A controller recorded after an attack always has a rank. A new
+      // unranked pair at its old tick must use the edited off/CC/on order.
+      if(!rank&&e.data[0]>=160&&attacks.has(id))return false;
+      if(e.note)attacks.add(id);
       const previous=ranks.get(id);
       if(previous!=null&&(!!previous!==!!rank||rank<previous))return false;
       ranks.set(id,rank);
@@ -173,7 +177,199 @@ const SmfDocument=(()=>{
     flush(Infinity);
     return out;
   }
-  function write(doc,{format,division,at,rows,conductor,end,text,vlq,be32,be16,rawPorts,instruments}){
+  // SMF 1 has no inter-track ordinal. A splice can put a later PC from
+  // MTrk 1 after an earlier PC from MTrk 2 at one tick. Keep the source
+  // chunks and their metadata, moving only conflicting channel messages.
+  function weave(rows,at){
+    if(rows.length<2)return;
+    const owner=new Map(),shared=new Map(),packets=new Map();
+    const port=(e,row)=>e.port??row.t?.midiPort??0;
+    const bus=(e,row)=>port(e,row)*16+(e.data[0]&15);
+    const tick=e=>e.tick??(e.off&&!e.same?Math.max(at(e.beat),at(e.off.startTime)+1):at(e.beat));
+    for(const [index,row] of rows.entries())for(const e of row.events){
+      if(e.data[0]===255)continue;
+      if(e.data[0]>=240){
+        enqueue(packets,port(e,row)+'/'+tick(e),{e,index,packet:true});
+        continue;
+      }
+      const key=bus(e,row);
+      if(!owner.has(key))owner.set(key,index);
+      else if(owner.get(key)!==index&&!shared.has(key))shared.set(key,new Map());
+    }
+    if(!shared.size)return;
+    for(const [index,row] of rows.entries())for(const e of row.events){
+      if(e.data[0]>=240)continue;
+      const events=shared.get(bus(e,row));
+      if(events)enqueue(events,tick(e),{e,index,control:e.data[0]>=160});
+    }
+    // Normally all note positions are fixed. If two tracks have notes
+    // straddling one PC in reverse order, allow just a release to move
+    // first, then an attack. Never change a shared-key pairing or orphan.
+    function problem(e){
+      const beat=+e.beat.toFixed(6),ch=1+(e.data[0]&15);
+      throw Error(typeof I18n!=='undefined'&&I18n.lang==='en'?
+        'Format 1 cannot preserve simultaneous controls and key pairings at beat '+beat+', channel '+ch+'. Separate these parts onto different channels.':
+        '格式 1 无法同时保留第 '+beat+' 拍通道 '+ch+' 的控制顺序和同键配对。请把相关声部分到不同通道。');
+    }
+    // When two same-key attacks straddle a PC, keep one slot per
+    // original owner so nested releases can still find their own key.
+    function slots(block){
+      const byKey=new Map();
+      for(const x of block)if(x.e.note)enqueue(byKey,x.e.data[1],x);
+      for(const attacks of byKey.values())if(attacks.length>1){
+        const indices=attacks.map(x=>x.index).sort((a,b)=>a-b);
+        attacks.forEach((x,i)=>x.slot=indices[i]);
+      }
+    }
+    function arrange(block,allow){
+      let upper=Infinity;
+      for(let j=block.length-1;j>=0;j--){
+        const x=block[j],{e,index}=x;
+        const note=e.off||allow>1&&e.note;
+        x.free=x.control||allow&&note&&note.offMode==null&&note.offSource==null;
+        if(!x.free)upper=index;
+        x.upper=upper;
+      }
+      let lower=0;
+      // Place the minimum required note edges before choosing CC owners.
+      // An out-of-order PC must not drag both of the neighbouring attacks.
+      for(const x of block)if(!x.control){
+        if(x.upper<lower)return false;
+        x.target=lower=x.free?Math.max(lower,Math.min(x.slot??x.index,x.upper)):x.index;
+      }
+      upper=Infinity;
+      for(let j=block.length-1;j>=0;j--){
+        const x=block[j];
+        if(!x.control)upper=x.target;
+        x.upper=upper;
+      }
+      // Reuse the original controller slots whenever possible. Pushing
+      // everything into the last MTrk can erase an automation-only part
+      // and remove the channel message that ended a preceding FF 20.
+      const slots=block.filter(x=>x.control).map(x=>x.index).sort((a,b)=>a-b);
+      let i=0;
+      lower=0;
+      for(const x of block){
+        if(x.control)x.target=Math.max(lower,Math.min(slots[i++],x.upper));
+        lower=x.target;
+      }
+      return true;
+    }
+    const destinations=new Map(),movedAttacks=new Map(),orderedEdges=new Set(),verify=new Map();
+    for(const [key,events] of shared){
+      for(const [time,items] of events){
+        if(items.length<2||items[0].index===items.at(-1).index||!items.some(x=>x.control))continue;
+        // Unordered continuous automation (e.g. a separate expression
+        // MTrk) acts for the whole tick. Hoisting it into a note track
+        // can empty the automation track and lose its identity on import.
+        // Recorded ranks and articulation latches still take precedence.
+        if(items.every(({e,control})=>!(e.order>2&&e.order<=0xffffffff+2)&&(!control||e.order===0||
+          e.data[0]>>4>=13||e.data[0]>>4===11&&[1,7,10,11,33,39,42,43,91,93].includes(e.data[1]))))continue;
+        // Without a recorded rank an ordinary release and a concurrent
+        // pressure reset are independent. Keep the controller owner intact.
+        if(!items.some(({e})=>e.note||e.order>2&&e.order<=0xffffffff+2||
+          e.data[0]>>4===11&&[64,66,120,121,123,124,125,126,127].includes(e.data[1])))continue;
+        const block=items.concat(packets.get((key>>4)+'/'+time)||[]).sort((a,b)=>a.e.order-b.e.order);
+        // Notes uninterrupted by a controller or a packet need no new
+        // relative order between physical tracks.
+        for(let i=0,j=0;i<block.length;i=j){
+          if(block[i].packet||block[i].control){j=i+1;continue;}
+          while(j<block.length&&!block[j].packet&&!block[j].control)j++;
+          if(j>i+1){
+            const notes=block.slice(i,j).sort((a,b)=>a.index-b.index);
+            for(let k=i;k<j;k++)block[k]=notes[k-i];
+          }
+        }
+        if(!arrange(block,0)&&!arrange(block,1)){
+          slots(block);
+          if(!arrange(block,2))problem(items[0].e);
+        }
+        for(const {e,index,target} of block){
+          if(e.off)orderedEdges.add(e);
+          if(index===target)continue;
+          if(e.note)movedAttacks.set(e.note,target);
+          if(e.note||e.off){
+            if(!verify.has(key))verify.set(key,new Set());
+            verify.get(key).add(e.data[1]);
+          }
+          destinations.set(e,target);
+        }
+      }
+    }
+    if(!destinations.size)return;
+    if(movedAttacks.size)for(const row of rows)for(const e of row.events)
+      if(e.off&&movedAttacks.has(e.off)&&!orderedEdges.has(e))destinations.set(e,movedAttacks.get(e.off));
+    // Match each affected release just like the reader, including its
+    // same-MTrk preference. Never silently swap a nested unison's lengths.
+    const dest=x=>destinations.get(x.e)??x.index;
+    for(const [key,keys] of verify){
+      const down=new Map(),events=shared.get(key);
+      for(const time of [...events.keys()].sort((a,b)=>a-b)){
+        const group=events.get(time).sort((a,b)=>dest(a)-dest(b)||a.e.order-b.e.order);
+        for(const x of group){
+          const {e}=x,k=e.data[1];
+          if(x.control){
+            if(e.data[0]>>4===11&&(k===120||k>=123))down.clear();
+            continue;
+          }
+          if(!keys.has(k))continue;
+          if(e.note){enqueue(down,k,x);continue;}
+          const notes=down.get(k);
+          const match=notes?.length?notes.splice(Math.max(0,notes.findIndex(n=>dest(n)===dest(x))),1)[0]:null;
+          if(match?.e.note!==e.off)problem(e);
+        }
+      }
+    }
+    const affected=new Set(),addresses=new Map();
+    let controls=0,attacks=0,releases=0,firstBeat=Infinity;
+    for(const row of rows)row.events=row.events.filter(e=>{
+      if(!destinations.has(e))return true;
+      affected.add(row);affected.add(rows[destinations.get(e)]);
+      if(e.note)attacks++;
+      else if(e.off)releases++;
+      else controls++;
+      firstBeat=Math.min(firstBeat,e.beat);
+      const key=bus(e,row);
+      if(!addresses.has(key))addresses.set(key,{port:port(e,row),channel:key&15});
+      if(e.port==null){e.port=port(e,row);e.device=row.t?.midiDevice;}
+      return false;
+    });
+    for(const [e,index] of destinations){
+      delete e.position;
+      rows[index].events.push(e);
+    }
+    let emptied=0;
+    for(const row of affected){
+      row.reordered=true;
+      if(!row.events.some(e=>e.data[0]<240))emptied++;
+    }
+    const count=destinations.size,channels=[...addresses.values()];
+    const en=typeof I18n!=='undefined'&&I18n.lang==='en';
+    const message=en?
+      'To keep simultaneous events in order, format 1 moves '+count+' message'+(count===1?'':'s')+' between tracks.'+
+        (emptied?' '+emptied+' track'+(emptied===1?' has':'s have')+' no channel messages left.':'')+
+        ' The project is unchanged.':
+      '为保留同刻顺序，格式 1 将调整 '+count+' 条消息的轨道归属。'+
+        (emptied?'其中 '+emptied+' 条轨道将不再包含通道消息。':'')+'工程保持原样。';
+    return {count,controls,attacks,releases,firstBeat,channels,emptied,message};
+  }
+  // An FF 20 is cancelled only by another prefix or a channel voice
+  // in this MTrk. Never add a dummy controller to cancel it.
+  function checkPrefix(list){
+    let active=false;
+    for(const e of list){
+      const d=e.data;
+      if(d[0]<240)active=false;
+      else if(e.prefix!=null||d[0]===255&&d[1]===32&&d.length>=4&&d[3]<16)active=true;
+      else if(active&&(e.associated||d[0]===255&&d[1]===3)){
+        const en=typeof I18n!=='undefined'&&I18n.lang==='en';
+        const when=e.beat==null?'tick '+e.tick:en?'beat '+(+e.beat.toFixed(6)):'第 '+(+e.beat.toFixed(6))+' 拍';
+        throw Error(en?'Track order would assign independent text or SysEx at '+when+' to a MIDI channel. Separate the parts before exporting format 1.':
+          '格式 1 调整轨序后，'+when+'的独立文字或 SysEx 会被误分配通道。请先为相关声部分配独立通道。');
+      }
+    }
+  }
+  function write(doc,{format,division,at,rows,conductor,end,text,vlq,be32,be16,rawPorts,instruments,onOrderNotice}){
     const same=doc.format===format,split=format&&!doc.format;
     // Archive events are timed with the original tempo map. In particular
     // the same musical beat need not have the same SMPTE frame after edits.
@@ -361,6 +557,7 @@ const SmfDocument=(()=>{
     }
     queue.sort((a,b)=>a.e.beat-b.e.beat||a.e.order-b.e.order);
     for(const {e,index,source} of queue)place(e,source,index);
+    const notice=format&&weave(result,at);
 
     const tail=at(end);
     if(tail){
@@ -402,6 +599,7 @@ const SmfDocument=(()=>{
       }
       if(!format&&doc.format===1)list=mergeNames(list,rows,text,true);
       else if(!format&&added.length)list=mergeNames(list,added,text,false);
+      if(row.reordered)checkPrefix(list);
       list=ports.stamp(list,text,rawPorts,!format&&doc.format===1);
       const stop=Math.max(row.end,list.at(-1)?.tick||0);
       if(src?.terminal&&src.tick===stop&&src.events.length===list.length&&
@@ -429,6 +627,7 @@ const SmfDocument=(()=>{
     const out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));
     let pos=0;
     for(const bytes of parts){out.set(bytes,pos);pos+=bytes.length;}
+    if(notice)onOrderNotice?.(notice);
     return out;
   }
   // A shared key in a flat stream is a FIFO. A type 1 reader can prefer
@@ -598,6 +797,6 @@ const SmfDocument=(()=>{
     });
     return {...plan,project:{...plan.project,tracks,meta},channels};
   }
-  return {write,overlap,isolate,instruments,mergeNames,nameConflicts};
+  return {write,overlap,isolate,instruments,mergeNames,nameConflicts,weave,checkPrefix};
 })();
 if(typeof module!=='undefined')module.exports=SmfDocument;

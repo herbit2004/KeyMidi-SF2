@@ -16,7 +16,8 @@
 
 - 支持所有音轨、仅可听音轨、当前轨、自选轨、选中音符、循环 A–B、选中片段和指定起止拍。拍位从 0 开始。选中音符只包含选中的音，多个不相邻片段保留空档。
 - 区间从第 0 拍重新计时，范围含左端、不含右端。保留起点处速度、拍号、调性、Bank 和 Program、弯音范围、调音、踏板、表情、触后及其他控制器状态。右端关闭仍踩下的踏板。
-- 截断长音在起点重新触发。只靠踏板维持的尾音用一个短按键近似，无法从采样的中间位置恢复。持续音和音色切换必须在同一拍内交替时，格式 1 导出会合并该共用通道的 MIDI 轨道，以保存事件顺序。
+- 截断长音在起点重新触发。只靠踏板维持的尾音用一个工程刻度的按键近似，无法从采样的中间位置恢复。分开选择的片段保留中间的空档，在下个片段前恢复空档内的弯音归零、触后和控制器复位。
+- 同通道多个声部删掉一段后，不同文件轨上的换音色、踩踏板和抬键可能挤在同一刻。格式 1 默认为原轨顺序，必要时仅在导出副本上调动相关通道消息并提示。接收软件对跨轨同刻事件的执行顺序会有差异。若无法同时维持同音配对和控制顺序，会提示冲突位置。请先保存工程，再把冲突声部分到独立通道。
 - 按轨 ZIP 各含一份格式 1 文件，使用统一的起点和总时长。原始 MIDI 保留控制事件。可选把推子、声像、发送和移调写入。MIDI 不包含 SF2 采样或本机效果链。
 
 ## English
@@ -27,7 +28,7 @@ The editor reserves occupied channels and includes controllers owned by omitted 
 
 **MIDI export settings** supports all or audible tracks, the current track, chosen tracks, selected notes, loop, selected clips and a custom beat range. Beat positions start at zero. Exports preserve intentional gaps between clips. Each ZIP member shares the same timeline origin and length.
 
-At a cut, the editor restores tempo, meter, key, active and pending banks, programs, pitch range, tuning, pedals, pressure and controller values. Held notes are retriggered. Pedal-only tails begin with a brief key press. A type 1 file may combine parts of one shared channel to preserve simultaneous event ordering. Use project JSON to keep sampler and mixer settings.
+At a cut, the editor restores tempo, meter, key, active and pending banks, programs, pitch range, tuning, pedals, pressure and controller values. Held notes are retriggered. Pedal-only tails begin with a brief key press. Between separate selected clips, resets of bends, pressure and controllers are restored. When edits move messages onto the same tick on a shared channel, a type 1 export may move individual messages across file tracks. Check the export notice. A receiver's tie handling may differ. Unsafe combinations of message order and unison pairing produce a warning instead of a silent swap. Use project JSON to keep sampler and mixer settings.
 
 ## 全局小节
 

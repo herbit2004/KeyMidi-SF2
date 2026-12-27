@@ -3,12 +3,14 @@
 // Clip boundaries remain lightweight annotations on the original MIDI arrays.
 // A generated bar is only a view until it is edited. No sidecar note store.
 const Clips=(()=>{
-  const links=typeof module!=='undefined'?require('./clip-links'):ClipLinks;
+  const local=typeof module!=='undefined',links=local?require('./clip-links'):ClipLinks;
+  const E=local?require('./events'):MidiEvents,X=local?require('./expression'):MPE;
   const eps=1e-8, min=1/480, limit=1e7;
   const duration=u=>u.end-u.start;
   const inside=(u,b)=>b>=u.start-eps && b<u.end-eps;
   const pedal=e=>e.type==='cc' && (e.number===64 || e.number===66 || e.number===67);
   const isLift=e=>pedal(e) && e.value<64;
+  const release=(e,beat)=>({beat,type:'cc',number:e.number,value:0});
   const intersects=(a,b)=>a.start<b.end-eps && b.start<a.end-eps;
   function check(u){
     if(!Number.isFinite(u.start) || u.start<0 || !Number.isFinite(u.end) || u.end<u.start+min || u.end>limit)
@@ -57,7 +59,7 @@ const Clips=(()=>{
     return {start,end};
   }
   function snapshot(units){
-    return units.map(c=>({...c,mark:null,events:c.events.map(e=>({...e})),notes:c.notes.map(n=>({...n}))}));
+    return units.map(c=>({...c,mark:null,events:c.events.map(e=>links.event(e,0)),notes:c.notes.map(n=>links.note(n,0))}));
   }
   // A down in one bar may be released in the next. Keep that gesture
   // intact across adjacent selected bars; otherwise release at the cut.
@@ -80,7 +82,7 @@ const Clips=(()=>{
       for(const [i,u] of clips.entries()){
         for(const e of u.events)pedalState(held,e);
         if(Math.abs((clips[i+1]?.start??Infinity)-u.end)<=eps)continue;
-        if(held.size)lifts.set(u,Array.from(held.values(),e=>({...e,value:0,beat:u.end})));
+        if(held.size)lifts.set(u,Array.from(held.values(),e=>release(e,u.end)));
         held.clear();
       }
     }
@@ -96,37 +98,52 @@ const Clips=(()=>{
       if(!removed.has(e))continue;
       for(const [k,press] of held){
         if(e.number!==121 && e.number!==k)continue;
-        d.events.push({...press,value:0,beat:removed.get(e)});
+        d.events.push(release(press,removed.get(e)));
         held.delete(k);
       }
     }
   }
-  function crop(u,start,end){
-    const notes=[];
+  // A controller snapshot alone cannot represent ordered gestures. For
+  // instance, the same CC6 may program both pitch range and coarse tuning.
+  const commands=new Set([0,32,6,38,64,66,96,97,98,99,100,101,121]);
+  function crop(u,start,end,ppq=480){
+    const notes=[],events=[],edge=[],latest=new Map(),held=new Map();
     for(const n of u.notes){
       if(n.endTime<=start+eps || n.startTime>=end-eps)continue;
       const first=Math.max(n.startTime,start),last=Math.min(n.endTime,end);
-      const moved={...n,startTime:first,endTime:last};
-      const release=n.endTime-(n.tail||0);
-      if(n.tail){
-        if(release<last && release>first)moved.tail=last-release;
-        else delete moved.tail;
-      }
-      if(last<n.endTime-eps || release<=first)moved.choke=true;
+      const moved=links.note(n,0);
+      moved.startTime=first;moved.endTime=last;
+      const up=E.keyUp(n),lift=Math.min(last,up>first?up:first+1/ppq);
+      if(lift<last-eps)moved.tail=last-lift;else delete moved.tail;
+      if(lift!==up)delete moved.offOrder;
+      if(last<n.endTime-eps || up<=first)moved.choke=true;
+      X.remapNote(n,moved,b=>b,first,last===n.endTime?Infinity:last);
+      if(first===start)edge.push({beat:n.startTime,rank:E.orderAt(n.onOrder,n.startTime)||Infinity,n:moved});
       notes.push(moved);
     }
-    const events=[],carry=new Map(),held=new Map();
     for(const e of u.events){
       if(e.beat<start-eps){
-        const key=e.type+':'+(e.number??e.note??'');
-        carry.delete(key);carry.set(key,e);
-      }else if(e.beat<end-eps || (isLift(e) && Math.abs(e.beat-end)<eps))events.push(e);
+        // Channel mode releases belong to the removed material. Replaying
+        // them could silence a different part using the same channel.
+        if(e.type==='cc'&&E.isModeRelease(e.number))continue;
+        const item={beat:e.beat,rank:E.orderAt(e.midiOrder,e.beat),e};
+        if(e.type==='program'||e.type==='cc'&&commands.has(e.number))edge.push(item);
+        else latest.set(e.type+':'+(e.number??''),item);
+      }else if(Math.abs(e.beat-start)<eps)edge.push({beat:start,rank:E.orderAt(e.midiOrder,e.beat),e});
+      else if(e.beat<end-eps || (isLift(e) && Math.abs(e.beat-end)<eps))events.push(e);
     }
-    // Carry an existing curve value across the new left edge. Closing an
-    // abbreviated pedal avoids sustaining the following clip by accident.
-    const all=[...[...carry.values()].map(e=>({...e,beat:start})),...events];
+    // Interleave resumed attacks with their original PCs and CC66 presses.
+    // A genuine attack at the cut keeps its place among same-tick events.
+    for(const item of latest.values())edge.push(item);
+    let rank=0;
+    const all=[];
+    for(const {n,e} of edge.sort((a,b)=>a.beat-b.beat||a.rank-b.rank)){
+      if(n)n.onOrder=[start,++rank];
+      else all.push({...e,beat:start,midiOrder:[start,++rank]});
+    }
+    for(const e of events)all.push(e);
     for(const e of all)pedalState(held,e);
-    for(const e of held.values())all.push({...e,beat:end,value:0});
+    for(const e of held.values())all.push(release(e,end));
     return {notes,events:all};
   }
   function apply(rows,units,op,opt={}){
@@ -190,7 +207,7 @@ const Clips=(()=>{
           const {start,end}=opt;
           check(opt);
           if(start<u.start-eps || end>u.end+eps)throw Error('裁剪手柄只能向内拖动');
-          put(u.t,start,end,u.name,crop(u,start,end));
+          put(u.t,start,end,u.name,crop(u,start,end,opt.ppq));
         }else{
           const destination=targets[indices.get(u.t)+offset];
           const copies=op==='repeat'?count:1;
@@ -202,11 +219,10 @@ const Clips=(()=>{
             const at=first<0 && first>-eps?0:first;
             const by=at-u.start;
             const link=op==='move' && u.mark?.link;
-            put(destination,at,u.end+by,u.name,link?{
-              notes:u.notes.map(n=>links.note(n,by)),events:u.events.map(e=>links.event(e,by))
-            }:{
-              notes:u.notes.map(n=>({...n,startTime:Math.max(at,n.startTime+by),endTime:n.endTime+by})),
-              events:u.events.concat(lifts.get(u)||[]).map(e=>({...e,beat:Math.max(at,e.beat+by)}))
+            const events=link?u.events:u.events.concat(lifts.get(u)||[]);
+            put(destination,at,u.end+by,u.name,{
+              notes:u.notes.map(n=>links.note(n,by)),
+              events:events.map(e=>links.event(e,by))
             },link);
           }
         }
@@ -227,10 +243,13 @@ const Clips=(()=>{
       const clips=kept.filter(u=>u.mark).map(u=>u.mark).concat(d.add).sort((a,b)=>a.start-b.start);
       const notes=t.notes.filter(n=>!d.remove.has(n)).concat(d.notes);
       const events=t.events.filter(e=>!d.remove.has(e)).concat(d.events);
-      if(d.events.length)events.sort((a,b)=>a.beat-b.beat || Number(isLift(b))-Number(isLift(a)));
-      changes.push({t,notes,events,clips});
+      if(d.events.length)events.sort((a,b)=>E.compare(a,b)||Number(isLift(b))-Number(isLift(a)));
+      changes.push({t,notes,events,clips,added});
     }
-    for(const {t,notes,events,clips} of changes)Object.assign(t,{notes,events,clips});
+    for(const {t,notes,events,clips,added} of changes){
+      Object.assign(t,{notes,events,clips});
+      if(!preserve)links.edgeOrder(t,added);
+    }
     if(!copied && units.some(u=>u.mark?.link))links.prune(opt.allTracks||targets);
     return result;
   }

@@ -149,10 +149,10 @@ const MidiRegions=(()=>{
   }
 
   const safeName=s=>String(s).replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').replace(/^\.+|[ .]+$/g,'').slice(0,72)||'Track';
-  function zip(parts){
+  function zip(parts,onOrderNotice){
     const names=String(parts.length).length;
     const files=parts.map(({source,project},i)=>{
-      const data=Midi.write(project,1);
+      const data=Midi.write(project,1,{onOrderNotice});
       const prefix=String(i+1).padStart(Math.max(names,2),'0');
       const name=prefix+' '+safeName(source.name||displayTrackName(source))+'.mid';
       return {blob:new Blob([data],{type:'audio/midi'}),name,crc:AudioFile.checksum(data)};
@@ -436,17 +436,20 @@ const MidiRegions=(()=>{
       e.preventDefault();
       if(!data||save.disabled)return;
       try{
+        let notice;
+        const onOrderNotice=info=>{notice??=info.message;};
         if(zipParts){
-          const result=zip(zipParts),a=document.createElement('a');
+          const result=zip(zipParts,onOrderNotice),a=document.createElement('a');
           a.href=URL.createObjectURL(result);a.download=safeName(p.title)+'.zip';
           a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
         }else{
-          const bytes=Midi.write(data.project,+$('smfType').value),a=document.createElement('a');
+          const bytes=Midi.write(data.project,+$('smfType').value,{onOrderNotice}),a=document.createElement('a');
           a.href=URL.createObjectURL(new Blob([bytes],{type:'audio/midi'}));
           a.download=safeName(p.title)+'.mid';
           a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
         }
         dialog.close();
+        if(notice)toast(notice);
       }catch(err){error(err);}
     };
     review();

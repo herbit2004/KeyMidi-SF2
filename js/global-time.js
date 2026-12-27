@@ -110,21 +110,26 @@ const GlobalTime=(()=>{
     if(p.midiEnd!=null)p.midiEnd=move(p.midiEnd);
     if(insert)p.midiEnd=Math.max(p.midiEnd||0,z);
   }
-  function notes(row,d,stats){
+  function notes(row,d,stats,releases){
     const {insert,move,start:a,end:z,hold}=d;
     const result=[];
     for(const original of row.notes){
       if(!insert && between(original.startTime,a,z)){if(stats)stats.removed++;continue;}
-      if(original.endTime<=a){result.push(original);continue;}
       const crossing=original.startTime<a,cut=insert && crossing && !hold;
-      const n=R.timeNote(original,d);
+      const n=original.endTime<=a?original:R.timeNote(original,d);
+      // A release inside the cut is still an audible edge. Interleave it
+      // with the restored pedals, including a release exactly at the cut.
+      if(!insert && crossing){
+        const up=E.keyUp(original);
+        if(between(up,a,z))releases.set(n,{beat:up,rank:E.orderAt(original.offOrder,up)||Infinity});
+      }
+      if(n===original){result.push(n);continue;}
       if(n.endTime<=n.startTime)continue;
       if(stats){
         if(crossing)stats.crossing++;
         else stats.moved++;
       }
-      // Release on the left edge before any events in the new interval.
-      if(crossing && (cut || !insert && E.keyUp(original)<=z))delete n.offOrder;
+      if(cut || releases.has(n))delete n.offOrder;
       result.push(n);
     }
     row.notes=result;
@@ -134,7 +139,7 @@ const GlobalTime=(()=>{
   }
   // Compress ordinary automation to the last value at the splice. Bank,
   // program, RPN / NRPN and reset operations must keep their original order.
-  function controls(group,d,bounded){
+  function controls(group,d,releases,bounded){
     const {insert,move,start:a,end:z}=d;
     if(!group.events.length)return;
     const joins=new Map(),pending=[],owners=new Map();
@@ -145,7 +150,7 @@ const GlobalTime=(()=>{
     // Repeating an unchanged continuous value at a splice creates a synthetic
     // controller inside a neighbouring linked clip. Leave its content intact.
     const prior=new Map(),continuous=new Set([1,7,10,11,91,93]);
-    const pedal=new Map(),important=new Set([0,32,6,38,96,97,98,99,100,101]);
+    const pedal=new Map(),important=new Set([0,32,6,38,64,66,96,97,98,99,100,101]);
     for(const e of group.events){
       const t=owners.get(e);
       if(!t)continue;
@@ -184,7 +189,8 @@ const GlobalTime=(()=>{
       const prev=!insert&&e.type==='cc'&&prior.get(e.number);
       return !prev||e.value!==prev.value||e.midi2!=null||prev.midi2!=null;
     });
-    if(carry.length && (!bounded || k<bounded.end)){
+    const boundary=releases.size && group.events.some(e=>e.beat===z);
+    if((carry.length||boundary) && (!bounded || k<bounded.end)){
       // Re-rank only this one simultaneous group. Orders must fit uint32.
       const ties=[];
       for(const t of group.parts){
@@ -193,11 +199,23 @@ const GlobalTime=(()=>{
         for(const n of t.notes){
           for(const e of n.expression?.points||[])if(E.orderAt(e.midiOrder,k))ties.push([e,'midiOrder',e.midiOrder[1]]);
           if(n.startTime===k && E.orderAt(n.onOrder,k))ties.push([n,'onOrder',n.onOrder[1]]);
-          if(E.keyUp(n)===k && E.orderAt(n.offOrder,k))ties.push([n,'offOrder',n.offOrder[1]]);
+          if(!releases.has(n)&&Math.abs(E.keyUp(n)-k)<eps){
+            const rank=E.orderAt(n.offOrder,k);
+            // An unmarked release on the original right edge comes after
+            // the inserted pedal history, including a CC66 to CC64 handoff.
+            if(rank||!insert&&n.startTime<k)ties.push([n,'offOrder',rank||Infinity]);
+          }
         }
       }
       let rank=0;
-      for(const e of carry)owners.get(e).events.push({...e,beat:k,midiOrder:[k,++rank]});
+      const edges=carry.map(e=>({e,beat:e.beat,rank:E.orderAt(e.midiOrder,e.beat)}));
+      for(const [n,source] of releases)edges.push({n,...source});
+      // A lift followed by a new press must release the old voices, even
+      // though both CCs and some physical key-ups now share a single tick.
+      for(const {n,e} of edges.sort((a,b)=>a.beat-b.beat||a.rank-b.rank)){
+        if(n)n.offOrder=[k,++rank];
+        else owners.get(e).events.push({...e,beat:k,midiOrder:[k,++rank]});
+      }
       for(const [o,key] of ties.sort((a,b)=>a[2]-b[2]))o[key]=[k,++rank];
     }
     for(const t of group.parts)t.events.sort(E.compare);
@@ -209,8 +227,9 @@ const GlobalTime=(()=>{
       const out=spans([r],d,1/16)[0];
       if(!out)continue;
       for(const v of out.versions){
-        notes(v,d);
-        controls({parts:[v],events:v.events.slice().sort(E.compare)},d,out);
+        const releases=new Map();
+        notes(v,d,null,releases);
+        controls({parts:[v],events:v.events.slice().sort(E.compare)},d,releases,out);
         if(v.comp){
           const parts=spans(v.comp,d,eps);
           for(let i=1;i<parts.length;i++)parts[i-1].end=parts[i].start;
@@ -230,8 +249,9 @@ const GlobalTime=(()=>{
     links.beforeTimeEdit(p,d.start,d.insert?undefined:d.end);
     conductor(p,d);
     for(const g of R.groups(p,new Set(p.tracks))){
-      for(const t of g.parts){notes(t,d,stats);takes(t,d);}
-      controls(g,d);
+      const releases=new Map();
+      for(const t of g.parts){notes(t,d,stats,releases);takes(t,d);}
+      controls(g,d,releases);
     }
     if(p.reference && p.reference.offset>=oldDuration){
       const before=P.clock(source),after=P.clock(p);

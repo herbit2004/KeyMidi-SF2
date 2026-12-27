@@ -128,15 +128,25 @@ const KeyPressure=(()=>{
   function moved(e,number,beat){
     const out={...e,number,beat:Math.max(0,Math.min(1e7,beat))};
     if(E.orderAt(e.midiOrder,e.beat))out.midiOrder=[out.beat,e.midiOrder[1]];
+    else delete out.midiOrder;
     return out;
+  }
+  // Re-anchor the other side of a recorded tie only when its controller
+  // actually travels with the key. Other automation stays at the target.
+  function moveOrder(n,e,beat){
+    if(!n||!E.orderAt(e.midiOrder,e.beat)||beat===e.beat)return;
+    if(Math.abs(n.startTime-beat)<1e-8&&E.orderAt(n.onOrder,e.beat))n.onOrder=[n.startTime,n.onOrder[1]];
+    if(Math.abs(E.keyUp(n)-beat)<1e-8&&E.orderAt(n.offOrder,e.beat))n.offOrder=[beat,n.offOrder[1]];
   }
   function paste(packets){
     const seen=new Map(),touched=new Set();
-    for(const {t,points,delta} of packets){
+    for(const {t,points,delta,note} of packets){
       const id=E.channelKey(t);
       if(!seen.has(id))seen.set(id,new Set());
       const used=seen.get(id);
-      for(const e of points)if(!used.has(e)){
+      for(const e of points){
+        moveOrder(note,e,e.beat+delta);
+        if(used.has(e))continue;
         used.add(e);
         t.events.push(moved(e,e.number,e.beat+delta));
         touched.add(t);
@@ -180,6 +190,7 @@ const KeyPressure=(()=>{
           const t=change?.route?change.t:owner;
           const beat=change?at+(change.n.startTime-row.start):at;
           const number=change?change.n.midiNote:key;
+          if(change)moveOrder(change.n,e,beat);
           if(!targets.has(t))targets.set(t,new Map());
           targets.get(t).set(number+'/'+beat,moved(e,number,beat));
         }
@@ -194,6 +205,6 @@ const KeyPressure=(()=>{
     for(const [t,list] of removed)t.events=t.events.filter(e=>!list.has(e));
     for(const t of changed)t.events.sort(E.compare);
   }
-  return {mix,capture,collect,paste,edit};
+  return {mix,capture,collect,paste,edit,moveOrder};
 })();
 if(typeof module!=='undefined')module.exports=KeyPressure;

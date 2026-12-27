@@ -186,13 +186,20 @@ const MidiRegion=(()=>{
   }
   // Reproduce parameter values, rather than chasing CC6 on its own. RPN and
   // NRPN can share data-entry bytes but have independent selected parameters.
-  function chase(events,start,base,carry=[]){
+  function chase(events,start,base,carry=[],previousEnd=Infinity){
     const state=E.state(true),opaque=new Map(),unresolved=new Set(),first=[];
     const set=new Set([6,38,96,97,98,99,100,101]);
-    let pedal=null,sequence=0;
+    const changed=new Set();
+    let pedal=null,sequence=0,reset;
     for(const e of events){
       if(e.beat>=start)break;
       const k=e.number,v=e.value;
+      // The preceding selected span is still sounding on this channel.
+      // A reset or return to zero in the omitted gap must reach it too.
+      if(e.beat>=previousEnd){
+        if(e.type==='cc'&&k===121){reset=e;changed.clear();}
+        if(e.type==='bend'||e.type==='pressure')changed.add(e.type);
+      }
       if(e.type==='cc'){
         if(k===66&&v>=64&&!(state.cc[66]>=64))pedal=e;
         if(k===121||k===66&&v<64)pedal=null;
@@ -235,6 +242,7 @@ const MidiRegion=(()=>{
     // a later instrument. Its pending bank is restored after the seed.
     const implicit=state.program==null && base.midiSource!=null && events.some(e=>e.type==='program');
     const current=implicit?'0:0':patch(state);
+    if(reset)cc(121,reset.value);
     preset(current);
     for(const [number,value] of Object.entries(state.cc)){
       const k=+number;
@@ -243,7 +251,7 @@ const MidiRegion=(()=>{
     for(const [k,v] of E.resumeParameters(state,{packets:opaque.values()}))cc(k,v);
     for(const type of ['bend','pressure']){
       const event=precise({type,value:state[type]});
-      if(event.value||event.midi2!=null)send(event);
+      if(event.value||event.midi2!=null||changed.has(type))send(event);
     }
     for(const [k,v] of Object.entries(state.poly))send({type:'poly',number:+k,value:v});
     // A sostenuto press captures only keys down when it went down. Give
@@ -265,7 +273,7 @@ const MidiRegion=(()=>{
     if(state.cc[32]!=null&&state.cc[32]!== (state.bank&127))cc(32,state.cc[32]);
     return {events:first,state,sequence,unresolved:unresolved.size};
   }
-  function sliceChannel(q,g,targets,start,end,origin,notes,ppq){
+  function sliceChannel(q,g,targets,start,end,origin,notes,ppq,previousEnd){
     const gate=end-start,offset=start-origin,body=[],carry=[],boundary=[];
     const curve=g.curve??=E.lane(g.playback||g.events);
     const endPoint=beat=>beat-origin;
@@ -300,7 +308,7 @@ const MidiRegion=(()=>{
     const need=start>0 && (g.events[0]?.beat<start||carry.length&&g.events[0]?.beat===start);
     // No controllers means a static patch. Keep its channel reusable, even
     // in a project with more than 15 tracks sharing the same instrument.
-    const prior=need?chase(g.events,start,g.parts[0],carry):{events:[],sequence:0,state:E.state()};
+    const prior=need?chase(g.events,start,g.parts[0],carry,previousEnd):{events:[],sequence:0,state:E.state()};
     if(prior.unresolved){
       const warning=typeof I18n!=='undefined'&&I18n.lang==='en'?
         'Some earlier RPN/NRPN steps or low bytes have no known absolute value. Expand the selection to include Data Entry MSB (CC6).':
@@ -343,6 +351,7 @@ const MidiRegion=(()=>{
       target.umpControls??=[];
       for(const e of [...history,...parameters])target.umpControls.push(eventAt(e,e.beat+offset));
     }
+    return true;
   }
   function cut(p,{tracks=p.tracks,start=0,end=duration(p),notes=null}={}){
     if(!Number.isFinite(start)||start<0||!Number.isFinite(end)||end<=start||end>limit)throw Error('请先选择有效的时间范围');
@@ -405,7 +414,11 @@ const MidiRegion=(()=>{
         const span=combined.at(-1);span.end=Math.max(span.end,c.end);
         for(const n of c.notes)span.notes.add(n);
       }
-      for(const u of combined)sliceChannel(q,g,targets,u.start,u.end,start,u.notes,p.midi2?.ppq>32767&&p.ppq===32767?p.midi2.ppq:p.ppq||480);
+      const ppq=p.midi2?.ppq>32767&&p.ppq===32767?p.midi2.ppq:p.ppq||480;
+      let previousEnd;
+      for(const u of combined){
+        if(sliceChannel(q,g,targets,u.start,u.end,start,u.notes,ppq,previousEnd))previousEnd=u.end;
+      }
     }
     if(!q.tracks.some(has))throw Error('没有可导出的音符或事件');
     return q;

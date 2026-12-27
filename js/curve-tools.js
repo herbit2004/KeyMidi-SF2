@@ -345,7 +345,11 @@ const CurveTools=(()=>{
         const owner=s.automation.owners.get(e),next={...e,beat};
         if(!owner||owner.mpe&&owner.channel===owner.mpe.manager){skipped++;continue;}
         if(pitch)next.number=note.midiNote;
-        if(e.midiOrder && E.orderAt(e.midiOrder,e.beat))next.midiOrder=[beat,e.midiOrder[1]];
+        if(E.orderAt(e.midiOrder,e.beat)){
+          next.midiOrder=[beat,e.midiOrder[1]];
+          const keys=typeof module!=='undefined'?require('./key-pressure'):KeyPressure;
+          for(const x of match)keys.moveOrder(x.note,e,beat);
+        }
         changed.set(e,{owner,next});
       }
     }

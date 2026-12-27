@@ -18,7 +18,13 @@ const ClipLinks=(()=>{
   const byStart=(a,b)=>a.start-b.start;
   const tick=n=>Math.round(n*1e8);
   const rank=(stamp,beat)=>E.orderAt(stamp,beat)||0;
-  const shifted=(stamp,delta)=>[Math.max(0,Math.min(limit,stamp[0]+delta)),stamp[1]];
+  // Never clamp a stale old ordinal back onto an unrelated first tick.
+  const pointTime=(n,x)=>x.after?n.endTime+x.after:n.startTime+(n.endTime-n.startTime)*x.at;
+  function shift(o,key,beat,delta){
+    const order=rank(o[key],beat);
+    if(order)o[key]=[Math.max(0,Math.min(limit,beat+delta)),order];
+    else delete o[key];
+  }
   let next=0;
   function fresh(used){
     let id;
@@ -40,13 +46,16 @@ const ClipLinks=(()=>{
   }
   function note(n,delta){
     const copy={...n,startTime:Math.max(0,n.startTime+delta),endTime:n.endTime+delta};
-    if(n.onOrder)copy.onOrder=shifted(n.onOrder,delta);
-    if(n.offOrder)copy.offOrder=shifted(n.offOrder,delta);
+    if(n.onOrder)shift(copy,'onOrder',n.startTime,delta);
+    if(n.offOrder){
+      const up=E.keyUp(n),sameTick=n.zeroTick!=null&&Math.abs(up-n.startTime-n.zeroTick)<eps;
+      shift(copy,'offOrder',sameTick?n.startTime:up,delta);
+    }
     if(n.midi2)copy.midi2={...n.midi2};
     if(n.stroke)copy.stroke={...n.stroke};
     if(n.expression)copy.expression={...n.expression,points:n.expression.points.map(e=>{
       const point={...e};
-      if(e.midiOrder)point.midiOrder=shifted(e.midiOrder,delta);
+      if(e.midiOrder)shift(point,'midiOrder',pointTime(n,e),delta);
       if(e.chased!=null)point.chased=Math.max(0,e.chased+delta);
       return point;
     })};
@@ -54,9 +63,62 @@ const ClipLinks=(()=>{
   }
   function event(e,delta){
     const copy={...e,beat:Math.max(0,e.beat+delta)};
-    if(e.midiOrder)copy.midiOrder=shifted(e.midiOrder,delta);
+    if(e.midiOrder)shift(copy,'midiOrder',e.beat,delta);
     return copy;
   }
+  // An adjacent copy brings its own tick-local ordinals. At a seam the
+  // old releases have to finish before a fresh pedal can capture any key.
+  // Within each half retain PC, pedal, key and pressure order exactly.
+  function edgeOrder(t,marks,local=false){
+    const edges=new Map(),relative=local?new Map():null;
+    for(const m of marks){
+      edges.set(m.start,[]);
+      edges.set(m.end,[]);
+    }
+    if(!edges.size||!local&&!t.events.some(e=>edges.has(e.beat)&&pedal(e)&&!lift(e)))return relative;
+    function add(o,key,b,close,fallback=0){
+      const group=edges.get(b);
+      if(group)group.push({o,key,close,order:rank(o[key],b)||fallback});
+    }
+    for(const e of t.events)add(e,'midiOrder',e.beat,lift(e));
+    for(const n of t.notes){
+      add(n,'onOrder',n.startTime,false,Number.MAX_SAFE_INTEGER);
+      add(n,'offOrder',E.keyUp(n),true,Number.MAX_SAFE_INTEGER-1);
+      for(const x of n.expression?.points||[])if(x.midiOrder){
+        const b=pointTime(n,x);
+        if(rank(x.midiOrder,b))add(x,'midiOrder',b,b!==n.startTime);
+      }
+    }
+    let changed=false;
+    for(const [beat,group] of edges){
+      if(!local){
+        let last=-1,first=Infinity,press=false;
+        for(const x of group){
+          if(x.close)last=Math.max(last,x.order);
+          else{
+            if(pedal(x.o))press=true;
+            first=Math.min(first,x.order);
+          }
+        }
+        if(!press||last<first)continue;
+      }
+      // A linked sibling may have a different number of releases on
+      // its left. Compare only ranks relative to the member's own events.
+      group.sort((a,b)=>Number(b.close)-Number(a.close)||a.order-b.order);
+      let i=0;
+      for(const {o,key} of group){
+        if(local){
+          if(!relative.has(o))relative.set(o,{});
+          relative.get(o)[key]=++i;
+        }else{
+          o[key]=[beat,++i];changed=true;
+        }
+      }
+    }
+    if(changed)t.events.sort(byBeat);
+    return relative;
+  }
+  const ordinal=(o,key,beat,relative)=>relative?.get(o)?.[key]??rank(o[key],beat);
   function closed(events){
     const held=new Set();
     for(const e of events){
@@ -102,13 +164,13 @@ const ClipLinks=(()=>{
   }
   // Pedal tails are derived by the channel compiler and can differ when
   // tracks have different automation. Compare key-up, not that derived tail.
-  function noteData(n,base,velocity=true){
+  function noteData(n,base,velocity=true,relative){
     return [tick(n.startTime-base),tick(E.keyUp(n)-base),n.midiNote,velocity?n.velocity:0,n.release,!!n.muted,
-      n.choke?tick(n.endTime-base):null,rank(n.onOrder,n.startTime),rank(n.offOrder,E.keyUp(n)),n.midi2,n.stroke,
+      n.choke?tick(n.endTime-base):null,ordinal(n,'onOrder',n.startTime,relative),ordinal(n,'offOrder',E.keyUp(n),relative),n.midi2,n.stroke,
       n.expression && [n.expression.range,n.expression.points.map(e=>[
-        tick((n.endTime-n.startTime)*e.at+(e.after||0)),e.type,e.number,e.value,e.midiOrder?.[1]])]];
+        tick((n.endTime-n.startTime)*e.at+(e.after||0)),e.type,e.number,e.value,relative?.get(e)?.midiOrder??e.midiOrder?.[1]])]];
   }
-  const eventData=(e,base)=>[tick(e.beat-base),e.type,e.number,e.value,rank(e.midiOrder,e.beat),e.midi2];
+  const eventData=(e,base,relative)=>[tick(e.beat-base),e.type,e.number,e.value,ordinal(e,'midiOrder',e.beat,relative),e.midi2];
   // Moving an onset far down the timeline and subtracting that same offset
   // is not bit-exact. Reuse unchanged target items, preserving their original
   // positions, same-tick order, object identity and pedal release boundaries.
@@ -123,8 +185,9 @@ const ClipLinks=(()=>{
   }
   function signature(u){
     u.notes.sort(byNote);u.events.sort(byBeat);
-    const notes=JSON.stringify(u.notes.map(n=>noteData(n,u.start)));
-    const events=JSON.stringify(u.events.map(e=>eventData(e,u.start)));
+    u.relative=edgeOrder(u,[u],true);
+    const notes=JSON.stringify(u.notes.map(n=>noteData(n,u.start,true,u.relative)));
+    const events=JSON.stringify(u.events.map(e=>eventData(e,u.start,u.relative)));
     return {duration:size(u),notes,events};
   }
   const equal=(a,b)=>same(a.duration,b.duration) && a.notes===b.notes && a.events===b.events;
@@ -222,13 +285,13 @@ const ClipLinks=(()=>{
     for(const t of opt?.allTracks||tracks)for(const m of t.clips)if(m.link)used.add(m.link);
     for(const u of units)ids.set(u,u.mark?.link||fresh(used));
     function edit(t){
-      if(!changes.has(t))changes.set(t,{notes:[],events:[],clips:[]});
+      if(!changes.has(t))changes.set(t,{notes:[],events:[],clips:[],placed:[]});
       return changes.get(t);
     }
     for(const {u,t,start,end} of copies){
       const mark={start,end,name:u.name,link:ids.get(u)},delta=start-u.start;
       const d=edit(t);
-      d.clips.push(mark);result.push({t,mark});
+      d.clips.push(mark);d.placed.push(mark);result.push({t,mark});
       for(const n of u.notes)d.notes.push(note(n,delta));
       for(const e of u.events)d.events.push(event(e,delta));
     }
@@ -240,12 +303,13 @@ const ClipLinks=(()=>{
       t.clips=t.clips.concat(d.clips).sort(byStart);
       if(d.notes.length)t.notes=t.notes.concat(d.notes);
       if(d.events.length)t.events=t.events.concat(d.events).sort(byBeat);
+      edgeOrder(t,d.placed);
     }
     return result;
   }
   function canMirrorVelocity(a,b){
     return a.notes.length===b.notes.length && a.notes.every((n,i)=>
-      JSON.stringify(noteData(n,a.start,false))===JSON.stringify(noteData(b.notes[i],b.start,false)));
+      JSON.stringify(noteData(n,a.start,false,a.relative))===JSON.stringify(noteData(b.notes[i],b.start,false,b.relative)));
   }
   function sync(p,previous=null,{isolate=false}={}){
     const groups=collect(p.tracks),state={project:p,groups:new Map()};
@@ -256,7 +320,7 @@ const ClipLinks=(()=>{
       state.groups.set(id,{...reference.data,marks:new WeakSet(units.map(u=>u.mark))});
     }
     function edit(t){
-      if(!edits.has(t))edits.set(t,{remove:new Set(),notes:[],events:[],changedNotes:false,changedEvents:false});
+      if(!edits.has(t))edits.set(t,{remove:new Set(),notes:[],events:[],changedNotes:false,changedEvents:false,placed:new Set()});
       return edits.get(t);
     }
     function detach(u){
@@ -269,14 +333,14 @@ const ClipLinks=(()=>{
           // Preserve scheduled note objects and any active note selections.
           source.notes.forEach((n,i)=>target.notes[i].velocity=n.velocity);
         }else{
-          const d=edit(target.t);d.changedNotes=true;report.structural=true;
+          const d=edit(target.t);d.changedNotes=true;d.placed.add(target.mark);report.structural=true;
           for(const n of target.notes)d.remove.add(n);
           const keep=reuse(source,target,target.notes,noteData);
           for(const n of source.notes)d.notes.push(keep(n)||note(n,delta));
         }
       }
       if(source.data.events!==target.data.events){
-        const d=edit(target.t);d.changedEvents=true;report.structural=true;
+        const d=edit(target.t);d.changedEvents=true;d.placed.add(target.mark);report.structural=true;
         for(const e of target.events)d.remove.add(e);
         const keep=reuse(source,target,target.events,eventData);
         for(const e of source.events)d.events.push(keep(e)||event(e,delta));
@@ -324,9 +388,10 @@ const ClipLinks=(()=>{
     for(const [t,d] of edits){
       if(d.changedNotes)t.notes=t.notes.filter(n=>!d.remove.has(n)).concat(d.notes);
       if(d.changedEvents)t.events=t.events.filter(e=>!d.remove.has(e)).concat(d.events).sort(byBeat);
+      edgeOrder(t,d.placed);
     }
     return report;
   }
-  return {valid,plan,create,unlink,prune,isolate,beforeTimeEdit,rekey,sync,note,event};
+  return {valid,plan,create,unlink,prune,isolate,beforeTimeEdit,rekey,sync,note,event,edgeOrder};
 })();
 if(typeof module!=='undefined')module.exports=ClipLinks;

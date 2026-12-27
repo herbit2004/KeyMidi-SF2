@@ -470,7 +470,9 @@ const Midi = (() => {
     return prepared.map(row=>finishExchange(row,volume));
   }
   function exchange(p,options){return exchangeMany([p],options)[0];}
-  function write(p,format=1,pattern=false){
+  function write(p,format=1,options=false){
+    const pattern=options===true,onOrderNotice=options?.onOrderNotice;
+    let notice;
     if(format===2)return extra.writePatterns(p,read,write);
     if(mpe.has(p))p=expressionPlan(p).project;
     const tracks=p.tracks.filter(hasData);
@@ -486,7 +488,7 @@ const Midi = (() => {
     const rawPorts=new Map();
     for(const e of p.meta||[])if(e.type===9&&e.midiPort>=256)rawPorts.set(e.midiPort,[255,9,...vlq(e.data.length),...e.data]);
     const directive=t=>rawPorts.get(t.midiPort)||ports.directive(t.midiPort,t.midiDevice,text);
-    function chunk(events,midiEnd=0){
+    function chunk(events,midiEnd=0,reordered=false){
       const data=[];let last=0;
       for(const e of events){
         e.tick=at(e.beat);
@@ -494,6 +496,7 @@ const Midi = (() => {
       }
       const sorted=events.sort((a,b)=>a.tick-b.tick||a.order-b.order);
       const list=!format&&!pattern?Doc.mergeNames(sorted,rows,text,false):sorted;
+      if(reordered)Doc.checkPrefix(list);
       for(const e of ports.stamp(list,text,rawPorts,!format)){
         data.push(...vlq(e.tick-last));
         for(const b of e.data)data.push(b);
@@ -585,10 +588,14 @@ const Midi = (() => {
     if(p.midiFile){
       const doc=read(extra.original(p).buffer,'',false,{});
       const instruments=!doc.format?Doc.instruments(p.meta,doc.sole):null;
-      const out=Doc.write(doc,{format,division,at,rows,conductor,end,text,vlq,be32,be16,rawPorts,instruments});
+      const out=Doc.write(doc,{format,division,at,rows,conductor,end,text,vlq,be32,be16,rawPorts,instruments,
+        onOrderNotice:info=>{notice=info;}});
       // Preserve a byte-exact pre-existing file even if its author mixed
       // messages on one output during a continued transfer.
-      if(!conflict||out.length===doc.bytes.length&&out.every((b,i)=>b===doc.bytes[i]))return out;
+      if(!conflict||out.length===doc.bytes.length&&out.every((b,i)=>b===doc.bytes[i])){
+        if(notice)onOrderNotice?.(notice);
+        return out;
+      }
     }
     if(conflict){
       const range=[conflict[0],conflict.at(-1)].map(p=>+p.beat.toFixed(6)).join('–');
@@ -599,15 +606,18 @@ const Midi = (() => {
     // Without a source archive, a file-only packet or release can still
     // switch ports inside an editor track. Restore the part before its
     // next message instead of letting the packet retarget its notes.
-    if(format)chunk(conductor,end);
-    for(const {t,events,midiEnd} of rows){
+    if(format){
+      notice=Doc.weave(rows,at);
+      chunk(conductor,end);
+    }
+    for(const {t,events,midiEnd,reordered} of rows){
       for(const e of events)if(e.data[0]<240&&e.port==null){e.port=ports.port(t);e.device=t.midiDevice;}
       if(format){
         if(t.midiPort)events.unshift({beat:0,order:-1,route:t.midiPort,data:directive(t)});
         const gs=t.patch.startsWith('128:')&&!Project.events.kit(t)&&!t.mpe;
         const key=gs?'0:'+t.patch.slice(4):t.patch;
         events.unshift({beat:0,order:-1,data:text(3,t.name||Project.alias(key)?.name||t.instrument,t)});
-        chunk(events,midiEnd);
+        chunk(events,midiEnd,reordered);
       }else{
         end=Math.max(end,midiEnd);
         for(const e of events)conductor.push(e);
@@ -619,7 +629,9 @@ const Midi = (() => {
       if(pattern && p.tracks[0]?.name)conductor.push({beat:0,order:-2,data:text(3,p.tracks[0].name)});
       chunk(conductor,end);
     }
-    return Uint8Array.from(bytes);
+    const out=Uint8Array.from(bytes);
+    if(notice)onOrderNotice?.(notice);
+    return out;
   }
   // Mark only ties whose playback depends on order. Keep these anchors
   // across a split into program parts, without tagging every note in a song.
@@ -975,6 +987,6 @@ const Midi = (() => {
   const overlaps=(plan,format=0)=>Doc.overlap(plan.project,plan.channels,extra.ticks(plan.project,Project.clock(plan.project)).at,Project.events,format);
   const isolate=(plan,conflict=overlaps(plan))=>Doc.isolate(plan,conflict,Project.events);
   const selectSequence=(p,index)=>extra.select(p,index,read,Project.parse);
-  return {read,write,exchange,exchangeMany,expressionPlan,overlaps,isolate,nameConflicts:Doc.nameConflicts,assign,fileAssign,ports,messages,preset,projectControls,selectSequence,original:extra.original};
+  return {read,write,supportsOrderNotice:true,exchange,exchangeMany,expressionPlan,overlaps,isolate,nameConflicts:Doc.nameConflicts,assign,fileAssign,ports,messages,preset,projectControls,selectSequence,original:extra.original};
 })();
 if(typeof module!=='undefined') module.exports=Midi;

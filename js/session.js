@@ -338,7 +338,7 @@ class Session {
       n.startTime+=offset;n.endTime+=offset;
       target.visible=true;
       target.notes.push(n);
-      if(points)pressure.push({points,t:target,delta:offset});
+      if(points)pressure.push({points,t:target,delta:offset,note:n});
       this.selected.add(n);
     }
     PressureData.paste(pressure);
