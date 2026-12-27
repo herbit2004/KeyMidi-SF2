@@ -317,6 +317,10 @@ dialog.addEventListener('pointerdown',e=>{
   if(e.target===dialog && (e.clientX<r.left || e.clientY<r.top || e.clientX>r.right || e.clientY>r.bottom))dialog.close();
 });
 document.addEventListener('pointerdown',e=>{
+  if(!e.isTrusted || e.button!==0 || !e.target.closest('#play,#record,#previewSong,#midi,#performView,#tone,#stageInstrument,#bank,#harmony,#quickHarmony'))return;
+  try{audio.prime();}catch{/* A blocked device can retry on the explicit Play gesture. */}
+},{capture:true,passive:true});
+document.addEventListener('pointerdown',e=>{
   if(!e.target.closest('#scope,.performance,.transport,#effects,#harmonyPanel') && $('scope').classList.contains('large'))resizeScope(false);
   if(innerWidth<=850 && !e.target.closest('#harmonyPanel,#harmony,#quickHarmony,.keyBed,#pedal,#play,#stop,#record,#rollPane,.controls') && !chordPanel.hidden)openHarmony(false);
   if(!e.target.closest('input,select,textarea') && document.activeElement?.matches('input,select,textarea'))document.activeElement.blur();

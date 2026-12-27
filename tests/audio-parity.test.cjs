@@ -1,7 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
-const {P,E,M,prepare,note,cc,root}=require('./playback-harness.cjs');
+const {P,E,M,prepare,note,cc,checkBounce}=require('./playback-harness.cjs');
 const X=require('../js/expression'),Ink=require('../js/note-ink');
 const bend=(beat,value)=>({type:'bend',beat,value}),pressure=(beat,value)=>({type:'pressure',beat,value});
 const near=(x,y,epsilon=.01)=>assert.ok(Math.abs(x-y)<epsilon,x+' != '+y);
@@ -129,17 +128,9 @@ test('Editor preview, key attack and same-beat member changes use the same pitch
 // Real Bounce planner + renderer; the only replacement is the harness clock.
 // These tests compare source and AudioParam schedules, not physical speaker PCM.
 async function bounce(p){
-  const {session,audio,ctx}=prepare(p,{offline:true,log:true});
-  const B=vm.runInNewContext(fs.readFileSync(path.join(root,'js/bounce.js'),'utf8')+'\nBounce',{
-    Project:P,OfflineAudioContext:class {constructor(){return ctx;}},
-    Sampler:class {constructor(){return audio;}},
-    AudioFile:{cancelled(){},async pause(){}},performance
-  });
-  ctx.startRendering=async()=>({});
-  const plan=B.plan(session,{fx:false,tail:.2});
-  const out=await B.render(plan,plan.jobs[0],()=>{});
-  assert.equal(out.silent,0);
-  return ctx;
+  const h=prepare(p,{offline:true,log:true});
+  await checkBounce(h,{tail:.2});
+  return h.ctx;
 }
 function schedule(ctx){
   return ctx.sources.map(n=>[n.at,n.offset,n.until,n.playbackRate.events]);

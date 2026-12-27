@@ -596,7 +596,21 @@ class Sampler {
       this.mixers.delete(t);
     }
   }
+  // Warm the real graph between an audio-related gesture and the first
+  // attack. Never queue an artificial note or make a key wait on a timer.
+  prime() {
+    if(this.ctx && !this.primeDormant)return;
+    const ctx=this.start();
+    if(ctx.startRendering || !ctx.suspend)return;
+    this.primeTimer=setTimeout(()=>{
+      this.primeTimer=0;
+      if(ctx!==this.ctx || ctx.state==='closed' || this.voices.size)return;
+      this.primeDormant=true;
+      ctx.suspend().catch(()=>{});
+    },1600);
+  }
   start() {
+    if(this.primeTimer){clearTimeout(this.primeTimer);this.primeTimer=0;}
     if (!this.ctx) {
       const ctx = this.ctx = this.createContext();
       const input = this.input = ctx.createGain(), master = this.master = ctx.createGain();
@@ -631,7 +645,11 @@ class Sampler {
       });
       this.update(true);
     }
-    if (this.ctx.state === 'suspended' && !this.ctx.startRendering) this.ctx.resume();
+    // suspend() may still be in flight when an attack takes ownership.
+    if ((this.primeDormant || this.ctx.state==='suspended') && !this.ctx.startRendering) {
+      this.primeDormant=false;
+      this.ctx.resume()?.catch(()=>{});
+    }
     return this.ctx;
   }
   update(initial=false) {

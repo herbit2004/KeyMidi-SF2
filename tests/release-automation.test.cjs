@@ -2,8 +2,8 @@
 // Verify AudioParam targets with the Node clock. No output, audio device,
 // browser or hardware MIDI is used.
 const test=require('node:test'),assert=require('node:assert/strict');
-const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
-const {P,E,M,prepare,note,cc,root,SF2,count,sf}=require('./playback-harness.cjs');
+const fs=require('node:fs');
+const {P,E,M,prepare,note,cc,checkBounce,SF2,count,sf}=require('./playback-harness.cjs');
 const {nativeFixture}=require('./sfNative');
 const {smf}=require('./smf-wire.cjs');
 const near=(a,b,d=1e-8)=>assert.ok(Math.abs(a-b)<d,a+' != '+b);
@@ -24,16 +24,7 @@ function step(h,seconds,dt=.025){
   }
 }
 async function bounce(h,scope='all',tail=2){
-  const {session,audio,ctx}=h;
-  const B=vm.runInNewContext(fs.readFileSync(path.join(root,'js/bounce.js'),'utf8')+'\nBounce',{
-    Project:P,OfflineAudioContext:class {constructor(){return ctx;}},
-    Sampler:class {constructor(){return audio;}},
-    AudioFile:{cancelled(){},async pause(){}},performance
-  });
-  ctx.startRendering=async()=>({});
-  const plan=B.plan(session,{fx:false,tail,scope});
-  const out=await B.render(plan,plan.jobs[0],()=>{});
-  assert.equal(out.silent,0);
+  await checkBounce(h,{scope,tail});
 }
 test('Natural release · TimGM Echo Drops voices follow CC10 for their own envelope lengths, Session and Bounce agree',async()=>{
   const p=project([cc(0,10,64),cc(.1,10,90),cc(.2,10,40),cc(1,10,41),cc(2.75,10,88),cc(9,10,62)]);

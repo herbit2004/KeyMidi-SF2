@@ -99,4 +99,49 @@ function imported(length=4096,keys=16){
   return result.project;
 }
 const shelf=id=>P.parse(JSON.parse(fs.readFileSync(path.join(root,'songs',id+'.json'),'utf8')));
-module.exports={P,E,M,Session,Sampler,prepare,note,cc,imported,shelf,sf,SF2,count,root,Param};
+// Preserve exact score-relative assertions in the caller. Additionally
+// schedule a second, independent graph with the *real* compressor lead,
+// checking every node, ramp and source against the exported frame origin.
+const renderSource=fs.readFileSync(path.join(root,'js/bounce.js'),'utf8')+'\nBounce';
+async function checkBounce(h,options){
+  const assert=require('node:assert/strict');
+  const full=prepare(h.session.p,{offline:true,log:true,bank:h.audio.font});
+  let current=h;
+  const B=vm.runInNewContext(renderSource,{
+    Project:P,OfflineAudioContext:class {constructor(){return current.ctx;}},
+    Sampler:class {constructor(){return current.audio;}},Edits:get('edits'),
+    AudioFile:{cancelled(){},async pause(){}},performance
+  });
+  const plan=B.plan(h.session,{fx:false,...options});
+  const shift=plan.lead/plan.rate;
+  assert.ok(shift>0&&plan.lead%128===0);
+  for(current of [h,full]){
+    current.ctx.startRendering=async()=>({length:plan.frames+(current===full?plan.lead:0),sampleRate:plan.rate});
+    const out=await B.render(current===full?plan:{...plan,lead:0},plan.jobs[0],()=>{});
+    assert.equal(out.silent,0);assert.equal(out.buffer.length,plan.frames);
+  }
+  const equal=(x,y,label)=>{
+    if(x!==y&&!(Math.abs(x-y)<1e-8))assert.fail(label+' '+x+' vs '+y);
+  };
+  const nodes=h.ctx.nodes,warm=full.ctx.nodes;
+  assert.equal(warm.length,nodes.length);
+  for(let i=0;i<nodes.length;i++){
+    const a=nodes[i],b=warm[i];
+    assert.equal(a.kind,b.kind);
+    for(const k of ['at','until','offset']){
+      equal(a[k]==null||k==='offset'?a[k]:a[k]+shift,b[k],a.kind+' '+i+' '+k);
+    }
+    for(const k of Object.keys(a))if(a[k] instanceof Param){
+      const rows=a[k].events,other=b[k].events;
+      assert.equal(other.length,rows.length,a[k].label+' '+i);
+      for(let j=0;j<rows.length;j++){
+        const [op,value,time,tau]=rows[j],[op2,v2,t2,tau2]=other[j];
+        assert.equal(op2,op);
+        equal(value,v2,a[k].label+' value');
+        equal(time+shift,t2,a[k].label+' time');
+        equal(tau,tau2,a[k].label+' time constant');
+      }
+    }
+  }
+}
+module.exports={checkBounce,P,E,M,Session,Sampler,prepare,note,cc,imported,shelf,sf,SF2,count,root,Param};

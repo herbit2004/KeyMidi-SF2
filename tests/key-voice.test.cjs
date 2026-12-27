@@ -1,9 +1,8 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const {P,E,M,prepare,sf,root}=require('./playback-harness.cjs');
+const {P,E,M,prepare,sf,checkBounce}=require('./playback-harness.cjs');
 const K=require('../js/key-voice'),F=require('../js/sf-mod');
 const {smf}=require('./smf-wire.cjs');
-const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const near=(a,b,d=1e-8)=>assert.ok(Math.abs(a-b)<d,a+' != '+b);
 const score=(rows,extra=[])=>M.read(smf([rows,...extra]),'Key gestures').project;
 const chord=[[0,176,5,64],[0,144,60,90],[0,144,64,90],[88,176,84,60],[96,144,62,110],
@@ -16,18 +15,10 @@ const run=(p,start=0)=>{
 const glides=ctx=>ctx.sources.filter(n=>n.detune.events.length);
 const ramp=ctx=>glides(ctx).map(n=>n.detune.events.map(e=>e.slice(0,3)));
 async function bounce(p,opts={},select){
-  const {session,audio,ctx}=prepare(p,{offline:true,log:true});
-  const B=vm.runInNewContext(fs.readFileSync(path.join(root,'js/bounce.js'),'utf8')+'\nBounce',{
-    Project:P,OfflineAudioContext:class {constructor(){return ctx;}},
-    Sampler:class {constructor(){return audio;}},Edits:require('../js/edits'),
-    AudioFile:{cancelled(){},async pause(){}},performance
-  });
-  if(select)select(session);
-  ctx.startRendering=async()=>({});
-  const plan=B.plan(session,{fx:false,tail:.2,...opts});
-  const out=await B.render(plan,plan.jobs[0],()=>{});
-  assert.equal(out.silent,0);
-  return ctx;
+  const h=prepare(p,{offline:true,log:true});
+  if(select)select(h.session);
+  await checkBounce(h,{tail:.2,...opts});
+  return h.ctx;
 }
 
 test('CC84 changes only the named voice in a chord and transfers key-up without replaying the attack',async()=>{

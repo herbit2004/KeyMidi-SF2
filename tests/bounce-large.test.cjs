@@ -146,7 +146,8 @@ for(const bits of [16,24,32])for(const mono of [false,true])test(bits+'-bit '+(m
     }
   }
   assert(calls.some(([t,,,,length])=>t.name==='延音'&&length===1));
-  assert(calls.some(([t,,,at,length])=>t.name==='Later'&&at===.5&&length===.75));
+  const lead=128*Math.ceil(.258*44100/128)/44100;
+  assert(calls.some(([t,,,at,length])=>t.name==='Later'&&at===.5+lead&&length===.75));
   assert.equal(s.snapshot().data,before);
 });
 
@@ -213,7 +214,7 @@ test('Preflight all available catalogue projects at 44.1 kHz / 24-bit without al
     const mix=Bounce.plan(s,{}),stems=Bounce.plan(s,{mode:'stems'});
     assert(mix.download,row.id);
     assert.equal(mix.output,stems.output);assert.equal(mix.rate,44100);assert.equal(mix.bits,24);
-    assert.equal(stems.streamBytes,stems.frames*8+MiB);
+    assert.equal(stems.streamBytes,(stems.frames+stems.lead)*8+MiB);
     assert(stems.streamBytes<512*MiB&&!stems.zipOverflow,row.id);
     assert.equal(stems.estimate,AudioFile.zipSize(stems.files));
     if(!stems.download){
@@ -313,4 +314,30 @@ test('Dense multitrack preflight sorts each stem by onset and keeps original ind
   }
   assert(z.zipOverflow&&z.batches.length>1);
   assert.equal(s.snapshot().data,before);assert.equal(contexts.length,0);
+});
+
+for(const rate of [44100,48000,96000])test('Compressor warm-up · event positions, block phase, crop and memory at '+rate,async()=>{
+  const {Bounce,calls,contexts}=harness(),s=short();
+  for(const release of [.02,.18,.25,1]){
+    s.audio.fx.release=release;
+    const r=Bounce.plan(s,{scope:'range',rate,fx:true,tail:.125});
+    const lead=128*Math.ceil((1.3*release+.05)*rate/128);
+    assert.equal(r.lead,lead);assert.equal(r.frames-r.crop,r.output);
+    assert.equal(r.streamBytes,(r.frames+lead)*8+MiB);
+    assert.equal(r.estimate,44+6*r.output);
+    const dry=Bounce.plan(s,{scope:'range',rate,fx:false,tail:.125});
+    assert.equal(dry.lead,128*Math.ceil(.258*rate/128));
+    assert.equal(r.crop,dry.crop);assert.equal(r.frames,dry.frames);
+    assert.equal(r.estimate,dry.estimate);
+    assert.equal(r.output,dry.output);
+    if(release===1)continue;
+    calls.length=0;
+    const {buffer}=await Bounce.render(r,r.jobs[0],()=>{});
+    assert.equal(contexts.at(-1).frames,r.frames+lead);
+    assert.equal(buffer.length,r.frames);assert.equal(buffer.getChannelData(0).length,r.frames);
+    assert.equal(buffer.getChannelData(0).byteOffset,4*lead);
+    assert.equal(buffer.duration,r.frames/rate);assert.equal(buffer.sampleRate,rate);
+    assert.equal(calls[0][3],lead/rate);assert.equal(calls[0][4],1);
+    assert.equal(calls[1][3],lead/rate+.5);assert.equal(calls[1][4],.75);
+  }
 });

@@ -24,7 +24,11 @@ window.workflow=async report=>{
   // drives the real Session scheduler through successive 110 ms windows.
   // No microphone, hardware MIDI or real-time capture is involved.
   function schedule(p,plan,beat=0,dryTap=false){
-    const native=new OfflineAudioContext(2,plan.frames,plan.rate);
+    // A playing transport normally has a running output graph. Start
+    // the clock after the same number of silent audio quanta as the WAV.
+    // The independent firstAttack fixture also tests a fresh graph.
+    const lead=plan.lead,base=lead/plan.rate;
+    const native=new OfflineAudioContext(2,plan.frames+lead,plan.rate);
     let time=0;
     const clock=new Proxy(native,{get(target,k){
       if(k==='currentTime')return time;
@@ -42,10 +46,11 @@ window.workflow=async report=>{
       engine.master.connect(native.destination);
     }
     const live=new Session(engine,()=>{},e=>{throw Error(e);},p);
-    live.running=true;live.seek(beat);
+    time=base;live.running=true;live.seek(beat);
     return {layers:[...engine.voices],render(){
-      for(let i=1;i*.02<plan.seconds;i++){time=i*.02;live.schedule();}
-      return native.startRendering();
+      for(let i=1;i*.02<plan.seconds;i++){time=base+i*.02;live.schedule();}
+      return native.startRendering().then(raw=>({length:raw.length-lead,sampleRate:raw.sampleRate,
+        getChannelData:i=>raw.getChannelData(i).subarray(lead)}));
     }};
   }
   async function compare(label,p,expected,tail=.2){
@@ -54,7 +59,10 @@ window.workflow=async report=>{
     const {buffer:ref,silent}=await Bounce.render(plan,plan.jobs[0],()=>{});
     const {layers,render}=schedule(p,plan);
     assert(layers.length===expected,label+' scheduled '+layers.length);
-    if(expected===160)assert(layers.filter(v=>v.at===0).every(v=>v.until>=.038-1e-7),'early steal');
+    if(expected===160){
+      const at=plan.lead/plan.rate,first=layers.filter(v=>v.at===at);
+      assert(first.length&&first.every(v=>v.until>=at+.038-1e-7),'early steal');
+    }
     const out=await render();
     assert(!silent&&out.length===ref.length,label+' frames');
     let peak=0,err=0;

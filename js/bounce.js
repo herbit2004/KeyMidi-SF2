@@ -52,6 +52,21 @@ const Bounce=(()=>{
     return {...p,jobs:p.jobs.slice(start,end),files:p.files.slice(start,end),batches:[],download:true,
       name:p.title+' · 分轨 '+tag+'.zip',estimate:bytes,memory:p.memory-p.estimate+bytes,zipOverflow:false};
   }
+  // A newly constructed native compressor can attenuate the first attack
+  // even below its threshold. Let it settle on silence. Quantize the lead
+  // to whole render blocks so control-rate automation keeps its phase.
+  function warmFrames(rate,fx,bus){
+    const release=fx&&Number.isFinite(bus?.release)?Math.min(1,Math.max(.02,bus.release)):.16;
+    return 128*Math.ceil((1.3*release+.05)*rate/128);
+  }
+  // The encoder and PCM inspector use channel views only. Never allocate
+  // another song-length AudioBuffer to take a short prefix off the front.
+  function windowPCM(source,start){
+    if(!start)return source;
+    const {numberOfChannels,sampleRate}=source,length=source.length-start;
+    return {numberOfChannels,sampleRate,length,duration:length/sampleRate,
+      getChannelData:i=>source.getChannelData(i).subarray(start)};
+  }
   function plan(session,opts){
     const {mode='mix',scope='all',rate=44100,bits=24,tail=2,mono=false,normalize=false,fx=true}=opts;
     if(![44100,48000,96000].includes(rate) || ![16,24,32].includes(bits) || !Number.isFinite(tail) || tail<0 || tail>20)
@@ -105,17 +120,19 @@ const Bounce=(()=>{
     const bytes=output*(mono?1:2)*(bits/8),wavSize=bytes+(bits===32?56:44)+(bytes&1);
     if(!stems)jobs.push({name:title,rows:mix});
     for(const {rows} of jobs)rows.sort((a,b)=>a.n.startTime-b.n.startTime);
-    const name=fileName(title,stems);
+    const name=fileName(title,stems),bus={...session.audio.fx};
+    const lead=warmFrames(rate,fx,bus);
     return {clock,keyParts,voiceExpression:session.voiceExpression,crop,frames,start,end,rate,bits,mono,normalize,fx,jobs,missing,offset,name,
       releaseExpression:session.releaseExpression,releaseLimit:scope==='all'?Infinity:end,
-      ...layout(jobs,frames,wavSize,stems),
+      lead,...layout(jobs,frames+lead,wavSize,stems),
       folders:p.folders?.map(g=>({...g}))||[],tracks,
       output,mode,seconds:output/rate,title,session,automation:session.automation,playbackLanes:session.playbackLanes,
-      bus:{...session.audio.fx},banks:new Map(session.audio.banks),font:session.audio.font,builtin:session.audio.builtin};
+      bus,banks:new Map(session.audio.banks),font:session.audio.font,builtin:session.audio.builtin};
   }
   async function render(p,job,report,signal){
     AudioFile.cancelled(signal);
-    const context=new OfflineAudioContext(2,p.frames,p.rate);
+    const lead=p.lead??0,shift=lead/p.rate;
+    const context=new OfflineAudioContext(2,p.frames+lead,p.rate);
     const engine=new Sampler(()=>context);
     engine.font=p.font;engine.builtin=p.builtin;engine.banks=p.banks;
     engine.effects=p.fx;
@@ -142,7 +159,7 @@ const Bounce=(()=>{
         const file=engine.bankFor(program,t),preset=file?.index.get(program);
         const matches=preset && file.match(preset,Project.pitch(t,n.midiNote),n.velocity);
         if(!matches?.length){if(release>p.start)silent++;continue;}
-        engine.play(t,n.midiNote,n.velocity,at,len,true,matches,expr,program);
+        engine.play(t,n.midiNote,n.velocity,at+shift,len,true,matches,expr,program);
         if(release>p.start)queued++;
         if(cursor%48===0 && performance.now()-stamp>10){
           await AudioFile.pause();AudioFile.cancelled(signal);stamp=performance.now();
@@ -158,7 +175,7 @@ const Bounce=(()=>{
       while(boundary<p.frames){
         await enqueue(boundary/p.rate);
         AudioFile.cancelled(signal);
-        const checkpoint=context.suspend(boundary/p.rate);
+        const checkpoint=context.suspend((boundary+lead)/p.rate);
         if(!rendered)rendered=context.startRendering();
         else await context.resume();
         await Promise.race([checkpoint,rendered.then(()=>{throw Error('离线渲染提前结束');})]);
@@ -173,7 +190,7 @@ const Bounce=(()=>{
       const buffer=await rendered;
       complete=true;
       AudioFile.cancelled(signal);report(1);
-      return {buffer,silent};
+      return {buffer:windowPCM(buffer,lead),silent};
     }finally{
       if(rendered && !complete && context.state==='suspended'){
         engine.limiter.disconnect();

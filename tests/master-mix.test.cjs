@@ -27,3 +27,29 @@ test('Master bus · inherited levels, old dry curves and invalid filter settings
   assert.equal(bad.width,1.5);assert.equal(bad.cut,0);assert.equal(bad.attack,.002);
   assert.equal(bad.release,.16);assert.equal(bad.click,-60);assert.equal(bad.trim,12);assert.ok(!('gain' in bad));
 });
+
+test('Master bus · cancelled gesture, suspend race and player ownership of an existing graph',async()=>{
+  const timers=new Map(),calls=[];
+  let id=0,finish;
+  const Sampler=vm.runInNewContext(fs.readFileSync(require.resolve('../js/audio'),'utf8')+'\nSampler',{
+    setTimeout:fn=>{timers.set(++id,fn);return id;},clearTimeout:i=>timers.delete(i)
+  });
+  const engine=new Sampler(()=>assert.fail('the graph must be reused'));
+  const ctx=engine.ctx={state:'suspended',
+    resume(){calls.push('wake');this.state='running';return Promise.resolve();},
+    suspend(){calls.push('idle');return new Promise(resolve=>{finish=resolve;});}
+  };
+  engine.primeDormant=true;
+  engine.prime();engine.prime();
+  assert.equal(timers.size,1);
+  const expire=timers.get(id);timers.delete(id);expire();
+  assert.equal(ctx.state,'running');
+  // The user hits a key before the suspended state is observable.
+  assert.equal(engine.start(),ctx);finish();
+  assert.deepEqual(calls,['wake','idle','wake']);
+  engine.prime();assert.equal(timers.size,0);
+  engine.primeDormant=true;ctx.state='suspended';
+  engine.prime();assert.equal(timers.size,1);
+  engine.start();assert.equal(timers.size,0);
+  assert.deepEqual(calls,['wake','idle','wake','wake']);
+});

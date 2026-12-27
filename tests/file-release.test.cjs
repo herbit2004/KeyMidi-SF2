@@ -1,9 +1,8 @@
 'use strict';
 // Only synthetic SMF declarations and a mocked audio clock. No MIDI or audio output.
 const test=require('node:test'),assert=require('node:assert/strict');
-const {P,M,prepare,root,sf}=require('./playback-harness.cjs');
+const {P,M,prepare,checkBounce,sf}=require('./playback-harness.cjs');
 const {smf}=require('./smf-wire.cjs');
-const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const packet=(tick,...body)=>[tick,240,body.length+1,...body,247];
 const gm=(tick,volume,id=127)=>packet(tick,127,id,4,1,volume&127,volume>>7);
 const gs=(tick,value)=>packet(tick,65,16,66,18,64,0,4,value,(-68-value)&127);
@@ -19,16 +18,8 @@ function live(p,end=.7){
   return h;
 }
 async function bounce(p,scope='all'){
-  const h=prepare(p,{offline:true,log:true}),{ctx,audio,session}=h;
-  const B=vm.runInNewContext(fs.readFileSync(path.join(root,'js/bounce.js'),'utf8')+'\nBounce',{
-    Project:P,OfflineAudioContext:class {constructor(){return ctx;}},
-    Sampler:class {constructor(){return audio;}},
-    AudioFile:{cancelled(){},async pause(){}},performance
-  });
-  ctx.startRendering=async()=>({});
-  const plan=B.plan(session,{fx:false,tail:2,scope});
-  const out=await B.render(plan,plan.jobs[0],()=>{});
-  assert.equal(out.silent,0);
+  const h=prepare(p,{offline:true,log:true});
+  await checkBounce(h,{tail:2,scope});
   return h;
 }
 function gains(h){
