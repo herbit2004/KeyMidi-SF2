@@ -529,7 +529,7 @@ const Arrangement=(()=>{
       const u=p.u||null;
       canvas.style.cursor=s.recording?'default':p.py<bar||p.header?'pointer':p.edge?'ew-resize':u?'grab':'crosshair';
       if(hover!==u){hover=u;schedule();}
-      if(p.header)label(p.header.folder.name+' · '+I18n.t(p.header.folded?'展开轨道组':'折叠轨道组'));
+      if(p.header)label(displayFolderName(p.header.folder)+' · '+I18n.t(p.header.folded?'展开轨道组':'折叠轨道组'));
       else if(u)label(u.conflict?I18n.t('标记重叠 · 请右键调整片段标记'):p.edge?I18n.t(u.linked?'向内裁剪会解除此片段的关联':'向内拖动裁剪 · 可撤销'):
         displayMarker(u.name)+'　·　'+I18n.t(u.linked?'移动保留关联，裁剪后独立':'拖动移动，Alt 拖动复制，双击编辑'));
       else tools();

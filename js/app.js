@@ -32,6 +32,7 @@ function displayPreset(font,patch){
 const displayTone=(patch,t=s.current)=>displayPreset(fontFor(patch,t),monitorPatch(patch,t));
 const displayTitle=()=>s.p.title==='未命名工程'||Catalog.hasOriginalTitle()?I18n.t(s.p.title):s.p.title;
 const displayTrackName=t=>!t.name?displayTone(t.patch,t):Catalog.ownsLabel('tracks',t.name)?I18n.t(t.name):t.name;
+const displayFolderName=g=>Catalog.ownsLabel('folders',g.name)?I18n.t(g.name):g.name;
 const displayMarker=name=>Catalog.ownsLabel('markers',name)?I18n.t(name):name;
 const needsBank=t=>t.fontId && !audio.banks.has(t.fontId);
 let drawPending=false, pending=new Set(), toastTimer, draftTimer;

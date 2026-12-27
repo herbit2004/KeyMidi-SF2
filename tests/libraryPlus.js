@@ -6,9 +6,9 @@ window.addEventListener('load',()=>{
 window.workflow=async report=>{
   const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   const assert=(ok,message)=>{if(!ok)throw Error(message);};
-  const ids='ferry rhythm james st-louis basin georgia aint dorma clair swan bells habanera-jazz habanera'.split(' ');
+  const cases=await (await fetch('tests/catalog-cases.json')).json(),ids=Object.keys(cases);
   const list=await Songbook.list();
-  assert(!list.errors.length && ids.every(id=>list.rows.some(r=>r.id===id)),'内置目录不完整');
+  assert(!list.errors.length && ids.length===list.rows.length && ids.every(id=>list.rows.some(r=>r.id===id)),'内置目录不完整');
   assert(audio.builtin && audio.builtin.major===2 && audio.builtin.index.size===136,'内置 TimGM6mb 未就绪');
   assert(typeof testDBName==='string' && testDBName.startsWith('keymidi-qa-') && testDB,'隔离的浏览器测试库不可用');
   // The workflow fixture disables application storage. Use only its random,
@@ -59,8 +59,16 @@ window.workflow=async report=>{
     for(const id of ids){
       const row=list.rows.find(x=>x.id===id),data=await Songbook.copy(row);
       const p=data.project,source=json(p),info=Songbook.details(p);
-      loadProject(p,data.fx);await frame();
-      assert(s.p===p && s.owners.size===info.notes && $('tracks').children.length===p.tracks.length,id+' · 音轨或音符未载入');
+      assert(json([p.tracks.length,info.notes,info.events,p.ppq])===json(cases[id]),id+' · 工程数据与基准不一致');
+      assert(await Catalog.load(id),id+' · 载入曲库工程');await frame();
+      assert(json(s.p)===source && s.owners.size===info.notes && $('tracks').children.length===s.trackView.rows.length && $('tracks').querySelectorAll('.track[data-index]').length===p.tracks.length,id+' · 音轨或音符未载入');
+      if(I18n.lang==='en'){
+        const captions=[displayTitle(),...s.p.tracks.map(displayTrackName),...(s.p.folders||[]).map(displayFolderName),
+          ...s.p.sections.map(m=>displayMarker(m.name)),...s.p.markers.map(m=>displayMarker(m.text)),
+          ...document.querySelectorAll('#tracks .trackName,#tracks .folderTrack span')].map(el=>el.textContent??el);
+        const missing=captions.filter(name=>/[\u3400-\u9fff]/.test(name));
+        assert(!missing.length,id+' · 未翻译的原版标签 '+missing.slice(0,6).join(','));
+      }
       const before=s.snapshot().data;
       const reference=Project.json(s.p,s.p.font,data.fx,0);
       const first=await db.save(null,ProjectVault.describe(s.p,reference),reference,'原始版本');
@@ -86,8 +94,8 @@ window.workflow=async report=>{
       if((ids.indexOf(id)+1)%4===0)report('已校验 '+(ids.indexOf(id)+1)+' 个工程 · 双版本回读、撤销重做及非静音 SF2 抽检');
     }
     assert((await db.list('works')).length===ids.length,'存在版本串写');
-    assert(tracks===86 && count===36856 && patches.size>=4,'内置素材覆盖不完整');
-    report('13 个工程 · '+tracks+' 轨 · '+count+' 个音符 · 26 个隔离快照逐个回读');
+    assert(tracks===164 && count===58560 && patches.size>=4,'内置素材覆盖不完整');
+    report(ids.length+' 个工程 · '+tracks+' 轨 · '+count+' 个音符 · '+(ids.length*2)+' 个隔离快照逐个回读');
     report('每曲抽检 1 个实际音符 · '+patches.size+' 个内置音色 · '+frames+' 帧双声道 44.1 kHz · 无输出文件');
   }finally{
     if(s.running)s.stop();s.allOff();

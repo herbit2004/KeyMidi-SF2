@@ -142,3 +142,34 @@ test('Readable staff only absorbs tiny performance gaps, never changes source no
   b.notation={type:'eighth'};assert.ok(gap());
   delete b.notation;a.endTime=2.4;assert.ok(gap());
 });
+
+test('MusicXML · measured grace time is independent of the following beat and other staves',()=>{
+  const p=P.create(),t=p.tracks[0];
+  t.notes=[note(61,0,1),note(65,1,.073958333333,45,{grace:true}),
+    note(66,1.08125,.03125,55,{grace:true}),note(68,1.125,.75,72)];
+  const xml=M.write(p);
+  assert.match(xml,/<grace make-time="745.5"\/>/);
+  const q=M.read(xml).project;
+  sameNotes(t,q.tracks[0]);assert.equal(q.tracks[0].notes.filter(n=>n.notation.grace).length,2);
+  sameNotes(t,M.read(M.write(q)).project.tracks[0]);
+});
+test('MusicXML · a grace chord takes time once, and a separate ornament borrows from the next principal',()=>{
+  const key=(step,attr='')=>'<note>'+attr+'<pitch><step>'+step+'</step><octave>4</octave></pitch>'+
+    (attr.includes('grace')?'':'<duration>100</duration>')+'<voice>1</voice></note>';
+  const xml='<score-partwise><part id="P"><measure><attributes><divisions>100</divisions></attributes>'+
+    key('C')+key('F','<grace steal-time-previous="10"/>')+key('A','<grace/><chord/>')+
+    key('G','<grace steal-time-following="20"/>')+key('B')+key('D')+'</measure></part></score-partwise>';
+  const q=M.read(xml).project;
+  const times=q.tracks[0].notes.map(n=>[n.midiNote,Math.round(n.startTime*100),Math.round(n.endTime*100)]);
+  assert.deepEqual(times,[[60,0,90],[65,90,100],[69,90,100],[67,100,120],[71,120,200],[62,200,300]]);
+  assert.throws(()=>M.read(xml.replace('previous="10"','previous="invalid"')));
+});
+test('MusicXML · attack and release adjust tied playback without moving the next written beat',()=>{
+  const p='<pitch><step>D</step><octave>5</octave></pitch><duration>100</duration>';
+  const xml='<score-partwise><part id="P"><measure><attributes><divisions>100</divisions></attributes>'+
+    '<note attack="8">'+p+'<tie type="start"/></note><note release="-16">'+p+
+    '<tie type="stop"/></note><note>'+p+'</note></measure></part></score-partwise>';
+  const [a,b]=M.read(xml).project.tracks[0].notes;
+  near(a.startTime,.08);near(a.endTime,1.84);near(b.startTime,2);
+  assert.throws(()=>M.read(xml.replace('release="-16"','release="-222"')));
+});

@@ -46,6 +46,14 @@
 - **Clair de lune / 月光** 取自 Claude Debussy 的《Suite bergamasque》第三曲。依据[巴黎 E. Fromont 1905 年印本](https://imslp.org/wiki/Suite_Bergamasque_%28Debussy%2C_Claude%29#IMSLP83536)，版号 E. 1404 F.，IMSLP #83536，印刷页 14–19。核对的整册 PDF 的 SHA-256 为 `bcb0ddcc2cbe8083ba002c221af8d19ef38b80008db54d453e49b5cbd44e838c`。另对照[纽约 G. Schirmer 约 1920 年版](https://imslp.org/wiki/Suite_Bergamasque_%28Debussy%2C_Claude%29#IMSLP962690)，版号 45008，IMSLP #962690，印刷页 16–21。第 36 小节转调前，初版高音处的还原号不清，采用[Schirmer 第 18 页](https://s9.imslp.org/files/imglnks/usimg/a/ac/IMSLP962690-PMLP2397-debussy_suite_bergamasque_schirmer.pdf#page=18)明示的 B♮。第 14 小节的低音延至整小节，第 21、23 小节内声的附点时值按 Schirmer 版。第 55 小节最高音两版均在第三条上加线上，记作 E♭6。保留 72 小节、9/8 拍、降 D 大调与中段转调。双手使用同一架三角钢琴，按乐句设计速度、触键、和弦滚奏、延音与柔音踏板。[工程](songs/clair.json) · [转录和演奏处理](js/clair.js)
 - **Nessun dorma / 今夜无人入睡** 取自 Giacomo Puccini 的《Turandot》第三幕。依据[米兰 G. Ricordi 1926 年钢琴声乐谱](https://imslp.org/wiki/Turandot_%28Puccini%2C_Giacomo%29#IMSLP869125)，Guido Zuccoli 缩编，版号 119772，IMSLP #869125，印刷页 291–295。第 296 页进入下一场，未采用。六页 PDF 的 SHA-256 为 `36405eebbb6164a7e165534e981546a8a886e94b58e74850a3c5a40b0b59c80c`。按单把古典吉他的音域重新分配歌唱声部、远处的合唱与器乐答句，第六弦降至 D。保留三个 2/4 短小节，轮指、低音和内声采用本次编配，第 31 小节保留男高音最后的 A4，第 34 小节按第 295 页末行还原八度震音的上方低音线。为独奏另写第 35 小节，以低 D 弦起奏 D 大三和弦，旋律再落 A4。[工程](songs/dorma.json) · [指法和编配](js/dorma.js)
 
+## 管弦乐工程
+
+以下均依历史原刻谱录入和缩编。工程里的速度、配器、力度与表情由本项目编写。曲库不分发扫描件、外部 MIDI 或演奏录音。
+
+- **Amy Beach · Gaelic Symphony, Op. 32**　[1897 年 Arthur P. Schmidt 总谱 S.436](https://imslp.org/wiki/Symphony_in_E_minor%2C_Op.32_%27Gaelic%27_%28Beach%2C_Amy_Marcy%29#IMSLP27125)。[完整第二乐章与演奏说明](docs/gaelic.md)。
+- **Richard Strauss · Don Juan, Op. 20**　[1890 年 Jos. Aibl 总谱 R.2641](https://imslp.org/wiki/Don_Juan%2C_Op.20_%28Strauss%2C_Richard%29#IMSLP18774)。[开场和圆号两个选段](docs/don-juan.md)。
+- **Gustav Mahler · Symphony No. 8**　[1911 年 Universal Edition 总谱 U.E.2772 / 3000](https://imslp.org/wiki/Symphony_No.8_%28Mahler%2C_Gustav%29#IMSLP17066)。[第一部开篇与第二部结尾](docs/mahler.md)。
+
 ## 实现参考
 
 - [旧 KEYS-MIDI 项目](https://github.com/herbit2004/KEYS-MIDI/tree/52fbdb881eb20a3fc0fca92042761addb70bd43b) 只用于核对键位、交互和工程数据。新实现没有引用其站点资源或依赖旧目录。

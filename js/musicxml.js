@@ -181,6 +181,98 @@ const MusicXML = (() => {
     st.t.events.push({type:'cc',beat,number:0,value:bank>>7},{type:'cc',beat,number:32,value:bank&127},
       {type:'program',beat,value:pg});
   }
+  // Note and grace timing is expressed in divisions, not seconds. Resolve it
+  // only after joining ties. The written cursors and other voices stay put.
+  function noteTiming(st,el,n,grace,chord,tie){
+    const divisions=(attr,key)=>{
+      const v=Number(attr[key]??0)/st.div;
+      if(!Number.isFinite(v)||Math.abs(v)>1e7)invalid();
+      return v;
+    };
+    const percent=key=>{
+      const v=Number(grace.attr[key]??0);
+      if(!Number.isFinite(v)||v<0)invalid();
+      return Math.min(v,100)/100;
+    };
+    if(grace){
+      const extra=divisions(grace.attr,'make-time');
+      if(extra<0)invalid();
+      st.graces.set(n,{extra,chord,prev:percent('steal-time-previous'),next:percent('steal-time-following')});
+    }
+    if(el.attr.attack!=null||el.attr.release!=null){
+      const delta=st.offsets.get(n)||{attack:0,release:0};
+      if(!tie.has('stop')&&!tie.has('continue')&&el.attr.attack!=null)
+        delta.attack=divisions(el.attr,'attack');
+      if(!tie.has('start')&&!tie.has('continue')&&el.attr.release!=null)
+        delta.release=divisions(el.attr,'release');
+      st.offsets.set(n,delta);
+    }
+  }
+  function performGrace(st){
+    if(!st.graces.size)return;
+    const lanes=new Map();
+    // Treat a chord of grace notes as one gesture. Separate consecutive
+    // ornaments in the same voice so that they don't become a chord.
+    for(const n of st.t.notes){
+      const id=n.notation.voice+'|'+n.notation.staff;
+      if(!lanes.has(id))lanes.set(id,[]);
+      lanes.get(id).push(n);
+    }
+    for(const notes of lanes.values()){
+      notes.sort((a,b)=>a.startTime-b.startTime);
+      let previous;
+      for(let i=0;i<notes.length;){
+        const n=notes[i],anchor=n.startTime;
+        if(!st.graces.has(n)){previous=n;i++;continue;}
+        const groups=[];
+        while(i<notes.length && notes[i].startTime===anchor && st.graces.has(notes[i])){
+          const note=notes[i++],hint=st.graces.get(note);
+          if(!hint.chord||!groups.length)groups.push({...hint,notes:[]});
+          groups.at(-1).notes.push(note);
+        }
+        const next=notes[i],following=next&&!st.graces.has(next)&&Math.abs(next.startTime-anchor)<eps;
+        const before=previous?Math.max(0,Math.min(anchor,previous.endTime)-previous.startTime):0;
+        const after=following?next.endTime-anchor:0;
+        let left=0,right=0;
+        for(const g of groups){
+          const a=g.prev*before,b=g.next*after;
+          g.length=g.extra||a+b||.125;
+          // Grace notes with a gap already written after them live inside
+          // that gap. No extra shift of later measures is needed.
+          if(!g.extra&&a+b){left+=a;right+=b;}
+          else if(following&&!g.extra&&anchor>0)left+=g.length;
+          else right+=g.length;
+        }
+        const written=left+right;
+        left=Math.min(left,anchor,previous?Math.max(0,anchor-previous.startTime-1e-5):anchor);
+        right=Math.min(right,following?Math.max(0,after-1e-5):Infinity);
+        if(left+right<=eps)right=following?after/3:written;
+        const scale=(left+right)/written;
+        let at=anchor-left;
+        if(previous&&left>0&&previous.endTime>at)previous.endTime=at;
+        for(const g of groups){
+          const end=at+g.length*scale;
+          for(const note of g.notes){note.startTime=at;note.endTime=end;}
+          at=end;
+        }
+        if(following&&right>0){
+          for(let j=i;j<notes.length&&notes[j].startTime===anchor&&!st.graces.has(notes[j]);j++){
+            const m=notes[j];
+            m.startTime=Math.min(at,m.endTime-1e-6);
+          }
+        }
+      }
+    }
+  }
+  function performTiming(st){
+    performGrace(st);
+    for(const [n,{attack,release}] of st.offsets){
+      const start=Math.max(0,n.startTime+attack),end=n.endTime+release;
+      if(end<=start||end>1e7)invalid();
+      n.startTime=start;n.endTime=end;
+    }
+    st.t.notes.sort((a,b)=>a.startTime-b.startTime||a.midiNote-b.midiNote);
+  }
   function read(xml,title=''){
     const root=parseXml(xml),timewise=root.tag==='score-timewise';
     if(!timewise && root.tag!=='score-partwise')fail('需要分谱或分小节格式的乐谱','Expected a partwise or timewise score');
@@ -206,7 +298,7 @@ const MusicXML = (() => {
       const first=instruments.values().next().value||program(null);
       const t=P.track(first.patch,p.tracks.length,{name:value(desc,'part-name').slice(0,64),channel:first.channel});
       p.tracks.push(t);
-      states.push({t,bars,instruments,patch:t.patch,velocity:90,div:1,shift:0,ties:new Map(),programs:new Map()});
+      states.push({t,bars,instruments,patch:t.patch,velocity:90,div:1,shift:0,ties:new Map(),programs:new Map(),graces:new Map(),offsets:new Map()});
       count=Math.max(count,bars.length);
     }
     if(!count)invalid();
@@ -288,7 +380,7 @@ const MusicXML = (() => {
           }else if(tag==='barline'){
             if(one(el,'repeat'))warn('反复段按谱面顺序读取','Repeats read once, in written order');
           }else if(tag==='note'){
-            const grace=!!one(el,'grace'),chord=!!one(el,'chord');
+            const grace=one(el,'grace'),chord=!!one(el,'chord');
             const d=grace?0:num(el,'duration')/st.div;
             if(!grace&&!(d>0))invalid();
             const offset=chord?last:cursor;
@@ -342,6 +434,7 @@ const MusicXML = (() => {
               n={startTime:begin,endTime:end,midiNote,velocity:el.attr.dynamics==null?st.velocity:vel(el.attr.dynamics),notation:q};
               t.notes.push(n);
             }
+            noteTiming(st,el,n,grace,chord,tie);
             if(el.attr['end-dynamics']!=null)n.release=vel(el.attr['end-dynamics']);
             if(tie.has('start')||tie.has('continue'))st.ties.set(key,n);
             else st.ties.delete(key);
@@ -361,7 +454,7 @@ const MusicXML = (() => {
     for(const [beat,m] of meters)if(beat>0)p.meters.push({beat,...m});else Object.assign(p,m);
     for(const [beat,bpm] of tempos)if(beat>0)p.tempos.push({beat,bpm});else p.bpm=bpm;
     for(const [beat,key] of keys)E.setKey(p,key,beat);
-    for(const t of p.tracks)t.notes.sort((a,b)=>a.startTime-b.startTime||a.midiNote-b.midiNote);
+    for(const st of states)performTiming(st);
     for(const st of states){
       let last=st.t.patch;
       for(const [at,patch] of [...st.programs].sort((a,b)=>a[0]-b[0])){
@@ -418,7 +511,7 @@ const MusicXML = (() => {
     const n=entry?.n,q=n?.notation||{},part=ctx.id(n),drums=ctx.drums;
     const gate=ctx.tick(item.beat+item.duration)-ctx.tick(item.beat);
     let xml=n?'<note dynamics="'+percent(n.velocity)+'"'+(n.release!=null?' end-dynamics="'+percent(n.release)+'"':'')+'>':'<note>';
-    if(item.grace)xml+='<grace/>';
+    if(item.grace)xml+='<grace make-time="'+decimal(ctx.tick(E.keyUp(n)-n.startTime))+'"/>';
     if(chord)xml+='<chord/>';
     if(n){
       const pos=entry.pos;

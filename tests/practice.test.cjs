@@ -76,8 +76,8 @@ test('Reference-only transport supports playback, mute, seek, A–B loop, pause,
     assert.equal(s.running,false);assert.equal(player.sources.size,0);
   }finally{s.stop();}
 });
-test('All 13 bundled projects expose playable groups. Named hands take precedence over split pitch.',()=>{
-  const rows=require('../songs/index.json');assert.equal(rows.length,13);
+test('All bundled projects expose playable groups. Named hands take precedence over split pitch.',()=>{
+  const rows=require('../songs/index.json');assert.equal(rows.length,Object.keys(require('./catalog-cases.json')).length);
   for(const row of rows){
     const p=Project.parse(require('../songs/'+row.file)),range={start:0,end:1e7},original=JSON.stringify(p);
     const tracks=p.tracks.map((t,i)=>i);

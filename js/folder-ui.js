@@ -93,7 +93,7 @@ const FolderUI=(()=>{
       '<select id="folderDestination" aria-label="轨道组"></select><div class="buttons">'+
       '<button type="button" id="folderCancel">取消</button><button class="primary" id="folderJoin">应用</button></div></form>');
     const select=$('folderDestination');
-    folders.forEach((g,i)=>{const item=new Option(g.name,String(i));item.translate=false;select.add(item);});
+    folders.forEach((g,i)=>{const item=new Option(displayFolderName(g),String(i));item.translate=false;select.add(item);});
     $('folderCancel').onclick=()=>dialog.close();
     $('folderMove').onsubmit=e=>{
       e.preventDefault();
@@ -115,7 +115,7 @@ const FolderUI=(()=>{
       '<div class="buttons"><button type="button" id="folderCancel">取消</button>'+
       '<button class="primary" id="folderApply">应用</button></div></form>');
     const form=$('folderEditor'),name=$('folderName'),level=$('folderLevel'),list=$('folderMembers');
-    const groups=new Map(s.p.folders?.map(f=>[f.id,f.name]));
+    const groups=new Map(s.p.folders?.map(f=>[f.id,displayFolderName(f)]));
     name.value=g?.name??text('轨道组')+' '+(groups.size+1);
     level.value=Math.round(100*(g?.level??1));
     const fields=tracks.map((t,i)=>{
@@ -167,13 +167,13 @@ const FolderUI=(()=>{
     el.classList.toggle('current',folded && tracks.includes(s.current));
     el.style.setProperty('--track',color(row));
     el.innerHTML='<button class="folderToggle" aria-expanded="'+(!folded)+'">'+icon(folded?'right':'down')+icon('folder')+
-      '<span translate="no">'+esc(g.name)+'</span><small>'+tracks.length+'</small></button>'+
+      '<span translate="no">'+esc(displayFolderName(g))+'</span><small>'+tracks.length+'</small></button>'+
       '<button class="more folderMore" title="轨道组选项">'+icon('more')+'</button>'+
       '<div class="folderTools"><button class="folderMute" title="组静音">M</button><button class="folderSolo" title="组独奏">S</button>'+
       '<button class="folderEye" title="'+(all?'隐藏整组':'显示整组')+'">'+icon(some?'eye':'hide')+'</button>'+
       '<button class="folderGain" title="组音量">'+Math.round(g.level*100)+'%</button></div>';
     const button=selector=>el.querySelector(selector),arrow=button('.folderToggle');
-    arrow.title=title(row)+' · '+g.name;arrow.setAttribute('aria-label',arrow.title);
+    arrow.title=title(row)+' · '+displayFolderName(g);arrow.setAttribute('aria-label',arrow.title);
     arrow.onclick=e=>fold(row,e.detail?'':'.folderToggle');
     arrow.onkeydown=e=>{
       if((e.code==='ArrowRight'&&folded)||(e.code==='ArrowLeft'&&!folded)){e.preventDefault();fold(row,'.folderToggle');}
@@ -247,9 +247,9 @@ const FolderUI=(()=>{
     el.classList.toggle('silent',!tracks.some(t=>s.audible(t)));
     el.classList.toggle('selected',row.folded && tracks.includes(s.current));
     const b=el.querySelector('.mixName'),input=el.querySelector('input');
-    b.querySelector('span').textContent=g.name;
-    b.title=title(row)+' · '+g.name;b.setAttribute('aria-expanded',!row.folded);
-    input.setAttribute('aria-label',g.name+' '+text('组音量'));
+    b.querySelector('span').textContent=displayFolderName(g);
+    b.title=title(row)+' · '+displayFolderName(g);b.setAttribute('aria-expanded',!row.folded);
+    input.setAttribute('aria-label',displayFolderName(g)+' '+text('组音量'));
     meter(input,g);
     active(el.querySelector('.mixMute'),g.mute);active(el.querySelector('.mixSolo'),g.solo);
     for(const control of el.querySelectorAll('input,button'))control.disabled=s.recording;

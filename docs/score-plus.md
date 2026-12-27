@@ -17,7 +17,7 @@
 「打开文件」和拖放接受 `.musicxml`、`.xml`、`.mxl`。工程菜单、保存菜单或五线谱更多菜单可导出全部、可见或当前轨。导出的 MusicXML 4.0 分谱文件可选普通 XML 或 ZIP 容器。
 
 - 支持分谱及按小节排列的文件。处理升降号、调号、拍号与速度变化，复音、声部、休止、弱起、延音线、附点和连音。音量从音符力度或谱面力度方向读取。移调乐器导入后转换成实际音高。保留常用和弦标记、鼓件、MIDI 音色、通道和音色切换。
-- 工程 JSON 保留原始编辑数据。MusicXML 用于乐谱交换，省略静音音符、踏板尾音、采样、混音以及其他自动化；谱面奏法标记只改变记谱。每轨可显示至多两行，采用初始谱号。反复段按书写顺序读取一次。倚音在卷帘内以短音近似。微分音就近取半音。排版、歌词、复杂装饰、任意非标准调号和演奏控制不保证往返一致。
+- 工程 JSON 保留原始编辑数据。MusicXML 用于乐谱交换，省略静音音符、踏板尾音、采样、混音以及其他自动化；谱面奏法标记只改变记谱。每轨可显示至多两行，采用初始谱号。反复段按书写顺序读取一次。[倚音](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/grace/)按 make-time 记录演奏长度。导入支持从前后音借时和连线两端的 attack、release。缺少时值时在该声部内估算短音，其他声部不跟着挪动。微分音就近取半音。排版、歌词、复杂装饰、任意非标准调号和演奏控制不保证往返一致。
 - 整个解析过程在本机进行，不加载 XML 指向的 DTD、外部实体和附件。XML 文件和压缩谱主文件限制为 32 MiB。压缩包支持存储与 Deflate 方式。浏览器缺少原生 Deflate 解码时，可以打开解压出的 XML。
 
 ## English
@@ -28,7 +28,7 @@ With the score focused, arrow keys move notes, Shift plus Up or Down moves an oc
 
 Open or drop a MusicXML file. Export all tracks, visible tracks or only the current track from Project, Save or the score menu. Import accepts partwise and timewise scores. Export writes MusicXML 4.0 partwise in XML or MXL. The editor uses concert pitch. It keeps performed timings when the displayed glyph approximates a free duration. Each track shows up to two staves and uses the initial clefs. The page warns when more than 1,200 notes would be shown.
 
-Keep the project JSON for lossless editing. Score interchange omits muted notes, pedal tails, sound samples, mix settings and general automation. Articulation symbols are visual. Repeats are read once, grace notes receive a short playback duration and microtones are rounded. Layout, lyrics and advanced notation may change. Files are parsed locally, with a 32 MiB size limit. Compressed MXL imports require native Deflate support.
+Keep the project JSON for lossless editing. Score interchange omits muted notes, pedal tails, sound samples, mix settings and general automation. Articulation symbols are visual. Repeats are read once, grace notes use the specified playback duration or borrow time within the voice and microtones are rounded. Layout, lyrics and advanced notation may change. Files are parsed locally, with a 32 MiB size limit. Compressed MXL imports require native Deflate support.
 
 ## 格式参考 · Format references
 

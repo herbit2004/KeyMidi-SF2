@@ -225,5 +225,100 @@
       {"id":"habanera-tutti","title":"全奏复唱","beat":206,"patch":"0:73","channel":2,"lane":"velocity"},
       {"id":"habanera-cadenza","title":"最后的警告","beat":224,"patch":"0:40","channel":1,"lane":"tempo"}
     ]
+  },
+  {
+    "id": "gaelic",
+    "file": "gaelic.json",
+    "title": "Gaelic Symphony · II. Alla Siciliana",
+    "credit": "Amy Beach · Op. 32",
+    "style": "盖尔交响曲 · 第二乐章全曲",
+    "tags": "艾米·比奇 艾米·毕奇 盖尔交响曲 e 小调 西西里舞曲 第二乐章 美国 古典 管弦乐 圆号 双簧管 英国管 单簧管 短笛 弦乐 拨弦 12/8 2/4 Amy Beach Symphony in E minor Op. 32 Gaelic Alla Siciliana Allegro vivace classical orchestra horn oboe English horn clarinets pizzicato",
+    "accent": "#f1b568",
+    "cue": 0,
+    "spots": [
+      {"id":"gaelic-horn","title":"圆号引子","beat":0,"patch":"0:60","channel":0,"lane":"expression"},
+      {"id":"gaelic-oboe","title":"双簧管主题","beat":24,"patch":"0:68","channel":1,"lane":"expression"},
+      {"id":"gaelic-vivace","title":"颤音转快板","beat":108.5,"patch":"0:48","channel":10,"lane":"tempo"},
+      {"id":"gaelic-piccolo","title":"短笛与小提琴","beat":156.5,"patch":"0:72","channel":6,"lane":"velocity"},
+      {"id":"gaelic-cor-anglais","title":"英国管独奏","beat":327.5,"patch":"0:69","channel":5,"lane":"expression"},
+      {"id":"gaelic-animato","title":"渐快与延长休止","beat":416.5,"patch":"0:48","channel":10,"lane":"tempo"},
+      {"id":"gaelic-return","title":"原速与弱音弦乐","beat":440.5,"patch":"0:60","channel":0,"lane":"tempo"},
+      {"id":"gaelic-dialogue","title":"双簧管与英国管","beat":500.5,"patch":"0:68","channel":1,"lane":"expression"},
+      {"id":"gaelic-clarinets","title":"双单簧管与拨弦","beat":562,"patch":"0:71","channel":2,"lane":"expression"},
+      {"id":"gaelic-coda","title":"轻快尾声","beat":602.5,"patch":"0:48","channel":10,"lane":"velocity"}
+    ]
+  },
+  {
+    "id": "don-juan",
+    "file": "don-juan.json",
+    "title": "唐璜 · 开场与第一主题",
+    "credit": "理查·施特劳斯 · Op. 20",
+    "style": "交响诗 · 开场选段",
+    "tags": "Don Juan 唐璜 理查 施特劳斯 Richard Strauss 开场 第一主题 1888 1890 管弦乐 古典 浪漫主义 交响诗 小提琴 弦乐 圆号 铜管 长笛 竖琴 钟琴 定音鼓",
+    "accent": "#f0a875",
+    "cue": 0,
+    "spots": [
+      {"id":"don-juan-octaves","title":"第一主题 · 小提琴八度","beat":32,"patch":"0:48","channel":0,"lane":"expression"},
+      {"id":"don-juan-brass","title":"铜管接句","beat":64,"patch":"0:60","channel":10,"lane":"expression"},
+      {"id":"don-juan-a","title":"A · 钟琴与全奏","beat":88,"patch":"0:9","channel":15,"lane":"velocity"},
+      {"id":"don-juan-b","title":"B · 低弦接力","beat":155,"patch":"0:42","channel":3,"lane":"velocity"},
+      {"id":"don-juan-echo","title":"骤弱 · pp subito","beat":170,"patch":"0:48","channel":0,"lane":"expression"}
+    ]
+  },
+  {
+    "id": "don-juan-horns",
+    "file": "don-juan-horns.json",
+    "title": "唐璜 · 圆号主题",
+    "credit": "理查·施特劳斯 · Op. 20",
+    "style": "交响诗 · 圆号主题",
+    "tags": "Don Juan 唐璜 理查 施特劳斯 Richard Strauss 1888 1890 管弦乐 浪漫主义 交响诗 圆号 英雄主题 铜管 震音 双簧管 大管 低音提琴 定音鼓 圆号合奏 horns bassoons oboe",
+    "accent": "#f6cb65",
+    "cue": 0,
+    "spots": [
+      {"id":"don-juan-call","title":"四支圆号","beat":22,"patch":"0:60","channel":10,"lane":"expression"},
+      {"id":"don-juan-oboe","title":"双簧管 · Agitato","beat":71,"patch":"0:68","channel":6,"lane":"expression"},
+      {"id":"don-juan-o","title":"O · 大管接句","beat":86,"patch":"0:70","channel":8,"lane":"expression"},
+      {"id":"don-juan-run","title":"低弦上行","beat":112,"patch":"0:42","channel":3,"lane":"velocity"},
+      {"id":"don-juan-p","title":"P · 低音主题","beat":137,"patch":"0:42","channel":3,"lane":"expression"},
+      {"id":"don-juan-ffp","title":"骤弱后渐强","beat":160,"patch":"0:57","channel":12,"lane":"expression"}
+    ]
+  },
+  {
+    "id": "mahler-viii",
+    "file": "mahler-viii.json",
+    "title": "Mahler VIII · I. Veni, creator spiritus",
+    "credit": "Gustav Mahler · 1911",
+    "style": "第八交响曲 · 创造之神，请降临",
+    "tags": "马勒 千人交响曲 第八交响曲 第一部 降临 赞美诗 双合唱 独唱 管风琴 铜管 交响乐 Symphony No. 8 Symphony of a Thousand Veni creator spiritus Imple superna gratia soloists brass double choir organ orchestra opening",
+    "accent": "#f3a17c",
+    "cue": 0,
+    "spots": [
+      {"id":"mahler-viii-organ","title":"低音与风琴","beat":0,"patch":"0:19","channel":13,"lane":"expression"},
+      {"id":"mahler-viii-veni","title":"双合唱齐入","beat":4,"patch":"0:52","channel":1,"lane":"expression"},
+      {"id":"mahler-viii-brass","title":"长号应答","beat":13,"patch":"0:57","channel":12,"lane":"velocity"},
+      {"id":"mahler-viii-men","title":"男声与弦乐","beat":76,"patch":"0:52","channel":2,"lane":"expression"},
+      {"id":"mahler-viii-mentes","title":"两团接唱","beat":116,"patch":"0:52","channel":3,"lane":"expression"},
+      {"id":"mahler-viii-soli","title":"独唱群接句","beat":168,"patch":"0:53","channel":0,"lane":"tempo"},
+      {"id":"mahler-viii-pianissimo","title":"轻声合唱","beat":248,"patch":"0:52","channel":3,"lane":"expression"}
+    ]
+  },
+  {
+    "id": "mahler-finale",
+    "file": "mahler-finale.json",
+    "title": "Mahler VIII · II. Chorus mysticus",
+    "credit": "Gustav Mahler · 1911",
+    "style": "第八交响曲 · 神秘合唱与终曲",
+    "tags": "马勒 千人交响曲 第八交响曲 第二部 终曲 神秘合唱 浮士德 一切无常者 铜管 童声 管风琴 交响乐 Symphony No. 8 Symphony of a Thousand Faust Alles Vergängliche Das Ewig-Weibliche soprano brass choir organ orchestra finale",
+    "accent": "#bcabf7",
+    "cue": 0,
+    "spots": [
+      {"id":"mahler-finale-breath","title":"如一缕气息","beat":0,"patch":"0:52","channel":1,"lane":"expression"},
+      {"id":"mahler-finale-soprano","title":"独唱浮现","beat":60,"patch":"0:53","channel":0,"lane":"expression"},
+      {"id":"mahler-finale-harp","title":"竖琴与钢片琴","beat":116,"patch":"0:46","channel":14,"lane":"velocity"},
+      {"id":"mahler-finale-organ","title":"双合唱与管风琴","beat":228,"patch":"0:19","channel":13,"lane":"expression"},
+      {"id":"mahler-finale-children","title":"永恒的女性","beat":268,"patch":"0:53","channel":0,"lane":"expression"},
+      {"id":"mahler-finale-brass","title":"远处铜管","beat":316,"patch":"0:56","channel":11,"lane":"expression"},
+      {"id":"mahler-finale-coda","title":"降 E 大调终奏","beat":444,"patch":"0:47","channel":15,"lane":"tempo"}
+    ]
   }
 ]

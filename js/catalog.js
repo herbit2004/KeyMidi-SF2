@@ -81,6 +81,7 @@ const Catalog=(()=>{
     sourceTitles.set(s.documentRef,row.title);
     labels.set(s.documentRef,{
       tracks:new Set(s.p.tracks.map(t=>t.name)),
+      folders:new Set((s.p.folders||[]).map(g=>g.name)),
       markers:new Set([...s.p.sections.map(c=>c.name),...s.p.markers.map(c=>c.text),
         ...s.p.tracks.flatMap(t=>(t.clips||[]).map(c=>c.name))])
     });
@@ -331,7 +332,7 @@ const Catalog=(()=>{
         b.dataset.beat=spot.beat;
         b.dataset.marker=marks.childElementCount;
         b.title='从 '+start+' 试听，打开副本时定位到这一段';
-        const name=track?trackName(track):'';
+        const name=track?I18n.t(trackName(track)):'';
         const lane=laneLabel[spot.lane];
         const detail=[name,lane].filter(Boolean).map(part=>'<span>'+esc(part)+'</span>').join('<em> · </em>');
         b.innerHTML='<time>'+start+'</time><strong>'+esc(spot.title)+'</strong>'+
