@@ -4041,6 +4041,10 @@ dialog.offlineDialog{width:min(484px,94vw);background:#17181d;border-color:var(-
 #ofRemaining,#ofVersion{font-size:12px;color:var(--dim)}
 #ofDeviceTitle{font-weight:500}
 #ofPending{color:var(--cyan);font-weight:500}
+#ofLatest{display:inline-flex;align-items:center;gap:5px;margin-top:6px;min-height:32px;color:var(--cyan);font-size:13px;text-decoration:none}
+#ofLatest svg{width:15px;height:15px;transition:transform .17s var(--motion)}
+#ofLatest:hover svg,#ofLatest:focus-visible svg{transform:translateX(2px)}
+@media(prefers-reduced-motion:reduce){#ofLatest svg{transition:none}}
 #offlinePanel button{height:34px;min-width:0;gap:6px;font-size:13px;padding-inline:12px}
 #offlinePanel button svg{width:16px;height:16px}
 #ofHow,#ofCheck{background:#202229;color:var(--ink)}

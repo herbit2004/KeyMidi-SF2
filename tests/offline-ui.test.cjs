@@ -64,6 +64,10 @@ test('Offline UI · connection changes, waiting versions and installation never 
   const waiting=describe({...saved,waiting:'3.1.0',installable:true},true);
   assert.equal(waiting.version,'v3.0.0');assert.equal(waiting.waiting,'v3.1.0');
   assert.equal(waiting.hint,'Update');assert.equal(waiting.check,false);
+  assert.equal(waiting.openLatest,true);
+  assert.equal(describe({...saved,waiting:'3.1.0',online:false}).openLatest,false);
+  const current=describe({...saved,version:'3.1.1',waiting:'3.1.1'},true);
+  assert.ok(current.current&&!current.openLatest&&current.hint==='Ready');
   assert.equal(waiting.install,true);assert.equal(waiting.tone,'ready');
   const unknown=describe({...saved,waiting:'<script>',version:'malformed'},true);
   assert.equal(unknown.version,'');assert.equal(unknown.waiting,'New version');

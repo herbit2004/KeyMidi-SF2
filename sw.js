@@ -2,6 +2,7 @@
 importScripts('js/offline-assets.js','js/offline-store.js');
 const store=OfflineStore(self.registration.scope);
 const index=store.byURL.get(store.root+'index.html');
+const latest=store.root+'latest.html';
 const metadata=new URL(OfflineAssets.metadata,store.root).href;
 const media=new Set(store.data);
 
@@ -20,11 +21,24 @@ function route(req){
   if(req.mode==='navigate'){
     // A deep link may include demo/lang parameters. Never store the query.
     url.search='';url.hash='';
+    if(url.href===latest)return latest;
     if(url.href===store.root || url.href===index.url)return index;
     return;
   }
   if(req.url===metadata)return metadata;
   return store.byURL.get(req.url);
+}
+
+// A separate navigation keeps the normal startup offline-first and leaves
+// every existing tab on its original build. Do not send the demo query.
+async function openLatest(){
+  const ctrl=new AbortController();
+  const timer=setTimeout(()=>ctrl.abort(),8000);
+  try{
+    const page=await fetch(latest,{signal:ctrl.signal,cache:'no-cache',redirect:'error',mode:'same-origin',credentials:'omit'});
+    if(page.ok && /^text\/html\b/i.test(page.headers.get('content-type')))return page;
+  }catch{}finally{clearTimeout(timer);}
+  return await store.match(index) || Response.error();
 }
 
 async function serve(e,req,extend){
@@ -74,6 +88,10 @@ async function serve(e,req,extend){
 self.addEventListener('fetch',event=>{
   const e=route(event.request);
   if(!e)return;
+  if(e===latest){
+    event.respondWith(openLatest());
+    return;
+  }
   if(e===metadata){
     // Already installed with this exact worker. Canonical JSON is identical
     // to the generated script and avoids a self-referential digest.

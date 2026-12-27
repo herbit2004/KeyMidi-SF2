@@ -8,6 +8,8 @@
 
 检测到新版时，先保存工程，再关闭同一工作台的所有标签页和安装窗口，重新打开即可。更新沿用浏览器的[等待与激活流程](https://web.dev/articles/service-worker-lifecycle#waiting)。工作台不会强制刷新。安装按钮取决于浏览器是否提供[安装提示](https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeinstallprompt_event)，也可以使用浏览器自身的安装或添加到主屏幕功能。
 
+还有工程正在编辑或录制时，可以在新标签页[打开最新版](https://herbit2004.github.io/KeyMidi-SF2/latest.html?demo=don-juan-call)试听《唐璜》。普通入口优先打开已安装的版本。最新版入口先联网检查页面，按本版文件摘要读取乐谱和音色，避免同名旧编配和新音色混用。自 v3.1.1 起，已激活的离线包也能在断网时接住这个入口。两个窗口共享本机草稿，建议先保存原工程，在新页只试听。
+
 安装更新时，已备齐旧版曲库、目录和 TimGM 的设备会补齐新增曲目和 KeyMidi Ensemble。部分下载的设备只更新已保存的文件和目录。地址只变更版本号且内容一致时会复用缓存。启用新版后请再次核对离线状态。
 
 公共缓存只收录当前发布清单中的静态文件。个人工程、本机版本、草稿、自定义音色和参考音频仍由编辑器管理。离线包不会备份这些内容。重要工程请另外导出，并保留原始素材。直接打开生成的单文件 HTML 也能使用内嵌的两套音色和曲库，无需注册服务工作线程。
@@ -20,6 +22,8 @@ Open the panel and check for **Ready** before going offline. The data counter co
 
 To finish an update, save your work and close every tab and installed window of the studio, then reopen it. Updates never force a reload. Browser installation prompts vary by platform. The self-contained HTML edition works from disk without registering a service worker.
 
+While recording or editing, you can [preview the latest version](https://herbit2004.github.io/KeyMidi-SF2/latest.html?demo=don-juan-call) in a new tab. The regular URL opens the installed version first. The preview checks online first and looks up scores and banks by their release hashes. Activated offline packs from v3.1.1 onward also handle this link offline. Both tabs share local draft storage. Save your work before editing another project.
+
 Updates add new scores and KeyMidi Ensemble to previously complete libraries. Partial installations refresh the catalog and files already saved. Identical files can be reused across version changes. Check readiness again after the update.
 
 Public offline files are separate from projects, draft recovery, locally stored versions, custom SoundFonts and reference audio. Export important projects and keep the original media.
@@ -28,12 +32,12 @@ Public offline files are separate from projects, draft recovery, locally stored 
 
 在项目根目录执行下列命令。版本号采用本次实际发布值。
 
-    python3 tools/version.py 3.1.0
+    python3 tools/version.py 3.1.1
     python3 tools/build.py
     python3 tools/pwa.py --check
     node --test tests/offline*.test.cjs
 
-- version.py 更新首页版本及脚本查询参数。它和 build.py 都会重建 js/offline-assets.js。其余开发过程可以单独运行 python3 tools/pwa.py。
+- version.py 更新首页版本及脚本查询参数。它和 build.py 都会重建 js/offline-assets.js，并从 index.html 同步生成 latest.html。其余开发过程可以单独运行 python3 tools/pwa.py。发布检查会逐字节比较两个入口。
 - 首页、脚本、样式、曲目、静态图标或许可文件有任何改动，都要重新生成清单并随版本一起发布。站点需要提供 sw.js、manifest.webmanifest、清单和相关文件。请保留原始字节，避免部署时自动改写 HTML 或 JS。
 - 根路径和项目子目录均可部署。使用 HTTPS 或本机回环地址。工作线程按[当前项目目录注册](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerContainer/register)，安装应用的 id、scope 和 start_url 都使用相对路径。
 - 清单依据首页引用与 songs/index.json 构建，不扫描整个仓库。每个静态资源按实际字节数和 SHA-256 校验。缓存名包含完整项目路径，键包含内容摘要。版本变化时可复用未变化的文件。旧资源仅在新版激活后清理。

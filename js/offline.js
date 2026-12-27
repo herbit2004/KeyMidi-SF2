@@ -6,11 +6,12 @@ window.Offline=(()=>{
   const bundled=!!document.getElementById('score-index.json');
   const pack=typeof OfflineAssets!=='undefined'?OfflineAssets:null;
   const root=/^https?:$/.test(location.protocol)?new URL('./',location.href):null;
+  const latest=root && location.pathname===root.pathname+'latest.html';
   let supported=false;
   try{
     supported=!!(!bundled && root && pack && window.isSecureContext && window.caches &&
       window.crypto?.subtle && navigator.serviceWorker && typeof OfflineStore==='function' &&
-      [root.pathname,root.pathname+'index.html'].includes(location.pathname));
+      (latest || [root.pathname,root.pathname+'index.html'].includes(location.pathname)));
   }catch{}
   const store=supported?OfflineStore(root):null;
   const sw=store?new URL('sw.js',root).href:'';
@@ -31,14 +32,16 @@ window.Offline=(()=>{
     listeners.add(fn);fn(state);
     // The worker can have saved foreground reads since the last inspection.
     // Recheck local keys on panel open, without fetching or racing an action.
-    if(reg?.active && !work && state.phase!=='installing'){
-      const before=state,current=()=>state===before && !work && listeners.has(fn);
-      inventory().then(info=>{
-        if(!current() || info.ready===state.ready && info.done===state.done && info.bytes===state.bytes)return;
-        publish({...info,phase:state.error?'error':info.ready?'ready':'partial'});
-      },error=>{if(current())fail(error,{ready:false,bytes:0,done:0});});
-    }
+    rescan(fn);
     return ()=>listeners.delete(fn);
+  }
+  function rescan(listener){
+    if(!reg?.active || work || state.phase==='installing')return;
+    const before=state,current=()=>state===before && !work && (!listener || listeners.has(listener));
+    inventory().then(info=>{
+      if(!current() || info.ready===state.ready && info.done===state.done && info.bytes===state.bytes)return;
+      publish({...info,phase:state.error?'error':info.ready?'ready':'partial'});
+    },error=>{if(current())fail(error,{ready:false,bytes:0,done:0});});
   }
   function fail(error,inventory={}){
     const code=['QuotaExceededError','SecurityError','NotAllowedError'].includes(error?.name)?'storage':
@@ -67,7 +70,10 @@ window.Offline=(()=>{
   async function waiting(){
     const worker=reg?.waiting;
     const value=worker?await version(worker):'';
-    if(worker===reg?.waiting && state.waiting!==value)publish({waiting:value});
+    if(worker!==reg?.waiting || state.waiting===value)return;
+    publish({waiting:value});
+    // A complete shelf can finish upgrading while latest.html is already open.
+    if(latest && value===pack.version)rescan();
   }
   function watch(){
     const worker=reg?.installing;
@@ -155,10 +161,19 @@ window.Offline=(()=>{
     if(!supported)return fetch(path,options);
     const e=store.byURL.get(new URL(path,root).href);
     if(!e || !store.data.includes(e) || options?.method && options.method!=='GET' ||
-       options?.cache==='no-store' || navigator.serviceWorker.controller?.scriptURL===sw)return fetch(path,options);
+       options?.cache==='no-store')return fetch(path,options);
     if(options?.headers){
       const headers=new Headers(options.headers);
       if(headers.has('range') || headers.has('authorization'))return fetch(path,options);
+    }
+    let fallback;
+    if(navigator.serviceWorker.controller?.scriptURL===sw){
+      if(!latest || e.path==='songs/index.json')return fetch(path,options);
+      // A previously installed worker can serve a different orchestration
+      // at the very same filename. Reuse only this release's exact bytes.
+      fallback=await store.match(e).catch(()=>null);
+      if(fallback && options?.cache!=='reload')return fallback;
+      options={...options,cache:'no-store'};
     }
     let release;
     const task=new Promise(resolve=>{release=resolve;});
@@ -166,8 +181,12 @@ window.Offline=(()=>{
     let save;
     try{
       const response=await fetch(path,options);
+      if(fallback && (response.status!==200 || /^text\/html\b/i.test(response.headers.get('content-type'))))return fallback;
       if(response.ok)save=store.save(e,response.clone()).catch(()=>{});
       return response;
+    }catch(error){
+      if(fallback && !options?.signal?.aborted)return fallback;
+      throw error;
     }finally{
       Promise.resolve(save).finally(()=>{
         release();staging.delete(task);

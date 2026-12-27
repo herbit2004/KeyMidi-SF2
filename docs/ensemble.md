@@ -1,6 +1,6 @@
 # KeyMidi SF2 v3.1 · 听清合奏的各个声部
 
-建议先听[《唐璜》四支圆号](https://herbit2004.github.io/KeyMidi-SF2/?demo=don-juan-call)。点击播放，跟着圆号听到木管接句。想分辨其中一部，可以打开「曲库」，点击乐段，再按「突出声部」。缩略图上亮起的那一行保持原音量，其他音轨平滑降低约 11 dB。再按一次，原地听全奏。
+建议先听[《唐璜》四支圆号](https://herbit2004.github.io/KeyMidi-SF2/latest.html?demo=don-juan-call)。点击播放，跟着圆号听到木管接句。想分辨其中一部，可以打开「曲库」，点击乐段，再按「突出声部」。缩略图上亮起的那一行保持原音量，其他音轨平滑降低约 11 dB。再按一次，原地听全奏。
 
 切换乐段时，突出声部会跟着选段换轨。拖动定位、回到开头、换曲或打开副本会恢复全奏。试听使用曲目自己的效果，保留你的主音量。没有专门混音的曲目使用自然场景。试听不改工程、自动化曲线、撤销记录或导出。
 
@@ -10,13 +10,13 @@
 
 | 乐段 | 可以跟着听的线条 |
 | --- | --- |
-| [施特劳斯《唐璜》第一主题](https://herbit2004.github.io/KeyMidi-SF2/?demo=don-juan-octaves) | 第一、第二小提琴以八度同行，铜管稍后接过旋律。弱奏处注意木管短句。 |
-| [《唐璜》圆号主题](https://herbit2004.github.io/KeyMidi-SF2/?demo=don-juan-call) | 两组圆号唱出主题，持续的弦乐留在后方。切到[双簧管接句](https://herbit2004.github.io/KeyMidi-SF2/?demo=don-juan-oboe)听音色交接。 |
-| [比奇《盖尔交响曲》第二乐章](https://herbit2004.github.io/KeyMidi-SF2/?demo=gaelic-return) | 弱音高弦在木管、圆号上方慢慢展开。到[两支单簧管](https://herbit2004.github.io/KeyMidi-SF2/?demo=gaelic-clarinets)，留意三次拨弦怎样逐次退后。 |
-| [马勒第八交响曲开篇](https://herbit2004.github.io/KeyMidi-SF2/?demo=mahler-viii) | 管风琴先起，合唱分句，长号从下方应答。两个合唱团唱同一个音时收一点，分开时再放出来。 |
-| [马勒第八交响曲终章](https://herbit2004.github.io/KeyMidi-SF2/?demo=mahler-finale-brass) | 圆号在台上延续，远处铜管在另一侧接入。回到[开头的极弱合唱](https://herbit2004.github.io/KeyMidi-SF2/?demo=mahler-finale-breath)听强弱对比。 |
-| [斯特拉文斯基《春之祭》引子](https://herbit2004.github.io/KeyMidi-SF2/?demo=rite-solo) | 高音大管吹出第一句，单簧管、英国管逐步加入。重新校对了装饰音和临时变音。 |
-| [《春之祭》春之预兆](https://herbit2004.github.io/KeyMidi-SF2/?demo=augurs-pulse) | 先沿弦乐打拍，再听圆号的错位重音。这段按原谱保留粗粝的和声，缩短混响，让每一弓都能分开听。 |
+| [施特劳斯《唐璜》第一主题](https://herbit2004.github.io/KeyMidi-SF2/latest.html?demo=don-juan-octaves) | 第一、第二小提琴以八度同行，铜管稍后接过旋律。弱奏处注意木管短句。 |
+| [《唐璜》圆号主题](https://herbit2004.github.io/KeyMidi-SF2/latest.html?demo=don-juan-call) | 两组圆号唱出主题，持续的弦乐留在后方。切到[双簧管接句](https://herbit2004.github.io/KeyMidi-SF2/latest.html?demo=don-juan-oboe)听音色交接。 |
+| [比奇《盖尔交响曲》第二乐章](https://herbit2004.github.io/KeyMidi-SF2/latest.html?demo=gaelic-return) | 弱音高弦在木管、圆号上方慢慢展开。到[两支单簧管](https://herbit2004.github.io/KeyMidi-SF2/latest.html?demo=gaelic-clarinets)，留意三次拨弦怎样逐次退后。 |
+| [马勒第八交响曲开篇](https://herbit2004.github.io/KeyMidi-SF2/latest.html?demo=mahler-viii) | 管风琴先起，合唱分句，长号从下方应答。两个合唱团唱同一个音时收一点，分开时再放出来。 |
+| [马勒第八交响曲终章](https://herbit2004.github.io/KeyMidi-SF2/latest.html?demo=mahler-finale-brass) | 圆号在台上延续，远处铜管在另一侧接入。回到[开头的极弱合唱](https://herbit2004.github.io/KeyMidi-SF2/latest.html?demo=mahler-finale-breath)听强弱对比。 |
+| [斯特拉文斯基《春之祭》引子](https://herbit2004.github.io/KeyMidi-SF2/latest.html?demo=rite-solo) | 高音大管吹出第一句，单簧管、英国管逐步加入。重新校对了装饰音和临时变音。 |
+| [《春之祭》春之预兆](https://herbit2004.github.io/KeyMidi-SF2/latest.html?demo=augurs-pulse) | 先沿弦乐打拍，再听圆号的错位重音。这段按原谱保留粗粝的和声，缩短混响，让每一弓都能分开听。 |
 
 原谱与取舍见[施特劳斯](don-juan.md)、[比奇](gaelic.md)、[马勒](mahler.md)和[斯特拉文斯基](rite.md)。比奇保留完整第二乐章，其他三部是选段。这些工程使用可编辑的 MIDI 分部缩编。合唱使用无歌词的元音采样，奏法和厅堂声场是模拟效果。旧的个人副本保持原样，重新从曲库打开可以听新版。
 

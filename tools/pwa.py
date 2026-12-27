@@ -84,12 +84,17 @@ def assets():
 def generate(check=False):
     pack = assets()
     source = "const OfflineAssets=" + json.dumps(pack, separators=(",", ":")) + ";\n"
-    target = ROOT / ASSETS
-    if not target.exists() or target.read_bytes() != source.encode("utf8"):
+    # Older installed workers always serve their cached app at / and
+    # /index.html, even for new deep links. A second *path* lets users
+    # open the current build without closing a recording in another tab.
+    for name, data in [(ASSETS, source.encode("utf8")), ("latest.html", raw("index.html"))]:
+        target = ROOT / name
+        if target.exists() and target.read_bytes() == data:
+            continue
         if check:
-            raise SystemExit("Offline map is stale. Run python3 tools/pwa.py.")
+            raise SystemExit(f"{name} is stale. Run python3 tools/pwa.py.")
         temp = target.with_suffix(".tmp")
-        temp.write_bytes(source.encode("utf8"))
+        temp.write_bytes(data)
         temp.replace(target)
     return pack
 

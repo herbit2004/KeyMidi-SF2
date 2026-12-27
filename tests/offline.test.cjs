@@ -47,7 +47,8 @@ function environment(){
     if(env.blocked)throw Error('offline');
     if(env.error)return new Response('unavailable',{status:503});
     const contents=env.updates.get(key)||fs.readFileSync(file(key));
-    const response=new Response(contents,{headers:{'Content-Type':key.endsWith('json')?'application/json':'application/octet-stream'}});
+    const type=key.endsWith('.html')?'text/html; charset=utf-8':key.endsWith('json')?'application/json':'application/octet-stream';
+    const response=new Response(contents,{headers:{'Content-Type':type}});
     return Object.defineProperty(response,'url',{value:url.href});
   };
   env.globals={caches,crypto:webcrypto,fetch:env.fetch,URL,Request,Response,Headers,MessageChannel,AbortController,console,setTimeout,clearTimeout};
@@ -95,6 +96,7 @@ test('PWA · release map, catalog, hashes, icons, subpath scope and MIME contrac
     assert.equal(hash(bytes),digest,url);
   }
   const html=source('index.html'),manifest=JSON.parse(source('manifest.webmanifest'));
+  assert.equal(source('latest.html'),html,'online entry should be an exact mirror of the published build');
   for(const [,src] of html.matchAll(/<script src="([^"]+)"/g)){
     assert.ok(src===pack.metadata || pack.shell.some(e=>e[0]===src),'Missing '+src);
   }
@@ -150,8 +152,13 @@ test('PWA · stamping and bundling regenerate the current map, reject foreign UR
   const run=(...args)=>execFileSync('python3',args,{cwd:dir,stdio:'pipe'});
   run('tools/version.py','12.34.56');run('tools/pwa.py','--check');
   const stamped=fs.readFileSync(path.join(dir,'index.html'),'utf8');
+  const latest=path.join(dir,'latest.html');
+  assert.equal(fs.readFileSync(latest,'utf8'),stamped);
+  fs.writeFileSync(latest,'stale test entry');
+  assert.throws(()=>run('tools/pwa.py','--check'));
   assert.ok(stamped.includes('js/offline-assets.js?v=12.34.56'));
   run('tools/build.py');
+  assert.equal(fs.readFileSync(latest,'utf8'),stamped);
   const one=fs.readFileSync(path.join(dir,'local/KeyMidi-SF2.html'),'utf8');
   const scripts=new Map([...one.matchAll(/<script data-km-source="([^"]+)">([\s\S]*?)<\/script>/g)].map(m=>[m[1],m[2]]));
   const entry=scripts.get('js/document-io.js');
@@ -563,4 +570,78 @@ test('PWA · reopening the panel reads the current cache without starting any do
   await new Promise(r=>setImmediate(r));again();
   assert.equal(seen.at(-1).done,1,'Notice partial eviction');
   assert.equal(env.traffic.length,count);
+});
+
+test('PWA · latest opens the network release without forwarding the query or replacing a running editor',async()=>{
+  const env=environment(),w=worker(env);
+  await w.install();await w.activate();
+  env.traffic=[];
+  env.updates.set('latest.html',Buffer.from('<!doctype html><title>Next</title>'));
+  const open=()=>w.request('latest.html?demo=don-juan-call&lang=en',{mode:'navigate'});
+  assert.equal(await (await open()).text(),'<!doctype html><title>Next</title>');
+  assert.deepEqual(env.traffic,[['latest.html','no-cache']]);
+  assert.equal(await (await w.request('./',{mode:'navigate'})).text(),source('index.html'));
+  env.error=true;
+  assert.equal(await (await open()).text(),source('index.html'));
+  env.blocked=true;
+  assert.equal(await (await open()).text(),source('index.html'));
+  assert.equal(await w.request('latest.html'),undefined);
+  assert.equal(await w.request('other/latest.html',{mode:'navigate'}),undefined);
+  assert.equal(await w.request('latest.html',{mode:'navigate',headers:{Authorization:'private'}}),undefined);
+});
+
+test('PWA · the latest page gets the right orchestration even with an older cached edition at the identical URL',async()=>{
+  const env=environment(),prior=structuredClone(pack),path='songs/don-juan-horns.json';
+  const row=prior.data.find(e=>e[0]===path),old=Buffer.from('{"old":true}');
+  row[1]=old.length;row[2]=hash(old);
+  const before=worker(env,prior),asset=before.store.byURL.get(scope+path);
+  await before.store.save(asset,new Response(old));
+  const p=page(env,{href:scope+'latest.html?demo=don-juan-call'});
+  assert.ok(p.api.status().supported);
+  p.ctx.navigator.serviceWorker.controller=p.active;
+  p.ctx.fetch=async (name,options)=>(await before.request(name,options))||env.fetch(name,options);
+  const received=await p.api.asset(path,{cache:'no-cache'});
+  assert.equal(await received.text(),source(path));
+  assert.deepEqual(env.traffic,[[path,'no-store']]);
+  assert.deepEqual(await (await before.request(path)).json(),{old:true});
+  const current=worker(env),e=current.store.byURL.get(scope+path);
+  for(let i=0;i<150&&!await current.store.match(e);i++)await sleep(3);
+  assert.ok(await current.store.match(e),'new score must seed its own cache key');
+  env.blocked=true;
+  assert.equal(await (await p.api.asset(path,{cache:'no-cache'})).text(),source(path));
+  assert.equal(env.traffic.length,1);
+  assert.equal(await (await p.api.asset(path,{cache:'reload'})).text(),source(path));
+  assert.equal(env.traffic.length,2);
+  env.blocked=false;
+  env.error=true;
+  assert.equal(await (await p.api.asset(path,{cache:'reload'})).text(),source(path));
+  assert.equal(env.traffic.length,3);
+  env.error=false;
+  env.updates.set(path,Buffer.from('{"revised":true}'));
+  assert.deepEqual(await (await p.api.asset(path,{cache:'reload'})).json(),{revised:true});
+  assert.equal(env.traffic.length,4);
+  p.ctx.fetch=async()=>new Response('<!DOCTYPE html>',{headers:{'Content-Type':'text/html; charset=utf-8'}});
+  assert.equal(await (await p.api.asset(path,{cache:'reload'})).text(),source(path));
+  const ctrl=new AbortController();
+  p.ctx.fetch=async()=>{ctrl.abort();throw ctrl.signal.reason;};
+  await assert.rejects(p.api.asset(path,{cache:'reload',signal:ctrl.signal}),{name:'AbortError'});
+});
+
+test('PWA · installing the current release in a second tab refreshes the menu count without reopening the panel',async()=>{
+  const env=environment(),p=page(env,{href:scope+'latest.html'}),w=worker(env);
+  let notify;
+  const installing={state:'installing',postMessage:p.active.postMessage,
+    addEventListener(type,listener){assert.equal(type,'statechange');notify=listener;}};
+  p.reg.installing=installing;
+  await p.handlers.load();
+  assert.equal(p.api.status().ready,false);
+  await w.store.ensure(w.store.data);
+  const n=env.traffic.length;
+  p.reg.waiting=installing;p.reg.installing=null;
+  installing.state='installed';notify();
+  for(let i=0;i<150 && !p.api.status().ready;i++)await sleep(3);
+  assert.equal(p.api.status().waiting,pack.version);
+  assert.equal(p.api.status().done,pack.data.length);
+  assert.equal(p.api.status().phase,'ready');
+  assert.equal(env.traffic.length,n);
 });

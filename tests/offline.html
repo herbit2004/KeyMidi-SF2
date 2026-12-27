@@ -135,16 +135,20 @@ async function run(){
     assert(data.project.tracks.some(t=>t.notes.length),'无法解析 '+row.file);
   }
   report('服务器拒绝应用资源时重新打开 · 英文深链接定位 · '+rows.length+' 首全部解析 · TimGM 已加载');
-  const orchestra=await visit('?demo=mahler-finale-brass');
+  const orchestra=await visit('latest.html?demo=mahler-finale-brass');
   const {s,audio}=orchestra.qa;
   const trumpets=s.p.tracks.find(t=>t.channel===11);
   assert(s.documentRef.song==='mahler-finale' && audio.bankFor(trumpets.patch,trumpets)?.id==='ensemble','离线铜管回退到了通用音色');
   assert(audio.banks.get('ensemble').presets.length===24 && audio.fx.decay===3,'离线音色库或预设混音不完整');
-  report('断网直达马勒终曲 · 铜管与厅堂混音已恢复');
+  const refreshed=await orchestra.qa.Songbook.list(true);
+  const finale=await orchestra.qa.Songbook.copy(refreshed.rows.find(row=>row.id==='mahler-finale'));
+  assert(finale.project.tracks.some(t=>t.fontId==='ensemble'),'离线刷新曲库后未找到新版合奏声部');
+  report('断网从最新版入口直达马勒终曲 · 铜管与厅堂混音已恢复 · 手动刷新仍能打开合奏');
   assert(await orchestra.qa.LocalProjects.recover(true),'离线草稿未恢复');
   assert(s.p.title===title && s.p.bpm===133 && s.p.tracks[0].notes[0]?.midiNote===64,'草稿内容变化');
   const last=await link('stats');
-  assert(last.blocked && last.missed['assets/TimGM6mb.sf2'] && last.sent['index.html']===filled.sent['index.html'],'未验证服务器隔离');
+  assert(last.blocked && last.missed['latest.html'] && last.missed['assets/TimGM6mb.sf2'] &&
+    last.sent['index.html']===filled.sent['index.html'],'未验证服务器隔离');
   assert((await cache.keys()).length===keys.length,'离线读取期间缓存新增了工程文件');
   report('本机草稿、音符与速度保留 · 缓存范围 '+keys.length+' 项 · 未接管其他路径');
 }

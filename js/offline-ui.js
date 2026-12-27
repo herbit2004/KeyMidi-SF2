@@ -67,11 +67,13 @@ const OfflinePanel=(()=>{
     }else if(done){
       hint=percent;
     }
-    if(waiting)hint=tr('有更新','Update');
+    const current=!!waiting && waiting===version(state.version);
+    if(waiting&&!current)hint=tr('有更新','Update');
     const prepareLabel=preparing?tr('正在保存…','Saving…'):installing?tr('准备中…','Setting up…'):
       failed?tr('重试','Retry'):done?tr('继续下载','Continue download'):tr('下载资料','Download');
     return {bundled,supported,online,ready,version:version(state.version),waiting,title,summary,notice,tone,hint,
       percent,fraction,saved:bytes(saved),size:bytes(size),remaining:bytes(remaining),done,total,failed,
+      current,openLatest:!!waiting&&!current&&online,
       showPrepare:supported&&!ready,prepare:supported&&online&&!ready&&!busy,
       check:supported&&online&&!busy&&!waiting,install:supported&&!!state.installable&&!busy,
       prepareLabel,checkLabel:checking?tr('正在检查…','Checking…'):ready&&failed?tr('重试检查','Retry check'):tr('检查更新','Check for updates')};
@@ -107,7 +109,9 @@ const OfflinePanel=(()=>{
           '<p id="ofInstallStatus" role="status" hidden></p></div>'+
         '<div id="ofRelease" class="ofLine"><div class="ofRow"><span id="ofVersion"></span>'+
           action('ofCheck','refresh')+'<b id="ofPending" hidden></b></div>'+
-          '<p id="ofUpdate" role="status" hidden></p></div>'+
+          '<p id="ofUpdate" role="status" hidden></p>'+
+          '<a id="ofLatest" href="./latest.html" target="_blank" rel="noopener noreferrer" hidden>'+
+            tr('在新标签页打开最新版','Open latest in a new tab')+icon('right')+'</a></div>'+
       '</div>');
     dialog.classList.add('offlineDialog');
     const root=$('offlinePanel'),prepare=$('ofPrepare'),check=$('ofCheck'),install=$('ofInstall');
@@ -169,8 +173,11 @@ const OfflinePanel=(()=>{
       check.disabled=!m.check;
       text(check.lastElementChild,m.checkLabel);
       const pending=$('ofPending');pending.hidden=!m.waiting;
-      text(pending,m.waiting?m.waiting+tr(' 待启用',' pending'):'');
-      message('ofUpdate',m.waiting?tr('保存工程后，关闭所有 KeyMidi 标签页和应用窗口。下次打开时会启用新版本。',
+      $('ofLatest').hidden=!m.openLatest;
+      text(pending,m.current?tr('已打开最新版','Latest open'):m.waiting?m.waiting+tr(' 待启用',' pending'):'');
+      message('ofUpdate',m.current?tr('当前页面已是新版。保存工作并关闭所有 KeyMidi 窗口后，常规入口也会使用新版。',
+        'This tab is up to date. Save your work and close all KeyMidi windows to update the main shortcut.'):
+        m.waiting?tr('保存工程后，关闭所有 KeyMidi 标签页和应用窗口。下次打开时会启用新版本。',
         'Save your work and close all KeyMidi tabs and windows. The next launch will use the new version.'):
         m.failed||!m.supported||!m.online?'':checkText);
       previous=model;

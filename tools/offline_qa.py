@@ -11,7 +11,7 @@ from serve import Preview, Static
 PREFIX = "/keymidi-offline-qa/"
 PACK = generate(check=True)
 PUBLIC = {urlsplit(item[0]).path for item in PACK["shell"] + PACK["data"]}
-PUBLIC.update({"sw.js", "js/offline-assets.js", "js/offline-store.js"})
+PUBLIC.update({"sw.js", "js/offline-assets.js", "js/offline-store.js", "latest.html"})
 
 
 class QA(Static):
