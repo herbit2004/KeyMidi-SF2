@@ -736,6 +736,21 @@ const MPE=(()=>{
       t.channel=taken.get(id);
     }
     const outputs=new Map(),cache=new Map(),tracks=[];
+    const common=new Set([1,5,7,10,11,33,37,39,42,43,65,67,71,72,73,74,91,93]);
+    // Revoicing a member must carry the other continuous pairs used in the
+    // file too, including breath and foot. Bank and Data Entry have distinct
+    // semantics and are handled by patch selection and parameter state.
+    if(count)for(const t of p.tracks)for(const e of t.events||[]){
+      if(e.type!=='cc'||common.has(e.number))continue;
+      // CC84 and CC88 apply to a particular key. They must never be
+      // chased as switches on every member attack.
+      if(e.number>=64){
+        if(e.number>=68&&e.number<=83||e.number>=91&&e.number<=95)common.add(e.number);
+        continue;
+      }
+      const hi=e.number&31;
+      if(hi&&hi!==6){common.add(hi);common.add(hi+32);}
+    }
     if(count){
       const patch=records[0].t.patch;
       const [bank,program]=patch.split(':').map(Number);
@@ -768,8 +783,7 @@ const MPE=(()=>{
       const offset=mixTuning?t.detune||0:0;
       const pitch=()=>st.bend/8192*st.range+st.coarse+((st.zoneCents||0)+(st.noteCents||0)+st.fine+offset)/100;
       const bends=[{beat,v:pitch()}];
-      const common=[1,5,7,10,11,33,37,39,42,43,65,67,71,72,73,74,91,93];
-      const defaults={7:127,10:64,11:127,71:64,72:64,73:64,74:64};
+      const defaults={7:127,10:64,11:127,70:64,71:64,72:64,73:64,74:64,75:64,76:64,77:64,78:64,79:64};
       const setCC=(k,v,at,order)=>{emit('cc',limit(Math.round(v),0,127),at,k,order);memo.cc.add(k);};
       for(const k of common){
         // Reset an inherited fine value by sending its MSB. Emit an LSB
@@ -787,7 +801,7 @@ const MPE=(()=>{
         if(order)anchored=true;
         E.apply(st,e);
         if(pitch()!==prev)bends.push({beat:at,v:pitch(),order});
-        if(e.type==='cc'&&common.includes(e.number))setCC(e.number,e.value??defaults[e.number]??0,at,order);
+        if(e.type==='cc'&&common.has(e.number))setCC(e.number,e.value??defaults[e.number]??0,at,order);
         else if(e.type==='cc'&&e.number===121)emit('cc',0,at,121,order);
         else if(e.type==='pressure'||e.type==='poly' && e.number===n.midiNote)emit('pressure',Math.round(e.value),at,undefined,order);
         else if(e.type==='program')change(st.bank,st.program,at,order);

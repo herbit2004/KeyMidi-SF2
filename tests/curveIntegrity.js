@@ -77,4 +77,21 @@ window.workflow=async report=>{
   assert(!s.running && !s.output,'QA must not start playback or request a port');
   report('PASS · '+tr('抬键后踏板重新绘制没有误延音，SMF 0/1 每个采样完整往返',
     'Post-release pedal repaint, exact SMF 0/1 samples and undo'));
+
+  const data=[0,144,60,92,48,176,7,82,96,176,7,20,0,176,39,75,96,128,60,37,0,255,47,0];
+  const src=Uint8Array.of(77,84,104,100,0,0,0,6,0,0,0,1,0,96,77,84,114,107,0,0,0,data.length,...data);
+  await importFile(new File([src],'Channel volume.mid',{type:'audio/midi'}));await settle();
+  s.snap=true;s.division=4;s.sensitivity=100;await select(7);
+  const initial=s.snapshot().data;
+  ptr('down',.5,82);ptr('move',1.5,82);ptr('up',1.5,82);await settle();
+  const target=lane().at(1.5).cc;
+  assert(Math.abs(target[7]-82)<=2&&target[39]==null,'Moving MSB did not clear old LSB');
+  const exported=Project.parse(JSON.parse(projectData(true)));
+  for(const format of [0,1]){
+    const p=Midi.read(Midi.write(Midi.exchange(exported).project,format).buffer,'Volume').project;
+    const received=E.compile(p).lanes.get(p.tracks.find(t=>t.notes.length)).at(1.5).cc;
+    assert(received[7]===target[7]&&received[39]==null,'SMF '+format+' restored old volume fine byte');
+  }
+  click('undo');await settle();assert(initial===s.snapshot().data&&lane().at(1.5).cc[39]===75,'Restore original fine byte on undo');
+  report('PASS · '+tr('跨刻度拖动音量粗调覆盖旧值，旧低位未在 SMF 0/1 复活','Volume replacement and fine byte, SMF 0/1 and undo'));
 };

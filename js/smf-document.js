@@ -20,19 +20,36 @@ const SmfDocument=(()=>{
     return list;
   }
   const take=list=>list&&list.next<list.length?list[list.next++]:null;
+  // A moved CC can carry the same recorded rank as an attack from another
+  // part. MidiEvents.through includes that control in the attack state.
+  // Keep the original rank for archive matching and transfer boundaries.
+  const ranked=e=>e.order>2&&e.order<=0xffffffff+2;
+  const compareOrder=(a,b)=>(a.order??-1)-(b.order??-1)||
+    (ranked(a)?Number(!!a.note)-Number(!!b.note):0);
   // A replacement attack moved onto a deleted key's tick must not
   // inherit its position before a surviving controller. In a recorded
   // channel tie either every voice has an order, or none of them do.
-  function consistent(block){
-    const ranks=new Map(),attacks=new Set();
+  function consistent(block,ordered,start){
+    const ranks=new Map(),attacks=new Map();
+    // Two different CCs at one tick need not have recorded ranks. A moved
+    // point can match the archived slot of the value it replaced. Never
+    // reverse the edited order of MSB/LSB or selector/data on one channel.
+    let controls;
+    for(let i=start;i<start+block.length;i++){
+      const e=ordered[i];
+      if((e.data[0]>>4)!==11)continue;
+      const id=(e.port||0)*16+(e.data[0]&15);
+      if(controls?.get(id)>e.position)return false;
+      (controls??=new Map()).set(id,e.position);
+    }
     for(const e of block){
       if(e.data[0]>=240)continue;
       const id=(e.port||0)*16+(e.data[0]&15);
-      const rank=e.order>2&&e.order<=0xffffffff+2?e.order:0;
+      const rank=ranked(e)?e.order:0;
       // A controller recorded after an attack always has a rank. A new
       // unranked pair at its old tick must use the edited off/CC/on order.
-      if(!rank&&e.data[0]>=160&&attacks.has(id))return false;
-      if(e.note)attacks.add(id);
+      if(e.data[0]>=160&&attacks.has(id)&&(!rank||attacks.get(id)===rank))return false;
+      if(e.note)attacks.set(id,rank);
       const previous=ranks.get(id);
       if(previous!=null&&(!!previous!==!!rank||rank<previous))return false;
       ranks.set(id,rank);
@@ -324,7 +341,7 @@ const SmfDocument=(()=>{
         // pressure reset are independent. Keep the controller owner intact.
         if(!items.some(({e})=>e.note||e.order>2&&e.order<=0xffffffff+2||
           e.data[0]>>4===11&&[64,66,120,121,123,124,125,126,127].includes(e.data[1])))continue;
-        const block=items.concat(packets.get((key>>4)+'/'+time)||[]).sort((a,b)=>a.e.order-b.e.order);
+        const block=items.concat(packets.get((key>>4)+'/'+time)||[]).sort((a,b)=>compareOrder(a.e,b.e));
         // Notes uninterrupted by a controller or a packet need no new
         // relative order between physical tracks.
         for(let i=0,j=0;i<block.length;i=j){
@@ -375,7 +392,7 @@ const SmfDocument=(()=>{
     for(const [key,keys] of verify){
       const down=new Map(),events=shared.get(key);
       for(const time of [...events.keys()].sort((a,b)=>a-b)){
-        const group=events.get(time).sort((a,b)=>dest(a)-dest(b)||a.e.order-b.e.order);
+        const group=events.get(time).sort((a,b)=>dest(a)-dest(b)||compareOrder(a.e,b.e));
         for(const x of group){
           const {e}=x,k=e.data[1];
           if(x.control){
@@ -654,7 +671,7 @@ const SmfDocument=(()=>{
       }
       queue.push({e,index:targets.get(row),source:e.source??e.off?.offSource??row.t.midiSource});
     }
-    queue.sort((a,b)=>a.e.beat-b.e.beat||a.e.order-b.e.order);
+    queue.sort((a,b)=>a.e.beat-b.e.beat||compareOrder(a.e,b.e));
     for(const {e,index,source} of queue)place(e,source,index);
     for(const list of metadata.values())if(list.words)alignWords(list,vlq);
     const notice=format&&weave(result,at,doc);
@@ -687,14 +704,14 @@ const SmfDocument=(()=>{
       }
       // New messages follow the same pedal, off/CC/on and recorded order as
       // a fresh export. A wholly anchored set can use exact wire order.
-      list.sort((a,b)=>a.tick-b.tick||(a.order??-1)-(b.order??-1));
+      list.sort((a,b)=>a.tick-b.tick||compareOrder(a,b));
       for(let first=0,next=0;first<list.length;first=next){
         let anchored=true;
         while(next<list.length&&list[next].tick===list[first].tick)
           if(list[next++].position==null)anchored=false;
         if(anchored&&next-first>1){
           const block=list.slice(first,next).sort((a,b)=>a.position-b.position);
-          if(consistent(block))for(let j=0;j<block.length;j++)list[first+j]=block[j];
+          if(consistent(block,list,first))for(let j=0;j<block.length;j++)list[first+j]=block[j];
         }
       }
       if(!format&&doc.format===1)list=mergeNames(list,rows,text,true);
@@ -897,6 +914,6 @@ const SmfDocument=(()=>{
     });
     return {...plan,project:{...plan.project,tracks,meta},channels};
   }
-  return {write,overlap,isolate,instruments,mergeNames,nameConflicts,weave,checkPrefix};
+  return {write,overlap,isolate,instruments,mergeNames,nameConflicts,weave,checkPrefix,compareOrder};
 })();
 if(typeof module!=='undefined')module.exports=SmfDocument;

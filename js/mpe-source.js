@@ -21,7 +21,9 @@ const MpeSource=(()=>{
   function capture(p){
     const raw=p.tracks.map(t=>({...t,notes:t.notes.map(n=>({...n})),events:t.events.slice()}));
     const position=new Map(p.tracks.map((t,i)=>[t,i]));
-    return result=>({raw,position:result.tracks.map(t=>position.get(t))});
+    // Visible controls still point to the individual messages of the
+    // original stream, even when restore hid zone setup or gestures.
+    return result=>({raw,position:result.tracks.map(t=>position.get(t)),visible:result.tracks.map(t=>t.events)});
   }
   function project(p,read,state){
     if(!p.midiFile||p.midi2||!p.tracks.some(t=>t.mpe))return null;
@@ -35,14 +37,30 @@ const MpeSource=(()=>{
     const {raw,position}=origin;
     const current=new Map(p.tracks.map(t=>[id(t),t]));
     if(current.size!==p.tracks.length)return null;
-    let gestures,changed=false;
+    let gestures,changed=false,controls=false;
     // Match by original source, port, channel and program, independently
     // of the order of the visible rows. A changed address, timing or gesture
     // shape requires the ordinary allocator, never a stale original file.
     for(const [i,before] of ref.tracks.entries()){
       const t=current.get(id(before)),out=raw[position[i]];
-      if(!t||!equal(route(t),route(before))||t.notes.length!==before.notes.length||
-         !equal(t.events,before.events))return null;
+      if(!t||!equal(route(t),route(before))||t.notes.length!==before.notes.length)return null;
+      if(!equal(t.events,before.events)){
+        // For a level edit, keep inactive resets, member numbers and
+        // unrelated controls. Do not guess which parameter, instrument
+        // or zone a changed selector/data-entry message should affect.
+        if(before.events.length!==t.events.length)return null;
+        for(let j=0;j<t.events.length;j++){
+          const was=before.events[j],e=t.events[j];
+          if(equal(e,was))continue;
+          if(e.type!=='cc'||e.number>=120||[0,32,6,38,96,97,98,99,100,101].includes(e.number)||
+             !equal({...e,value:was.value},was))return null;
+          const original=origin.visible[i][j];
+          if(!original||address(t,original)!==address(t,was)||original.value!==was.value||
+             !equal(original.midiOrder,was.midiOrder))return null;
+          original.value=e.value;
+          controls=changed=true;
+        }
+      }
       for(const k of ['name','midiText','midiEncoding','midiTextAt','midiEnd'])out[k]=t[k];
       for(const [j,n] of t.notes.entries()){
         const original=before.notes[j],target=out.notes[j];
@@ -81,10 +99,13 @@ const MpeSource=(()=>{
       // member or be rescaled by mid-note bend sensitivity changes.
       const check=Project.parse(result);
       X.restore(check);
+      if(controls&&check.tracks.length!==current.size)return null;
       for(const t of check.tracks){
         const wanted=current.get(id(t));
         if(!wanted||wanted.notes.length!==t.notes.length)return null;
+        if(controls&&!equal(wanted.events,t.events))return null;
         for(const [j,n] of t.notes.entries()){
+          if(controls&&!equal(shape(n),shape(wanted.notes[j])))return null;
           const a=n.expression?.points||[],b=wanted.notes[j].expression?.points||[];
           if(a.length!==b.length||a.some((x,k)=>{
             const shift=x.type==='bend'?18:25;

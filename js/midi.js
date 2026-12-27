@@ -545,7 +545,7 @@ const Midi = (() => {
         e.tick=at(e.beat);
         if(e.off&&!e.same)e.tick=Math.max(e.tick,at(e.off.startTime)+1);
       }
-      const sorted=events.sort((a,b)=>a.tick-b.tick||a.order-b.order);
+      const sorted=events.sort((a,b)=>a.tick-b.tick||Doc.compareOrder(a,b));
       const list=!format&&!pattern?Doc.mergeNames(sorted,rows,text,false):sorted;
       if(reordered)Doc.checkPrefix(list);
       for(const e of ports.stamp(list,text,rawPorts,!format)){
