@@ -757,7 +757,8 @@ function trackMenu(el,i){
         '<label>文件端口<select name="midiPort">'+portOptions(track)+'</select></label>'+
         '<label>音轨颜色<input name="color" type="color" value="'+track.color+'"></label>','应用',data=>{
           s.setChannel(track,data.get('channel')===''?null:+data.get('channel'),+data.get('midiPort'));
-          track.name=data.get('name').trim();track.level=+data.get('level')/100;track.color=data.get('color');s.commit();
+          if(data.get('name')!==track.name.replace(/[\r\n]/g,''))track.name=data.get('name').trim();
+          track.level=+data.get('level')/100;track.color=data.get('color');s.commit();
         });
     }],
     '音符与音轨',

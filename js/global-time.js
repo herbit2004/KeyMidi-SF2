@@ -7,12 +7,41 @@ const GlobalTime=(()=>{
   const R=local?require('./midi-region'):MidiRegion;
   const eps=1e-8;
   const fail=(zh,en)=>{throw Error(typeof I18n!=='undefined' && I18n.lang==='en'?en:zh);};
+  function guardPackets(p,clock,bar,count){
+    if(!p.smf?.sysex?.length)return;
+    const smf=local?require('./smf-extra'):SmfExtra;
+    const positions=[];
+    for(const run of smf.packetRuns(p.smf.sysex)){
+      const bars=run.map(e=>clock.locate(e.beat).bar);
+      const first=bars.reduce((a,b)=>Math.min(a,b)),last=bars.reduce((a,b)=>Math.max(a,b));
+      if(first===last)continue;
+      for(const at of bars)positions.push({at,first,last});
+    }
+    if(!positions.length)return;
+    // An expanded range may meet a transfer on a different port. Traverse
+    // each packet at most once to include every affected transfer.
+    positions.sort((a,b)=>a.at-b.at);
+    let first=bar,last=bar+count-1;
+    let left=E.upper(positions,bar-1,'at'),right=left;
+    while(left&&positions[left-1].at>=first||right<positions.length&&positions[right].at<=last){
+      const part=left&&positions[left-1].at>=first?positions[--left]:positions[right++];
+      first=Math.min(first,part.first);last=Math.max(last,part.last);
+    }
+    if(first===bar&&last===bar+count-1)return;
+    const range=first+'–'+last;
+    const error=Error(typeof I18n!=='undefined'&&I18n.lang==='en'?
+      'Partial SysEx. Include bars '+range+' or avoid the transfer.':
+      '将截断 SysEx。请包含第 '+range+' 小节，或避开整条消息。');
+    if(last-first<4096)error.enclose={bar:first,count:last-first+1};
+    throw error;
+  }
   function plan(p,{action,bar,count,hold=false}){
     if(!['insert','delete'].includes(action) || !Number.isInteger(bar) || bar<1 || !Number.isInteger(count) || count<1 || count>4096)
       fail('请填写有效的起始小节与数量','Enter a valid first bar and count');
     const start=R.bars(p,bar),insert=action==='insert',clock=P.clock(p);
     const end=insert?start+count*clock.meter(start).bar:R.bars(p,bar+count);
     if(end>1e7 || end<=start)fail('小节范围超出限制','Bar range out of bounds');
+    if(!insert)guardPackets(p,clock,bar,count);
     const delta=(insert?1:-1)*(end-start);
     const move=b=>b<start?b:insert?b+delta:Math.max(start,b+delta);
     const last=b=>insert && b===start?start:move(b);
@@ -57,17 +86,20 @@ const GlobalTime=(()=>{
       for(const e of rows)if(e.beat>(insert?a:z))old.push({...e,beat:move(e.beat)});
       return old;
     };
-    p.tempos=time(p.tempos,['bpm']);
-    p.meters=time(p.meters,['beatsPerMeasure','denominator','clickClocks','notated32']);
+    p.tempos=time(p.tempos,['bpm','midiTempoTail','midiTempoTailAt']);
+    p.meters=time(p.meters,['beatsPerMeasure','denominator','clickClocks','notated32','midiMeterTail','midiMeterTailAt']);
     const meta=p.meta||[],signature=meta.filter(m=>E.signature(m)).sort(E.compare);
     const tags=meta.filter(m=>!E.signature(m));
-    // Keep document-level copyright and instrument credits at the start.
-    const header=m=>m.beat===0 && [2,4].includes(m.type);
+    // Sequence number and SMPTE origin must precede the first performance.
+    const header=m=>m.beat===0 && [0,2,4,84].includes(m.type);
     const items=[...tags.filter(header),...shift(tags.filter(m=>!header(m)))];
     const key=clock.signature(insert?a:z).key;
     if(!a)p.key=key;
     const signatures=time(signature,[]);
-    if(!a && signature.some(e=>e.beat<=(insert?a:z)))signatures.unshift({beat:0,type:89,data:E.keyBytes(key)});
+    if(!a){
+      const initial=signature.filter(e=>e.beat<=(insert?a:z)).at(-1);
+      if(initial)signatures.unshift({...initial,beat:0});
+    }
     if(p.meta || signatures.length)p.meta=[...items,...signatures].sort(E.compare);
     if(p.midiEnd!=null)p.midiEnd=move(p.midiEnd);
     if(insert)p.midiEnd=Math.max(p.midiEnd||0,z);

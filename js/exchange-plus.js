@@ -1,6 +1,9 @@
 'use strict';
 
 I18n.add({
+  'MIDI 文本编码…':'MIDI text encoding…','MIDI 文本编码':'MIDI text encoding','旧文字编码':'Legacy encoding',
+  'MIDI 文本编码有误':'Invalid MIDI text encoding.',
+  '只调整旧编码轨名、标记和歌词的显示。未改动的文字按原始字节导出。':'Changes how legacy track names, markers and lyrics appear. Unedited text keeps its original bytes on export.',
   '歌词与时间戳…':'Lyrics & timing…','歌词与时间戳':'Lyrics & timing','歌词内容':'Lyric text',
   '选择一条歌词或在光标处添加。':'Select a lyric or add one at the cursor.',
   '在光标处新增':'New at cursor','使用光标时间':'Use cursor time','定位歌词':'Go to lyric','编辑歌词':'Edit lyric',
@@ -16,6 +19,7 @@ I18n.add({
   '格式 2 · 独立序列':'Type 2 · Independent sequences','导出所有序列，未改动的序列保留原始字节。':'Exports all sequences. Unedited sequences retain their original bytes.',
   '保留文件中的 SysEx':'Keep SysEx in the file','仅保存到文件，不向 MIDI 设备发送。':'File only. Never sent to MIDI devices.',
   '已保留 SysEx，仅供文件往返':'SysEx retained for file round-trip only',
+  '同一端口的连续 SysEx 中夹有其他消息，请检查原文件的发送顺序':'Other messages interrupt a continued SysEx on the same port. Check the original event order.',
   '孤立抬键仅保留在文件中，不参与播放':'Unmatched Note Offs are kept in the file and excluded from playback.',
   '已略过可能截断新音符或失去原轨的孤立抬键':'Skipped unmatched Note Offs that could cut notes short or lost their original track.',
   '局部、混音或通道重排导出已略过孤立抬键':'Scoped, mixed or remapped exports omit unmatched Note Offs.',
@@ -29,6 +33,7 @@ I18n.add({
   '同一端口内，设为相同通道的音轨共用控制消息。第 10 通道通常用于鼓组。':'Tracks with the same port and channel share controls. Channel 10 usually plays drums.',
   'MIDI 端口过多':'Too many MIDI ports.','MIDI 端口名称有误':'Invalid MIDI port name.',
   '多端口工程请保留格式 1，或先合并端口':'Keep type 1 or merge the file ports first.',
+  '格式 0 会把独立文字或 SysEx 关联到其他通道，请保留格式 1':'Type 0 would attach independent text or SysEx to another channel. Keep type 1.',
   '多个文件端口不能直接发送到同一个 MIDI 输出':'Choose one file port for this MIDI output.',
   'MIDI 原件有误':'Invalid archived MIDI source.',
   '非音轨扩展块仅用于文件往返':'Extra chunks are retained for file round-trips only.',
@@ -50,9 +55,36 @@ const ExchangePlus=(()=>{
   const text=v=>I18n.t(v),L=MidiLyrics;
   let rows=[],current=-2,lastMeta,hidden=false,ref;
   actionIcons.set('歌词与时间戳…','list');actionIcons.set('独立序列…','parts');
+  actionIcons.set('MIDI 文本编码…','list');
+  function encoding(){
+    if(s.recording)return toast('请先结束录制');
+    const p=s.p,rev=s.last,rows=SmfExtra.legacyText(p,3);
+    if(!rows.length)return;
+    const options=['自动','GB 18030','Big5','Shift JIS','EUC-KR','Windows-1252'];
+    modal('MIDI 文本编码','<form id="smfTextForm"><label>旧文字编码<select id="smfTextEncoding"></select></label>'+
+      '<output id="smfTextPreview" class="midiMessage" translate="no" aria-live="polite"></output>'+
+      '<p>只调整旧编码轨名、标记和歌词的显示。未改动的文字按原始字节导出。</p>'+
+      '<div class="buttons"><button type="button" id="smfTextCancel">取消</button><button id="smfTextApply" class="primary">应用</button></div></form>');
+    const choice=$('smfTextEncoding'),preview=$('smfTextPreview');
+    SmfExtra.encodings.forEach((value,i)=>choice.add(new Option(text(options[i]),value)));
+    choice.value=rows[0].item.midiEncoding||'auto';
+    function render(){
+      preview.textContent=rows.map(({bytes})=>SmfExtra.decodeText(bytes,choice.value).slice(0,48)).join(' · ');
+    }
+    render();
+    choice.onchange=()=>{render();Motion.reveal?.(preview);};
+    $('smfTextCancel').onclick=()=>dialog.close();
+    $('smfTextForm').onsubmit=e=>{
+      e.preventDefault();
+      if(p!==s.p||s.last!==rev||s.recording)return toast('工程已变化，请重试');
+      SmfExtra.setEncoding(p,choice.value);s.commit();dialog.close();sync();
+    };
+    choice.focus({preventScroll:true});
+  }
   function menu(){
     const seq=s.p.smf?.sequence;
-    return [['歌词与时间戳…',lyrics],...(seq?[['独立序列…',()=>sequences(s.p),String(seq.index+1)+' / '+seq.names.length]]:[])];
+    return [['歌词与时间戳…',lyrics],...(SmfExtra.legacyText(s.p,1).length?[['MIDI 文本编码…',encoding]]:[]),
+      ...(seq?[['独立序列…',()=>sequences(s.p),String(seq.index+1)+' / '+seq.names.length]]:[])];
   }
   function division(p){
     const tc=p.smf?.division && SmfExtra.timecode(p.smf.division);

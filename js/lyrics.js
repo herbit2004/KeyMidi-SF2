@@ -4,7 +4,8 @@
 // alone never rewrites a legacy encoding or changes CR/LF control bytes.
 const MidiLyrics=(()=>{
   const get=p=>(p.meta||[]).filter(e=>e.type===5).sort((a,b)=>a.beat-b.beat);
-  const decode=e=>new TextDecoder().decode(Uint8Array.from(e.data));
+  const extra=typeof module!=='undefined'?require('./smf-extra'):SmfExtra;
+  const decode=e=>extra.decodeText(Uint8Array.from(e.data),e.midiEncoding);
   const display=e=>decode(e).replace(/[\r\n]+/g,' ↵ ').trim()||'·';
   function stamp(seconds){
     const ms=Math.round(seconds*1000);
@@ -40,9 +41,12 @@ const MidiLyrics=(()=>{
     if(!Number.isFinite(beat)||beat<0||beat>1e7)throw Error('歌词位置超出范围');
     const entries=(p.meta||[]).slice(),index=entries.indexOf(e);
     if(e && (index<0 || e.type!==5))throw Error('歌词已变化，请重新打开');
-    const data=e&&text===decode(e).replace(/\r\n?/g,'\n')?e.data:[...new TextEncoder().encode(text)];
-    if(!data.length||data.length>8192)throw Error('请输入歌词，每条最多 8192 字节');
+    const normalized=value=>value.replace(/\r\n?/g,'\n');
+    const unchanged=e&&normalized(text)===normalized(decode(e));
+    const data=unchanged?e.data:[...new TextEncoder().encode(text)];
+    if(!unchanged&&(!data.length||data.length>8192))throw Error('请输入歌词，每条最多 8192 字节');
     const next={...e,type:5,beat,data};
+    if(!unchanged)delete next.midiEncoding;
     if(index<0)entries.push(next);else entries[index]=next;
     p.meta=entries.sort((a,b)=>a.beat-b.beat);
     return next;

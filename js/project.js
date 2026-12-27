@@ -101,6 +101,11 @@ const Project = (() => {
         !Array.isArray(e.data)||e.data.length>65536)throw Error('扩展元数据有误');
       const entry={beat:number(e.beat,0,1e7,'元数据位置'),type:e.type,data:e.data.map(v=>number(v,0,255,'元数据',true))};
       if(e.source!=null)entry.source=number(e.source,0,65534,'元数据音轨',true);
+      if(e.midiPort!=null||e.midiPrefix!=null){
+        const ports=typeof module!=='undefined'?require('./smf-ports'):SmfPorts;
+        Object.assign(entry,e.midiPrefix!=null?ports.association(e,number):ports.parse(e,number));
+      }
+      if(e.type===5&&e.midiEncoding!=null)Object.assign(entry,(typeof module!=='undefined'?require('./smf-extra'):SmfExtra).textFields(e,true));
       return entry;
     });
     // Legacy imports can carry an initial FF 59 event and a placeholder C.
@@ -140,6 +145,7 @@ const Project = (() => {
       if (typeof patch!=='string' || !/^\d{1,5}:\d{1,5}$/.test(patch)) throw Error('音色编号错误');
       const tr=track(patch,i,{instrument:id,name:String(t.name || '').slice(0,64),
         visible:t.visible!==false, mute:!!t.mute,solo:!!t.solo});
+      if(t.midiText!=null)Object.assign(tr,(typeof module!=='undefined'?require('./smf-extra'):SmfExtra).textFields(t));
       for(const [k,[label,lo,hi,def,,factor]] of Object.entries(mix))
         tr[k]=number(t[k]??def,lo,hi,label,factor===1);
       if(t.folder!=null){

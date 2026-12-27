@@ -334,6 +334,11 @@ const Lanes=(()=>{
   function insert(e,type,track=s.current,replace=true){
     const events=timeType(type)?array(type):track.events;
     if(timeType(type) && e.beat===0){
+      const tail=type==='tempo'?'midiTempoTail':'midiMeterTail';
+      if(e[tail]!=null||e[tail+'At']!=null){
+        delete s.p[tail];delete s.p[tail+'At'];
+        Object.assign(s.p,SmfExtra.retained(e,tail));
+      }
       if(type==='tempo')s.p.bpm=e.bpm;
       else{
         s.p.beatsPerMeasure=e.beatsPerMeasure;s.p.denominator=e.denominator;
@@ -501,7 +506,7 @@ const Lanes=(()=>{
       body+=number('num','每小节拍数',e.beatsPerMeasure??s.clock.meter(s.beat).beatsPerMeasure,atStart?0:1,255,1)+
         '<label>拍长<select name="den">'+[1,2,4,8,16,32,64,128].map(x=>'<option value="'+x+'" '+(x===(e.denominator??s.clock.meter(s.beat).denominator)?'selected':'')+'>1/'+x+'</option>').join('')+'</select></label>';
     }else if(type==='tempo')body+=number('bpm','BPM',e.bpm??s.clock.tempo(s.beat).bpm,3.58,6000);
-    else if(type==='marker')body+='<label>名称<input name="text" required maxlength="80" value="'+esc(e.text??'')+'"></label>';
+    else if(type==='marker')body+='<label>名称<input name="text" required maxlength="256" value="'+esc(e.text??'')+'"></label>';
     else if(type==='note')body+=number('key','音高',e.midiNote??60,0,127,1)+number('len','按键时长 · 拍',item?E.keyUp(item)-item.startTime:s.step,1e-8)+number('vel','力度',e.velocity??s.velocity,0,127,1)+number('release','抬键力度',e.release??0,0,127,1);
     else{
       const [min,max]=range(type);
@@ -530,7 +535,9 @@ const Lanes=(()=>{
         E.setKey(s.p,data.get('key'),beat,item);
       }else if(type==='marker'){
         const m=item||{type:6};
-        Object.assign(m,{text:data.get('text').trim(),beat});
+        const value=data.get('text');
+        if(!item||value!==m.text.replace(/[\r\n]/g,''))m.text=value.trim();
+        m.beat=beat;
         if(!item)s.p.markers.push(m);
         s.p.markers.sort(E.compare);
       }else{
@@ -539,7 +546,10 @@ const Lanes=(()=>{
         const point=type==='meter'?{beat,beatsPerMeasure:val('num'),denominator:val('den'),
           ...(e.denominator===val('den')?{clickClocks:e.clickClocks,notated32:e.notated32}:{})}:
           type==='tempo'?{beat,bpm:val('bpm')}:{type,beat,value:val('value'),...(data.has('number')?{number:val('number')}:{})};
-        if(timeType(type))insert(point,type,t,false);
+        if(timeType(type)){
+          Object.assign(point,SmfExtra.retained(e,type==='tempo'?'midiTempoTail':'midiMeterTail'));
+          insert(point,type,t,false);
+        }
         else controlPoint(item,point,t,false);
       }
       s.commit();

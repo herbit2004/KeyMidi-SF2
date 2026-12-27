@@ -19,12 +19,14 @@ const BarEditor=(()=>{
       '<div id="barPreview"><div aria-hidden="true"><i></i><i></i><i></i></div><output id="barOutcome" aria-live="polite"></output>'+
       '<small id="barSummary"></small></div>'+
       '<label id="barHoldLabel"><input type="checkbox" id="barHold">'+msg('让跨过插入点的长音持续','Sustain notes across the gap')+'</label>'+
-      '<p id="barHint"></p><div class="buttons"><button type="button" id="barCancel">'+msg('取消','Cancel')+'</button><button id="barApply" class="primary"></button></div></form>');
+      '<p id="barHint"></p><div class="buttons"><button type="button" id="barEnclose" hidden>'+msg('包含完整消息','Enclose SysEx')+'</button>'+
+      '<button type="button" id="barCancel">'+msg('取消','Cancel')+'</button><button id="barApply" class="primary"></button></div></form>');
     const form=$('barEditor'),submit=$('barApply');
     let action='insert';
     const options=()=>({action,bar:$('barStart').valueAsNumber,count:$('barCount').valueAsNumber,hold:$('barHold').checked});
     function render(){
-      const insert=action==='insert',prev=$('barPreview');
+      const insert=action==='insert',prev=$('barPreview'),enclose=$('barEnclose');
+      enclose.hidden=true;enclose.onclick=null;
       form.classList.toggle('deleting',!insert);
       for(const [name,yes] of [['barInsert',insert],['barDelete',!insert]])active($(name),yes);
       submit.textContent=msg(insert?'插入':'删除',insert?'Insert':'Delete');
@@ -46,6 +48,15 @@ const BarEditor=(()=>{
         submit.disabled=false;
       }catch(e){
         $('barOutcome').textContent=e.message;$('barSummary').textContent='';submit.disabled=true;
+        if(e.enclose){
+          $('barOutcome').textContent=msg('不完整的 SysEx','Partial SysEx');
+          $('barHint').textContent=e.message;
+          enclose.hidden=false;
+          enclose.onclick=()=>{
+            $('barStart').value=e.enclose.bar;$('barCount').value=e.enclose.count;
+            render();Motion.reveal?.(prev,2);submit.focus({preventScroll:true});
+          };
+        }
       }
     }
     function mode(next){

@@ -207,6 +207,7 @@ const CurveTools=(()=>{
       const token=slot(id,beat);
       targets.add(token);
       const event=tempo?{beat,bpm:v}:{...lane(id),beat,value:v};
+      if(tempo&&ref)for(const k of ['midiTempoTail','midiTempoTailAt'])if(ref[k]!=null)event[k]=ref[k];
       const order=E.orderAt(ref?.midiOrder,ref?.beat)||p.order;
       if(!tempo){
         const raw=ref?.midi2??p.raw32;

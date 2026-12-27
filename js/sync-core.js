@@ -38,21 +38,34 @@ const SyncCore=(()=>{
     const keys=Object.keys(a);
     return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&equal(a[k],b[k]));
   }
+  const privateFields={
+    markers:['midiText','midiTextAt','midiEncoding','midiPrefix','midiDevice','midiPort'],
+    tracks:['midiText','midiEncoding'],tempos:['midiTempoTail','midiTempoTailAt'],meters:['midiMeterTail','midiMeterTailAt']
+  };
   function clean(p){
     // Opaque SysEx, embedded SMF 2 sequences, reference tracks and unmapped
     // UMP words can contain device data or filenames. Strip before parsing.
     assert(object(p)&&Array.isArray(p.tracks)&&p.tracks.length>0);
     const input={...p,tracks:p.tracks.map(t=>{
       const row={...t};
-      delete row.fontId;delete row.fontName;
+      delete row.fontId;delete row.fontName;delete row.midiText;delete row.midiEncoding;
       if(row.midiDevice)row.midiDevice='Port '+(row.midiPort+1);
       return row;
     })};
+    for(const field of ['markers','tempos','meters']){
+      const keys=privateFields[field];
+      if(field!=='markers')for(const key of keys)delete input[key];
+      if(Array.isArray(p[field]))input[field]=p[field].map(row=>{
+        const item={...row};
+        for(const key of keys)delete item[key];
+        return item;
+      });
+    }
     delete input.font;delete input.reference;delete input.midiFile;
     if(input.smf?.division)input.smf={division:input.smf.division};
     else delete input.smf;
     if(input.midi2)input.midi2={...input.midi2,extra:[]};
-    if(input.meta)input.meta=input.meta.filter(m=>m.type===89&&m.data?.length===2);
+    if(input.meta)input.meta=input.meta.filter(m=>m.type===89&&m.data?.length>=2).map(({beat,type,data})=>({beat,type,data:data.slice(0,2)}));
     const score=P.parse(input);
     delete score.font;delete score.reference;
     // JSON serialization also drops undefined optional values in old projects.
@@ -100,6 +113,14 @@ const SyncCore=(()=>{
   function localize(score,prior){
     const current=copy(score);
     if(!prior)return current;
+    for(const [field,keys] of Object.entries(privateFields)){
+      if(field==='tempos'||field==='meters')for(const key of keys)if(prior[key]!=null)current[key]=prior[key];
+      const local=new Map((prior[field]||[]).filter(t=>isId(t._km)&&keys.some(k=>t[k]!=null)).map(t=>[t._km,t]));
+      for(const row of current[field]||[]){
+        const old=local.get(row._km);
+        if(old)for(const key of keys)if(old[key]!=null)row[key]=old[key];
+      }
+    }
     const old=new Map(prior.tracks.map(t=>[t._km,t]));
     for(const t of current.tracks){
       const earlier=old.get(t._km);
@@ -111,8 +132,20 @@ const SyncCore=(()=>{
     if(prior.smf){
       for(const k of ['sysex','sequence','orphanOffs'])if(prior.smf[k]!=null)(current.smf??={})[k]=copy(prior.smf[k]);
     }
-    if(prior.meta?.some(e=>e.type!==89)){
-      current.meta=(current.meta||[]).concat(copy(prior.meta.filter(e=>e.type!==89))).sort(P.events.compare);
+    if(prior.meta?.length){
+      // A key-signature message has no sync identity. Preserve local
+      // extension bytes by occurrence at this beat, never by remote bytes.
+      const groups=new Map();
+      for(const e of prior.meta)if(e.type===89&&e.data.length>=2){
+        if(!groups.has(e.beat))groups.set(e.beat,{next:0,events:[]});
+        groups.get(e.beat).events.push(e);
+      }
+      for(const e of current.meta||[])if(e.type===89&&groups.has(e.beat)){
+        const group=groups.get(e.beat),src=group.events[group.next++];
+        if(src?.data.length>2)e.data.push(...src.data.slice(2));
+      }
+      const local=prior.meta.filter(e=>e.type!==89||e.data.length<2);
+      if(local.length)current.meta=(current.meta||[]).concat(copy(local)).sort(P.events.compare);
     }
     return current;
   }

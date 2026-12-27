@@ -334,15 +334,18 @@ const Midi = (() => {
       throw Error('多端口工程请保留格式 1，或先合并端口');
     if(rows.length>=65535 && format)throw Error('超过 MIDI 文件的音轨数限制');
     const bytes=[...ascii('MThd'),0,0,0,6,0,format,...be16(format?rows.length+1:1),...be16(division)];
-    const encode=new TextEncoder();
-    const text=(type,name)=>{const b=encode.encode(name);return [255,type,...vlq(b.length),...b];};
+    const text=(type,name,item)=>{const b=extra.captionBytes(type,name,item);return [255,type,...vlq(b.length),...b];};
+    const route=m=>m.midiPort!=null||m.midiPrefix!=null?{prefix:m.midiPrefix,port:ports.port(m),device:m.midiDevice}:{};
+    const rawPorts=new Map();
+    for(const e of p.meta||[])if(e.type===9&&e.midiPort>=256)rawPorts.set(e.midiPort,[255,9,...vlq(e.data.length),...e.data]);
+    const directive=t=>rawPorts.get(t.midiPort)||ports.directive(t.midiPort,t.midiDevice,text);
     function chunk(events,midiEnd=0){
       const data=[];let last=0;
       for(const e of events){
         e.tick=at(e.beat);
         if(e.off&&!e.same)e.tick=Math.max(e.tick,at(e.off.startTime)+1);
       }
-      for(const e of ports.stamp(events.sort((a,b)=>a.tick-b.tick||a.order-b.order),text)){
+      for(const e of ports.stamp(events.sort((a,b)=>a.tick-b.tick||a.order-b.order),text,rawPorts,!format)){
         data.push(...vlq(e.tick-last));
         for(const b of e.data)data.push(b);
         last=e.tick;
@@ -352,14 +355,18 @@ const Midi = (() => {
       for(const b of data)bytes.push(b);
     }
     const conductor=[];
-    for(const t of [{beat:0,bpm:p.bpm},...p.tempos||[]]){
+    const timing=(type,body,item,field)=>{
+      if(item[field])body.push(...extra.decode(item[field],65536));
+      return {beat:item===p?0:item.beat,order:-1,ref:item[field+'At'],data:[255,type,...vlq(body.length),...body]};
+    };
+    for(const t of [p,...p.tempos||[]]){
       const us=Math.min(0xffffff,Math.max(1,Math.round(60000000/t.bpm)));
-      conductor.push({beat:t.beat,order:-1,data:[255,81,3,us>>>16,us>>>8&255,us&255]});
+      conductor.push(timing(81,[us>>>16,us>>>8&255,us&255],t,'midiTempoTail'));
     }
     for(const m of [p,...p.meters||[]]){
-      conductor.push({beat:m===p?0:m.beat,order:-1,data:[255,88,4,m.beatsPerMeasure||4,Math.log2(m.denominator),...Project.events.timingBytes(m)]});
+      conductor.push(timing(88,[m.beatsPerMeasure||4,Math.log2(m.denominator),...Project.events.timingBytes(m)],m,'midiMeterTail'));
     }
-    for(const m of p.markers||[])conductor.push({beat:m.beat,order:-1,data:text(m.type||6,m.text)});
+    for(const m of p.markers||[])conductor.push({beat:m.beat,order:-1,associated:true,ref:m.midiTextAt,caption:!!m.midiText,...route(m),data:text(m.type||6,m.text,m)});
     // Standard MIDI has cue points but no section spans. Derive the names
     // at export so moving or renaming a section cannot leave a stale marker.
     if(p.sections?.length){
@@ -377,14 +384,26 @@ const Midi = (() => {
     if(p.key && p.key!=='C' && !p.meta?.some(m=>m.beat===0 && Project.events.signature(m))){
       conductor.push({beat:0,order:-1,data:[255,89,2,...Project.events.keyBytes(p.key)]});
     }
-    const bySource=new Map();
-    if(format)for(const row of rows)if(row.t.midiSource!=null && !bySource.has(row.t.midiSource))bySource.set(row.t.midiSource,row.events);
+    const bySource=new Map(),byPrefix=new Map(),byPort=new Map();
+    if(format)for(const row of rows)if(row.t.midiSource!=null){
+      const source=row.t.midiSource,id=source+'/'+ports.port(row.t);
+      if(!bySource.has(source))bySource.set(source,row.events);
+      if(!byPort.has(id))byPort.set(id,row.events);
+      byPrefix.set(id+'/'+row.ch,row.events);
+    }
+    function targetFor(e){
+      if(e.source==null&&e.midiPrefix==null)return conductor;
+      const id=(e.source??0)+'/'+ports.port(e);
+      return (e.midiPrefix!=null&&byPrefix.get(id+'/'+e.midiPrefix))||
+        (e.midiPort!=null&&byPort.get(id))||bySource.get(e.source)||conductor;
+    }
     for(const m of p.meta||[]){
       // A partial export can omit a device that was present in the file.
       // Rebuild routing from the selected tracks for a fresh projection.
       if(!p.midiFile&&[9,33].includes(m.type)&&tracks.some(t=>t.midiPort))continue;
-      const dest=m.source!=null?bySource.get(m.source)||conductor:conductor;
-      dest.push({beat:m.beat,source:m.source,order:m.type===0?-3:m.type===84?-2:-1,data:[255,m.type,...vlq(m.data.length),...m.data]});
+      const dest=targetFor(m),associated=![0,2,9,32,33,84,89].includes(m.type);
+      const fields=m.type===9||m.type===33?{route:m.midiPort}:route(m);
+      dest.push({beat:m.beat,source:m.source,associated,...fields,order:m.type===0?-3:m.type===84?-2:-1,data:[255,m.type,...vlq(m.data.length),...m.data]});
     }
     if(p.smf?.orphanOffs?.length){
       // Recheck even a direct write, including after an export preview. Device
@@ -401,17 +420,31 @@ const Midi = (() => {
     }
     // File output is the only place that decodes opaque F0/F7 bytes.
     // Keep packet boundaries, source track, status and simultaneous order.
+    const runs=extra.packetRuns(p.smf?.sysex),transfers=new Map();
+    for(const run of runs)for(const packet of run)transfers.set(packet,run[0]);
     for(const packet of p.smf?.sysex||[]){
       if(![240,247].includes(packet.status))throw Error('MIDI SysEx 类型有误');
       const bytes=extra.decode(packet.data),prefix=[packet.status,...vlq(bytes.length)];
       const data=new Uint8Array(prefix.length+bytes.length);
       data.set(prefix);data.set(bytes,prefix.length);
-      (bySource.get(packet.source)||conductor).push({beat:packet.beat,source:packet.source,port:ports.port(packet),device:packet.midiDevice,order:packet.order+2,data});
+      const transfer=transfers.get(packet);
+      targetFor(transfer||packet).push({beat:packet.beat,source:packet.source,associated:true,transfer,prefix:packet.midiPrefix,
+        port:ports.port(packet),device:packet.midiDevice,order:packet.order+2,data});
     }
+    const conflict=extra.transferConflict(runs,rows,conductor,at,Project.events);
     let end=p.midiEnd||0;
     if(p.midiFile){
       const doc=read(extra.original(p).buffer,'',false,{});
-      return Doc.write(doc,{format,division,at,rows,conductor,end,text,vlq,be32,be16});
+      const out=Doc.write(doc,{format,division,at,rows,conductor,end,text,vlq,be32,be16,rawPorts});
+      // Preserve a byte-exact pre-existing file even if its author mixed
+      // messages on one output during a continued transfer.
+      if(!conflict||out.length===doc.bytes.length&&out.every((b,i)=>b===doc.bytes[i]))return out;
+    }
+    if(conflict){
+      const range=[conflict[0],conflict.at(-1)].map(p=>+p.beat.toFixed(6)).join('–');
+      throw Error(typeof I18n!=='undefined'&&I18n.lang==='en'?
+        'Move events outside the SysEx on this port at beats '+range+', or clear Keep SysEx.':
+        '同端口事件插入了第 '+range+' 拍的连续 SysEx。请移开事件，或取消保留 SysEx。');
     }
     // Without a source archive, a file-only packet or release can still
     // switch ports inside an editor track. Restore the part before its
@@ -420,10 +453,10 @@ const Midi = (() => {
     for(const {t,events,midiEnd} of rows){
       for(const e of events)if(e.data[0]<240&&e.port==null){e.port=ports.port(t);e.device=t.midiDevice;}
       if(format){
-        if(t.midiPort)events.unshift({beat:0,order:-1,route:t.midiPort,data:ports.directive(t.midiPort,t.midiDevice,text)});
+        if(t.midiPort)events.unshift({beat:0,order:-1,route:t.midiPort,data:directive(t)});
         const gs=t.patch.startsWith('128:')&&!Project.events.kit(t)&&!t.mpe;
         const key=gs?'0:'+t.patch.slice(4):t.patch;
-        events.unshift({beat:0,order:-1,data:text(3,t.name||Project.alias(key)?.name||t.instrument)});
+        events.unshift({beat:0,order:-1,data:text(3,t.name||Project.alias(key)?.name||t.instrument,t)});
         chunk(events,midiEnd);
       }else{
         end=Math.max(end,midiEnd);
@@ -432,7 +465,7 @@ const Midi = (() => {
     }
     if(!format){
       const routed=tracks.find(t=>t.midiPort);
-      if(routed)conductor.unshift({beat:0,order:-1,route:routed.midiPort,data:ports.directive(routed.midiPort,routed.midiDevice,text)});
+      if(routed)conductor.unshift({beat:0,order:-1,route:routed.midiPort,data:directive(routed)});
       if(pattern && p.tracks[0]?.name)conductor.push({beat:0,order:-2,data:text(3,p.tracks[0].name)});
       chunk(conductor,end);
     }
@@ -504,7 +537,7 @@ const Midi = (() => {
     p.title=title;
     p.tracks=[];p.ppq=tc?480:division;p.meta=[];
     let bytesSeen=0;
-    const raw=[],names=[],ends=[],rests=new Map(),E=Project.events,router=ports.router();
+    const raw=[],names=[],labels=[],channelNames=new Map(),ends=[],rests=new Map(),E=Project.events,router=ports.router();
     const tempos=new Map(),meters=new Map();
     // The editor splits channels/programs and omits conductor-only chunks.
     // Read the physical layout only on export. Never store an array of
@@ -523,7 +556,8 @@ const Midi = (() => {
       limit=i+length;
       const track=layout&&{source:tr,begin:i-8,end:limit,events:[]};
       if(track)layout.tracks.push(track);
-      let tick=0,running,role='other',port=0;
+      let tick=0,running,role='other',port=0,prefix;
+      const route=()=>({...ports.fields(port,router.devices.get(port)),...(prefix==null?{}:{midiPrefix:prefix})});
       while(i<limit) {
         const delta=variable();
         tick+=delta;
@@ -535,29 +569,46 @@ const Midi = (() => {
           const type=byte(), len=variable(), next=i+len;
           check(next<=limit);
           if(type===9||type===33)port=router.route(type,new Uint8Array(buffer,i,len),port);
+          if(type===32&&len&&v.getUint8(i)<16)prefix=v.getUint8(i);
           if(track){
             if(type===47){track.rest=delta>0;track.terminal=next===limit&&!len;break;}
-            track.events.push({tick,tr,port,data:new Uint8Array(buffer,start,next-start),payload:new Uint8Array(buffer,i,len)});
+            if(tc&&type===81&&len>=3){
+              const us=v.getUint8(i)*65536+v.getUint16(i+1);
+              if(us)tempos.set(tick/ppq,{beat:tick/ppq,bpm:Math.max(3.58,Math.min(6000,6e7/us))});
+            }
+            // Keep a name's source FF 20 association when several headers
+            // at tick zero are merged into a single track.
+            const edge=type===3 || len>65536?{prefix,associated:true}:
+              prefix!=null&&![0,2,9,33,81,84,88,89].includes(type)?{prefix}:{};
+            track.events.push({tick,tr,port,...edge,data:new Uint8Array(buffer,start,next-start),payload:new Uint8Array(buffer,i,len)});
             i=next;continue;
           }
           if(role==='other'&&(type===81||type===88||type===89))role='timing';
           const beat=tick/ppq;
-          if(type===3)names[tr]=text(Math.min(len,256));
-          else if(type===81 && len===3){
+          if(len>65536&&[3,6,7,81,88].includes(type))warnings.add('超长或未定义的元数据仅用于原轨导出');
+          const suffix=key=>extra.suffix(buffer,i,next,start,key);
+          if(type===3){
+            const label=extra.caption(new Uint8Array(buffer,i,len),64);
+            const bytes=label.midiText?{midiText:label.midiText}:{};
+            if(prefix!=null)channelNames.set(tr+'/'+(port*16+prefix),{name:label.text,...bytes});
+            else{names[tr]=label.text;labels[tr]=bytes;}
+          }else if(type===81 && len>=3){
             const us=byte()*65536+word();
             check(us>0,'速度事件为零');
             const bpm=6e7/us;
             if(bpm>6000 || bpm<3.58)warnings.add('极端速度已限制');
-            tempos.set(beat,{beat,bpm:Math.max(3.58,Math.min(6000,bpm))});
+            tempos.set(beat,{beat,bpm:Math.max(3.58,Math.min(6000,bpm)),...suffix('midiTempoTail')});
           }else if(type===88 && len>=2){
             const beatsPerMeasure=byte(),power=byte();
             const clickClocks=len>=3?byte():undefined,notated32=len>=4?byte():undefined;
-            if(power<=7 && beatsPerMeasure)meters.set(beat,{beat,beatsPerMeasure,denominator:2**power,clickClocks,notated32});
+            if(power<=7 && beatsPerMeasure)meters.set(beat,{beat,beatsPerMeasure,denominator:2**power,clickClocks,notated32,...suffix('midiMeterTail')});
             else warnings.add('异常拍号已跳过');
-          }else if(type===6 || type===7)p.markers.push({beat,type,text:text(Math.min(1024,len))});
+          }else if(type===6 || type===7)p.markers.push({beat,type,...(prefix==null?{}:route()),
+            ...(len>65536&&start<=extra.maxOriginal?{midiTextAt:start}:{}),...extra.caption(new Uint8Array(buffer,i,len),256)});
           else if(type<128 && ![47,81,88].includes(type) && len<=65536){
-            const routed=type===5 || ![0,1,2,4,84,89].includes(type);
-            p.meta.push({type,beat,data:[...new Uint8Array(buffer,i,len)],...(routed&&(tr||type!==5)?{source:tr}:{})});
+            const routed=type===5 || (tr>0&&(type===1||type===4)) || ![0,1,2,4,84,89].includes(type);
+            const origin=type===9||type===33?ports.fields(port,router.devices.get(port)):routed||type===1||type===4?route():{};
+            p.meta.push({type,beat,data:[...new Uint8Array(buffer,i,len)],...origin,...(routed&&(tr||type!==5)?{source:tr}:{})});
             if(type===89 && !tick)p.key=E.signature(p.meta.at(-1))||p.key;
           }else if(type!==47)warnings.add('超长或未定义的元数据仅用于原轨导出');
           i=next;
@@ -575,13 +626,13 @@ const Midi = (() => {
           }
           p.smf??={};p.smf.sysex??=[];
           check(bytesSeen<=extra.maxPacketBytes && p.smf.sysex.length<extra.maxPackets,'SysEx 附加数据过大');
-          const packet={beat:tick/ppq,source:tr,...ports.fields(port,router.devices.get(port)),status,data:extra.encode(new Uint8Array(buffer,i,len))};
+          const packet={beat:tick/ppq,source:tr,...route(),status,data:extra.encode(new Uint8Array(buffer,i,len))};
           p.smf.sysex.push(packet);raw.push({tr,tick,status,packet,port});
           warnings.add('已保留 SysEx，仅供文件往返');
           i+=len;running=null;continue;
         }
         check(status<240);
-        running=status;
+        running=status;prefix=undefined;
         const type=status>>4;
         const a=byte(),b=type===12||type===13?0:byte();
         check(a<128 && b<128);
@@ -603,22 +654,25 @@ const Midi = (() => {
       ends.push(tick);
       i=limit;
     }
-    if(layout)return layout;
-    if(!pattern && buffer.byteLength<=extra.maxOriginal)p.midiFile={format:fmt,data:extra.encode(new Uint8Array(buffer))};
-    else if(!pattern)warnings.add('原件超过 16 MB，未附加原始文件');
-    if(tempos.has(0)){p.bpm=tempos.get(0).bpm;tempos.delete(0);}
+    if(tempos.has(0)){
+      const {beat,...initial}=tempos.get(0);Object.assign(p,initial);tempos.delete(0);
+    }
     if(meters.has(0)){
       const {beat,...initial}=meters.get(0);Object.assign(p,initial);meters.delete(0);
     }
     p.tempos=[...tempos.values()];p.meters=[...meters.values()];
     const timing=tc?extra.remap(p,rests,E.clock):null;
     const toBeat=timing?tick=>timing.beat(tick/ppq):tick=>tick/ppq;
+    if(layout)return Object.assign(layout,{toBeat});
+    if(!pattern && buffer.byteLength<=extra.maxOriginal)p.midiFile={format:fmt,data:extra.encode(new Uint8Array(buffer))};
+    else if(!pattern)warnings.add('原件超过 16 MB，未附加原始文件');
     const nextTick=timing?beat=>timing.beat(timing.seconds(beat)+1/ppq):beat=>beat+1/ppq;
     const states=new Map(),parts=new Map(),down=new Map(),data=new Map();
     const make=(tr,ch,patch,port)=>{
       const id=tr+'-'+(port*16+ch)+'-'+patch;
       if(!parts.has(id))parts.set(id,{tr,t:Project.track(patch,parts.size,
-        {name:names[tr]||'',channel:ch,midiSource:tr,...ports.fields(port,router.devices.get(port))})});
+        {...(channelNames.get(tr+'/'+(port*16+ch))||{name:names[tr]||'',...labels[tr]}),
+          channel:ch,midiSource:tr,...ports.fields(port,router.devices.get(port))})});
       return parts.get(id).t;
     };
     // MIDI channels span chunks. Preserve the original track order for ties,
@@ -632,6 +686,7 @@ const Midi = (() => {
       }
       for(const stream of streams.values())markTies(stream,toBeat);
     }else markTies(raw,toBeat);
+    if(extra.mixedTransfers(p.smf?.sysex,raw))warnings.add('同一端口的连续 SysEx 中夹有其他消息，请检查原文件的发送顺序');
     for(const {tr,tick,status,a,b,midiOrder,packet,port} of raw){
       if(packet)continue;
       const type=status>>4,ch=status&15,bus=port*16+ch,beat=toBeat(tick);
@@ -718,7 +773,7 @@ const Midi = (() => {
     for(const beat of rests.values())if(beat>musicEnd)p.midiEnd=Math.max(beat,p.midiEnd||0);
     if(p.midiFile&&!p.tracks.length&&!p.smf?.orphanOffs?.length)p.midiFile.conductor=true;
     check(p.tracks.length||fileEvents(p)||pattern,'未找到音符');
-    if(!p.tracks.length)p.tracks.push(Project.track('0:0',0,{name:names[0]||''}));
+    if(!p.tracks.length)p.tracks.push(Project.track('0:0',0,{name:names[0]||'',...labels[0]}));
     mpe.restore(p,warnings);
     return {project:Project.parse(p,title),warnings:[...warnings],source,...(pattern?{patternName:names[0]}:{})};
   }
