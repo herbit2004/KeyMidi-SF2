@@ -94,7 +94,8 @@ window.workflow=async report=>{
       if((ids.indexOf(id)+1)%4===0)report('已校验 '+(ids.indexOf(id)+1)+' 个工程 · 双版本回读、撤销重做及非静音 SF2 抽检');
     }
     assert((await db.list('works')).length===ids.length,'存在版本串写');
-    assert(tracks===164 && count===58560 && patches.size>=4,'内置素材覆盖不完整');
+    const sum=i=>Object.values(cases).reduce((n,row)=>n+row[i],0);
+    assert(tracks===sum(0) && count===sum(1) && patches.size>=4,'内置素材覆盖不完整');
     report(ids.length+' 个工程 · '+tracks+' 轨 · '+count+' 个音符 · '+(ids.length*2)+' 个隔离快照逐个回读');
     report('每曲抽检 1 个实际音符 · '+patches.size+' 个内置音色 · '+frames+' 帧双声道 44.1 kHz · 无输出文件');
   }finally{

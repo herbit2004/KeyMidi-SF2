@@ -320,5 +320,27 @@
       {"id":"mahler-finale-brass","title":"远处铜管","beat":316,"patch":"0:56","channel":11,"lane":"expression"},
       {"id":"mahler-finale-coda","title":"降 E 大调终奏","beat":444,"patch":"0:47","channel":15,"lane":"tempo"}
     ]
+  },
+  {
+    "id": "winter-wind",
+    "file": "winter-wind.json",
+    "title": "Winter Wind",
+    "credit": "Frédéric Chopin · Op. 25 No. 11",
+    "style": "冬风练习曲 · 钢琴全曲",
+    "tags": "肖邦 冬风 冬風 练习曲 练习曲集 a 小调 钢琴 六连音 左手旋律 八度 浪漫主义 古典 Frédéric Chopin Etude Étude in A minor Op. 25 No. 11 Winter Wind 25/11 piano classical romantic sextuplets",
+    "accent": "#92c9f4",
+    "cue": 0,
+    "spots": [
+      {"id":"winter-wind-lento","title":"慢板独白","beat":0,"patch":"0:0","channel":0,"lane":"tempo"},
+      {"id":"winter-wind-theme","title":"左手主题","beat":16,"patch":"0:0","channel":1,"lane":"velocity"},
+      {"id":"winter-wind-marcato","title":"八度与重音","beat":32,"patch":"0:0","channel":1,"lane":"pedal"},
+      {"id":"winter-wind-swap","title":"左手六连音","beat":160,"patch":"0:0","channel":1,"lane":"velocity"},
+      {"id":"winter-wind-rolls","title":"左手琶音和弦","beat":209,"patch":"0:0","channel":1,"lane":"pedal"},
+      {"id":"winter-wind-forte","title":"双手疾奏","beat":240,"patch":"0:0","channel":0,"lane":"velocity"},
+      {"id":"winter-wind-piano","title":"弱奏与渐强","beat":256,"patch":"0:0","channel":0,"lane":"velocity"},
+      {"id":"winter-wind-return","title":"主题再现","beat":272,"patch":"0:0","channel":1,"lane":"tempo"},
+      {"id":"winter-wind-ascent","title":"低声部上行","beat":336,"patch":"0:0","channel":1,"lane":"velocity"},
+      {"id":"winter-wind-scale","title":"四个八度上行","beat":377,"patch":"0:0","channel":0,"lane":"tempo"}
+    ]
   }
 ]

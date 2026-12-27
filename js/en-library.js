@@ -209,6 +209,15 @@ const GM_NAMES = {
 
   // Sections, markers and preview cues.
   const sections = {
+    "低声部上行": "Rising bass line",
+    "八度与重音": "Accented octaves",
+    "双手疾奏": "Both hands in flight",
+    "四个八度上行": "Four-octave ascent",
+    "左手主题": "Left-hand theme",
+    "左手六连音": "Left-hand sextuplets",
+    "左手琶音和弦": "Rolled left-hand chords",
+    "弱奏与渐强": "Piano and crescendo",
+    "慢板独白": "Opening Lento",
     "A · 钟琴与全奏": "A · Glockenspiel & tutti",
     "A · 铜管与木管的对答": "A · Brass and woodwind exchange",
     "B · 低弦与铜管接力": "B · Low strings & brass",
@@ -418,6 +427,10 @@ const GM_NAMES = {
   I18n.add({
     ...instruments,
     ...sections,
+    "冬风练习曲": "Winter Wind Étude",
+    "冬风练习曲 · 钢琴全曲": "Winter Wind Étude · Complete piano work",
+    "肖邦 冬风 冬風 练习曲 练习曲集 a 小调 钢琴 六连音 左手旋律 八度 浪漫主义 古典 Frédéric Chopin Etude Étude in A minor Op. 25 No. 11 Winter Wind 25/11 piano classical romantic sextuplets": "Frédéric Chopin Winter Wind Étude in A minor Op. 25 No. 11 piano classical romantic sextuplets left-hand melody octaves",
+    "钢琴全曲": "Complete piano work",
     "Don Juan 唐璜 理查 施特劳斯 Richard Strauss 1888 1890 管弦乐 浪漫主义 交响诗 圆号 英雄主题 铜管 震音 双簧管 大管 低音提琴 定音鼓 圆号合奏 horns bassoons oboe": "Don Juan Richard Strauss Op.20 1888 1890 Romantic tone poem orchestra classical horns bassoons oboe strings woodwinds trumpet brass hero tremolo timpani",
     "Don Juan 唐璜 理查 施特劳斯 Richard Strauss 开场 第一主题 1888 1890 管弦乐 古典 浪漫主义 交响诗 小提琴 弦乐 圆号 铜管 长笛 竖琴 钟琴 定音鼓": "Don Juan Richard Strauss Op.20 1888 1890 Romantic tone poem orchestra classical horns bassoons oboe strings woodwinds trumpet brass opening violin flute harp glockenspiel timpani",
     "交响诗 · 圆号主题": "Tone poem · Horn theme",

@@ -20,6 +20,7 @@
 
 首页和旧的 `?demo=library` 链接直接载入一首可编辑的随机乐曲，停在开头。手动点「曲库」可按曲名、乐器或风格搜索。在分轨缩略图上点选位置，按试听，或直接选一个段落。打开副本会定位到选中的段落，点「回到开头」可从头开始。曲目的 MIDI 可单独下载。选中具名段落后点「复制链接」，收件人打开时会同时定位音轨和控制曲线。未手动选择段落时，链接和「打开副本」都从曲首开始。网页刷新目录后就能识别[新发布的 JSON 或 MIDI](songs/README.md)，离线版带有构建时的曲库。
 
+- [肖邦 · 冬风练习曲](https://herbit2004.github.io/KeyMidi-SF2/?demo=winter-wind) · 3:07。96 小节全曲。听[左手主题](https://herbit2004.github.io/KeyMidi-SF2/?demo=winter-wind-theme)、[六连音换手](https://herbit2004.github.io/KeyMidi-SF2/?demo=winter-wind-swap)和[弱奏推回主题](https://herbit2004.github.io/KeyMidi-SF2/?demo=winter-wind-piano)。末行的 28 个小音符分布在终止和弦之后的三拍。
 - [比奇 · 盖尔交响曲第二乐章](https://herbit2004.github.io/KeyMidi-SF2/?demo=gaelic) · 7:25。完整反复和两种结尾。可折叠圆号、木管、弦乐和打击乐，单听拨弦怎样接过木管的节奏。
 - 施特劳斯《唐璜》分为[开场与第一主题](https://herbit2004.github.io/KeyMidi-SF2/?demo=don-juan)和[圆号主题](https://herbit2004.github.io/KeyMidi-SF2/?demo=don-juan-horns)。开场 1:07，圆号主题 1:05。试着独奏弦乐组，观察演奏中切换的音色。
 - 马勒第八交响曲选段 · [第一部开篇](https://herbit2004.github.io/KeyMidi-SF2/?demo=mahler-viii) 2:07，[第二部神秘合唱至终曲](https://herbit2004.github.io/KeyMidi-SF2/?demo=mahler-finale) 5:08。合唱由人声音色代奏，无歌词演唱。

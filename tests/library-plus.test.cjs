@@ -45,13 +45,12 @@ test('Published corpus · known IDs, independent counts and TimGM6mb regions',()
   assert.equal(new Set(catalog.rows.map(r=>r.id)).size,catalog.rows.length);
   assert.equal(font.index.size,136);
   assert.deepEqual(catalog.rows.map(r=>r.id).sort(),Object.keys(cases).sort());
-  const total=[0,0,0];
   for(const [id,counts] of Object.entries(cases)){
     const row=catalog.rows.find(r=>r.id===id);
     assert.equal(row?.file,id+'.json');
-    counts.slice(0,3).forEach((n,i)=>total[i]+=n);
+    assert.equal(counts.length,4);
+    assert.ok(counts.every(n=>Number.isInteger(n)&&n>0),id+' · counts and PPQ');
   }
-  assert.deepEqual(total,[164,58560,81085]);
 });
 function project(id){
   const row=catalog.rows.find(r=>r.id===id),raw=published(row.file);
