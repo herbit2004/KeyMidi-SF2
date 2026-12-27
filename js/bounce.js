@@ -280,6 +280,11 @@ const Bounce=(()=>{
     const fields=[...form.querySelectorAll('input,select')],done=new Set();
     const native=typeof window.showSaveFilePicker==='function'&&window.isSecureContext!==false;
     let controller,chosen='',index=0,previous='';
+    // The editable score can arrive before its samples. Do not let a fast
+    // export lock the GM substitute into a WAV while the right bank loads.
+    const pending=[];
+    if(typeof stockLoading!=='undefined' && stockLoading)pending.push(stockReady);
+    if(typeof Ensemble!=='undefined' && Ensemble.loading && Ensemble.needs(s.p))pending.push(Ensemble.load());
     const options=()=>{
       const v=Object.fromEntries(new FormData(form));
       return {...v,bits:+v.bits,rate:+v.rate,tail:+v.tail,fx:!!v.fx,normalize:!!v.normalize,mono:+v.channels===1};
@@ -297,6 +302,11 @@ const Bounce=(()=>{
       if(controller)return;
       const opts=options(),stems=opts.mode==='stems';
       hint.textContent='遵循音轨显隐、独奏与静音。'+(stems?'每轨独立渲染，等长对齐。'+(opts.normalize?'各轨分别归一化，会改变相对音量。':''):'在本机离线渲染。');
+      if(pending.length){
+        go.disabled=true;
+        info.textContent=text('音色载入完成后即可导出音频。');
+        return;
+      }
       try{
         const p=plan(s,opts),routes=[];
         if(p.download)routes.push(['download','浏览器下载']);
@@ -411,6 +421,10 @@ const Bounce=(()=>{
       }
     };
     refresh();
+    if(pending.length)Promise.allSettled(pending).then(()=>{
+      pending.length=0;
+      if(form.isConnected && dialog.open && $('bounceForm')===form)refresh();
+    });
   }
   return {plan,layout,part,render,run,save,open,clean};
 })();

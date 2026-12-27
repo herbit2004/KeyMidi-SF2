@@ -4,26 +4,18 @@
 // Only the most recently requested import owns the progress UI.
 const BankLoader=(()=>{
   let next=0,visible=0,updateFrame,manual=0;
+  const automatic=new Map();
   function start(name,{userFile=false}={}){
     const id=++next;
-    // An automatic library request can run beside a file dropped by the user.
-    // Do not steal the active import's progress or cancel its ownership check.
-    if(!userFile && visible===manual && manual){
-      const silent=()=>{};
-      return {name,id,bytes:silent,parsing:silent,set:silent,end:silent,current:()=>true};
-    }
-    if(userFile)manual=id;
-    visible=id;
     const root=document.getElementById('bankLoad');
-    root.hidden=false;
     const bank=document.getElementById('bank');
-    bank.setAttribute('aria-busy','true');
-    root.title=name;
-    let pending;
+    const play=document.getElementById('play');
+    let pending=['读取音色中…',null];
     function paint(){
       updateFrame=0;
       if(id!==visible)return;
       const [label,fraction]=pending;
+      play?.style?.setProperty('--bank-turn',Math.min(1,Math.max(0,fraction??0))+'turn');
       for(const el of document.querySelectorAll('.bankLoad')){
         el.hidden=false;
         const p=el.querySelector('progress');
@@ -34,12 +26,24 @@ const BankLoader=(()=>{
       }
     }
     function set(label,fraction){
-      if(id!==visible)return;
       pending=[label,fraction];
-      if(!updateFrame)updateFrame=requestAnimationFrame(paint);
+      if(id===visible && !updateFrame)updateFrame=requestAnimationFrame(paint);
     }
-    cancelAnimationFrame(updateFrame);updateFrame=0;
-    set('读取音色中…');cancelAnimationFrame(updateFrame);paint();
+    function show(){
+      cancelAnimationFrame(updateFrame);updateFrame=0;
+      visible=id;
+      root.hidden=false;
+      bank.setAttribute('aria-busy','true');
+      root.title=name;
+      paint();
+    }
+    // Keep only the newest manual import, but resume an unfinished stock bank
+    // if a concurrent import or the smaller of two automatic requests ends.
+    if(userFile){manual=id;show();}
+    else{
+      automatic.set(id,show);
+      if(!manual || manual!==visible)show();
+    }
     function bytes(n,total){
       const fraction=total>0 && n<=total?n/total:null;
       const detail=fraction==null?(n/1048576).toFixed(1)+' MB':Math.floor(fraction*100)+'%';
@@ -49,7 +53,10 @@ const BankLoader=(()=>{
       set('解析音色'+(total?' '+done+'/'+total:'…'),total?done/total:null);
     }
     function end(){
+      automatic.delete(id);
       if(id!==visible)return;
+      if(id===manual)manual=0;
+      if(automatic.size)return [...automatic.values()].at(-1)();
       cancelAnimationFrame(updateFrame);updateFrame=0;visible=0;
       for(const el of document.querySelectorAll('.bankLoad'))el.hidden=true;
       bank.setAttribute('aria-busy','false');
@@ -136,7 +143,27 @@ const BankLoader=(()=>{
       worker?.terminate();if(url)URL.revokeObjectURL(url);
     }
   }
-  return {start,read,unpack,parse};
+  // The timeout is for a stalled transfer, not the duration of the whole
+  // download. Both built-in sets can take well over 20 s on a slow line.
+  async function download(file,ticket){
+    const abort=new AbortController();
+    let timeout;
+    const extend=()=>{
+      clearTimeout(timeout);
+      timeout=setTimeout(()=>abort.abort(),20000);
+    };
+    try{
+      extend();
+      const response=await (window.Offline?.asset||fetch)(file,{signal:abort.signal});
+      if(!response.ok)throw Error('HTTP '+response.status);
+      const meta=typeof OfflineAssets!=='undefined' && OfflineAssets.data.find(a=>a[0]===file);
+      const size=meta?.[1] || (response.headers.get('content-encoding')?0:Number(response.headers.get('content-length')));
+      const bytes=await read(response,{bytes:(n,total)=>{extend();ticket.bytes(n,total);}},size);
+      if(meta && bytes.byteLength!==meta[1])throw Error('Incomplete '+file);
+      return bytes;
+    }finally{clearTimeout(timeout);}
+  }
+  return {start,read,download,unpack,parse};
 })();
 
 // Shared by catalog previews, restored projects and the preset picker. The
@@ -151,25 +178,8 @@ const Ensemble=(()=>{
   async function read(){
     const ticket=BankLoader.start(name);
     const inline=document.getElementById('inlineEnsemble');
-    let timeout;
     try{
-      let bytes;
-      if(inline)bytes=await BankLoader.unpack(inline.textContent.trim(),ticket);
-      else{
-        const abort=new AbortController();
-        const extend=()=>{
-          clearTimeout(timeout);
-          timeout=setTimeout(()=>abort.abort(),20000);
-        };
-        extend();
-        const response=await (window.Offline?.asset||fetch)(file,{signal:abort.signal});
-        if(!response.ok)throw Error('HTTP '+response.status);
-        const meta=typeof OfflineAssets!=='undefined' && OfflineAssets.data.find(a=>a[0]===file);
-        const size=meta?.[1] || Number(response.headers.get('content-length'));
-        bytes=await BankLoader.read(response,{bytes:(n,total)=>{extend();ticket.bytes(n,total);}},size);
-        clearTimeout(timeout);
-        if(meta && bytes.byteLength!==meta[1])throw Error('Incomplete '+name);
-      }
+      const bytes=inline?await BankLoader.unpack(inline.textContent.trim(),ticket):await BankLoader.download(file,ticket);
       const bank=await BankLoader.parse(bytes,ticket);
       if(bank.name!=='KeyMidi Ensemble' || !bank.index.has('0:48'))throw Error('Invalid '+name);
       bank.id=id;
@@ -179,11 +189,11 @@ const Ensemble=(()=>{
     }catch(e){
       console.warn(name,e);
       return null;
-    }finally{clearTimeout(timeout);ticket.end();}
+    }finally{ticket.end();}
   }
   function load(){
     if(audio.banks.has(id))return Promise.resolve(audio.banks.get(id));
     return loading??=read().finally(()=>{loading=null;});
   }
-  return {id,name,warning,needs,load};
+  return {id,name,warning,needs,load,get loading(){return !!loading;}};
 })();

@@ -862,6 +862,7 @@ const GM_NAMES = {
     '点乐器旁的星标，把常用音色放到这里。': 'Star a preset to add it to your favorites.',
     '选用过的音色会出现在这里。': 'Recently used presets appear here.',
     '读取音色中…': 'Loading SoundFont…',
+    '音色载入完成后即可导出音频。': 'Audio export will be available when the sounds finish loading.',
     '读取音色中': 'Loading SoundFont',
     '解析音色': 'Parsing SoundFont',
     '解析音色…': 'Parsing SoundFont…',

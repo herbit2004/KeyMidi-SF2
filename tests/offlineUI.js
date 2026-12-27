@@ -18,11 +18,12 @@ window.workflow=async report=>{
   };
   const visible=id=>$(id)?.getClientRects().length>0;
   const listeners=new Set(),pending={},hits=[];
-  const original=window.Offline,initial=window.frameElement.style.width,total=original.status().total;
-  assert(total>2,'Missing release inventory');
+  const original=window.Offline,initial=window.frameElement.style.width;
+  const {total,examples}=original.status();
+  assert(examples>0 && examples===(await Songbook.list()).rows.length && total>examples,'Missing or inconsistent release inventory');
   const score=s.p,before=s.snapshot().data,undo=s.undoList.length,redo=s.redoList.length;
   let state=Object.freeze({supported:true,bundled:false,phase:'partial',ready:false,error:'',
-    version:'3.0.0',online:true,waiting:'',installable:false,done:2,total,bytes:160000,size:8000000});
+    version:'3.0.0',online:true,waiting:'',installable:false,done:2,total,examples,bytes:160000,size:8000000});
   const update=change=>{
     state=Object.freeze({...state,...change});
     for(const fn of listeners)fn(state);
@@ -57,7 +58,7 @@ window.workflow=async report=>{
     window.frameElement.style.width=n+'px';await frame();
     assert(dialog.scrollWidth<=dialog.clientWidth+1 && dialog.getBoundingClientRect().right<=n+1,
       'Offline dialog overflow at '+n+'px, width '+dialog.scrollWidth+'/'+dialog.clientWidth);
-    for(const b of dialog.querySelectorAll('#offlinePanel button')){
+    for(const b of dialog.querySelectorAll('#offlinePanel button,#offlinePanel a')){
       if(b.getClientRects().length)assert(b.scrollWidth<=b.clientWidth+1,'Clipped button #'+b.id);
     }
   };
@@ -66,7 +67,7 @@ window.workflow=async report=>{
   };
   try{
     await open();assert(!hits.length && visible('ofPrepare'),'Opening must not start a transfer');
-    assert($('ofPercent').textContent==='2%' && $('ofSummary').textContent.includes(String(total-2)),'Initial saved data and example count');
+    assert($('ofPercent').textContent==='2%' && $('ofSummary').textContent.includes(String(examples)),'Initial saved data and example count');
     for(const n of [1280,360,320])await width(n);
     update({online:false});
     assert($('ofPrepare').disabled && $('ofCheck').disabled && $('ofNetwork').dataset.online==='false','Offline actions');
@@ -108,6 +109,13 @@ window.workflow=async report=>{
     click('ofCheck');await resolve('check',{waiting:'3.0.1'});
     assert(!visible('ofCheck') && $('ofPending').textContent.includes('3.0.1') &&
       $('ofUpdate').textContent.includes(local('保存工程','Save your work')),'Waiting version and safe next launch');
+    const jump=$('ofLatest');
+    assert(visible('ofLatest') && jump.getAttribute('href')==='./latest.html' && jump.target==='_blank' &&
+      jump.relList.contains('noopener'),'Keep the current editor open when previewing the new release');
+    await width(320);noLeaks();
+    update({online:false});assert(!visible('ofLatest'),'Do not promise an online update while offline');
+    update({online:true,version:'3.0.1'});
+    assert(!visible('ofLatest') && $('ofPending').textContent===local('已打开最新版','Latest open'),'Preview must not prompt a second preview');
     assert(hits.join()==='prepare,prepare,install,install,check,check','Unexpected browser operation');
     await width(360);noLeaks();
     report('PASS · '+local('手动安装、取消、安装完成和下次启动更新','Manual installation, cancellation, completion and pending update'));

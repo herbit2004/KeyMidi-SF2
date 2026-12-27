@@ -32,7 +32,7 @@ Public offline files are separate from projects, draft recovery, locally stored 
 
 在项目根目录执行下列命令。版本号采用本次实际发布值。
 
-    python3 tools/version.py 3.1.1
+    python3 tools/version.py 3.1.2
     python3 tools/build.py
     python3 tools/pwa.py --check
     node --test tests/offline*.test.cjs

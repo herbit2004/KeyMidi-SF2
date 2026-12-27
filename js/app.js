@@ -13,6 +13,7 @@ const buttonIcon=(el,name,title)=>{
 };
 for(const el of $$('[data-icon]'))buttonIcon(el,el.dataset.icon);
 const audio=new Sampler();
+let stockLoading=true;
 const demoLink=new URL(document.baseURI).searchParams.get('demo');
 const s=new Session(audio,invalidate,toast,Project.create());
 const prefs={oct:0,tr:0,map:0};
@@ -26,7 +27,7 @@ const toneName=(patch,t=s.current)=>presetName(fontFor(patch,t),monitorPatch(pat
 const trackName=t=>t.name || toneName(t.patch,t);
 // UI-only names. Never substitute these into editable fields or MIDI metadata.
 function displayPreset(font,patch){
-  const names=font && (font===audio.builtin || font.id==='ensemble') && GM_NAMES[patch];
+  const names=(font?font===audio.builtin || font.id==='ensemble':stockLoading) && GM_NAMES[patch];
   if(names)return names[I18n.lang==='en'?1:0];
   return font?.index.get(patch)?.name||I18n.t('未匹配 · '+patch);
 }
@@ -36,6 +37,8 @@ const displayTrackName=t=>!t.name?displayTone(t.patch,t):Catalog.ownsLabel('trac
 const displayFolderName=g=>Catalog.ownsLabel('folders',g.name)?I18n.t(g.name):g.name;
 const displayMarker=name=>Catalog.ownsLabel('markers',name)?I18n.t(name):name;
 const needsBank=t=>t.fontId && !audio.banks.has(t.fontId);
+const missingBank=t=>needsBank(t) && !(t.fontId==='builtin' && stockLoading) &&
+  !(t.fontId===Ensemble.id && Ensemble.loading);
 let drawPending=false, pending=new Set(), toastTimer, draftTimer;
 let hoverPitch, hoverTrack, lastKeys='', lastBar='', lastTime='', lastPlay='';
 let showSeconds=false;
@@ -229,7 +232,7 @@ $('chordLength').onchange=e=>e.target.blur();
 window.addEventListener('resize',()=>{if(!chordPanel.hidden)openHarmony(true);});
 
 function introNotice(){
-  if(!audio.builtin)return;
+  if(!audio.builtin && !stockLoading)return;
   const el=$('toast');
   clearTimeout(toastTimer);
   el.classList.add('introNotice');
@@ -487,7 +490,9 @@ function render(){
     $('count').textContent=s.p.tracks.length;
     $('undo').disabled=!s.undoList.length;
     $('redo').disabled=!s.redoList.length;
-    const currentBank=fontFor(s.current.patch) || audio.font, missing=needsBank(s.current);
+  }
+  if(full || dirty.has('bank')){
+    const currentBank=fontFor(s.current.patch) || audio.font, missing=missingBank(s.current);
     $('fontTitle').textContent=missing?'重连 · '+s.current.fontName:currentBank?.filename || '打开音色库';
     $('fontTitle').classList.toggle('unlinked',!!missing);
     $('fontInfo').textContent=currentBank?currentBank.presets.length+' 个预设 · SF'+currentBank.major+' '+currentBank.version:'选择 .sf2 / .sf3 文件';
@@ -500,7 +505,12 @@ function render(){
     $('patchNo').textContent=substitute?'GM 代奏 · 原 '+s.current.patch:(missing?'待重连 · ':'')+(fallback?'内置 · ':'')+'BANK '+pad(+s.current.patch.split(':')[0],3)+'   PATCH '+pad(+s.current.patch.split(':')[1],3);
     $('patchName').title=fontFor(s.current.patch)?.filename || '未找到音色';
     refreshKeyRanges();
-    renderTracks(dirty.has('track') && !dirty.has('init') && !dirty.has('project'));
+    if(full)renderTracks(dirty.has('track') && !dirty.has('init') && !dirty.has('project'));
+    else for(const el of $('tracks').children){
+      // A download can finish between pointerdown and click. Keep the row,
+      // focus, scroll, open menus and any drag in place.
+      if(el.sourceTrack)el.classList.toggle('unlinked',!!missingBank(el.sourceTrack));
+    }
     lastKeys='';
   }
   if(velocity && !full){
@@ -510,10 +520,12 @@ function render(){
   if(full || transport || velocity){
     FolderUI.sync();Mixer.sync();Arrangement.sync();ReferenceTrack.sync();
   }
-  if(full || transport || dirty.has('startup')){
+  if(full || transport || dirty.has('startup') || dirty.has('bank')){
     const queued=Catalog.queued;
     buttonIcon($('play'),s.running||queued?'pause':'play',Shortcuts.tip(queued?'取消待播放':s.running?'暂停':'播放','play'));
     active($('play'),queued || s.running&&!s.recording);
+    if(Catalog.waitingForBank)$('play').setAttribute('aria-describedby','bankLoad');
+    else $('play').removeAttribute('aria-describedby');
   }
   if(full || transport){
     active($('record'),s.recording);active($('loop'),s.loop);active($('click'),s.metronome);
@@ -703,7 +715,7 @@ function renderTracks(selectionOnly=false){
     el.setAttribute('role','group');el.setAttribute('aria-labelledby','trackName-'+i);
     el.className='track'+(t===s.current?' current':'')+(t.visible?'':' invisible');
     el.style.setProperty('--track',t.color);
-    el.classList.toggle('unlinked',!!needsBank(t));
+    el.classList.toggle('unlinked',!!missingBank(t));
     el.classList.toggle('folderMember',!!t.folder);
     el.innerHTML='<button class="trackIcon" data-track="visible" aria-label="点击显隐 · 右键仅显示此轨 · 拖至键盘选用">'+icon(patchIcon(monitorPatch(t.patch,t)))+'</button><div class="trackDetails">'+
       '<button class="trackName" translate="no" title="'+esc(displayTone(t.patch,t)+' · '+I18n.t('选择本轨，再点更换整轨音色'))+'">'+esc(displayTrackName(t))+'</button>'+
@@ -809,12 +821,7 @@ async function initBank(){
       document.head.append(launch);
       invalidate('init');
       return;
-    }else{
-      const response=await (window.Offline?.asset||fetch)('assets/'+stock);
-      if(!response.ok)throw Error('未找到内置 SF2');
-      const size=response.headers.get('content-encoding')?0:Number(response.headers.get('content-length'));
-      buffer=await BankLoader.read(response,progress,size||5969788);
-    }
+    }else buffer=await BankLoader.download('assets/'+stock,progress);
     audio.builtin=await BankLoader.parse(buffer,progress);
     audio.builtin.id='builtin';
     audio.banks.set('builtin',audio.builtin);
@@ -822,8 +829,8 @@ async function initBank(){
   }catch(err){
     console.warn('内置音色库加载失败',err);
     toast('未加载内置库，可打开离线版或手动选择 .sf2 / .sf3 文件');
-  }finally{progress.end();}
-  invalidate('init');
+  }finally{stockLoading=false;progress.end();}
+  invalidate(s.documentRef.song?'bank':'init');
 }
 let pendingLibrary=null;
 function projectData(compact=false){
@@ -877,12 +884,12 @@ function loadProject(project,fx=null,notes=[],documentRef={}){
       s.last=s.snapshot();
     }else notes.push('原音色库为 '+project.font+'，请载入并匹配');
   }
-  const lost=project.tracks.filter(t=>needsBank(t) && t.fontId!=='ensemble');
-  if(Ensemble.needs(project) && !notes.includes(Ensemble.warning))notes.push(Ensemble.warning);
+  const lost=project.tracks.filter(t=>missingBank(t) && t.fontId!=='ensemble');
+  if(Ensemble.needs(project) && !Ensemble.loading && !notes.includes(Ensemble.warning))notes.push(Ensemble.warning);
   if(lost.length)notes.push(lost.length+' 轨待重连 · 拖入原音色库，或点音色名称重选');
   const gm=project.tracks.filter(t=>monitorPatch(t.patch,t)!==t.patch);
   if(gm.length)notes.push(gm.length+' 轨缺少变体，暂用 GM 代奏 · 保留原 MIDI 编号');
-  const missing=project.tracks.filter(t=>!patchFor(t.patch,t) && !needsBank(t));
+  const missing=stockLoading?[]:project.tracks.filter(t=>!patchFor(t.patch,t) && !needsBank(t));
   if(missing.length)notes.push(missing.length+' 轨缺少音色，请重新选择');
   toast(notes.length?notes.join(' · '):'已打开 '+project.title+' · '+s.owners.size+' 个音符');
 }

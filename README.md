@@ -26,7 +26,7 @@
 
 选一首作品，点击任一乐段开始试听。按**突出声部**可以在不中断播放的情况下放轻其他乐器，缩略图会标出正在听的音轨。再按一次恢复全奏。切换乐段时跟随新声部，自由定位、换曲或打开副本时恢复原混音。
 
-v3.1 重新校对了比奇、施特劳斯、马勒和斯特拉文斯基的七个合奏工程，调整了配器与混音。可从[四支圆号](https://herbit2004.github.io/KeyMidi-SF2/latest.html?demo=don-juan-call)、[比奇的弱音弦乐](https://herbit2004.github.io/KeyMidi-SF2/latest.html?demo=gaelic-return)或[马勒的合唱与长号](https://herbit2004.github.io/KeyMidi-SF2/latest.html?demo=mahler-viii)开始，按 Enter 播放。第一次用到合奏音色时读取 18.33 MB 的第二个 SF2。普通 MIDI 默认仍使用 TimGM。已有本机副本保留上次保存的编配，重新从曲库打开可听新版。
+v3.1 重新校对了比奇、施特劳斯、马勒和斯特拉文斯基的七个合奏工程，调整了配器与混音。可从[四支圆号](https://herbit2004.github.io/KeyMidi-SF2/latest.html?demo=don-juan-call)、[比奇的弱音弦乐](https://herbit2004.github.io/KeyMidi-SF2/latest.html?demo=gaelic-return)或[马勒的合唱与长号](https://herbit2004.github.io/KeyMidi-SF2/latest.html?demo=mahler-viii)开始，按 Enter 播放。首次使用时按需读取 18.33 MB 合奏音色。v3.1.2 允许在音色读取期间先看谱和编辑。按播放可以排队，再按一次可取消。普通 MIDI 默认仍使用 TimGM。已有本机副本保留上次保存的编配，重新从曲库打开可听新版。
 
 旧窗口若显示「重连 · KeyMidi-Ensemble.sf2」，请在新标签页[打开最新版](https://herbit2004.github.io/KeyMidi-SF2/latest.html)。可以让原窗口继续录制，保存后再[完成离线更新](docs/offline.md)。
 

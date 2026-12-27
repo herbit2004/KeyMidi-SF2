@@ -51,7 +51,11 @@ const Catalog=(()=>{
     '#rack','#mix','#closeMix','#harmony','#quickHarmony','#hideHarmony',
     '#viewMode','#menu.viewModes','#project','#play','#stop','#home','#in','#out','#fit'
   ].join(',');
-  const loading=()=>startup && startup.start===s.last && !s.running && !s.live.size;
+  // Before installation, an edit vetoes opening a different document. Once
+  // installed, the user's edits belong to the score and should stay put while
+  // the optional SoundFont arrives. Only the play request can be cancelled.
+  const loading=()=>startup && !s.running &&
+    (startup.doc?startup.doc===s.documentRef:!s.live.size && startup.start===s.last);
   function endStartup(){
     if(!startup)return;
     startup.events.abort();startup=null;
@@ -81,7 +85,8 @@ const Catalog=(()=>{
       if(e.code==='Enter' || ['Shift','Alt','Meta','Control','CapsLock'].includes(e.key) ||
         (e.code==='Space' && el.closest?.('#language')))return;
     }
-    endStartup();
+    if(startup?.doc)cancelPlay();
+    else endStartup();
   }
   function install(data,row,spot,initial=false){
     if(s.recording)return;
@@ -124,9 +129,8 @@ const Catalog=(()=>{
       if(!safe())return;
       try{
         const data=await Songbook.copy(candidate);
-        if(typeof Ensemble!=='undefined' && safe() && Ensemble.needs(data.project) && !await Ensemble.load())
-          data.warnings.push(Ensemble.warning);
-        return [data,candidate,spot];
+        const bank=typeof Ensemble!=='undefined' && safe() && Ensemble.needs(data.project)?Ensemble.load():null;
+        return [data,candidate,spot,bank];
       }
       catch(e){if(candidate===order.at(-1))throw e;}
     }
@@ -140,7 +144,10 @@ const Catalog=(()=>{
     try{
       const result=await prepare(id,safe);
       if(!result || !safe())return false;
-      install(...result);
+      const [data,row,spot,bank]=result;
+      if(bank && !await bank)data.warnings.push(Ensemble.warning);
+      if(!safe())return false;
+      install(data,row,spot);
       return true;
     }catch(err){if(safe())toast(err.message);}
     return false;
@@ -152,7 +159,8 @@ const Catalog=(()=>{
     const options={capture:true,signal:job.events.signal};
     for(const name of ['pointerdown','keydown','drop','pagehide'])window.addEventListener(name,guard,options);
     document.addEventListener('visibilitychange',cancelPlay,options);
-    const idle=()=>ticket===pending && startup===job && !s.running && !s.live.size && !s.recording && !dialog.open;
+    const idle=()=>startup===job && (job.doc?job.doc===s.documentRef:ticket===pending) &&
+      !s.running && !s.live.size && !s.recording && !dialog.open;
     let opened=false;
     // Old library bookmarks also start with an editable score, no modal.
     const direct=demoLink && demoLink!=='library';
@@ -164,7 +172,10 @@ const Catalog=(()=>{
     invalidate('startup');
     const score=online && (!restore || !getDraft())?fetchScore():null;
     try{
-      await stockReady;
+      // Public arrangements already carry their GM programs. Show them as
+      // soon as the small score arrives, even on a first visit with no cache.
+      // Personal drafts still resolve their own bank bindings before opening.
+      if(!online || restore)await stockReady;
       if(!idle()||start!==s.last || !online)return;
       opened=restore && await LocalProjects.recover(false,idle);
       if(!idle())return;
@@ -175,12 +186,33 @@ const Catalog=(()=>{
           // A failed public download may fall back to a personal draft.
           // A Play request for the demo must never start that draft.
           cancelPlay();
+          await stockReady;
+          if(!idle() || start!==s.last)return;
           if(!direct && !restore)opened=await LocalProjects.recover(false,idle);
           if(!opened && idle())toast(result.message);
         }
         else if(result){
-          install(...result,true);opened=true;
-          if(!direct && !result[0].warnings?.length)introNotice();
+          const [data,row,spot,bank]=result;
+          install(data,row,spot,true);opened=true;
+          job.doc=s.documentRef;
+          if(!direct && !data.warnings?.length)introNotice();
+          await stockReady;
+          if(bank){
+            const loaded=await bank;
+            // Resolve only the sound. Never reinstall the template, reset
+            // the playhead or replace an in-progress edit when the bank lands.
+            if(s.documentRef===job.doc && s.p.tracks.some(t=>t.fontId===Ensemble.id)){
+              if(loaded && !audio.builtin){
+                // Lack of the separate GM kit must not silence the orchestra.
+                // Keep existing assignments, including any user-selected bank.
+                audio.font??=loaded;
+                if(s.p.tracks.some(t=>t.fontId==='builtin'))
+                  toast('TimGM 未载入，合奏可播放，鼓组暂时无声。');
+              }
+              invalidate('bank');
+              if(!loaded && audio.builtin && Ensemble.needs(s.p))toast(Ensemble.warning);
+            }
+          }
         }
       }
     }finally{
@@ -192,7 +224,8 @@ const Catalog=(()=>{
   }
   function open(){
     if(s.recording)return toast('请先结束录制');
-    endStartup();
+    if(startup?.doc)cancelPlay();
+    else endStartup();
     ++pending;
     modal(label,`<div id="collection">
       <div class="catalogNavigator">
@@ -559,6 +592,9 @@ const Catalog=(()=>{
   $('catalog').title=label;$('catalog').setAttribute('aria-label',label);
   $('catalog').onclick=open;
   return {label,open,load,boot,resume,toggleResume,hasOriginalTitle,ownsLabel,surprise:()=>load(null),
-    interrupt:()=>{pending++;endStartup();},queuePlay,cancelPlay,get loading(){return !!loading();},get queued(){return !!loading() && startup.play;}};
+    interrupt:()=>{pending++;endStartup();},queuePlay,cancelPlay,
+    get loading(){return !!loading() && !startup.doc;},
+    get waitingForBank(){return !!loading() && !!startup.doc;},
+    get queued(){return !!loading() && startup.play;}};
 })();
 Catalog.boot().catch(err=>toast('载入工程失败 · '+err.message));

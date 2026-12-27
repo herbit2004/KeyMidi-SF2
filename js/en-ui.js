@@ -312,6 +312,7 @@ I18n.add({
   '未找到内置 SF2':'Built-in SF2 not found',
   '内置音色库加载失败':'Could not load the built-in SoundFont',
   '合奏音色未载入，暂用内置 GM。可在音色库重试。':'Ensemble could not load. Using built-in GM for now. Retry in SoundFonts.',
+  'TimGM 未载入，合奏可播放，鼓组暂时无声。':'TimGM could not load. Orchestral parts can play, but the drum kit is unavailable.',
   '未加载内置库，可打开离线版或手动选择 .sf2 / .sf3 文件':'The built-in SoundFont could not load. Open the offline version or choose an .sf2 or .sf3 file.',
   '请选择 SF2、SF3、JSON 或 MIDI 文件':'Choose an SF2, SF3, JSON or MIDI file',
   '放开以载入 SF2 / SF3 / MIDI / JSON':'Drop SF2 / SF3 / MIDI / JSON to open',

@@ -141,3 +141,21 @@ test('Ensemble · automatic loading in either order cannot supersede a user impo
     assert.equal(bank['aria-busy'],'false');
   }
 });
+
+test('Ensemble · concurrent stock transfers restore their last byte count, never a superseded manual import',()=>{
+  const {BankLoader:B,bank,el}=loader();
+  const stock=B.start('TimGM6mb.sf2');
+  const group=B.start('KeyMidi-Ensemble.sf2');
+  const first=B.start('first.sf3',{userFile:true});
+  const second=B.start('second.sf2',{userFile:true});
+  stock.bytes(1,5);group.bytes(2,5);
+  first.end();
+  assert.ok(second.current() && !first.current());
+  second.end();
+  assert.ok(group.current() && el.firstElementChild.textContent.includes('40%'));
+  group.end();
+  assert.ok(stock.current() && el.firstElementChild.textContent.includes('20%'));
+  assert.equal(bank['aria-busy'],'true');
+  stock.end();
+  assert.ok(el.hidden && bank['aria-busy']==='false');
+});

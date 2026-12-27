@@ -20,7 +20,7 @@ const params=new URLSearchParams(location.search);
 const bundled=params.has('package');
 const timing=params.has('timing');
 const motion=params.has('motion');
-const script=['ensembleUI','guideUI','karaoke','wrappers','largeExport','largeIO','sessionLarge','renderLibrary','libraryPlus','barEdit','follow','view-switch','ink','surfaces','flow-seek','expand','language','panels','menus','stream','parts','arrange','takes','layers','projects','studio','harmony-ui','navigation','rhythm','exchange','rack','catalog','solos','midiRegion','curvesPlus','selectPlus','folders','linked','feel','chordsPlus','recordPlus','liveThru','technique','view-anchors','soundDesk','midiCheck','autoFollow','density','viewModes','practice','portable','exchangePlus','scorePlus','keyDetails','velocityBridge','mpePlus','syncPlus','syncE2E','syncRecovery','curveIntegrity','midiFidelity','portUI','keyPressure','channelModes','scheduleAudio','patchRoles','bounceLarge','smf-format','filePlayback','mixBalance','parameters','scoreInterop','sfNative','convertIntegrity','firstAttack','audioParity','commands','palette','offlineUI'].find(name=>params.has(name)) || (timing?'timing':motion?'motion':params.has('bounce')?'bounce':'workflow');
+const script=['coldBanks','ensembleStartup','ensembleUI','guideUI','karaoke','wrappers','largeExport','largeIO','sessionLarge','renderLibrary','libraryPlus','barEdit','follow','view-switch','ink','surfaces','flow-seek','expand','language','panels','menus','stream','parts','arrange','takes','layers','projects','studio','harmony-ui','navigation','rhythm','exchange','rack','catalog','solos','midiRegion','curvesPlus','selectPlus','folders','linked','feel','chordsPlus','recordPlus','liveThru','technique','view-anchors','soundDesk','midiCheck','autoFollow','density','viewModes','practice','portable','exchangePlus','scorePlus','keyDetails','velocityBridge','mpePlus','syncPlus','syncE2E','syncRecovery','curveIntegrity','midiFidelity','portUI','keyPressure','channelModes','scheduleAudio','patchRoles','bounceLarge','smf-format','filePlayback','mixBalance','parameters','scoreInterop','sfNative','convertIntegrity','firstAttack','audioParity','commands','palette','offlineUI'].find(name=>params.has(name)) || (timing?'timing':motion?'motion':params.has('bounce')?'bounce':'workflow');
 fetch(bundled?'../local/KeyMidi-SF2.html':'../index.html',{cache:'no-store'}).then(r=>r.text()).then(html=>{
   // Substitute local test instrumentation only in this disposable document.
   const root=new URL('../',location.href).href;
@@ -30,13 +30,15 @@ fetch(bundled?'../local/KeyMidi-SF2.html':'../index.html',{cache:'no-store'}).th
     'addEventListener("unhandledrejection",e=>parent.workflowFailure?.(e.reason));'+
     'Object.defineProperty(window,"indexedDB",{value:'+(['projects','portable'].includes(script)?'{open:(_,version)=>testDB.open(testDBName,version)}':'null')+'});'+
     'Object.defineProperty(window,"localStorage",{configurable:true,value:{getItem:()=>null,setItem:()=>{},removeItem:()=>{}}});<\/script>';
-  const initial=script==='catalog'?(params.has('oldLink')?'?demo=library':''):'?demo=rhythm';
+  const initial=script==='catalog'?(params.has('oldLink')?'?demo=library':''):
+    script==='coldBanks' && !params.has('plain')?'?demo=don-juan-call':'?demo=rhythm';
   const query=initial+(params.has('en')?(initial?'&':'?')+'lang=en':'');
-  frame.srcdoc=html.replace('<head>','<head><base href="'+root+query+'">'+isolate)
+  const block=script==='coldBanks'?'<script src="'+root+'tests/coldBanks.js"><\/script>':'';
+  frame.srcdoc=html.replace('<head>','<head><base href="'+root+query+'">'+isolate+block)
     .replace(/((?:src="js\/[^"]+|href="style\.css)\?v=[^"]+)"/g,'$1&fixture=workflow"')
     .replaceAll('src="js/','src="'+root+'js/').replaceAll('src="assets/','src="'+root+'assets/')
     .replace('href="style.css','href="'+root+'style.css')
-    .replace('</body>','<script src="'+root+'tests/sample.js"><\/script><script src="'+root+'tests/sf2-fixture.js"><\/script><script src="'+root+'tests/' +script+'.js"><\/script></body>');
+    .replace('</body>','<script src="'+root+'tests/sample.js"><\/script><script src="'+root+'tests/sf2-fixture.js"><\/script>'+(block?'':'<script src="'+root+'tests/'+script+'.js"><\/script>')+'</body>');
 });
 window.loaded=()=>{
   if(exception)return;

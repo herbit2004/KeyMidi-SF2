@@ -6,6 +6,12 @@
 
 试听时，松键后的余音也会跟随控制器曲线。跳到长音中间时，合成器保留起音时的乐器，并在计算单次采样的播放位置时追踪此前的音高变化。快速切换选段会释放上一段的发声名额，保留手上正在弹的音。
 
+## 第一次打开
+
+从 v3.1.2 起，打开曲库直达链接或随机启动时，收到工程就能看谱、切轨、定位和编辑。首次使用的音色库仍要下载。左侧显示当前文件的读取进度，播放键外圈也会提示进度。按一次播放会等音色就绪后从当前位置开始。再按一次、按停止或切到后台可以取消。下载完成时保留刚才的修改、选区和撤销记录。
+
+音色还在读取时可以设置 WAV 的范围、采样率和位深。读取结束后才能开始渲染。若合奏库下载失败，编辑器会提示改用基础库代奏，此时建议重新载入合奏库再导出。若只有 TimGM 缺失，管弦声部可用，使用鼓组的曲目会提示相应打击乐暂时无声。
+
 ## 七段可以直接听的对照
 
 | 乐段 | 可以跟着听的线条 |
@@ -62,5 +68,7 @@ node --test tests/mahler.test.cjs tests/gaelic.test.cjs tests/don-juan.test.cjs 
 
 - `tests/audio.html` 核对 TimGM 预设和圆号长音频谱。
 - `tests/workflow.html?ensembleUI` 验证按需加载、切歌取消、声部切换、试听效果隔离和工程重开。在运行 `python3 tools/build.py` 后可加 `&package&en` 检查英文单文件版。
+- `tests/workflow.html?coldBanks` 暂缓两套音色的网络响应。加 `&reversed` 可切换到合奏库先返回，加 `&reversed&missingKit` 模拟基础库不可用，加 `&plain` 核对普通曲目的单库加载。
+- `tests/workflow.html?ensembleStartup` 在解析时暂停，检查编辑、撤销、播放队列、切换窗口、新建、WAV 导出和代奏提示。
 - `tests/workflow.html?catalog&oldLink&passage` 验证曲库、选段、旧链接和不同窗口宽度。
 - `tests/workflow.html?renderLibrary&repeat=mahler-finale` 完整渲染曲库，并把马勒终章重复渲染一次，以核对两次输出的差异。
