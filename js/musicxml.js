@@ -152,10 +152,12 @@ const MusicXML = (() => {
     'dominant-ninth':'9','major-ninth':'maj9','minor-ninth':'m9','dominant-11th':'11','minor-11th':'m11',
     'dominant-13th':'13','major-13th':'maj13','minor-13th':'m13','suspended-second':'sus2','suspended-fourth':'sus4',power:'5'
   };
-  function harmony(el){
+  function harmony(el,shift,key){
     const part=name=>{
-      const data=one(el,name),s=value(data,name+'-step'),a=num(data,name+'-alter');
-      return /^[A-G]$/.test(s)?s+(a===-1?'b':a===1?'#':''):'';
+      const data=one(el,name),step=value(data,name+'-step'),alter=num(data,name+'-alter');
+      if(!/^[A-G]$/.test(step))return '';
+      const pitch=shift%12?N.spell(N.pitch({step,alter,octave:4})+Math.round(shift),key):{step,alter};
+      return pitch.step+(pitch.alter===-1?'b':pitch.alter===1?'#':'');
     };
     const root=part('root'),kind=value(el,'kind'),bass=part('bass');
     if(kind==='none')return 'N.C.';
@@ -173,8 +175,25 @@ const MusicXML = (() => {
   function switchProgram(st,patch,beat,explicit=false){
     // Directions with an offset and backup/forward can appear out of time
     // order. Resolve program changes after all voices have been read.
-    if(explicit || !st.programs.has(beat))st.programs.set(beat,patch);
+    if(explicit||st.restored===beat||!st.programs.has(beat)){
+      st.programs.set(beat,patch);
+      if(beat>=st.programAt){st.programAt=beat;st.heard=patch;}
+      if(st.restored===beat)st.restored=undefined;
+    }
     if(explicit)st.patch=patch;
+  }
+  function applyPrograms(st,list){
+    // A sound can update an existing ID later in this measure. A note
+    // referring to that ID before the offset must still hear its old patch.
+    list.sort((a,b)=>a.beat-b.beat||Number(!!b.m)-Number(!!a.m));
+    for(const {beat,id,m} of list){
+      const inst=st.instruments.get(id);
+      if(m){
+        const next=program(m,inst?.patch||st.patch);
+        if(id)st.instruments.set(id,next);
+        switchProgram(st,next.patch,beat,true);
+      }else if(inst)switchProgram(st,inst.patch,beat);
+    }
   }
   function emitProgram(st,patch,beat){
     const [bank,pg]=patch.split(':').map(Number);
@@ -214,6 +233,7 @@ const MusicXML = (() => {
     // Treat a chord of grace notes as one gesture. Separate consecutive
     // ornaments in the same voice so that they don't become a chord.
     for(const n of st.t.notes){
+      if(n.muted)continue;
       const id=n.notation.voice+'|'+n.notation.staff;
       if(!lanes.has(id))lanes.set(id,[]);
       lanes.get(id).push(n);
@@ -273,6 +293,203 @@ const MusicXML = (() => {
     }
     st.t.notes.sort((a,b)=>a.startTime-b.startTime||a.midiNote-b.midiNote);
   }
+  const pedalNames=new Map([[64,'damper-pedal'],[66,'sostenuto-pedal'],[67,'soft-pedal']]);
+  const pedalCC=new Map([...pedalNames].map(([k,name])=>[name,k]));
+  const asPercent=v=>decimal(v*100/127);
+  function percentCC(v){
+    const amount=v==='yes'?100:v==='no'?0:Number(v);
+    if(!Number.isFinite(amount))invalid();
+    return Math.round(clip(amount,0,100)*127/100);
+  }
+  function control(st,beat,number,value){
+    const event={beat,type:'cc',number,value};
+    st.t.events.push(event);
+    if(beat>=(st.controls.get(number)?.beat??-1))st.controls.set(number,event);
+  }
+  function mixer(st,inst,beat){
+    if(one(inst,'volume'))control(st,beat,7,percentCC(num(inst,'volume')));
+    if(one(inst,'pan')){
+      const angle=clip(num(inst,'pan'),-180,180);
+      const front=Math.abs(angle)<=90?angle:Math.sign(angle)*180-angle;
+      control(st,beat,10,64+Math.round(front*(front<0?64:63)/90));
+    }
+  }
+  function pedals(st,marks,sound,at,written){
+    const explicit=new Set();
+    for(const [name,cc] of pedalCC)if(sound?.attr[name]!=null){
+      const value=percentCC(sound.attr[name]);
+      explicit.add(cc);
+      if(value&&cc===64&&marks.some(x=>x.attr.type==='change'))control(st,at,cc,0);
+      control(st,at,cc,value);
+    }
+    // The sound attributes are authoritative. In their absence follow
+    // the notated pedal line, including a lift and retake at the same beat.
+    for(const el of marks){
+      const id=el.attr.number||'1',type=el.attr.type;
+      if(type==='start'||type==='sostenuto')st.lines.set(id,type==='sostenuto'?66:64);
+      const cc=st.lines.get(id)||64;
+      if(type==='stop')st.lines.delete(id);
+      if(explicit.has(cc))continue;
+      if(type==='stop'||type==='change')control(st,written,cc,0);
+      if(type==='start'||type==='sostenuto'||type==='change')control(st,written,cc,127);
+    }
+  }
+  function applyLevels(st,levels,pending){
+    // Document order can jump back across other voices. Resolve marks
+    // by musical position, then by the original order at an equal onset.
+    levels.sort((a,b)=>a.beat-b.beat);
+    pending.sort((a,b)=>a.startTime-b.startTime);
+    let i=0;
+    const advance=beat=>{
+      while(i<levels.length&&levels[i].beat<=beat+eps){
+        const row=levels[i++];
+        st.levels.set(row.key,{value:row.value,seq:++st.sequence});
+      }
+    };
+    for(const n of pending){
+      advance(n.startTime);
+      const {voice,staff}=n.notation;
+      let best;
+      for(const key of ['0|',staff+'|','0|'+voice,staff+'|'+voice]){
+        const row=st.levels.get(key);
+        if(row&&(!best||row.seq>best.seq))best=row;
+      }
+      if(best)n.velocity=best.value;
+    }
+    advance(Infinity);
+  }
+  // A single measure route keeps partwise and timewise staves together.
+  // Expand bounded, non-nested repeats and numbered endings. Ambiguous
+  // or excessive directives retain written order with an explicit warning.
+  function route(states,count,warn){
+    const written=()=>Array.from({length:count},(_,index)=>({index,pass:1}));
+    const fallback=()=>{
+      warn('复杂或过长的反复按谱面顺序读取一次','Complex or excessive repeats read once in written order');
+      return written();
+    };
+    const flags=Array.from({length:count},()=>({cost:0}));
+    let any=false;
+    for(const st of states)for(const [i,bar] of st.bars.entries())if(bar){
+      for(const line of all(bar,'barline')){
+        const repeat=one(line,'repeat'),ending=one(line,'ending');
+        if(!repeat&&!ending)continue;
+        any=true;
+        if(line.attr.location==='middle')return fallback();
+        const left=line.attr.location==='left';
+        const begin=i+(left?0:1),end=i-(left?1:0);
+        if(repeat){
+          if(repeat.attr.direction==='forward'){
+            if(!flags[begin])return fallback();
+            flags[begin].open=true;
+          }else if(repeat.attr.direction==='backward'){
+            const passes=Number(repeat.attr.times??2);
+            if(!flags[end]||!Number.isInteger(passes)||passes<1||passes>16||
+              flags[end].turn&&flags[end].turn!==passes)return fallback();
+            flags[end].turn=passes;
+          }else return fallback();
+        }
+        if(ending){
+          if(ending.attr.type==='start'){
+            const numbers=String(ending.attr.number||'').split(',').map(Number);
+            if(!flags[begin]||!numbers.every(n=>Number.isInteger(n)&&n>0&&n<=16))return fallback();
+            const mark=flags[begin];
+            if(mark.numbers&&mark.numbers.join()!==numbers.join())return fallback();
+            mark.numbers=numbers;
+          }else if(flags[end])flags[end].stop=true;
+          else return fallback();
+        }
+      }
+    }
+    if(!any)return written();
+    // Budget entire subtrees and repeated state copies, including the
+    // case of a large instrument catalogue and many tiny repeat blocks.
+    function size(el,seen){
+      if(el.tag==='direction')seen.add('d'+value(el,'staff')+'|'+value(el,'voice'));
+      if(el.tag==='midi-instrument')seen.add('m'+el.attr.id);
+      if(el.tag==='pedal'||el.tag==='transpose')seen.add(el.tag+el.attr.number);
+      let n=1;
+      for(const child of el.children)n+=size(child,seen);
+      return n;
+    }
+    let snapshot=0,copies=0;
+    for(const st of states){
+      const seen=new Set();
+      for(const [i,bar] of st.bars.entries())if(bar)flags[i].cost+=size(bar,seen);
+      snapshot+=8+st.instruments.size+seen.size;
+    }
+    const out=[];
+    let open=-1,from=0,ending=-1,cost=0;
+    function push(index,pass=1){
+      cost+=flags[index].cost;
+      if(cost>600000||(out.length+1)*states.length>160000)return false;
+      out.push({index,pass});
+      return true;
+    }
+    for(let i=0;i<count;i++){
+      const mark=flags[i];
+      if(mark.open){if(open>=0)return fallback();open=i;}
+      if(mark.numbers){if(ending>=0)return fallback();ending=i;}
+      if(mark.stop&&ending<0)return fallback();
+      if(!mark.turn)continue;
+      const start=open<0?from:open,stop=ending<0?i+1:ending;
+      if(start>=stop)return fallback();
+      for(let k=from;k<start;k++)if(!push(k))return fallback();
+      let passes=mark.turn,last=i;
+      const alternatives=new Map();
+      if(ending>=0){
+        // A first ending can be shared by passes 1,2. Subsequent
+        // contiguous endings are played only on their named pass.
+        let k=ending;
+        while(k<count&&flags[k].numbers){
+          let end=k;
+          while(end+1<count&&!flags[end].stop&&!flags[end].turn&&!flags[end+1].numbers&&!flags[end+1].open)end++;
+          if(k===ending&&end!==i)return fallback();
+          for(const n of flags[k].numbers){
+            if(alternatives.has(n))return fallback();
+            alternatives.set(n,{start:k,end});
+          }
+          last=end;k=end+1;
+        }
+        if(!alternatives.has(1))return fallback();
+        passes=Math.max(2,...alternatives.keys());
+        for(let n=1;n<passes;n++)if(!alternatives.has(n))return fallback();
+      }
+      copies+=snapshot*passes;
+      if(copies>2000000)return fallback();
+      for(let pass=1;pass<=passes;pass++){
+        for(let k=start;k<stop;k++){
+          if(!push(k,pass))return fallback();
+          if(k===start)out.at(-1).turn=pass;
+        }
+        const tail=alternatives.get(pass);
+        if(tail)for(let k=tail.start;k<=tail.end;k++)if(!push(k,pass))return fallback();
+      }
+      i=last;from=last+1;open=ending=-1;
+    }
+    if(open>=0||ending>=0)return fallback();
+    for(let k=from;k<count;k++)if(!push(k))return fallback();
+    return out;
+  }
+  const activePass=(el,pass)=>!el?.attr['time-only']||el.attr['time-only'].split(',').some(n=>Number(n)===pass);
+  function remember(st){
+    return {div:st.div,shift:st.shift,shifts:new Map(st.shifts),patch:st.patch,instruments:new Map(st.instruments),
+      heard:st.heard,levels:new Map(st.levels),lines:new Map(st.lines),controls:new Map(st.controls)};
+  }
+  function rewind(st,saved,beat){
+    st.div=saved.div;st.shift=saved.shift;st.shifts=new Map(saved.shifts);
+    st.patch=saved.patch;st.instruments=new Map(saved.instruments);
+    st.levels=new Map(saved.levels);st.lines=new Map(saved.lines);
+    if(st.heard!==saved.heard){
+      st.programs.set(beat,saved.heard);st.heard=saved.heard;
+      st.programAt=st.restored=beat;
+    }
+    for(const [k,last] of st.controls){
+      const v=saved.controls.get(k)?.value??(k===7?127:k===10?64:0);
+      if(v!==last.value)control(st,beat,k,v);
+    }
+  }
+  const gcd=(a,b)=>b?gcd(b,a%b):a;
+  const lcm=(a,b)=>a/gcd(a,b)*b;
   function read(xml,title=''){
     const root=parseXml(xml),timewise=root.tag==='score-timewise';
     if(!timewise && root.tag!=='score-partwise')fail('需要分谱或分小节格式的乐谱','Expected a partwise or timewise score');
@@ -298,28 +515,58 @@ const MusicXML = (() => {
       const first=instruments.values().next().value||program(null);
       const t=P.track(first.patch,p.tracks.length,{name:value(desc,'part-name').slice(0,64),channel:first.channel});
       p.tracks.push(t);
-      states.push({t,bars,instruments,patch:t.patch,velocity:90,div:1,shift:0,ties:new Map(),programs:new Map(),graces:new Map(),offsets:new Map()});
+      const st={t,bars,instruments,patch:t.patch,div:1,shift:0,shifts:new Map(),lines:new Map(),levels:new Map(),
+        sequence:0,heard:t.patch,programAt:-1,controls:new Map(),ties:new Map(),programs:new Map(),graces:new Map(),offsets:new Map()};
+      mixer(st,one(desc,'midi-instrument'),0);
+      states.push(st);
       count=Math.max(count,bars.length);
     }
     if(!count)invalid();
     if(count*states.length>160000)tooLarge();
-    let start=0,time={beatsPerMeasure:4,denominator:4},ppq=480;
+    // All measures and parts share one SMF timebase. A one-division
+    // introduction must not quantize later tuplets or another staff.
+    let start=0,time={beatsPerMeasure:4,denominator:4},grid=1,inexact=false;
+    const include=division=>{
+      const next=Number.isInteger(division)?lcm(grid,division):Infinity;
+      if(next<=32767)grid=next;else inexact=true;
+    };
+    // Six successive third-beats should coincide with a pedal at beat 2.
+    // Remove floating-point drift only on the source grid. Keep deliberate
+    // off-grid timing, including decimal divisions and performance offsets.
+    const align=beat=>{
+      const exact=Math.round(beat*grid)/grid;
+      return Math.abs(exact-beat)<1e-9?exact:beat;
+    };
     const keys=new Map(),meters=new Map(),tempos=new Map(),chords=new Map();
-    for(let index=0;index<count;index++){
-      let longest=0,implicit=false;
+    let saved,tempo=p.bpm,tempoBeat=-1,key=p.key,keyBeat=-1;
+    for(const {index,pass,turn} of route(states,count,warn)){
+      let longest=0,implicit=false,resetTempo=false,resetKey=false;
+      if(turn===1)saved={time,tempo,key,parts:states.map(remember)};
+      if(turn>1){
+        if(time.beatsPerMeasure!==saved.time.beatsPerMeasure||time.denominator!==saved.time.denominator){
+          time=saved.time;meters.set(start,time);
+        }
+        if(tempo!==saved.tempo){tempo=saved.tempo;tempoBeat=start;tempos.set(start,tempo);resetTempo=true;}
+        if(key!==saved.key){key=saved.key;keyBeat=start;keys.set(start,key);resetKey=true;}
+        states.forEach((st,n)=>rewind(st,saved.parts[n],start));
+      }
       for(const st of states){
         const bar=st.bars[index],t=st.t;
         if(!bar)continue;
         implicit ||= bar.attr.implicit==='yes';
         let cursor=0,last=0;
+        const levels=[],pending=[],programs=[];
         for(const el of bar.children){
-          const tag=el.tag,where=start+cursor;
+          const tag=el.tag,where=align(start+cursor);
           if(tag==='attributes'){
             st.div=num(el,'divisions',st.div);
             if(st.div<=0||st.div>1e8)invalid();
-            if(index===0&&Number.isInteger(st.div)&&st.div<=32767)ppq=st.div;
-            const tr=one(el,'transpose');
-            if(tr)st.shift=num(tr,'chromatic')+12*num(tr,'octave-change');
+            if(one(el,'divisions'))include(st.div);
+            for(const tr of all(el,'transpose')){
+              const shift=num(tr,'chromatic')+12*num(tr,'octave-change');
+              if(tr.attr.number)st.shifts.set(Number(tr.attr.number),shift);
+              else{st.shift=shift;st.shifts.clear();}
+            }
             const tm=one(el,'time');
             if(tm&&!one(tm,'senza-misura')){
               const sums=all(tm,'beats'),units=all(tm,'beat-type').map(v=>Number(v.text));
@@ -330,14 +577,18 @@ const MusicXML = (() => {
               }else warn('复杂拍号按前一拍号读取','Unsupported meter kept at previous value');
             }
             const k=one(el,'key');
-            if(k&&one(k,'fifths')&&!keys.has(where)){
+            if(k&&one(k,'fifths')&&(!keys.has(where)||resetKey&&where===start)){
               const minor=value(k,'mode')==='minor'?1:0;
               let f=clip(Math.round(num(k,'fifths')),-7,7);
-              if(st.shift%12){
-                const options=E.signatures[minor].map((_,i)=>i-7).filter(n=>((n-f)*7-st.shift)%12===0);
+              const shift=st.shifts.get(Number(k.attr.number)||1)??st.shift;
+              if(shift%12){
+                const options=E.signatures[minor].map((_,i)=>i-7).filter(n=>((n-f)*7-shift)%12===0);
                 f=options.sort((a,b)=>Math.abs(a)-Math.abs(b))[0]??f;
               }
-              keys.set(where,E.signatures[minor][f+7]);
+              const signature=E.signatures[minor][f+7];
+              keys.set(where,signature);
+              if(where>=keyBeat){key=signature;keyBeat=where;}
+              if(where===start)resetKey=false;
             }
             if(num(el,'staves')>2)warn('每轨最多显示两行谱表','At most two staves shown per track');
             if(index===0 && all(el,'clef').length){
@@ -355,54 +606,71 @@ const MusicXML = (() => {
             if(!(d>0))invalid();
             cursor+=tag==='backup'?-d:d;
             if(cursor<-eps)fail('小节中的回退超出起点','Backup crosses a measure boundary');
-            cursor=Math.max(cursor,0);
+            cursor=align(Math.max(cursor,0));
           }else if(tag==='direction'||tag==='sound'){
             const sound=tag==='sound'?el:one(el,'sound');
-            const at=Math.max(0,where+num(sound,'offset',num(el,'offset'))/st.div);
-            const direction=one(el,'direction-type'),met=one(direction,'metronome');
+            if(!activePass(sound,pass))continue;
+            if(sound&&['dacapo','dalsegno','tocoda','fine'].some(k=>sound.attr[k]))
+              warn('跳转记号未展开','Playback jumps were not expanded');
+            const offset=num(el,'offset'),written=align(Math.max(0,where+offset/st.div));
+            const audible=one(el,'offset')?.attr.sound==='yes'?offset:0;
+            const at=align(Math.max(0,where+num(sound,'offset',audible)/st.div));
+            const marks=all(el,'direction-type').flatMap(d=>d.children);
+            const met=marks.find(e=>e.tag==='metronome');
             let bpm=Number(sound?.attr.tempo);
             if(!bpm&&met){
               const i=N.types.indexOf(value(met,'beat-unit'));
               if(i>=0)bpm=parseFloat(value(met,'per-minute'))*4/2**i*(2-1/2**all(met,'beat-unit-dot').length);
             }
-            if(bpm>0&&!tempos.has(at))tempos.set(at,clip(bpm,3.58,6000));
-            const level=dynamic[one(direction,'dynamics')?.children[0]?.tag];
-            if(sound?.attr.dynamics!=null)st.velocity=vel(sound.attr.dynamics);
-            else if(level!=null)st.velocity=level;
+            const tempoAt=sound?.attr.tempo!=null?at:written;
+            if(bpm>0&&(!tempos.has(tempoAt)||resetTempo&&tempoAt===start)){
+              const next=clip(bpm,3.58,6000);
+              tempos.set(tempoAt,next);
+              if(tempoAt>=tempoBeat){tempo=next;tempoBeat=tempoAt;}
+              if(tempoAt===start)resetTempo=false;
+            }
+            const level=dynamic[marks.find(e=>e.tag==='dynamics')?.children[0]?.tag];
+            if(sound?.attr.dynamics!=null||level!=null){
+              const explicit=sound?.attr.dynamics!=null;
+              levels.push({beat:explicit?at:written,key:num(el,'staff')+'|'+value(el,'voice').slice(0,24),
+                value:explicit?vel(sound.attr.dynamics):level});
+            }
+            pedals(st,marks.filter(e=>e.tag==='pedal'),sound,at,written);
             for(const m of all(sound,'midi-instrument')){
-              const patch=program(m,st.patch);
-              if(m.attr.id)st.instruments.set(m.attr.id,patch);
-              switchProgram(st,patch.patch,at,true);
+              mixer(st,m,at);
+              if(!one(m,'midi-program')&&!one(m,'midi-bank')&&!one(m,'midi-unpitched'))continue;
+              programs.push({beat:at,id:m.attr.id,m});
             }
           }else if(tag==='harmony'){
-            const symbol=harmony(el);
-            if(symbol)chords.set(Math.max(0,where+num(el,'offset')/st.div),symbol);
-          }else if(tag==='barline'){
-            if(one(el,'repeat'))warn('反复段按谱面顺序读取','Repeats read once, in written order');
+            const shift=st.shifts.get(num(el,'staff',1))??st.shift;
+            const symbol=harmony(el,shift,key);
+            if(symbol)chords.set(align(Math.max(0,where+num(el,'offset')/st.div)),symbol);
           }else if(tag==='note'){
             const grace=one(el,'grace'),chord=!!one(el,'chord');
             const d=grace?0:num(el,'duration')/st.div;
             if(!grace&&!(d>0))invalid();
             const offset=chord?last:cursor;
-            if(!chord){last=cursor;cursor+=d;}
-            longest=Math.max(longest,offset+d);
-            if(one(el,'rest'))continue;
-            const pos=one(el,'pitch'),unpitched=one(el,'unpitched'),inst=st.instruments.get(one(el,'instrument')?.attr.id);
-            const begin=start+offset,end=begin+(grace?.125:d);
+            if(!chord){last=cursor;cursor=align(cursor+d);}
+            longest=Math.max(longest,align(offset+d));
+            if(one(el,'rest')||!activePass(el,pass))continue;
+            const pos=one(el,'pitch'),unpitched=one(el,'unpitched'),id=one(el,'instrument')?.attr.id;
+            const begin=align(start+offset),end=align(begin+(grace?.125:d));
             const voice=value(el,'voice','1').slice(0,24),staff=clip(num(el,'staff',1),1,2);
-            const q={voice,staff};
+            const q={voice,staff},shift=st.shifts.get(num(el,'staff',1))??st.shift;
+            const cue=!!one(el,'cue');
             let midiNote;
             if(pos){
               const spelling={step:value(pos,'step'),octave:num(pos,'octave'),alter:num(pos,'alter')};
               if(!/^[A-G]$/.test(spelling.step)||!Number.isInteger(spelling.octave))invalid();
-              midiNote=N.pitch(spelling)+st.shift;
+              midiNote=N.pitch(spelling)+shift;
               if(!Number.isInteger(midiNote))warn('微分音就近取半音','Microtones rounded to semitones');
-              if(!st.shift&&Number.isInteger(midiNote)&&Math.abs(spelling.alter)<=2)Object.assign(q,spelling);
+              if(!shift&&Number.isInteger(midiNote)&&Math.abs(spelling.alter)<=2)Object.assign(q,spelling);
 
             }else if(unpitched){
               const display={step:value(unpitched,'display-step','C'),octave:num(unpitched,'display-octave',4)};
+              const inst=st.instruments.get(id);
               midiNote=inst?.unpitched>=0?inst.unpitched:N.drumPitch(N.degree(display));
-              if(!t.patch.startsWith('128:')){
+              if(!cue&&!t.patch.startsWith('128:')){
                 t.patch='128:0';st.patch=t.patch;t.instrument='sampledPercussion';t.channel=9;t.color=P.colorFor(t.patch);
               }
             }else invalid();
@@ -423,15 +691,24 @@ const MusicXML = (() => {
               if(mark.tag==='fermata')q.fermata=true;
               if(mark.tag==='articulations')for(const name of ['staccato','tenuto','accent'])if(one(mark,name))q[name]=true;
             }
-            const tie=new Set([...all(el,'tie'),...signs.filter(x=>x.tag==='tied')].map(o=>o.attr.type));
-            const key=voice+'|'+staff+'|'+midiNote;
-            let n=tie.has('stop')||tie.has('continue')?st.ties.get(key):null;
+            const played=all(el,'tie');
+            const ties=played.length?played:signs.filter(x=>x.tag==='tied');
+            const tie=new Set(ties.filter(o=>activePass(o,pass)).map(o=>o.attr.type));
+            const key=voice+'|'+staff+'|'+midiNote,other=voice+'|'+(3-staff)+'|'+midiNote;
+            const join=tie.has('stop')||tie.has('continue');
+            let n=join?st.ties.get(key):null;
+            if(join&&(!n||Math.abs(n.endTime-begin)>=eps)){
+              const alt=st.ties.get(other);
+              if(alt&&Math.abs(alt.endTime-begin)<eps){n=alt;st.ties.delete(other);}
+            }
             if(n&&Math.abs(n.endTime-begin)<eps){
               n.endTime=end;
               if(q.slurStop)n.notation.slurStop=true;
             }else{
-              if(pos&&inst)switchProgram(st,inst.patch,begin);
-              n={startTime:begin,endTime:end,midiNote,velocity:el.attr.dynamics==null?st.velocity:vel(el.attr.dynamics),notation:q};
+              if(pos&&id&&!cue)programs.push({beat:begin,id});
+              n={startTime:begin,endTime:end,midiNote,velocity:el.attr.dynamics==null?90:vel(el.attr.dynamics),notation:q};
+              if(cue)n.muted=true;
+              if(el.attr.dynamics==null)pending.push(n);
               t.notes.push(n);
             }
             noteTiming(st,el,n,grace,chord,tie);
@@ -441,16 +718,20 @@ const MusicXML = (() => {
           }
           longest=Math.max(longest,cursor);
         }
+        applyPrograms(st,programs);
+        applyLevels(st,levels,pending);
       }
       const expected=time.beatsPerMeasure*4/time.denominator;
       if(implicit && longest>0 && longest<expected-eps){
-        start+=longest;
+        start=align(start+longest);
         // A same-signature point closes the pickup without shifting notes.
         meters.set(start,time);
-      }else start+=Math.max(expected,longest);
+      }else start=align(start+Math.max(expected,longest));
       if(start>1e7)tooLarge();
     }
-    p.ppq=ppq;
+    const standard=lcm(grid,480);
+    p.ppq=inexact?Math.floor(32767/grid)*grid:standard<=32767?standard:grid;
+    if(inexact)warn('部分时值将按 MIDI 精度取整','Some times require MIDI rounding');
     for(const [beat,m] of meters)if(beat>0)p.meters.push({beat,...m});else Object.assign(p,m);
     for(const [beat,bpm] of tempos)if(beat>0)p.tempos.push({beat,bpm});else p.bpm=bpm;
     for(const [beat,key] of keys)E.setKey(p,key,beat);
@@ -538,38 +819,111 @@ const MusicXML = (() => {
   }
   function instrumentXml(inst,channel){
     const [bank,program]=inst.patch.split(':').map(Number);
-    return '<midi-instrument id="'+inst.id+'"><midi-channel>'+channel+'</midi-channel><midi-bank>'+
+    return '<midi-instrument id="'+inst.id+'">'+(channel?'<midi-channel>'+channel+'</midi-channel>':'')+'<midi-bank>'+
       (clip(bank,0,16383)+1)+'</midi-bank><midi-program>'+(clip(program,0,127)+1)+'</midi-program>'+
       (inst.note!=null?'<midi-unpitched>'+(inst.note+1)+'</midi-unpitched>':'')+'</midi-instrument>';
   }
+  const writtenControl=e=>e.type==='cc'&&(pedalNames.has(e.number)||e.number===7||e.number===10);
+  function controlsXml(events,bar,ctx,lines,list,programs){
+    let xml='';
+    for(const e of events){
+      const {beat,number:k,value:v}=e,offset=ctx.tick(beat-bar.start);
+      const name=pedalNames.get(k);
+      const at=offset?'<offset>'+offset+'</offset>':'';
+      if(name){
+        const value=v===0?'no':v===127?'yes':asPercent(v);
+        const attr=' '+name+'="'+value+'"';
+        if(k!==67&&lines.has(k)!==(v>=64)){
+          if(v>=64)lines.add(k);else lines.delete(k);
+          const type=v<64?'stop':k===66?'sostenuto':'start';
+          xml+='<direction placement="below"><direction-type><pedal type="'+type+'" line="yes" number="'+
+            (k===66?2:1)+'"/></direction-type>'+(offset?'<offset sound="yes">'+offset+'</offset>':'')+
+            '<sound'+attr+'/></direction>';
+        }else xml+='<sound'+attr+'>'+at+'</sound>';
+      }else{
+        const inst=programs[E.upper(programs,beat)-1]?.inst||list[0];
+        const mix=k===7?'<volume>'+asPercent(v)+'</volume>':
+          '<pan>'+decimal((v-64)*90/(v<64?64:63))+'</pan>';
+        xml+='<sound><midi-instrument id="'+inst.id+'">'+mix+'</midi-instrument>'+at+'</sound>';
+      }
+    }
+    return xml;
+  }
+  // Hidden source tracks can own the only program or pedal stream for
+  // a selected part. Transfer each omitted event just once per channel.
+  function scoreEvents(project,selection){
+    const tracks=new Set(selection),owners=new Map(),extra=new Map();
+    for(const t of selection)if(t.channel!=null&&!owners.has(E.channelKey(t)))owners.set(E.channelKey(t),t);
+    for(const t of project.tracks){
+      if(tracks.has(t)||t.channel==null)continue;
+      const target=owners.get(E.channelKey(t));
+      if(!target)continue;
+      for(const e of t.events)if(writtenControl(e)||e.type==='program'||(e.type==='cc'&&(e.number===0||e.number===32||e.number===121))){
+        if(!extra.has(target))extra.set(target,[]);
+        extra.get(target).push(e);
+      }
+    }
+    const out=new Map(selection.map(t=>[t,extra.has(t)?t.events.concat(extra.get(t)).sort(E.compare):t.events]));
+    // A Reset All Controllers on a different part still lifts these
+    // pedals. Project only its sounding effect, leaving CC7/10 intact.
+    const reset=e=>e.type==='cc'&&e.number===121;
+    if(!selection.some(t=>out.get(t).some(reset)))return out;
+    const groups=new Map(),lifts=new Map();
+    for(const [t,events] of out){
+      const key=E.channelKey(t);
+      if(!groups.has(key))groups.set(key,[]);
+      for(const e of events)if(reset(e)||e.type==='cc'&&pedalNames.has(e.number))groups.get(key).push(e);
+    }
+    for(const events of groups.values()){
+      const down=new Set();
+      for(const e of events.sort(E.compare)){
+        if(reset(e)){
+          if(down.size)lifts.set(e,[...down].map(number=>({...e,number,value:0})));
+          down.clear();
+        }else if(e.value)down.add(e.number);
+        else down.delete(e.number);
+      }
+    }
+    for(const [t,events] of out)if(events.some(reset))out.set(t,events.flatMap(e=>lifts.get(e)||e));
+    return out;
+  }
   function write(project,selection=project.tracks){
     if(!selection.length)invalid();
-    const clock=P.clock(project);
+    const clock=P.clock(project),events=scoreEvents(project,selection);
     let end=0,total=0;
     for(const t of selection){
       for(const n of t.notes)if(!n.muted){end=Math.max(end,N.release(n));total++;}
-      for(const e of t.events)if(e.type==='program')end=Math.max(end,e.beat+1/480);
+      for(const e of events.get(t)){
+        if(e.type==='program')end=Math.max(end,e.beat+1/480);
+        if(writtenControl(e))end=Math.max(end,e.beat);
+      }
     }
     end=Math.max(end,project.chords?.at(-1)?.end||0,project.midiEnd||0);
     const bars=N.bars(clock,0,end);
     if(total>120000||bars.length*selection.length>160000)tooLarge();
-    const declarations=[],parts=[],div=10080;
+    const source=project.ppq||480;
+    // Reserve explicit melodic channels first. If more than 15 are
+    // needed leave the optional channel unset, avoiding false sharing.
+    const reserved=new Set(selection.map(t=>t.channel));
+    const free=Array.from({length:16},(_,i)=>i).filter(i=>i!==9&&!reserved.has(i));
+    const declarations=[],parts=[],div=Math.max(1,Math.floor(10080/source))*source;
     const tick=beat=>decimal(beat*div);
     const harmonies=[];
     for(const [i,c] of (project.chords||[]).entries()){
       harmonies.push({beat:c.start,symbol:c.symbol});
       if(c.end+eps<(project.chords[i+1]?.start??bars.at(-1).end))harmonies.push({beat:c.end,symbol:'N.C.'});
     }
-    const changes=(list,bar)=>{
+    const changes=(list,bar,includeEnd=false)=>{
       let k=E.upper(list,bar.start-eps);const out=[];
-      while(k<list.length&&list[k].beat<bar.end-eps)out.push(list[k++]);
+      while(k<list.length&&list[k].beat<bar.end+(includeEnd?eps:-eps))out.push(list[k++]);
       return out;
     };
     let size=0;
     for(const [index,t] of selection.entries()){
       const id='P'+(index+1),clefs=N.clefs(t),drums=E.kit(t);
       const notes=t.notes.filter(n=>!n.muted),multi=clefs.length>1;
-      const channel=drums?10:t.channel!=null && t.channel!==9?t.channel+1:(index%15+(index%15>=9?2:1));
+      const ch=drums?9:t.channel!=null&&t.channel!==9?t.channel:free.shift();
+      const channel=ch==null?null:ch+1;
       const name=encode(t.name||('Track '+(index+1)));
       const instruments=new Map();
       function instrument(patch,note){
@@ -584,12 +938,12 @@ const MusicXML = (() => {
         if(!instruments.has(key))instruments.set(key,{id:id+'-I'+(instruments.size+1),patch,note});
         return instruments.get(key);
       }
-      const programs=[];
+      const programs=[],mix=events.get(t).filter(writtenControl).sort(E.compare),lines=new Set();
       if(drums)for(const n of notes)instrument(t.patch,n.midiNote);
       if(!drums||!notes.length)instrument(t.patch);
       if(!drums){
         const state=E.state();
-        for(const e of t.events){
+        for(const e of events.get(t)){
           E.apply(state,e);
           if(e.type==='program')programs.push({beat:e.beat,inst:instrument(state.bank+':'+state.program)});
         }
@@ -632,7 +986,7 @@ const MusicXML = (() => {
           for(const event of changes(clock.tempos,bar)){
             const bpm=decimal(event.bpm),offset=tick(event.beat-start);
             xml+='<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>'+bpm+
-              '</per-minute></metronome></direction-type>'+(offset?'<offset>'+offset+'</offset>':'')+'<sound tempo="'+bpm+'"/></direction>';
+              '</per-minute></metronome></direction-type>'+(offset?'<offset sound="yes">'+offset+'</offset>':'')+'<sound tempo="'+bpm+'"/></direction>';
           }
           for(const c of changes(harmonies,bar))xml+=harmonyXml(c.symbol,tick(c.beat-start));
         }
@@ -640,6 +994,7 @@ const MusicXML = (() => {
           const offset=tick(beat-start);
           xml+='<sound>'+instrumentXml(inst,channel)+(offset?'<offset>'+offset+'</offset>':'')+'</sound>';
         }
+        xml+=controlsXml(changes(mix,bar,bar===result.at(-1)),bar,ctx,lines,list,programs);
         for(const [i,line] of bar.lanes.entries()){
           if(i)xml+='<backup><duration>'+decimal(tick(bar.end)-tick(start))+'</duration></backup>';
           markTuplets(line.items);

@@ -16,8 +16,10 @@
 
 「打开文件」和拖放接受 `.musicxml`、`.xml`、`.mxl`。工程菜单、保存菜单或五线谱更多菜单可导出全部、可见或当前轨。导出的 MusicXML 4.0 分谱文件可选普通 XML 或 ZIP 容器。
 
-- 支持分谱及按小节排列的文件。处理升降号、调号、拍号与速度变化，复音、声部、休止、弱起、延音线、附点和连音。音量从音符力度或谱面力度方向读取。移调乐器导入后转换成实际音高。保留常用和弦标记、鼓件、MIDI 音色、通道和音色切换。
-- 工程 JSON 保留原始编辑数据。MusicXML 用于乐谱交换，省略静音音符、踏板尾音、采样、混音以及其他自动化；谱面奏法标记只改变记谱。每轨可显示至多两行，采用初始谱号。反复段按书写顺序读取一次。[倚音](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/grace/)按 make-time 记录演奏长度。导入支持从前后音借时和连线两端的 attack、release。缺少时值时在该声部内估算短音，其他声部不跟着挪动。微分音就近取半音。排版、歌词、复杂装饰、任意非标准调号和演奏控制不保证往返一致。
+- 导入支持分谱和按小节排列的文件。移调乐器按各谱表转换为实际音高，和弦根音和转位低音随之移调。支持变调、变拍、变速、弱起、复音、附点与连音。相同声部的同音延音线可跨小节和谱表。乐句连线不合并发音。提示音占用谱面时值，导入后静音。
+- 同一份谱的各分谱一起展开常规反复和相邻的一、二房，也支持多个遍次共用的结尾。每段至多 16 遍。回到起点时恢复拍号、调号、速度、音色、力度和踏板状态。导出写出实际演奏顺序。嵌套、矛盾或超限的反复会提示并按谱面顺序读一次。D.C.、D.S.、Coda 等跳转不展开。
+- 力度按拍位、声部和谱表读取，音符指定的力度优先。延音、选择延音和柔音踏板分别对应 CC64、66 和 67。谱面按松键时间记时值，实际尾音由踏板决定。支持音量 CC7、声像 CC10、常用音色切换与鼓件编号。只导出当前轨时会带入同一通道上其他轨持有的相关控制事件。
+- 保留工程 JSON 可继续无损编辑。MusicXML 导出省略静音音符、采样、混音器设置、弯音、逐音曲线和其他自动化。每轨至多显示两行，采用初始谱号。谱面奏法仅改变记谱。[倚音](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/grace/)按 make-time 记录演奏长度，导入也支持从前后音借时和延音线两端的 attack、release。微分音就近取半音。排版、歌词、复杂装饰、非标准调号与多端口路由不保证往返一致。
 - 整个解析过程在本机进行，不加载 XML 指向的 DTD、外部实体和附件。XML 文件和压缩谱主文件限制为 32 MiB。压缩包支持存储与 Deflate 方式。浏览器缺少原生 Deflate 解码时，可以打开解压出的 XML。
 
 ## English
@@ -28,10 +30,18 @@ With the score focused, arrow keys move notes, Shift plus Up or Down moves an oc
 
 Open or drop a MusicXML file. Export all tracks, visible tracks or only the current track from Project, Save or the score menu. Import accepts partwise and timewise scores. Export writes MusicXML 4.0 partwise in XML or MXL. The editor uses concert pitch. It keeps performed timings when the displayed glyph approximates a free duration. Each track shows up to two staves and uses the initial clefs. The page warns when more than 1,200 notes would be shown.
 
-Keep the project JSON for lossless editing. Score interchange omits muted notes, pedal tails, sound samples, mix settings and general automation. Articulation symbols are visual. Repeats are read once, grace notes use the specified playback duration or borrow time within the voice and microtones are rounded. Layout, lyrics and advanced notation may change. Files are parsed locally, with a 32 MiB size limit. Compressed MXL imports require native Deflate support.
+On import, written pitches, chord roots and slash bass notes follow each staff’s transposition. Matching ties can cross barlines and staves within a voice. Slurs leave attacks separate. Cue notes keep their written time and remain muted. Explicit note velocities take priority over dynamics by beat, voice and staff.
+
+Parts share one playback order. Ordinary repeats and contiguous numbered endings expand up to 16 passes, including shared endings. The meter, key, tempo, instrument, dynamics and pedals return to their previous settings at the repeat. Export writes out the expanded performance. Nested, inconsistent or excessive repeats produce a warning and play once in written order. D.C., D.S. and coda jumps are not expanded.
+
+MusicXML carries note lengths up to key release, plus damper, sostenuto and soft pedal events (CC64, 66, 67), volume (CC7), pan (CC10), common program changes and drum keys. Exporting a single part also brings across matching controls owned by other tracks on the same channel.
+
+Keep the project JSON for lossless editing. Score interchange omits muted notes, sound samples, mixer settings, pitch bends, per-note curves and other automation. Articulation symbols are visual. Grace notes use the specified playback duration or borrow time within the voice. Microtones are rounded. Layout, lyrics, advanced notation and multi-port routing may change. Files are parsed locally, with a 32 MiB size limit. Compressed MXL imports require native Deflate support.
 
 ## 格式参考 · Format references
 
 - 音符次序、力度和连音遵照 W3C MusicXML 4.0 的 [note](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/note/)、[tie](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/tie/) 和 [time-modification](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/time-modification/) 定义。
 - 多声部使用 [backup](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/backup/) 和 [divisions](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/divisions/) 表达位置。音色与打击乐使用 [midi-instrument](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/midi-instrument/) 和 [midi-unpitched](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/midi-unpitched/)。
+- 演奏顺序参照 [barline](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/barline/)、[repeat](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/repeat/)、[ending](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/ending/)，谱表移调和提示音见 [transpose](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/transpose/)、[cue](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/cue/)。
+- 方向偏移、力度和踏板参照 [offset](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/offset/)、[sound](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/sound/)、[pedal](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/pedal/)，音量和声像参照 [volume](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/volume/)、[pan](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/pan/)。
 - 压缩谱内主文件由 [MXL 容器说明](https://www.w3.org/2021/06/musicxml40/tutorial/compressed-mxl-files/) 中的清单确定。
