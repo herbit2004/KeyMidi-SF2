@@ -424,5 +424,71 @@
       {"id":"augurs-tutti","title":"花舌与全奏","beat":322,"patch":"0:73","channel":6,"lane":"velocity"},
       {"id":"augurs-rip","title":"圆号滑音","beat":338,"patch":"0:60","channel":12,"lane":"velocity"}
     ]
+  },
+  {
+    "id": "tea-for-two",
+    "file": "tea-for-two.json",
+    "title": "鸳鸯茶",
+    "credit": "Vincent Youmans · 1924",
+    "style": "轻摇摆 · 钢琴与原声贝斯",
+    "tags": "鸳鸯茶 鴛鴦茶 二人茶 爵士 二重奏 钢琴 原声贝斯 低音提琴 摇摆 轻松 Tea for Two Vincent Youmans No No Nanette 1924 small jazz chill swing duo piano acoustic bass walking bass",
+    "accent": "#e6ad72",
+    "cue": 0,
+    "spots": [
+      {"id":"tea-for-two-verse","title":"主歌问答","beat":8,"patch":"0:0","channel":0,"lane":"velocity"},
+      {"id":"tea-for-two-theme","title":"钢琴唱主题","beat":72,"patch":"0:0","channel":0,"lane":"velocity"},
+      {"id":"tea-for-two-walk","title":"四拍行进贝斯","beat":104,"patch":"0:32","channel":2,"lane":"velocity"},
+      {"id":"tea-for-two-color","title":"还原 E 回到降 E","beat":128,"patch":"0:0","channel":0,"lane":"pedal"},
+      {"id":"tea-for-two-first","title":"第一遍渐弱","beat":184,"patch":"0:0","channel":0,"lane":"expression"},
+      {"id":"tea-for-two-bass","title":"贝斯接过主题","beat":200,"patch":"0:32","channel":2,"lane":"velocity"},
+      {"id":"tea-for-two-solo","title":"钢琴即兴变奏","beat":233,"patch":"0:0","channel":0,"lane":"tempo"},
+      {"id":"tea-for-two-trade","title":"两小节轮奏","beat":264,"patch":"0:0","channel":0,"lane":"velocity"},
+      {"id":"tea-for-two-return","title":"双声部合奏","beat":296,"patch":"0:0","channel":0,"lane":"pedal"},
+      {"id":"tea-for-two-tag","title":"尾句对答","beat":328,"patch":"0:0","channel":0,"lane":"tempo"}
+    ]
+  },
+  {
+    "id": "the-man-i-love",
+    "file": "the-man-i-love.json",
+    "title": "我爱的人",
+    "credit": "George Gershwin · 1924",
+    "style": "爵士慢歌 · 电钢琴与尼龙弦",
+    "tags": "我爱的人 我愛的人 我爱的男人 乔治 格什温 爵士 慢歌 二重奏 电钢琴 尼龙弦 古典吉他 The Man I Love George Gershwin 1924 Rhodes electric piano nylon guitar small jazz ballad chill duo",
+    "accent": "#b3a4e7",
+    "cue": 0,
+    "spots": [
+      {"id":"the-man-i-love-intro","title":"小行板与延长记号","beat":0,"patch":"0:4","channel":0,"lane":"tempo"},
+      {"id":"the-man-i-love-verse","title":"吉他开口","beat":16,"patch":"0:24","channel":2,"lane":"velocity"},
+      {"id":"the-man-i-love-theme","title":"附点后的短起","beat":80.75,"patch":"0:24","channel":2,"lane":"velocity"},
+      {"id":"the-man-i-love-replies","title":"四音半音下行","beat":115,"patch":"0:24","channel":2,"lane":"velocity"},
+      {"id":"the-man-i-love-bridge","title":"小调中段","beat":144,"patch":"0:24","channel":2,"lane":"bend"},
+      {"id":"the-man-i-love-octaves","title":"高八度内声","beat":176,"patch":"0:4","channel":0,"lane":"pedal"},
+      {"id":"the-man-i-love-low","title":"中低弦变奏","beat":208.75,"patch":"0:24","channel":2,"lane":"velocity"},
+      {"id":"the-man-i-love-turn","title":"电钢琴三连音","beat":243,"patch":"0:4","channel":0,"lane":"velocity"},
+      {"id":"the-man-i-love-return","title":"交替领奏","beat":272,"patch":"0:24","channel":2,"lane":"expression"},
+      {"id":"the-man-i-love-coda","title":"两组琶奏和弦","beat":332,"patch":"0:4","channel":1,"lane":"pedal"}
+    ]
+  },
+  {
+    "id": "after-youve-gone",
+    "file": "after-youve-gone.json",
+    "title": "你走之后",
+    "credit": "Creamer & Layton · 1918",
+    "style": "摇摆三重奏 · 颤音琴与爵士吉他",
+    "tags": "你走之后 你走之後 自你走后 爵士 颤音琴 爵士吉他 原声贝斯 低音提琴 摇摆 三重奏 After You've Gone After You’ve Gone Creamer Layton 1918 jazz swing trio vibes vibraphone jazz guitar acoustic bass chill",
+    "accent": "#74ccca",
+    "cue": 0,
+    "spots": [
+      {"id":"after-youve-gone-vamp","title":"贝斯接过前奏","beat":24.601041666666667,"patch":"0:32","channel":2,"lane":"velocity"},
+      {"id":"after-youve-gone-verse","title":"吉他主歌","beat":32.60625,"patch":"0:26","channel":1,"lane":"velocity"},
+      {"id":"after-youve-gone-chromatic","title":"半音下行问答","beat":49,"patch":"0:11","channel":0,"lane":"velocity"},
+      {"id":"after-youve-gone-theme","title":"颤音琴主题","beat":96,"patch":"0:11","channel":0,"lane":"pedal"},
+      {"id":"after-youve-gone-solo","title":"吉他变奏起句","beat":176.60416666666666,"patch":"0:26","channel":1,"lane":"expression"},
+      {"id":"after-youve-gone-sixths","title":"吉他六度双音","beat":208,"patch":"0:26","channel":1,"lane":"velocity"},
+      {"id":"after-youve-gone-bass","title":"贝斯领奏","beat":256,"patch":"0:32","channel":2,"lane":"velocity"},
+      {"id":"after-youve-gone-mallets","title":"颤音琴接句","beat":288,"patch":"0:11","channel":0,"lane":"pedal"},
+      {"id":"after-youve-gone-return","title":"主题交还吉他","beat":336,"patch":"0:26","channel":1,"lane":"velocity"},
+      {"id":"after-youve-gone-ending","title":"终止前的渐缓","beat":400,"patch":"0:11","channel":0,"lane":"tempo"}
+    ]
   }
 ]

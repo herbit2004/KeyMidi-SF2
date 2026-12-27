@@ -35,6 +35,14 @@
 - **Georgia on My Mind** 采用 Hoagy Carmichael 的 [Southern Music 1930 年纽约初版](https://imslp.org/wiki/Georgia_on_My_Mind_(Carmichael,_Hoagy)#IMSLP1009862)，IMSLP #1009862，第 3–5 页。原谱词作者 Stuart Gorrell。保留 F 大调、2/2 拍、序唱、AABA 和两个终止句。第二轮前十六小节用爵士吉他即兴段取代。[编曲](js/georgia.js)
 - **Ain’t Misbehavin’** 采用 Thomas Waller 和 Harry Brooks 作曲的 [Mills Music 纽约 1929 年版](https://levysheetmusic.mse.jhu.edu/collection/155/004a)，约翰霍普金斯大学 Lester S. Levy 馆藏 155/004a，第 3–5 页。原谱词作者 Andy Razaf。保留主歌、副歌和两种尾房。次中音萨克斯与单簧管轮流呈示主题，吉他与颤音琴接续。[编曲](js/aint.js)
 
+## 小编制爵士
+
+本组依据约翰斯·霍普金斯大学 Levy 乐谱馆藏的三个美国公版印本进行器乐改编。曲库不含下载的演奏文件、唱词、录音或影印本。爵士伴奏、变奏、独奏与控制器曲线均在本项目内编写。
+
+- **鸳鸯茶 · Tea for Two**　Vincent Youmans。[Harms 1924 年版 7076-4](https://levysheetmusic.mse.jhu.edu/collection/214/012) 第 3–6 页。[两件乐器的分工](docs/tea-for-two.md)。
+- **我爱的人 · The Man I Love**　George Gershwin。[Harms 1924 年版 7276-4](https://levysheetmusic.mse.jhu.edu/collection/196/030) 第 3–6 页。[吉他与电钢琴](docs/the-man-i-love.md)。
+- **你走之后 · After You’ve Gone**　Henry Creamer、Turner Layton。[Broadway Music Corporation 1918 年版](https://levysheetmusic.mse.jhu.edu/collection/151/004) 第 2–3 页。[三重奏编排](docs/after-youve-gone.md)。
+
 ## 古典独奏、室内乐和爵士改编
 
 以下作品引用的谱面来自所列早期出版物。核对范围为美国公有领域，见[杜克大学公有领域中心 2022 年清单](https://cspd.law.duke.edu/publicdomainday/2022)和[美国版权局关于早期出版物的说明](https://www.copyright.gov/what-is-copyright/)。现代校订、新的编配、演奏录音各自的权利以及其他地区的期限需另行判断。发布内容为本项目制作的演奏数据和编配代码，不包含扫描件、歌词、第三方 MIDI、当代吉他谱或商业录音。
