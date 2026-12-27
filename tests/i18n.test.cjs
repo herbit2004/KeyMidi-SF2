@@ -51,11 +51,11 @@ test('真实 TimGM6mb 的每个 bank:program 都有对应中英文名称，旧�
 });
 test('内置工程的曲名、声部、段落及试听位置可用英文显示，不改动项目',()=>{
   const {I18n}=locale('?lang=en');
-  const known=new Set(['rhythm','ferry','st-louis','georgia','aint','basin','james','dorma','clair','swan','bells','habanera-jazz','habanera']);
+  const known=new Set(Object.keys(require('./catalog-cases.json')));
   for(const row of require('../songs/index.json')){
     if(!known.has(row.id))continue; // Adding a third-party score needs no dictionary edit.
     const p=Project.parse(require('../songs/'+row.file)),original=JSON.stringify(p);
-    const labels=[row.title,row.credit,row.style,...row.spots.map(s=>s.title),...p.sections.map(s=>s.name),
+    const labels=[row.title,row.credit,row.style,'正在读取 '+row.title+'…',...(p.folders||[]).map(g=>g.name),...row.spots.map(s=>s.title),...p.sections.map(s=>s.name),
       ...p.markers.map(m=>m.text),...p.tracks.flatMap(t=>[t.name,...t.clips.map(s=>s.name)])];
     for(const label of labels)assert.doesNotMatch(I18n.t(label),/[\u3400-\u9fff]/,row.id+' '+label);
     assert.equal(JSON.stringify(p),original);

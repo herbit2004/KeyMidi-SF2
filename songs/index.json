@@ -361,5 +361,68 @@
       {"id":"clair-guitar-return","title":"远处的歌声","beat":225,"patch":"0:24","channel":0,"lane":"velocity"},
       {"id":"clair-guitar-ending","title":"余韵","beat":292.5,"patch":"0:24","channel":0,"lane":"expression"}
     ]
+  },
+  {
+    "id": "barcarolle",
+    "file": "barcarolle.json",
+    "title": "Barcarolle · Op. 60",
+    "credit": "Frédéric Chopin · 1846",
+    "style": "船歌 · 升 F 大调钢琴独奏",
+    "tags": "肖邦 蕭邦 船歌 舟歌 钢琴独奏 浪漫主义 升F大调 12/8 双音 颤音 踏板 舟行 Barcarolle Op. 60 F sharp major romantic piano solo tempo rubato double trill",
+    "accent": "#76c9d7",
+    "cue": 0,
+    "spots": [
+      {"id":"barcarolle-boat","title":"左手舟行","beat":18,"patch":"0:0","channel":1,"lane":"pedal"},
+      {"id":"barcarolle-thirds","title":"双音旋律","beat":31.5,"patch":"0:0","channel":0,"lane":"velocity"},
+      {"id":"barcarolle-trills","title":"双颤音","beat":135,"patch":"0:0","channel":0,"lane":"velocity"},
+      {"id":"barcarolle-pause","title":"渐弱与停顿","beat":186,"patch":"0:0","channel":0,"lane":"tempo"},
+      {"id":"barcarolle-middle","title":"转入 A 大调","beat":228,"patch":"0:0","channel":1,"lane":"velocity"},
+      {"id":"barcarolle-sfogato","title":"Dolce sfogato","beat":462,"patch":"0:0","channel":0,"lane":"tempo"},
+      {"id":"barcarolle-return","title":"八度再现","beat":498,"patch":"0:0","channel":1,"lane":"velocity"},
+      {"id":"barcarolle-piu","title":"加速与强奏","beat":552,"patch":"0:0","channel":0,"lane":"expression"},
+      {"id":"barcarolle-cadenza","title":"跨谱表华彩","beat":654,"patch":"0:0","channel":0,"lane":"tempo"},
+      {"id":"barcarolle-coda","title":"轻声尾奏","beat":672,"patch":"0:0","channel":0,"lane":"velocity"}
+    ]
+  },
+  {
+    "id": "rite-opening",
+    "file": "rite-opening.json",
+    "title": "春之祭 · 引子",
+    "credit": "伊戈尔·斯特拉文斯基",
+    "style": "芭蕾舞剧 · 第一部",
+    "tags": "春之祭 春天的祭典 大地崇拜 引子 斯特拉文斯基 伊戈尔 Igor Stravinsky Le Sacre du printemps Rite Spring Introduction 1913 1921 ballet Lento bassoon oboe clarinet 大管 巴松 双簧管 英国管 单簧管 复节奏 泛音 变拍子 管弦乐",
+    "accent": "#a1a2ec",
+    "cue": 0,
+    "spots": [
+      {"id":"rite-solo","title":"高音大管","beat":0,"patch":"0:70","channel":0,"lane":"expression"},
+      {"id":"rite-cor","title":"英国管","beat":26,"patch":"0:69","channel":3,"lane":"expression"},
+      {"id":"rite-bcl","title":"低音单簧管独奏","beat":68,"patch":"0:71","channel":7,"lane":"velocity"},
+      {"id":"rite-ob","title":"双簧管独奏","beat":114,"patch":"0:68","channel":4,"lane":"expression"},
+      {"id":"rite-gliss","title":"中提琴泛音","beat":139.5,"patch":"0:40","channel":13,"lane":"velocity"},
+      {"id":"rite-return","title":"大管再现","beat":149,"patch":"0:70","channel":0,"lane":"expression"},
+      {"id":"rite-seed","title":"拨弦","beat":157,"patch":"0:45","channel":15,"lane":"velocity"}
+    ]
+  },
+  {
+    "id": "rite-augurs",
+    "file": "rite-augurs.json",
+    "title": "春之祭 · 春之预兆",
+    "credit": "伊戈尔·斯特拉文斯基",
+    "style": "芭蕾舞剧 · 第一部",
+    "tags": "春之祭 春天的祭典 大地崇拜 春之预兆 少女之舞 斯特拉文斯基 伊戈尔 Igor Stravinsky Le Sacre du printemps Rite Spring Augurs Danses des adolescentes 1913 1921 ballet Tempo giusto 弦乐 重音 圆号 英国管 古钹 花舌 复调性 变拍子 管弦乐",
+    "accent": "#efc565",
+    "cue": 0,
+    "spots": [
+      {"id":"augurs-pulse","title":"错位重音","beat":0,"patch":"0:48","channel":1,"lane":"velocity"},
+      {"id":"augurs-reed","title":"英国管与拨弦","beat":16,"patch":"0:69","channel":8,"lane":"velocity"},
+      {"id":"augurs-shift","title":"大管八度","beat":84,"patch":"0:70","channel":11,"lane":"expression"},
+      {"id":"augurs-break","title":"两处延长","beat":138,"patch":"0:47","channel":15,"lane":"tempo"},
+      {"id":"augurs-horn","title":"圆号独奏","beat":176,"patch":"0:60","channel":12,"lane":"expression"},
+      {"id":"augurs-trumpets","title":"四支小号","beat":238,"patch":"0:59","channel":13,"lane":"expression"},
+      {"id":"augurs-chimes","title":"古钹与三角铁","beat":250,"patch":"128:0","channel":9,"lane":"velocity"},
+      {"id":"augurs-piccolo","title":"短笛独奏","beat":282,"patch":"0:72","channel":5,"lane":"velocity"},
+      {"id":"augurs-tutti","title":"花舌与全奏","beat":322,"patch":"0:73","channel":6,"lane":"velocity"},
+      {"id":"augurs-rip","title":"圆号滑音","beat":338,"patch":"0:60","channel":12,"lane":"velocity"}
+    ]
   }
 ]
