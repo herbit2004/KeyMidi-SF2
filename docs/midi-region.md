@@ -14,6 +14,7 @@
 
 在工程或保存菜单打开「MIDI 导出设置…」。也可以从音符、循环、音轨右键或片段菜单直接选择相应导出范围。
 
+- 音符、轨道事件与 UMP 控制合计达到 24,576 条时，预检和生成使用本地后台线程。检查中可以改范围、格式和混音，新选择会让旧结果失效。生成时可取消。浏览器无法建立后台线程时会分步回退，单步可能短暂停顿。
 - 支持所有音轨、仅可听音轨、当前轨、自选轨、选中音符、循环 A–B、选中片段和指定起止拍。拍位从 0 开始。选中音符只包含选中的音，多个不相邻片段保留空档。
 - 区间从第 0 拍重新计时，范围含左端、不含右端。保留起点处速度、拍号、调性、Bank 和 Program、弯音范围、调音、踏板、表情、触后及其他控制器状态。右端关闭仍踩下的踏板。
 - 截断长音在起点重新触发。只靠踏板维持的尾音用一个工程刻度的按键近似，无法从采样的中间位置恢复。分开选择的片段保留中间的空档，在下个片段前恢复空档内的弯音归零、触后和控制器复位。
@@ -26,7 +27,7 @@ Use **Project → Merge MIDI…** or Shift-drop one MIDI file. Choose source tra
 
 The editor reserves occupied channels and includes controllers owned by omitted parts of a shared channel. Conflicting drum kits and overflow tracks receive private local lanes. Export those independently in a ZIP. Merging appends new tracks and can be undone in one step.
 
-**MIDI export settings** supports all or audible tracks, the current track, chosen tracks, selected notes, loop, selected clips and a custom beat range. Beat positions start at zero. Exports preserve intentional gaps between clips. Each ZIP member shares the same timeline origin and length.
+**MIDI export settings** supports all or audible tracks, the current track, chosen tracks, selected notes, loop, selected clips and a custom beat range. Beat positions start at zero. Exports preserve intentional gaps between clips. Each ZIP member shares the same timeline origin and length. Large projects use a cancellable local worker for review and encoding where supported. Changing options replaces a pending review.
 
 At a cut, the editor restores tempo, meter, key, active and pending banks, programs, pitch range, tuning, pedals, pressure and controller values. Held notes are retriggered. Pedal-only tails begin with a brief key press. Between separate selected clips, resets of bends, pressure and controllers are restored. When edits move messages onto the same tick on a shared channel, a type 1 export may move individual messages across file tracks. Check the export notice. A receiver's tie handling may differ. Unsafe combinations of message order and unison pairing produce a warning instead of a silent swap. Use project JSON to keep sampler and mixer settings.
 

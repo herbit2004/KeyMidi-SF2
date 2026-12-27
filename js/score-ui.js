@@ -354,12 +354,15 @@ const ScoreEditor=(()=>{
       const large=project.tracks.reduce((count,t)=>count+t.notes.length+(t.events?.length||0),0)>=4096;
       const job=new AbortController(),cancel=()=>job.abort();
       const alive=()=>dialog.open&&formEl.isConnected&&!job.signal.aborted;
+      let observer;
       try{
         let blob;
         if(large){
           formEl.setAttribute('aria-busy','true');
           for(const name of ['Apply','Range','Format'])control(name).disabled=true;
-          dialog.addEventListener('close',cancel,{once:true});
+          // A previous modal's queued close event can arrive later.
+          observer=new MutationObserver(()=>{if(!alive())cancel();});
+          observer.observe(dialog,{childList:true,attributes:true,attributeFilter:['open']});
           control('Cancel').onclick=()=>{cancel();dialog.close();};
           control('Error').textContent='';
           control('Summary').textContent=tr('正在生成乐谱…','Preparing score…');
@@ -374,7 +377,7 @@ const ScoreEditor=(()=>{
         dialog.close();
       }catch(err){if(alive())control('Error').textContent=err.message;}
       finally{
-        dialog.removeEventListener('close',cancel);
+        observer?.disconnect();
         if(large&&alive()){
           formEl.removeAttribute('aria-busy');
           control('Format').disabled=control('Range').disabled=false;

@@ -3843,3 +3843,14 @@ dialog.ksDialog{width:min(588px,95vw);padding:19px 22px;background:#17181d;color
   .documentJob,.documentJob.leaving,.documentJob::after,#staffForm[aria-busy] #staffSummary::after{animation:none}
   .documentJob::after,#staffForm[aria-busy] #staffSummary::after{width:100%}
 }
+
+/* Reserve the review area while large exports are recomputed. */
+#smfExport.largeMidi #smfBody{height:calc(265px + min(31dvh,var(--rowsHeight)));scrollbar-gutter:stable}
+#smfExport.largeMidi .midiActions{position:relative;overflow:hidden}
+#smfExport.largeMidi[aria-busy] .midiActions::before{
+  content:'';position:absolute;top:0;left:0;height:2px;width:42%;border-radius:1px;
+  background:var(--cyan);animation:jobRead 1.3s cubic-bezier(.5,0,.5,1) infinite;pointer-events:none
+}
+@media(prefers-reduced-motion:reduce){
+  #smfExport.largeMidi[aria-busy] .midiActions::before{width:100%;animation:none}
+}

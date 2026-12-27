@@ -147,27 +147,21 @@ const MidiRegions=(()=>{
     preview();
   }
 
-  const safeName=s=>String(s).replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').replace(/^\.+|[ .]+$/g,'').slice(0,72)||'Track';
-  function zip(parts,onOrderNotice){
-    const names=String(parts.length).length;
-    const files=parts.map(({source,project},i)=>{
-      const data=Midi.write(project,1,{onOrderNotice});
-      const prefix=String(i+1).padStart(Math.max(names,2),'0');
-      const name=prefix+' '+safeName(source.name||displayTrackName(source))+'.mid';
-      return {blob:new Blob([data],{type:'audio/midi'}),name,crc:AudioFile.checksum(data)};
-    });
-    return AudioFile.zip(files);
+  const {safeName}=MidiExport;
+  function zip(parts){
+    return MidiExport.zip(parts,parts.map(({source})=>source.name||displayTrackName(source)));
   }
   function quickMerge(){
     if(s.recording)s.stop(false);
     try{
       if(SmfPorts.multiple(s.p.tracks))return exportDialog('all',s.current,'0');
+      if(MidiExport.large(s.p)&&!MPE.has(s.p))return exportDialog('all',s.current,'0',true);
       const plan=Midi.exchange(s.p);
       if(Midi.overlaps(plan)||Midi.nameConflicts(plan).length)return exportDialog('all',s.current,'0');
     }catch{return exportDialog('all',s.current,'0');}
     download(true,0);
   }
-  function exportDialog(scope='all',current=s.current,typeOverride){
+  function exportDialog(scope='all',current=s.current,typeOverride,quick=false){
     if(s.recording)return toast(I18n.t('请先结束录制'));
     const p=s.p,clips=Arrangement.visible()?Arrangement.selection():[],notes=new Set(s.selected);
     const region=p.range,clock=Project.clock(p);
@@ -211,40 +205,56 @@ const MidiRegions=(()=>{
     const choice=collection('smf',p.tracks,t=>({name:displayTrackName(t),title:displayTone(t.patch,t),
       detail:count(t.notes.length,'音符','notes'),disabled:!R.has(t)}));
     for(const r of choice.refs)r.route.textContent=r.item.channel==null?tr('自动','Auto'):channel(r.item.channel);
-    let data,zipParts;
-    const error=err=>{status.textContent=I18n.t(err.message);status.classList.add('risk');};
+    const large=MidiExport.large(p),revision=s.last,cancel=$('smfCancel');
+    let data,send,task,locked,auto=false;
+    const alive=()=>form.isConnected&&dialog.open;
+    const unchanged=()=>s.p===p&&s.last===revision&&!s.recording&&!roll.down;
+    function stop(){
+      const old=task;
+      task=null;
+      old?.abort();
+    }
+    if(large){
+      // The asynchronous preview replaces its row set twice in a short
+      // interval. Keep the footer and the parameter controls in place.
+      form.classList.add('largeMidi');
+      form.style.setProperty('--rowsHeight',(Math.min(p.tracks.length,9)*32+32)+'px');
+      // Dialog content can be replaced without a close event. A previous
+      // dialog's queued close event can also arrive after this form opens.
+      const observer=new MutationObserver(()=>{
+        if(alive())return;
+        observer.disconnect();stop();
+      });
+      observer.observe(dialog,{childList:true,attributes:true,attributeFilter:['open']});
+    }
+    function failed(err){
+      stop();
+      if(!alive())return;
+      if(locked){
+        for(const el of locked)el.disabled=false;
+        locked=null;
+        $('smfType').focus({preventScroll:true});
+      }
+      form.removeAttribute('aria-busy');
+      data=send=null;save.disabled=true;
+      $('smfSummary').textContent='';
+      status.textContent=I18n.t(err.message);status.classList.add('risk');
+    }
     function render(){
       const base=+$('smfBase').value;
       const fragment=document.createDocumentFragment();
-      const multi=SmfPorts.multiple(data.project.tracks);
-      const E=Project.events,lanes=E.compile(data.project,false).lanes;
-      for(const [t,ch] of data.channels){
+      const multi=data.multi;
+      for(const {t,ch,kit,msb,lsb,pg,switches} of data.rows){
         const el=document.createElement('tr');
-        const first=t.notes.find(n=>!n.muted&&n.velocity>0);
-        const start=first&&(lanes.get(t)||E.lane(t.events)).at(first.startTime,first.onOrder);
-        const raw=start?.program!=null,active=raw?E.programKey(ch,start,!!t.mpe):t.patch;
-        const kit=E.kit(t,active,raw);
-        const [msb,lsb,pg]=Midi.preset(raw?start.bank+':'+start.program:t.patch,ch,raw);
-        // A merged track can initialize its existing patch after beat zero.
-        // Only count transitions that actually change the sounding program.
-        let switches=0,playing=t.patch;
-        const state=Project.events.state();
-        for(const event of t.events){
-          Project.events.apply(state,event);
-          if(event.type!=='program')continue;
-          const patch=Project.events.programKey(ch,state,!!t.mpe);
-          if(event.beat>0&&playing!==patch)switches++;
-          playing=patch;
-        }
         el.innerHTML='<td><i></i><span translate="no">'+esc(displayTrackName(t))+'</span></td><td>'+(ch+1)+(kit?tr(' 鼓',' Dr'):'')+
-          '</td><td>'+msb[2]+' / '+lsb[2]+'</td><td>'+(pg[1]+base)+(switches?' <small>+'+switches+'</small>':'')+'</td>';
+          '</td><td>'+msb+' / '+lsb+'</td><td>'+(pg+base)+(switches?' <small>+'+switches+'</small>':'')+'</td>';
         if(t.midiPort||multi){
           const cell=el.children[1];
           cell.title=SmfPorts.label(t);
           cell.textContent=(t.midiDevice?'D'+(t.midiPort-255):SmfPorts.label(t))+' / '+cell.textContent;
         }
         el.querySelector('i').style.background=t.color;
-        el.title=displayTrackName(t)+' · '+displayTone(t.patch,t)+' · '+tr('原始编号','Raw program')+' '+pg[1];
+        el.title=displayTrackName(t)+' · '+displayTone(t.patch,t)+' · '+tr('原始编号','Raw program')+' '+pg;
         fragment.append(el);
       }
       table.replaceChildren(fragment);
@@ -273,15 +283,18 @@ const MidiRegions=(()=>{
     details.ontoggle=()=>{if(details.open)Motion.reveal?.(volumeRows);};
     const conflictBox=$('smfConflict'),isolate=$('smfIsolate'),accept=$('smfPairLoss');
     $('smfSeparate').onclick=()=>{
-      $('smfType').value='1';review();
-      (save.disabled?$('smfType'):save).focus();
+      $('smfType').value='1';review(null,'separate');
     };
-    function review(choiceMade){
+    function review(choiceMade,focus){
+      if(locked)return;
+      stop();
+      const owner=document.activeElement;
       // Consent is for this projection only. Never carry a lossy choice
       // across a new selection, mix, port map, time range or file type.
       if(choiceMade!==accept)accept.checked=false;
       if(choiceMade!==isolate)isolate.checked=false;
-      const mix=$('smfMix').value==='mix',mode=selector.value,audible=mode==='heard',type=$('smfType').value;
+      if(choiceMade!==accept&&choiceMade!==isolate&&choiceMade!==$('smfJoin'))$('smfJoin').checked=false;
+      const mix=$('smfMix').value==='mix',mode=selector.value,type=$('smfType').value;
       const chosen=choice.read(),all=type==='2',pick=!all&&mode==='tracks';
       $('smfChoice').hidden=!pick;
       $('smfPicked').textContent=chosen.length+' / '+p.tracks.length;
@@ -291,7 +304,7 @@ const MidiRegions=(()=>{
         tr('保留音高、弯音和控制器，不写入本机混音。','Keeps pitch, bends and controllers. Local mix excluded.');
       $('smfHint').textContent=hint+(type==='zip'?tr('各文件从同一时刻开始。',' Files share the same time origin.'):'');
       status.textContent='';status.classList.remove('risk');table.replaceChildren();
-      $('smfSummary').textContent='';save.disabled=true;data=zipParts=null;
+      $('smfSummary').textContent='';save.disabled=true;data=send=null;
       const tuneBox=$('smfTuning'),tuning=$('smfTune').checked,wasHidden=tuneBox.hidden;
       tuneBox.hidden=true;
       const hidden=conflictBox.hidden,portsHidden=$('smfPorts').hidden,volumeHidden=volumeBox.hidden;
@@ -300,96 +313,59 @@ const MidiRegions=(()=>{
       layout.hidden=type!=='1'||p.midiFile?.format!==1||mode!=='all';
       const parts=!layout.hidden&&$('smfGrouping').value==='editor';
       save.textContent=tr('导出 ','Export ')+(type==='zip'?'.zip':'.mid');
-      try{
-        if(ExchangePlus.exportMode()){volumeBox.hidden=true;data={project:p};return;}
-        let raw=R.scope(p,mode,{current,clips,notes,tracks:pick?chosen:undefined,start:+$('smfStart').value,end:+$('smfEnd').value});
-        if(parts){
-          // Create separate MTrks even when two parts share a source and channel.
-          raw={...raw,tracks:raw.tracks.map((t,i)=>({...t,midiSource:i+1}))};
-          delete raw.midiFile;
-          const ids=new Map();
-          p.tracks.forEach((t,i)=>{if(t.midiSource!=null&&!ids.has(t.midiSource))ids.set(t.midiSource,i+1);});
-          const reroute=m=>m.source==null?m:{...m,source:ids.get(m.source)??0};
-          if(raw.meta)raw.meta=raw.meta.map(reroute);
-          if(raw.smf)raw.smf={...raw.smf,...(raw.smf.sysex?{sysex:raw.smf.sysex.map(reroute)}:{}),
-            ...(raw.smf.orphanOffs?{orphanOffs:raw.smf.orphanOffs.map(reroute)}:{})};
+      const sequences=ExchangePlus.exportMode();
+      const config={mode,type,mix,parts,current,notes,clips,tracks:pick?chosen:undefined,
+        start:+$('smfStart').value,end:+$('smfEnd').value,keepSysex:$('smfKeepSysex')?.checked,
+        balance:balance.checked,tuning,join:$('smfJoin').checked,isolate:isolate.checked,
+        accept:accept.checked,quick:quick&&focus==='open'};
+      volumeBox.hidden=true;
+      function ready(view,write){
+        if(!alive())return;
+        if(large&&!unchanged())throw Error('工程已变化，请重试');
+        form.removeAttribute('aria-busy');
+        data=view;send=write;auto=config.quick;
+        save.disabled=!view.allowed;
+        if(sequences){ExchangePlus.exportMode();return;}
+        const {offsets,portInfo,conflict,names,volume,sources,start,total}=view;
+        if(offsets.length){
+          const lo=Math.min(...offsets),hi=Math.max(...offsets),show=x=>(x>0?'+':'')+x;
+          $('smfTuneRange').textContent=show(lo)+(lo===hi?'':' … '+show(hi))+tr(' 音分',' cent'+(lo===hi&&Math.abs(lo)===1?'':'s'));
+          tuneBox.hidden=false;
+          if(wasHidden)Motion.reveal?.(tuneBox);
         }
-        if(raw.smf?.sysex && !$('smfKeepSysex')?.checked){
-          const smf={...raw.smf};delete smf.sysex;
-          raw={...raw,smf};
-        }
-        if(mix){
-          const buses=audible?Project.folders.mix(raw):null;
-          const offsets=raw.tracks.filter(t=>t.detune&&(!buses||buses.audible(t))&&t.notes.some(n=>!n.muted&&n.velocity>0)).map(t=>t.detune);
-          if(offsets.length){
-            const lo=Math.min(...offsets),hi=Math.max(...offsets),show=x=>(x>0?'+':'')+x;
-            $('smfTuneRange').textContent=show(lo)+(lo===hi?'':' … '+show(hi))+tr(' 音分',' cent'+(lo===hi&&Math.abs(lo)===1?'':'s'));
-            tuneBox.hidden=false;
-            if(wasHidden)Motion.reveal?.(tuneBox);
+        showVolume(volume,volumeHidden);
+        if(portInfo){
+          const {size,flatten,canJoin,changes}=portInfo;
+          $('smfPorts').hidden=false;
+          $('smfJoinOption').hidden=!canJoin;
+          const label=count(size,'个文件端口','file ports');
+          let info=label+tr(' · 接收端须支持多端口。',' · Requires multi-port support.');
+          if(flatten){
+            if(changes){
+              const map=changes.map(r=>r.name+' CH '+(r.from+1)+' → '+(r.to+1)).join(' · ');
+              info=tr('仅调整导出文件','Export only')+(map?' · '+map:'');
+            }else info=label+(canJoin?tr(' · 请保留格式 1 或分配空闲通道。',' · Use type 1 or spare channels.'):
+              tr(' · 无法安全合并，请保留格式 1 或导出分轨 ZIP。',' · Cannot merge safely. Use type 1 or a per-track ZIP.'));
           }
+          $('smfPortInfo').textContent=info;
+          if(portsHidden)Motion.reveal?.($('smfPorts'));
         }
-        const total=R.duration(raw);
-        if(type==='zip'){
-          zipParts=R.exportParts(raw,{mix,audible,balance:balance.checked,tuning});
-          const channels=new Map(),warnings=new Set();
-          for(const part of zipParts){
-            for(const [t,ch] of part.channels)channels.set(t,ch);
-            for(const w of part.warnings)warnings.add(w);
-          }
-          data={project:raw,channels,warnings:[...warnings],volume:zipParts[0].volume};
-        }else data=Midi.exchange(raw,{mix,audible,balance:balance.checked,tuning});
-        showVolume(data.volume,volumeHidden);
-        let unresolved=false;
-        if(type==='0'||type==='1'){
-          const ports=SmfPorts.group(data.project.tracks);
-          if(ports.size>1){
-            const flatten=type==='0'&&p.midiFile?.format!==0;
-            const merged=flatten?SmfPorts.collapse(data):null;
-            $('smfPorts').hidden=false;
-            $('smfJoinOption').hidden=!merged;
-            const label=count(ports.size,'个文件端口','file ports');
-            let info=label+tr(' · 接收端须支持多端口。',' · Requires multi-port support.');
-            if(flatten){
-              if(merged&&$('smfJoin').checked){
-                data=merged;
-                const map=merged.changes.map(r=>r.name+' CH '+(r.from+1)+' → '+(r.to+1)).join(' · ');
-                info=tr('仅调整导出文件','Export only')+(map?' · '+map:'');
-              }else{
-                unresolved=true;
-                info=label+(merged?tr(' · 请保留格式 1 或分配空闲通道。',' · Use type 1 or spare channels.'):
-                  tr(' · 无法安全合并，请保留格式 1 或导出分轨 ZIP。',' · Cannot merge safely. Use type 1 or a per-track ZIP.'));
-              }
-            }
-            $('smfPortInfo').textContent=info;
-            if(portsHidden)Motion.reveal?.($('smfPorts'));
-          }
-          if(parts)$('smfHint').textContent+=tr(' 每个声部单独写轨。同通道同时换音色时，请优先使用源文件轨。',' One track per part. Use original tracks for simultaneous patch changes.');
-          if(!parts&&p.midiFile&&mode==='all'&&type===String(p.midiFile.format))
-            $('smfHint').textContent+=tr(' 原轨结构和附加信息会一并保留。',' Source track layout and attached metadata retained.');
-        }
-        const jobs=zipParts||[data],issues=[],joined=!unresolved;
-        if(!unresolved)for(const [i,part] of jobs.entries()){
-          const risk=Midi.overlaps(part,type==='0'?0:1);
-          if(risk&&(type==='0'||risk.internal))issues.push({i,risk});
-        }
-        if(issues.length){
+        if(parts)$('smfHint').textContent+=tr(' 每个声部单独写轨。同通道同时换音色时，请优先使用源文件轨。',' One track per part. Use original tracks for simultaneous patch changes.');
+        if(!parts&&p.midiFile&&mode==='all'&&type===String(p.midiFile.format))
+          $('smfHint').textContent+=tr(' 原轨结构和附加信息会一并保留。',' Source track layout and attached metadata retained.');
+        if(conflict){
           $('smfLossText').textContent=tr('保留通道，接受配对变化','Keep channels and accept changed releases');
-          const internal=issues.some(x=>x.risk.internal),canIsolate=issues.every(x=>x.risk.canIsolate);
-          const affected=issues.reduce((n,x)=>n+(type==='0'?x.risk.count:x.risk.internalCount),0);
+          const {internal,canIsolate,affected,addresses,routes}=conflict;
           const unique=items=>[...new Set(items)].join(' · ');
           const port=n=>n?(n<256?'P'+(n+1):'D'+(n-255))+' / ':'';
           conflictBox.hidden=false;
           $('smfSeparate').hidden=internal;
           $('smfIsolateOption').hidden=!canIsolate;
-          if(canIsolate&&isolate.checked){
-            for(const {i,risk} of issues)jobs[i]=Midi.isolate(jobs[i],risk);
-            if(zipParts)data.channels=new Map(jobs.flatMap(job=>[...job.channels]));
-            else data=jobs[0];
-            const where=unique(issues.flatMap(x=>x.risk.routes.map(r=>port(r.port)+'CH '+(r.from+1)+' → '+(r.to+1))));
+          if(routes){
+            const where=unique(routes.map(r=>port(r.port)+'CH '+(r.from+1)+' → '+(r.to+1)));
             $('smfWhy').textContent=where+tr('。同步复制音色和控制器，只影响导出。',' · Program and controls copied for export only.');
           }else{
-            unresolved=!accept.checked;
-            const who=unique(issues.flatMap(x=>x.risk.addresses.map(a=>port(a.port)+'CH '+(a.ch+1))));
+            const who=unique(addresses.map(a=>port(a.port)+'CH '+(a.ch+1)));
             const detail=affected+tr(' 个重叠音符的时长、抬键力度或踏板衔接会改变。',' overlapping notes would change duration, release velocity or pedalling.');
             $('smfWhy').textContent=who+' · '+detail+(!canIsolate&&internal?
               tr('无法安全改派通道，请另存工程以保留原配对。',' No safe remap. Save a project to preserve these pairings.'):'');
@@ -397,66 +373,96 @@ const MidiRegions=(()=>{
           if(hidden)Motion.reveal?.(conflictBox);
           else Motion.reveal?.($('smfWhy'));
         }
-        const names=joined&&type==='0'?Midi.nameConflicts(data):[];
         if(names.length){
           const why='CH '+names.map(bus=>(bus&15)+1).join(', ')+tr(
             ' · 多个声部共用通道。合轨保留文字，无法区分各自的轨名。',' · Shared channel. A merge keeps the text but loses separate track labels.');
-          if(issues.length)$('smfWhy').textContent+=' '+why;
+          if(conflict)$('smfWhy').textContent+=' '+why;
           else{
             conflictBox.hidden=false;$('smfSeparate').hidden=false;$('smfIsolateOption').hidden=true;
             $('smfWhy').textContent=why;
             $('smfLossText').textContent=tr('合并为单轨','Merge into a single track');
-            unresolved=!accept.checked;
             if(hidden)Motion.reveal?.(conflictBox);
           }
         }
-        const countCH=new Set(data.channels.values()).size;
+        const countCH=new Set(view.rows.map(r=>r.ch)).size;
         const summary=type==='0'?tr('合并为 1 轨','Merged · 1 track'):
-          zipParts?count(zipParts.length,'个文件','files'):count(data.project.tracks.length,'个声部','parts');
-        const sliced=['notes','clips','loop','time'].includes(mode);
-        const start=mode==='notes'?R.bounds(notes).start:mode==='clips'?Math.min(...clips.map(c=>c.start)):
-          mode==='loop'?p.range.start:mode==='time'?+$('smfStart').value:0;
-        $('smfSummary').textContent=summary+' · '+(sliced?time(clock,start)+' → '+time(clock,start+total):count(countCH,'通道','channels'))+' · '+ExchangePlus.division(raw);
+          sources?count(sources.length,'个文件','files'):count(view.count,'个声部','parts');
+        $('smfSummary').textContent=summary+' · '+(start!=null?time(clock,start)+' → '+time(clock,start+total):count(countCH,'通道','channels'))+' · '+ExchangePlus.division(view.division);
         render();
-        status.textContent=data.warnings.length?data.warnings.map(t=>I18n.t(t)).join(' · '):sliced?
+        if(large)Motion.reveal(table,2);
+        status.textContent=view.warnings.length?view.warnings.map(t=>I18n.t(t)).join(' · '):start!=null?
           tr('从第 0 拍开始，带入起点的速度、调号、音色和控制器。','Starts at zero with tempo, key, program and live controller values.'):
           tr('Bank 显示 MSB / LSB。编号起点只影响查看。','Bank shows MSB / LSB. Numbering changes the display only.');
-        save.disabled=unresolved;
-      }catch(err){volumeBox.hidden=true;error(err);}
+        if(auto&&view.allowed){submit();return;}
+        // Do not steal focus from a control the user reached while reviewing.
+        if(large&&document.activeElement!==owner&&document.activeElement!==document.body)return;
+        if(focus==='separate')(save.disabled?$('smfType'):save).focus();
+        else if(focus==='open'&&!conflictBox.hidden){
+          const first=!$('smfSeparate').hidden?$('smfSeparate'):!$('smfIsolateOption').hidden?isolate:accept;
+          first.focus({preventScroll:true});
+          conflictBox.scrollIntoView({block:'nearest'});
+        }else if(large&&choiceMade?.isConnected&&choiceMade===owner)choiceMade.focus({preventScroll:true});
+      }
+      try{
+        if(!large){
+          const job=MidiExport.prepare(p,config);
+          ready(job.view,labels=>finish(job.write(labels),job.notice));
+          return;
+        }
+        if(!unchanged())throw Error('工程已变化，请重试');
+        form.setAttribute('aria-busy','true');
+        save.disabled=true;
+        status.textContent=tr('正在检查音轨和控制器…','Checking tracks and controllers…');
+        const controller=task=new AbortController();
+        const live=()=>task===controller&&alive()&&!controller.signal.aborted;
+        controller.signal.addEventListener('abort',()=>{
+          if(task===controller&&alive())dialog.close();
+        },{once:true});
+        const progress=(part,total)=>{
+          if(live())status.textContent=tr('正在写入分轨 ','Writing tracks ')+part+' / '+total;
+        };
+        const input=MidiExport.pack(p,config,revision);
+        DocumentIO.exportMidi(input,controller,ready,progress).then(result=>{
+          if(!live()||!result?.blob)return;
+          if(!unchanged())throw Error('工程已变化，请重试');
+          finish(result.blob,result.notice);
+        }).catch(err=>{if(live())failed(err);});
+      }catch(err){failed(err);}
     }
-    $('smfCancel').onclick=()=>dialog.close();
+    function finish(blob,notice){
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(blob);
+      const title=auto?p.title.replace(/[\\/:*?"<>|]/g,'_'):safeName(p.title);
+      a.download=title+(data.sources?'.zip':'.mid');
+      a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+      dialog.close();
+      if(notice)toast(notice);
+    }
+    function submit(){
+      if(!data?.allowed||!send||save.disabled||locked||!alive())return;
+      try{
+        if(large){
+          if(!unchanged())throw Error('工程已变化，请重试');
+          locked=Array.from(form.elements).filter(el=>el!==cancel&&!el.disabled);
+          for(const el of locked)el.disabled=true;
+          form.setAttribute('aria-busy','true');
+          status.textContent=data.sources?tr('正在准备分轨…','Preparing tracks…'):tr('正在写入 MIDI…','Writing MIDI…');
+          $('smfSummary').textContent=status.textContent;
+          cancel.focus({preventScroll:true});
+        }
+        const labels=data.sources?.map(({index,t})=>t.name||displayTrackName(p.tracks[index]||t));
+        send(labels);
+      }catch(err){failed(err);}
+    }
+    cancel.onclick=()=>{stop();dialog.close();};
     form.onchange=e=>{
-      if(e.target===$('smfBase')&&data)return render();
+      if(e.target===$('smfBase')){if(data?.rows)render();return;}
       review(e.target);
       if(e.target===selector)Motion.reveal?.(selector.value==='tracks'?$('smfChoice'):selector.value==='time'?$('smfRange'):$('smfParts'));
     };
     $('smfStart').oninput=$('smfEnd').oninput=review;
-    form.onsubmit=e=>{
-      e.preventDefault();
-      if(!data||save.disabled)return;
-      try{
-        let notice;
-        const onOrderNotice=info=>{notice??=info.message;};
-        if(zipParts){
-          const result=zip(zipParts,onOrderNotice),a=document.createElement('a');
-          a.href=URL.createObjectURL(result);a.download=safeName(p.title)+'.zip';
-          a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
-        }else{
-          const bytes=Midi.write(data.project,+$('smfType').value,{onOrderNotice}),a=document.createElement('a');
-          a.href=URL.createObjectURL(new Blob([bytes],{type:'audio/midi'}));
-          a.download=safeName(p.title)+'.mid';
-          a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
-        }
-        dialog.close();
-        if(notice)toast(notice);
-      }catch(err){error(err);}
-    };
-    review();
-    if(!conflictBox.hidden){
-      const first=!$('smfSeparate').hidden?$('smfSeparate'):!$('smfIsolateOption').hidden?isolate:accept;
-      first.focus({preventScroll:true});
-      conflictBox.scrollIntoView({block:'nearest'});
-    }
+    form.onsubmit=e=>{e.preventDefault();submit();};
+    review(null,'open');
   }
   return {open,mergeDialog,quickMerge,exportDialog,zip};
 })();

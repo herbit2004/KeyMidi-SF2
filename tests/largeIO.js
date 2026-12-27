@@ -47,7 +47,7 @@ window.workflow=async report=>{
     ScoreEditor.exportDialog();
     $('staffApply').click();
     assert($('staffApply').disabled&&$('staffRange').disabled,'Duplicate export allowed');
-    $('staffCancel').click();await delay(40);
+    $('staffCancel').click();
     assert(!dialog.open&&!downloads.length,'Cancel still downloaded');
     await probe('Write XML',async ()=>{
       ScoreEditor.exportDialog();
