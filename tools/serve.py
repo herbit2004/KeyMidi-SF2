@@ -6,6 +6,7 @@ import sys
 
 class Static(SimpleHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".webmanifest": "application/manifest+json", ".js": "text/javascript"}
 
     def log_request(self, code="-", size="-"):
         if int(code) >= 400:

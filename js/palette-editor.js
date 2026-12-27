@@ -131,6 +131,7 @@ const EditorCommands=(()=>{
 
     // MIDI exchange. Keep the interval, loop and clip variants distinct.
     // Opening the standard dialog preserves format and channel review.
+    if(typeof OfflinePanel!=='undefined'&&OfflinePanel.open)add('file','offline','离线使用…','Use offline…','archive','lxsy lx','离线下载 缓存 安装 PWA offline cache install download',()=>OfflinePanel.open());
     add('file','new','新建工程','New project','plus','xjgc xj','空白工程 空项目 创建 blank project new file',click('new'));
     if(typeof MidiReview!=='undefined')add('file','midi.inspect','MIDI 导入检查…','Inspect MIDI import…','search','drjc mididrjc yspp','音色检查 采样覆盖 缺失音色 GM代奏 source tracks import check unmatched patches samples audit',()=>MidiReview.open());
     if(typeof MidiRegions!=='undefined'){

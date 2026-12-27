@@ -26,7 +26,7 @@ window.workflow=async report=>{
     assert(row&&row.dataset.action===id,'unexpected selection '+id+' vs '+row?.dataset.action);
     row.click();await paint();
   };
-  for(const [w,group] of [[390,'midi.current midi.tracks midi.notes midi.time bars events lanes noteLanes filter folder.new groove tempo rate chord.add chord.scan techniques velocity step recover'],
+  for(const [w,group] of [[390,'midi.current midi.tracks midi.notes midi.time bars events lanes noteLanes filter folder.new groove tempo rate chord.add chord.scan techniques velocity step recover offline'],
       [1280,'practice reference lyrics xml mpe.note midi2.controls midi2 sync staff.note process.human process.dynamics process.ramp process.strum process.arp process.legato process.cleanup process.reverse process.mirror process.scale']]){
     host.style.width=w+'px';host.style.height='840px';await paint();
     for(const name of group.split(' ')){

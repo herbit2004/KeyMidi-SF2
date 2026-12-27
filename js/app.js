@@ -811,7 +811,7 @@ async function initBank(){
       invalidate('init');
       return;
     }else{
-      const response=await fetch('assets/'+stock);
+      const response=await (window.Offline?.asset||fetch)('assets/'+stock);
       if(!response.ok)throw Error('未找到内置 SF2');
       const size=response.headers.get('content-encoding')?0:Number(response.headers.get('content-length'));
       buffer=await BankLoader.read(response,progress,size||5969788);
@@ -986,6 +986,7 @@ $('project').onclick=()=>{
     ['本地工程库…',()=>LocalProjects.open(),'工程与历史'],
     ['打开本地草稿',()=>LocalProjects.recover(true),'',!draft && !LocalProjects.available],
     ['启动时优先恢复草稿',Catalog.toggleResume,Catalog.resume()?'✓':'关'],
+    OfflinePanel.entry(),
     '编曲与标记',
     ['参考音轨…',ReferenceTrack.open,s.p.reference?'✓':''],
     ...(passages.length?[['跳到段落…',()=>jumpMenu($('project')),presentSection?.name]]:[]),

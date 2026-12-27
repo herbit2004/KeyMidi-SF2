@@ -74,14 +74,14 @@ const Songbook=(()=>{
     }
     return {clock,notes,events,length,duration:clock.seconds(length),bars:clock.locate(Math.max(0,length-1e-6)).bar};
   }
-  async function request(name){
+  async function request(name,refresh=false){
     const inline=document.getElementById('score-'+name);
     if(inline)return midi(name)?Uint8Array.from(atob(inline.textContent),c=>c.charCodeAt(0)).buffer:JSON.parse(inline.textContent);
     if(document.getElementById('score-index.json'))throw Error('离线版未收录此工程');
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),20000);
     try{
-      const r=await fetch('songs/'+name,{cache:'no-cache',signal:controller.signal});
+      const r=await (globalThis.Offline?.asset||fetch)('songs/'+name,{cache:refresh?'reload':'no-cache',signal:controller.signal});
       if(!r.ok)throw Error('未找到文件');
       return await (midi(name)?r.arrayBuffer():r.json());
     }catch(e){throw Error('暂时无法读取 '+name+'，请重试');}
@@ -94,7 +94,7 @@ const Songbook=(()=>{
       if(refresh){catalog=null;cache.clear();revision++;}
       if(!catalog){
         const ticket=revision;
-        catalog=fetchFile('index.json').then(manifest).catch(err=>{
+        catalog=fetchFile('index.json',refresh).then(manifest).catch(err=>{
           if(ticket===revision)catalog=null;
           throw err;
         });
@@ -105,7 +105,7 @@ const Songbook=(()=>{
       if(!entry || !filename.test(entry.file))throw Error('工程文件名无效');
       const cacheRef=cache,name=entry.file;
       if(!cacheRef.has(name)){
-        const task=fetchFile(name);
+        const task=fetchFile(name,revision>0);
         cacheRef.set(name,task);
         if(cacheRef.size>3)cacheRef.delete(cacheRef.keys().next().value);
       }

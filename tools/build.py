@@ -1,6 +1,6 @@
 """Package the local app, both license texts, and the unmodified SF2 as one HTML."""
 from base64 import b64encode, b64decode
-from hashlib import sha256
+from pwa import generate, songs
 from html import escape
 from urllib.parse import quote
 from pathlib import Path
@@ -9,7 +9,6 @@ import json
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "local" / "KeyMidi-SF2.html"
-BANK_HASH = "c5378b62028c920cb11e4803327983fee2f2cdff5dc89c708e39da417e51c854"
 
 
 def read(path):
@@ -24,18 +23,14 @@ def inline(match):
 
 
 def build():
+    generate()
     data = (ROOT / "assets" / "TimGM6mb.sf2").read_bytes()
-    if sha256(data).hexdigest() != BANK_HASH:
-        raise ValueError("Unexpected SF2. Check the bundled file and its license.")
     embedded = '<script type="application/octet-stream" id="inlineBank">' + b64encode(data).decode("ascii") + "</script>"
     for name, file in [("bankLicense", "GPL-2.0.txt"), ("tonalLicense", "Tonal-LICENSE.txt")]:
         embedded += '\n<template id="' + name + '">' + escape(read("assets/" + file)) + "</template>"
     # Embed a snapshot of the same data-only shelf as Pages. Parse only
     # the chosen song on startup. Escape markup so titles cannot close tags.
-    catalog = json.loads(read("songs/index.json"))
-    for name in ["index.json"] + list(dict.fromkeys(row["file"] for row in catalog)):
-        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*\.(?:json|midi?)", name):
-            raise ValueError("Invalid score file name")
+    for name in songs():
         data_path = "songs/" + name
         if name.lower().endswith(".json"):
             kind = "application/json"
@@ -46,6 +41,7 @@ def build():
             payload = b64encode((ROOT / data_path).read_bytes()).decode("ascii")
         embedded += f'\n<script type="{kind}" id="score-{name}">{payload}</script>'
     source = read("index.html")
+    source = re.sub(r'<link rel="(?:manifest|apple-touch-icon)"[^>]*>\s*', "", source)
     icon = quote(read("assets/keymidi.svg").strip())
     source = source.replace('href="assets/keymidi.svg"', f'href="data:image/svg+xml,{icon}"')
     source = re.sub(r'<link rel="stylesheet" href="style\.css[^"]*">', lambda _: "<style>\n" + read("style.css") + "\n</style>", source)

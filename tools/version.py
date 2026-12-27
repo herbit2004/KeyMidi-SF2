@@ -2,6 +2,7 @@
 from pathlib import Path
 import re
 import sys
+from pwa import generate
 
 version = sys.argv[1]
 if not re.fullmatch(r"\d+\.\d+\.\d+", version):
@@ -12,3 +13,4 @@ src = re.sub(r'(<meta name="version" content=")[^"]+', lambda m: m[1]+version, s
 src = re.sub(r'title="KeyMidi SF2 [\d.]+"', 'title="KeyMidi SF2 '+version+'"', src)
 src = re.sub(r'((?:href="style\.css|src="js/[^"]+?\.js))(?:\?[^"]*)?"', lambda m: m[1]+'?v='+version+'"', src)
 path.write_text(src, encoding="utf8")
+generate()
