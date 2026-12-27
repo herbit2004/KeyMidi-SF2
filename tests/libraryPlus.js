@@ -32,26 +32,34 @@ window.workflow=async report=>{
     pool.sort((a,b)=>b.score-a.score);
     assert(pool.length,id+' · 无可用渲染片段');
     const {t,n}=pool[0];s.selected=new Set([n]);
-    const options={scope:'selection',rate:44100,tail:.2,fx:false,normalize:false};
+    const options={scope:'selection',rate:44100,bits:32,tail:.2,fx:false,normalize:false};
     const plan=Bounce.plan(s,options),job=plan.jobs[0];
     assert(plan.jobs.length===1 && job.rows.length===1 && job.rows[0].n===n && job.rows[0].t===t,id+' · 选区路由错误');
     assert(!plan.missing.length && plan.builtin===audio.builtin,id+' · 内置音色匹配失败');
     const {buffer,silent:unmatched}=await Bounce.render(plan,job,()=>{});
     const sec=s.timing.seconds(n.endTime)-s.timing.seconds(n.startTime)+options.tail;
+    const expected=Math.ceil(options.rate*sec-1e-7);
     assert(!unmatched && buffer.numberOfChannels===2 && buffer.sampleRate===options.rate &&
-      Math.abs(buffer.length-options.rate*sec)<=1.0001,id+' · 渲染帧长、通道或分区异常');
+      buffer.length===plan.frames && buffer.length-plan.crop===expected && plan.output===expected,
+      id+' · 渲染帧长、通道或分区异常');
+    const wav=new DataView(await (await Bounce.run(plan)).blob.arrayBuffer());
+    assert(wav.byteLength===56+8*expected && wav.getUint32(52,true)===8*expected,id+' · WAV 帧数');
     let energy=0,peak=0,active=0;
     for(let c=0;c<buffer.numberOfChannels;c++){
-      const samples=buffer.getChannelData(c);
-      for(const sample of samples){
+      const samples=buffer.getChannelData(c).subarray(plan.crop);
+      let maxDiff=0;
+      for(let i=0;i<samples.length;i++){
+        const sample=wav.getFloat32(56+(i*2+c)*4,true);
+        maxDiff=Math.max(maxDiff,Math.abs(sample-samples[i]));
         const m=Math.abs(sample);
         peak=Math.max(peak,m);energy+=sample*sample;
         if(m>1e-6)active++;
       }
+      assert(maxDiff<1e-5,id+' · 选区 WAV 与处理块裁切不一致，差值 '+maxDiff);
     }
-    const rms=Math.sqrt(energy/(2*buffer.length));
+    const rms=Math.sqrt(energy/(2*expected));
     assert(Number.isFinite(peak) && Number.isFinite(rms) && peak>1e-5 && rms>1e-6 && active>128,id+' · 未得到有效的音频信号');
-    s.selected.clear();patches.add(t.patch);frames+=buffer.length;
+    s.selected.clear();patches.add(t.patch);frames+=expected;
   }
   try{
     const test=await db.database();

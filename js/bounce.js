@@ -15,8 +15,10 @@ const Bounce=(()=>{
   // Rendering is serial. Keep one stereo AudioBuffer and at most two
   // transient encoded blocks when writing to disk. The ordinary download
   // path also budgets for the PCM conversion and all retained Blob entries.
-  function layout(jobs,frames,wavSize,stems,budget=limit){
-    const renderBytes=frames*8,streamBytes=renderBytes+2*(AudioFile.block||65536)*8;
+  function layout(jobs,frames,wavSize,stems,budget=limit,fx=false){
+    // One shared chorus curve per context, including Web Audio's copy.
+    const modulation=fx?8*(1+Math.ceil(frames/128)):0;
+    const renderBytes=frames*8+modulation,streamBytes=renderBytes+2*(AudioFile.block||65536)*8;
     if(!Number.isSafeInteger(frames)||streamBytes>budget)throw Error(tooLong);
     const files=jobs.map(j=>({name:j.name+'.wav',size:wavSize}));
     const sizes=files.map(file=>stems?(AudioFile.zipSize?.([file])??(file.size+22))-22:file.size);
@@ -108,6 +110,14 @@ const Bounce=(()=>{
     let offset=scope==='selection'?clock.seconds(start):0;
     let crop=Math.round((clock.seconds(start)-offset)*rate);
     let frames=Math.ceil((clock.seconds(end)-offset+tail)*rate-1e-7);
+    if(scope==='selection'){
+      // Native playbackRate is sampled once per render quantum. A selection
+      // starting between blocks must keep the same phase as the full song.
+      // Preserve the rounded start and the existing duration to the frame.
+      const skip=Math.floor(offset*rate/128)*128;
+      crop=Math.round(offset*rate)-skip;
+      offset=skip/rate;frames+=crop;
+    }
     if(scope==='range'&&crop>0&&frames*8>limit/2){
       // Long leading silence can otherwise block even a short A–B excerpt.
       // Discard complete, empty render quanta only. Start all real notes
@@ -124,16 +134,17 @@ const Bounce=(()=>{
     const lead=warmFrames(rate,fx,bus);
     return {clock,keyParts,voiceExpression:session.voiceExpression,crop,frames,start,end,rate,bits,mono,normalize,fx,jobs,missing,offset,name,
       releaseExpression:session.releaseExpression,releaseLimit:scope==='all'?Infinity:end,
-      lead,...layout(jobs,frames+lead,wavSize,stems),
+      lead,...layout(jobs,frames+lead,wavSize,stems,limit,fx),
       folders:p.folders?.map(g=>({...g}))||[],tracks,
       output,mode,seconds:output/rate,title,session,automation:session.automation,playbackLanes:session.playbackLanes,
       bus,banks:new Map(session.audio.banks),font:session.audio.font,builtin:session.audio.builtin};
   }
   async function render(p,job,report,signal){
     AudioFile.cancelled(signal);
-    const lead=p.lead??0,shift=lead/p.rate;
+    const lead=p.lead??0;
     const context=new OfflineAudioContext(2,p.frames+lead,p.rate);
     const engine=new Sampler(()=>context);
+    engine.projectFrame=Math.round(p.offset*p.rate)-lead;
     engine.font=p.font;engine.builtin=p.builtin;engine.banks=p.banks;
     engine.effects=p.fx;
     engine.fx={...p.bus};
@@ -145,13 +156,13 @@ const Bounce=(()=>{
     async function enqueue(until){
       while(cursor<job.rows.length){
         const {n,t}=job.rows[cursor];
-        const at=Math.max(0,seconds(n.startTime)-p.offset);
+        const onset=Math.max(p.offset,seconds(n.startTime)),at=onset-p.offset;
         if(at>=until)break;
         cursor++;
         const part=p.keyParts?.get(n);
         if(part?.first)continue;
         const lane=(p.playbackLanes||p.automation.lanes).get(t);
-        const release=Math.min(p.end,part?.last?.end??lane?.soundingEnd(n)??n.endTime),len=seconds(release)-p.offset-at;
+        const release=Math.min(p.end,part?.last?.end??lane?.soundingEnd(n)??n.endTime),len=seconds(release)-onset;
         if(len<=0)continue;
         const expr=p.voiceExpression(lane,n,part,n.startTime,release,seconds);
         p.releaseExpression?.(expr,t,n,lane,n.startTime,release,seconds,p.releaseLimit);
@@ -159,7 +170,8 @@ const Bounce=(()=>{
         const file=engine.bankFor(program,t),preset=file?.index.get(program);
         const matches=preset && file.match(preset,Project.pitch(t,n.midiNote),n.velocity);
         if(!matches?.length){if(release>p.start)silent++;continue;}
-        engine.play(t,n.midiNote,n.velocity,at+shift,len,true,matches,expr,program);
+        const when=(onset*p.rate-engine.projectFrame)/p.rate;
+        engine.play(t,n.midiNote,n.velocity,when,len,true,matches,expr,program);
         if(release>p.start)queued++;
         if(cursor%48===0 && performance.now()-stamp>10){
           await AudioFile.pause();AudioFile.cancelled(signal);stamp=performance.now();

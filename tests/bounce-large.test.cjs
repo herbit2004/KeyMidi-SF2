@@ -214,7 +214,7 @@ test('Preflight all available catalogue projects at 44.1 kHz / 24-bit without al
     const mix=Bounce.plan(s,{}),stems=Bounce.plan(s,{mode:'stems'});
     assert(mix.download,row.id);
     assert.equal(mix.output,stems.output);assert.equal(mix.rate,44100);assert.equal(mix.bits,24);
-    assert.equal(stems.streamBytes,(stems.frames+stems.lead)*8+MiB);
+    assert.equal(stems.streamBytes,(stems.frames+stems.lead)*8+MiB+8*(1+Math.ceil((stems.frames+stems.lead)/128)));
     assert(stems.streamBytes<512*MiB&&!stems.zipOverflow,row.id);
     assert.equal(stems.estimate,AudioFile.zipSize(stems.files));
     if(!stems.download){
@@ -274,7 +274,8 @@ test('Selection, solo, zero-level, hidden and cut tracks do not leak into the ex
   const {Bounce}=harness(),s=short(),p=s.p;
   s.selected=new Set([p.tracks[2].notes[0]]);
   const selected=Bounce.plan(s,{scope:'selection',mode:'stems',tail:0});
-  assert.equal(selected.jobs.length,1);assert.equal(selected.crop,0);assert.equal(selected.offset,.5);
+  assert.equal(selected.jobs.length,1);assert.equal(selected.crop,22050%128);
+  assert.equal(selected.offset,(22050-selected.crop)/44100);
   assert.equal(selected.jobs[0].name,'03 Later');
   p.tracks[0].solo=true;s.refresh();
   assert.equal(Bounce.plan(s,{mode:'stems'}).jobs.length,1);
@@ -323,10 +324,11 @@ for(const rate of [44100,48000,96000])test('Compressor warm-up · event position
     const r=Bounce.plan(s,{scope:'range',rate,fx:true,tail:.125});
     const lead=128*Math.ceil((1.3*release+.05)*rate/128);
     assert.equal(r.lead,lead);assert.equal(r.frames-r.crop,r.output);
-    assert.equal(r.streamBytes,(r.frames+lead)*8+MiB);
+    assert.equal(r.streamBytes,(r.frames+lead)*8+MiB+8*(1+Math.ceil((r.frames+lead)/128)));
     assert.equal(r.estimate,44+6*r.output);
     const dry=Bounce.plan(s,{scope:'range',rate,fx:false,tail:.125});
     assert.equal(dry.lead,128*Math.ceil(.258*rate/128));
+    assert.equal(dry.streamBytes,(dry.frames+dry.lead)*8+MiB);
     assert.equal(r.crop,dry.crop);assert.equal(r.frames,dry.frames);
     assert.equal(r.estimate,dry.estimate);
     assert.equal(r.output,dry.output);
@@ -339,5 +341,21 @@ for(const rate of [44100,48000,96000])test('Compressor warm-up · event position
     assert.equal(buffer.duration,r.frames/rate);assert.equal(buffer.sampleRate,rate);
     assert.equal(calls[0][3],lead/rate);assert.equal(calls[0][4],1);
     assert.equal(calls[1][3],lead/rate+.5);assert.equal(calls[1][4],.75);
+  }
+});
+
+test('Exporting selected notes keeps native pitch modulation on the same render blocks as the mix',()=>{
+  const {Bounce}=harness();
+  for(const rate of [44100,48000,96000])for(const seconds of [0,6.4,6.5,36.720104,44+127.9/rate,3272.37]){
+    const p=P.create();p.bpm=120;
+    p.tracks[0].notes=[note(seconds*2,seconds*2+.625)];
+    const s=session(p);s.selected=new Set(p.tracks[0].notes);
+    const q=Bounce.plan(s,{scope:'selection',rate,tail:.105});
+    const skip=Math.round(q.offset*rate);
+    assert.equal(skip%128,0);assert(q.offset<=seconds+1e-12);
+    assert(q.crop>=0&&q.crop<=128);
+    assert.equal(skip+q.crop,Math.round(seconds*rate));
+    assert.equal(q.output,Math.ceil((.3125+.105)*rate-1e-7));
+    assert.equal(q.output+q.crop,q.frames);
   }
 });

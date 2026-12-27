@@ -73,7 +73,8 @@ window.workflow=async report=>{
   assert(value(live)===8193&&!output.some(m=>m[0]===178&&[96,97].includes(m[1])),'Replayed relative command');
   port.stop();
   assert(!await open(6),'Data Entry is unsafe for interpolation');
-  document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true}));
+  await settle();assert(!flyouts.visible(),'Escape left the controller menu open');
   assert(!s.running&&!s.output,'No real output should be active');
   report('PASS · '+tr('撤销、重做、模拟端口定位，以及保护数据输入命令',
     'Undo, redo, virtual-port locate and discrete Data Entry protection'));

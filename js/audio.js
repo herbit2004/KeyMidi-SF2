@@ -686,6 +686,26 @@ class Sampler {
       this.reverb.buffer=ir;
     }
   }
+  chorusDelay(delay){
+    const c=this.ctx;
+    if(Number.isFinite(this.projectFrame) && c.startRendering && delay.delayTime.setValueCurveAtTime){
+      // Offline sends can first appear *after* a suspend/resume or a long
+      // silence. Anchor the modulation to the score, not to graph creation
+      // or the number of audio blocks the browser decided to process.
+      const rate=c.sampleRate,first=Math.round(c.currentTime*rate);
+      const blocks=Math.max(1,Math.ceil((c.length-first)/128));
+      const curve=new Float32Array(blocks+1);
+      for(let i=0;i<=blocks;i++){
+        const t=(this.projectFrame+first+128*i)/rate;
+        curve[i]=.019+.003*Math.sin(2*Math.PI*.82*t);
+      }
+      delay.delayTime.setValueCurveAtTime(curve,first/rate,blocks*128/rate);
+    }else{
+      const lfo=c.createOscillator(),depth=c.createGain();
+      delay.delayTime.value=.019;lfo.frequency.value=.82;depth.gain.value=.003;
+      lfo.connect(depth).connect(delay.delayTime);lfo.start();
+    }
+  }
   enableSend(cc){
     if(!this.ctx)return;
     const ctx=this.ctx,r=this.returns;
@@ -702,10 +722,9 @@ class Sampler {
     }
     if(cc===93 && !r.chorusSend){
       r.chorusSend=ctx.createGain();
-      const delay=ctx.createDelay(.1),lfo=ctx.createOscillator(),depth=ctx.createGain();
-      delay.delayTime.value=.019;lfo.frequency.value=.82;depth.gain.value=.003;
+      const delay=ctx.createDelay(.1);
       r.chorusSend.gain.value=.57;
-      lfo.connect(depth).connect(delay.delayTime);lfo.start();
+      this.chorusDelay(delay);
       r.chorusSend.connect(delay).connect(this.wet);
     }
     return cc===91?r.roomSend:cc===93?r.chorusSend:r.echoSend;
@@ -729,6 +748,7 @@ class Sampler {
   tick(when, strong) {
     const c=this.ctx, osc=c.createOscillator(), amp=c.createGain();
     osc.frequency.value=strong ? 1550 : 990;
+    amp.gain.value=0;
     amp.gain.setValueAtTime(10**(this.fx.click/20),when);
     amp.gain.exponentialRampToValueAtTime(.00001,when+.045);
     osc.connect(amp).connect(this.master);
@@ -932,6 +952,10 @@ class Sampler {
         time<=t2?peak:time<t3?peak*sustain**((time-t2)/(t3-t2)):peak*sustain;
       // A short fade prevents a click when entering a non-zero waveform.
       const fade=elapsed>0?.004:0,resume=at+fade;
+      // A scheduled source can round an onset to the sample immediately
+      // before its first parameter event. Silence that sample too, even in
+      // banks whose first PCM value is nonzero.
+      g.value=0;
       g.setValueAtTime(0,at);
       if(fade)g.linearRampToValueAtTime(level(resume),resume);
       if(t0>=resume)g.setValueAtTime(0,t0);

@@ -53,3 +53,32 @@ test('Master bus · cancelled gesture, suspend race and player ownership of an e
   engine.start();assert.equal(timers.size,0);
   assert.deepEqual(calls,['wake','idle','wake','wake']);
 });
+
+const Sampler=vm.runInNewContext(fs.readFileSync(require.resolve('../js/audio'),'utf8')+'\nSampler');
+for(const rate of [44100,48000,96000])test('Chorus · shared project phase after silence, warm-up and selection at '+rate,()=>{
+  function modulation(first,offset,lead,length){
+    const engine=new Sampler();
+    engine.ctx={sampleRate:rate,currentTime:first/rate,length,startRendering(){}};
+    engine.projectFrame=offset-lead;
+    let calls=0,c;
+    const delayTime={setValueCurveAtTime(curve,time,duration){
+      calls++;c=curve;
+      assert.equal(time,first/rate);
+      assert.equal(duration,(curve.length-1)*128/rate);
+      assert.equal(curve.length,1+Math.max(1,Math.ceil((length-first)/128)));
+      for(let i=0;i<curve.length;i++){
+        const seconds=(first+128*i+offset-lead)/rate;
+        assert.ok(Math.abs(curve[i]-(.019+.003*Math.sin(2*Math.PI*.82*seconds)))<1.1e-9);
+      }
+    }};
+    engine.chorusDelay({delayTime});assert.equal(calls,1);
+    return c;
+  }
+  const lead=128*Math.ceil(.37*rate/128),first=128*Math.ceil(6.2*rate/128),end=first+lead+8623;
+  const a=modulation(0,0,lead,end),b=modulation(first,0,lead,end);
+  const c=modulation(lead,first-lead,lead,end-first+lead);
+  assert.deepEqual(a.slice(first/128),b);
+  assert.deepEqual(b,c);
+  modulation(0,rate*36.720104,lead,lead+1024);
+  modulation(first,0,lead,first+1);
+});

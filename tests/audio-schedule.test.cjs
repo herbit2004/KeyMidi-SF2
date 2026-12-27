@@ -193,6 +193,7 @@ test('预排取消 · 还没响的攻击在停止时从零保持，后续回调�
   const amps=ctx.nodes.filter(n=>n.gain?.events.some(e=>e[0]==='cancel' && e[2]===0));
   assert.equal(amps.length,ctx.sources.length);
   for(const amp of amps){
+    assert.equal(amp.gain.value,0,'A source rounding its first sample down must never use unity gain');
     const last=amp.gain.events.slice(-3);
     assert.deepEqual(last.map(e=>e.slice(0,3)),[['cancel',0,0],['initial',0,0],['target',0,0]]);
   }

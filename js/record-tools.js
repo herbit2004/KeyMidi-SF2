@@ -123,7 +123,7 @@ const RecordTools=(()=>{
   document.addEventListener('keydown',e=>{
     if(!steps.enabled||dialog.open||e.isComposing||flyouts.visible()||roll.down)return;
     if(e.code==='Escape'){e.preventDefault();e.stopImmediatePropagation();$('stepClose').click();return;}
-    if(e.target.matches('input,textarea,select') && !e.target.closest('#melodySteps'))return;
+    if(e.target.matches?.('input,textarea,select') && !e.target.closest('#melodySteps'))return;
     if(Shortcuts.match(e)==='undo' && steps.canUndo()){
       e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)steps.undo();
     }

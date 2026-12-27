@@ -102,4 +102,47 @@ window.workflow=async report=>{
     assert(peak>.9&&peak<.991,rate+' peak guard '+peak);
     report(rate+' · stacked full velocity · sample peak '+peak.toFixed(4));
   }
+  // The first track opens the FX graph early, then falls fully silent.
+  // Compare the second track in the mix, its own stem and a selection.
+  // 7.03 s at 44.1 kHz also catches a one-frame unity-gain transient.
+  const note=(sec,key)=>({midiNote:key,velocity:91,startTime:sec*2,endTime:(sec+.137)*2});
+  const chorus=()=>({type:'cc',beat:0,number:93,value:127});
+  async function isolated(rate,time,fx){
+    const sampler=new Sampler(()=>{throw Error('Unexpected playback');});
+    sampler.font=sampler.builtin=audio.builtin;
+    const p=Project.create();
+    p.bpm=120;
+    p.tracks=[Project.track('0:48',0,{channel:0,notes:[note(0,60)],events:[chorus()]}),
+      Project.track('0:48',1,{channel:1,notes:[note(time,61),note(time,63)],events:[chorus()]})];
+    const s=new Session(sampler,()=>{},msg=>{throw Error(msg);},p);
+    for(const n of p.tracks[1].notes)s.selected.add(n);
+    const take=async(mode,scope)=>{
+      const plan=Bounce.plan(s,{rate,bits:32,fx,mode,scope,tail:.3});
+      const {buffer,silent}=await Bounce.render(plan,plan.jobs.at(-1),()=>{});
+      const ref=scope==='selection'?plan.crop:Math.round(rate*time);
+      const end=ref+Math.floor(.38*rate);
+      assert(!silent&&end<=buffer.length,'Incomplete chorus probe');
+      return [0,1].map(i=>buffer.getChannelData(i).slice(ref,end));
+    };
+    const mix=await take('mix','all');
+    const compare=other=>{
+      let delta=0,peak=0,power=0;
+      for(let j=0;j<2;j++)for(let i=0;i<mix[j].length;i++){
+        const v=mix[j][i],d=v-other[j][i];
+        power+=v*v;delta+=d*d;peak=Math.max(peak,Math.abs(d));
+      }
+      assert(power>1,'Silent string fixture');
+      return [10*Math.log10(delta/(2*mix[0].length)),20*Math.log10(peak)];
+    };
+    const stem=compare(await take('stems','all')),selection=compare(await take('mix','selection'));
+    const label=rate+' '+time+'s '+(fx?'chorus':'dry')+' RMS / peak Δ dBFS';
+    const text=label+' · stem '+stem.map(fmt).join(' / ')+' · selection '+selection.map(fmt).join(' / ');
+    assert([stem,selection].every(([db,max])=>db< -78&&max< -65),text);
+    report(text);
+  }
+  for(const rate of [44100,48000,96000]){
+    await isolated(rate,6.5,true);
+    await isolated(rate,7.03,false);
+    await isolated(rate,7.03,true);
+  }
 };

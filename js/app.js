@@ -1354,8 +1354,9 @@ document.addEventListener('keydown',e=>{
   if(e.isComposing || e.defaultPrevented || dialog.open || e.target.isContentEditable)return;
   if(trackDrag && e.code==='Escape'){trackDrag(e);return;}
   if(typeof KeyNavigation!=='undefined'&&KeyNavigation.native(e))return;
-  if(e.target.closest('#quick,#menu,#toneMenu') && ['Enter','Space','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))return;
-  if(e.target.matches('input,textarea,select')){
+  // Keyboard events can also be dispatched to the document itself.
+  if(e.target.closest?.('#quick,#menu,#toneMenu') && ['Enter','Space','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))return;
+  if(e.target.matches?.('input,textarea,select')){
     if(['Enter','Escape'].includes(e.key))e.target.blur();
     return;
   }

@@ -187,7 +187,7 @@ const PracticeUI=(()=>{
     $('practiceHard').disabled=!run.errors.size;
   }
   document.addEventListener('keydown',e=>{
-    if(e.code!=='Escape'||!s.practice||dialog.open||flyouts.visible()||roll.down||e.isComposing||e.target.matches('input,select,textarea'))return;
+    if(e.code!=='Escape'||!s.practice||dialog.open||flyouts.visible()||roll.down||e.isComposing||e.target.matches?.('input,select,textarea'))return;
     e.preventDefault();e.stopImmediatePropagation();s.practice.close();
   },true);
   new MutationObserver(()=>{if(practiced)update();}).observe($('keyboard'),{childList:true});
