@@ -297,22 +297,30 @@ const ExpressionUI=(()=>{
       select('xpZone',tr('MPE 分区','MPE zone'),zone,'auto')+select('xpType',tr('文件格式','File format'),formats,format)+
       select('xpGroup',tr('通道组','Group'),[],null)+'</div>'+
       '<div id="xpRoute" class="xpRoute" role="list"></div><p id="xpLegend"></p>'+
-      '<ul id="xpWarnings" aria-live="polite"></ul></div>'+
+      '<ul id="xpWarnings" aria-live="polite"></ul>'+
+      '<section id="xpSafety" hidden aria-live="polite"><p id="xpIssue"></p><div>'+
+      '<button type="button" id="xpSeparate">'+tr('保留分轨','Keep type 1')+'</button>'+
+      '<label id="xpSpareOption"><input id="xpSpare" type="checkbox" aria-describedby="xpIssue">'+tr('分配空闲通道','Use spare channels')+'</label>'+
+      '<label><input id="xpAccept" type="checkbox" aria-describedby="xpIssue"><span id="xpLoss"></span></label></div></section></div>'+
       '<div class="buttons"><span class="xpSpace" id="xpResolution"></span>'+closeButton()+
       '<button class="primary" id="xpSave"></button></div></form>',true);
     const root=$('xpExport'),route=$('xpRoute'),alerts=$('xpWarnings');
     dialog.classList.add('xpDialog');
+    const safety=$('xpSafety'),spare=$('xpSpare'),accept=$('xpAccept'),type=$('xpType');
     function chart(){
-      route.replaceChildren();if(!plan)return;
+      route.replaceChildren();$('xpLegend').textContent='';
+      if(!plan)return;
+      const port=+$('xpGroup').value;
+      const zones=Array.from(plan.managers||[]).filter(([id])=>(id>>>4)===port);
       const byCh=new Map();
-      for(const [t,id] of plan.routes||plan.project.tracks.map(t=>[t,t.channel])){
+      for(const [t,id] of plan.routes||[...plan.channels].map(([t,ch])=>[t,16*SmfPorts.port(t)+ch])){
         if((id>>>4)!==Number($('xpGroup').value||0))continue;
         const ch=id&15;
         if(!byCh.has(ch))byCh.set(ch,[]);
         byCh.get(ch).push(t);
       }
       for(let i=0;i<16;i++){
-        const cell=document.createElement('div'),tracks=byCh.get(i)||[],manager=!!plan.count&&i===plan.manager;
+        const cell=document.createElement('div'),tracks=byCh.get(i)||[],manager=zones.some(([id])=>(id&15)===i);
         cell.textContent=i+1;cell.setAttribute('role','listitem');
         if(tracks.length){
           cell.className=manager?'xpManager':'xpUsed';
@@ -321,12 +329,21 @@ const ExpressionUI=(()=>{
         cell.title='CH '+(i+1)+' · '+(manager?tr('管理通道','Manager'):tracks.length?tracks.map(t=>displayTrackName(t)).join(' / '):tr('空闲','Free'));
         cell.setAttribute('aria-label',cell.title);route.append(cell);
       }
-      $('xpLegend').textContent=plan.count?
-        tr('管理通道','Manager')+' CH '+(plan.manager+1)+' · '+tr('成员通道','Members')+' CH '+(plan.manager?16-plan.count:2)+
-          (plan.count>1?'–'+(plan.manager?15:plan.count+1):'')+' · '+tr('需要支持 MPE 的接收端','Requires an MPE receiver'):
+      $('xpLegend').textContent=zones.length?
+        zones.map(([id,n])=>{
+          const manager=id&15;
+          return tr('管理通道','Manager')+' CH '+(manager+1)+' · '+tr('成员通道','Members')+' CH '+(manager?16-n:2)+
+            (n>1?'–'+(manager?15:n+1):'');
+        }).join(' / ')+' · '+tr('需要支持 MPE 的接收端','Requires an MPE receiver'):
         byCh.size+' '+tr('个通道','channels')+' · '+summary.taggedCount+' '+tr('个逐音表情','expressive notes');
     }
-    function update(){
+    function update(change){
+      const hidden=safety.hidden;
+      safety.hidden=true;
+      if(change!==accept&&change!==spare){spare.checked=false;accept.checked=false;}
+      if(change===spare)accept.checked=false;
+      if(change===accept)spare.checked=false;
+      let blocked=false;
       const isClip=mode==='clip',isMPE=mode==='mpe';
       $('xpZone').hidden=!isMPE;$('xpType').hidden=isClip;$('xpGroup').hidden=true;
       $('xpGroup').replaceChildren();
@@ -340,31 +357,61 @@ const ExpressionUI=(()=>{
         alerts.append(li);
       };
       try{
-        plan=isClip?Midi2.prepare(p):X.render(p,{mode,zone:$('xpZone').value,force:isMPE&&!summary.taggedCount});
-        if(!isClip)Midi.assign(plan.project.tracks);
+        plan=isClip?Midi2.prepare(p):Midi.expressionPlan(p,{mode,zone:$('xpZone').value,force:isMPE&&!summary.taggedCount});
+        if(!isClip)plan.channels=Midi.fileAssign(plan.project.tracks);
         if(!isClip&&!plan.project.tracks.some(t=>t.events.length||t.notes.some(n=>!n.muted&&n.velocity>0)))throw Error(tr('没有可写入标准 MIDI 的音符或事件。','No notes or events can be written to SMF.'));
         if(isClip){
+          $('xpGroup').setAttribute('aria-label',tr('通道组','Group'));
           const groups=[...new Set([...plan.routes.values()].map(x=>x>>>4))].sort((a,b)=>a-b);
           for(const g of groups)$('xpGroup').add(new Option(tr('组 ','Group ')+(g+1),String(g)));
           $('xpGroup').hidden=groups.length<=1;
           $('xpSummary').textContent='Clip File · '+plan.ppq+' PPQ';
         }else{
-          $('xpSummary').textContent=plan.count?plan.count+' '+tr('个独立声部','independent voices'):'SMF · '+p.ppq+' PPQ';
+          const ports=SmfPorts.group(plan.project.tracks);
+          if(ports.size>1&&+type.value===0&&p.midiFile?.format!==0)
+            throw Error(tr('多端口工程请保留格式 1。','Keep type 1 for multiple ports.'));
+          for(const [key,tracks] of ports)$('xpGroup').add(new Option(SmfPorts.label(tracks[0]),String(key)));
+          $('xpGroup').hidden=ports.size<=1;
+          $('xpGroup').setAttribute('aria-label',tr('文件端口','File port'));
+          const risk=Midi.overlaps(plan,+type.value);
+          const canSplit=risk?.canIsolate&&!plan.preserved;
+          if(canSplit&&spare.checked)plan=Midi.isolate(plan,risk);
+          const names=+type.value===0&&Midi.nameConflicts(plan).length;
+          if(risk||names){
+            const fixed=canSplit&&spare.checked;
+            safety.hidden=false;
+            $('xpSeparate').hidden=!!risk?.internal||+type.value!==0;
+            $('xpSpareOption').hidden=!canSplit;
+            $('xpLoss').textContent=risk&&!fixed?tr('保留通道，接受配对变化','Keep channels and accept changed releases'):
+              tr('接受合并轨名','Accept merged names');
+            accept.parentElement.hidden=fixed&&!names;
+            const issues=[];
+            if(risk)issues.push(fixed?
+              risk.routes.map(r=>'CH '+(r.from+1)+' → '+(r.to+1)).join(' · ')+tr('，仅调整导出的副本。',' · Changed for export only.'):
+              risk.count+tr(' 个同音的时长、抬键力度或踏板衔接会改变。',' overlapping notes would change release or pedalling.'));
+            if(names)issues.push(tr('同通道声部的单独轨名会合并。','Part names sharing a channel will be merged.'));
+            $('xpIssue').textContent=issues.join(' ');
+            blocked=(!fixed||names)&&!accept.checked;
+            if(hidden)Motion.reveal?.(safety);
+          }
+          $('xpSummary').textContent=plan.preserved?tr('沿用原 MPE 分区','Original MPE zones'):plan.count?plan.count+' '+tr('个独立声部','independent voices'):'SMF · '+p.ppq+' PPQ';
         }
         for(const warning of plan.warnings)warn(warning);
         if(isClip&&p.midi2?.extra?.length)warn(tr('含原始 UMP 消息。仅在可信接收端打开。','Includes preserved UMP packets. Use a trusted receiver.'));
-        if(!isClip&&plan.count&&plan.project.tracks.some(t=>t.channel===9&&!t.patch.startsWith('128:')))warn(tr(
+        if(!isClip&&plan.managers?.size&&plan.project.tracks.some(t=>t.channel===9&&!t.patch.startsWith('128:')))warn(tr(
           '第 10 通道属于 MPE 分区。普通 GM 播放器可能将其当作鼓组。','Channel 10 is inside the zone and may play as drums on a GM device.'));
       }catch(error){
         plan=null;$('xpSummary').textContent=tr('暂时无法转换','Cannot convert');
         warn(error.message,true);
       }
-      $('xpSave').disabled=!plan;chart();
+      $('xpSave').disabled=!plan||blocked;chart();
     }
     tabBar('xpformat',mode,id=>{if(id!==mode){mode=id;update();Motion.reveal?.($('xpReview'));}});
-    $('xpGroup').onchange=chart;$('xpZone').onchange=update;$('xpCancel').onclick=()=>dialog.close();
+    $('xpSeparate').onclick=()=>{type.value='1';type.focus();update();};
+    spare.onchange=accept.onchange=e=>update(e.target);
+    $('xpGroup').onchange=chart;type.onchange=$('xpZone').onchange=()=>update();$('xpCancel').onclick=()=>dialog.close();
     root.onsubmit=e=>{
-      e.preventDefault();if(!plan)return;
+      e.preventDefault();if(!plan||$('xpSave').disabled)return;
       try{
         if(mode==='clip')downloadClip(plan,p.title);
         else download(true,+$('xpType').value,plan.project);

@@ -340,7 +340,19 @@ const Midi = (() => {
     }
     return result;
   }
+  const mpeFiles=()=>typeof module!=='undefined'?require('./mpe-source'):MpeSource;
+  function mpeSource(p,state){
+    if(!p.midiFile||!p.tracks.some(t=>t.mpe))return null;
+    return mpeFiles().project(p,(q,capture)=>read(extra.original(q).buffer,q.title,false,null,capture),state);
+  }
+  function expressionPlan(p,options={}){
+    const state={};
+    const original=options.mode!=='basic'&&(!options.zone||options.zone==='auto')?mpeSource(p,state):null;
+    return mpeFiles().convert(p,options,original,state);
+  }
   function prepareExchange(p,{mix=false,audible=false,tuning=true}={}){
+    const expressionState={};
+    if(!mix&&!audible)p=mpeSource(p,expressionState)||p;
     const selected=p.tracks.filter(t=>hasData(t)||t.umpControls?.length);
     const buses=Project.folders.mix(p);
     const included=t=>!audible || buses.audible(t);
@@ -376,9 +388,9 @@ const Midi = (() => {
       pressure.mix(group,warnings);
       mixers.push(fader(group,performers,t,buses.level(t)));
     }
-    return {p,mix,audible,tracks,keep,warnings,mixers,tune:mix&&tuning&&tracks.some(t=>t.detune)};
+    return {p,mix,audible,tracks,keep,warnings,mixers,expressionState,tune:mix&&tuning&&tracks.some(t=>t.detune)};
   }
-  function finishExchange({p,mix,audible,tracks,keep,warnings,mixers,tune},volume){
+  function finishExchange({p,mix,audible,tracks,keep,warnings,mixers,expressionState,tune},volume){
     const bounded=value=>{
       if(value<-.5 || value>=127.5)warnings.add('部分控制值已限制在 0–127');
       return Math.max(0,Math.min(127,Math.round(value)));
@@ -427,7 +439,7 @@ const Midi = (() => {
     }
     const prepared={...p,tracks};
     if(audible)heardData(p,prepared,keep,warnings);
-    const advanced=mpe.has(prepared)?mpe.render(prepared,{mixTuning:tune}):null;
+    const advanced=mpe.has(prepared)?mpeFiles().convert(prepared,{mixTuning:tune},null,expressionState):null;
     for(const message of advanced?.warnings||[])warnings.add(message);
     let project=advanced?.project||prepared;
     const channels=fileAssign(project.tracks);
@@ -460,7 +472,7 @@ const Midi = (() => {
   function exchange(p,options){return exchangeMany([p],options)[0];}
   function write(p,format=1,pattern=false){
     if(format===2)return extra.writePatterns(p,read,write);
-    if(mpe.has(p))p=mpe.render(p).project;
+    if(mpe.has(p))p=expressionPlan(p).project;
     const tracks=p.tracks.filter(hasData);
     if(!tracks.length && !pattern && !fileEvents(p))throw Error('没有可导出的音符或事件');
     if(format!==0 && format!==1)throw Error('请选择 MIDI 0 或 1');
@@ -656,7 +668,7 @@ const Midi = (() => {
       for(let k=i;k<j;k++)if(marked&(1<<(raw[k].status&15)))raw[k].midiOrder=[toBeat(raw[k].tick),k-i+1];
     }
   }
-  function read(buffer,title,pattern=false,layout=null) {
+  function read(buffer,title,pattern=false,layout=null,capture=null) {
     const v=new DataView(buffer), p=Project.create(), warnings=new Set();
     let i=0, limit=v.byteLength;
     const check=(ok,msg='文件损坏')=>{if(!ok) throw Error('MIDI · '+msg);};
@@ -940,12 +952,13 @@ const Midi = (() => {
     if(p.midiFile&&!p.tracks.length&&!p.smf?.orphanOffs?.length)p.midiFile.conductor=true;
     check(p.tracks.length||fileEvents(p)||pattern,'未找到音符');
     if(!p.tracks.length)p.tracks.push(Project.track('0:0',0,{name:names[0]||'',...labels[0]}));
+    const projectOrigin=capture?.(p);
     mpe.restore(p,warnings);
-    return {project:Project.parse(p,title),warnings:[...warnings],source,...(pattern?{patternName:names[0]}:{})};
+    return {project:Project.parse(p,title),...(projectOrigin?{origin:projectOrigin(p)}:{}),warnings:[...warnings],source,...(pattern?{patternName:names[0]}:{})};
   }
   const overlaps=(plan,format=0)=>Doc.overlap(plan.project,plan.channels,extra.ticks(plan.project,Project.clock(plan.project)).at,Project.events,format);
   const isolate=(plan,conflict=overlaps(plan))=>Doc.isolate(plan,conflict,Project.events);
   const selectSequence=(p,index)=>extra.select(p,index,read,Project.parse);
-  return {read,write,exchange,exchangeMany,overlaps,isolate,nameConflicts:Doc.nameConflicts,assign,fileAssign,ports,messages,preset,projectControls,selectSequence,original:extra.original};
+  return {read,write,exchange,exchangeMany,expressionPlan,overlaps,isolate,nameConflicts:Doc.nameConflicts,assign,fileAssign,ports,messages,preset,projectControls,selectSequence,original:extra.original};
 })();
 if(typeof module!=='undefined') module.exports=Midi;

@@ -3785,18 +3785,18 @@ dialog.ksDialog{width:min(588px,95vw);padding:19px 22px;background:#17181d;color
 @media(prefers-reduced-motion:reduce){#kmSync *{animation:none!important;transition:none!important}}
 
 /* Show an actual merge conflict beside the export preview, not in another dialog. */
-#smfConflict{padding:10px 12px;background:#342c24;border-radius:10px;margin:8px 0;color:#f9d5ac}
-#smfConflict p{color:inherit;margin:0;font-size:12px;line-height:1.55}
-#smfConflict:has(#smfIsolate:checked){background:#19302e;color:#95dfce}
-#smfConflict>div,#smfConflict label{display:flex;align-items:center;justify-content:flex-start;gap:10px;flex-wrap:wrap}
-#smfConflict label{margin:0;cursor:pointer;font-size:12px;color:var(--ink);gap:6px;min-height:32px;flex-wrap:nowrap}
-#smfConflict>div{margin-top:6px;row-gap:2px}
-#smfConflict input{width:16px;height:16px;flex:none;margin:0;accent-color:var(--cyan)}
-#smfConflict #smfPairLoss{accent-color:#e3b67e}
-#smfConflict button,#smfIsolateOption{background:#58ddcf18;color:var(--cyan);font-size:12px;height:32px;padding:0 10px;border-radius:8px}
-#smfConflict #smfIsolateOption{color:var(--cyan)}
-#smfConflict :is(input,button):focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
-#smfConflict p{overflow-wrap:anywhere}
+:is(#smfConflict,#xpSafety){padding:10px 12px;background:#342c24;border-radius:10px;margin:8px 0;color:#f9d5ac}
+:is(#smfConflict,#xpSafety) p{color:inherit;margin:0;font-size:12px;line-height:1.55}
+:is(#smfConflict,#xpSafety):has(:is(#smfIsolate,#xpSpare):checked){background:#19302e;color:#95dfce}
+:is(#smfConflict,#xpSafety)>div,:is(#smfConflict,#xpSafety) label{display:flex;align-items:center;justify-content:flex-start;gap:10px;flex-wrap:wrap}
+:is(#smfConflict,#xpSafety) label{margin:0;cursor:pointer;font-size:12px;color:var(--ink);gap:6px;min-height:32px;flex-wrap:nowrap}
+:is(#smfConflict,#xpSafety)>div{margin-top:6px;row-gap:2px}
+:is(#smfConflict,#xpSafety) input{min-height:16px;padding:0;width:16px;height:16px;flex:none;margin:0;accent-color:var(--cyan)}
+:is(#smfConflict,#xpSafety) :is(#smfPairLoss,#xpAccept){accent-color:#e3b67e}
+:is(#smfConflict,#xpSafety) button,:is(#smfIsolateOption,#xpSpareOption){background:#58ddcf18;color:var(--cyan);font-size:12px;height:32px;padding:0 10px;border-radius:8px}
+:is(#smfConflict,#xpSafety) :is(#smfIsolateOption,#xpSpareOption){color:var(--cyan)}
+:is(#smfConflict,#xpSafety) :is(input,button):focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+:is(#smfConflict,#xpSafety) p{overflow-wrap:anywhere}
 #smfOriginal{color:var(--dim);margin-right:auto;font-size:12px;padding-inline:6px}
 @media(max-width:480px){#smfExport .midiActions{flex-wrap:wrap}#smfExport .midiActions button{padding-inline:8px;font-size:12px}}
 

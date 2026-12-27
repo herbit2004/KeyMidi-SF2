@@ -102,6 +102,28 @@ window.workflow=async report=>{
   const restored=member?.notes[0]?.expression;
   assert(member?.mpe?.manager===15&&restored?.range===12&&restored.points.some(x=>x.type==='bend'&&x.value!==MPE.MID),'Restored upper zone');
   assert(!s.output,'No output port opened');
+  // The automatic projection must reuse the original upper member zone.
+  download(true,0);await frame();await narrow();
+  assert($('xpRoute').children[15].classList.contains('xpManager'),'Auto zone changed the source');
+  const repeated=await save();
+  assert(new Uint8Array(smf.bytes).toString()===new Uint8Array(repeated.bytes).toString(),'Auto MPE rewrite');
+  const nested=Project.create(),mk=(startTime,endTime,velocity)=>({midiNote:60,startTime,endTime,velocity});
+  nested.tracks[0].notes=[mk(.5,3,84),mk(1,2,68)];
+  loadProject(nested);
+  const clean=s.snapshot().data;
+  ExpressionUI.exportFile(s.p,'basic',0);await frame();await narrow();
+  assert($('xpSave').disabled&&!$('xpSafety').hidden&&!$('xpSpareOption').hidden,'No pairing guard');
+  press('xpAccept');assert(!$('xpSave').disabled,'Consent');
+  set('xpType',1);assert($('xpSave').disabled&&!$('xpAccept').checked,'Type change retained consent');
+  document.querySelector('[data-xpformat="mpe"]').click();await frame();
+  assert(!$('xpSave').disabled&&$('xpSafety').hidden,'Zone should isolate expressive voices');
+  document.querySelector('[data-xpformat="basic"]').click();
+  press('xpSpare');assert(!$('xpSave').disabled&&$('xpAccept').parentElement.hidden,'Use spare channel');
+  const pair=await save(),restoredPair=Midi.read(pair.bytes).project;
+  assert(new Set(restoredPair.tracks.map(t=>t.channel)).size===2,'Spare not written');
+  assert(restoredPair.tracks.flatMap(t=>t.notes).sort((a,b)=>a.startTime-b.startTime).map(n=>n.endTime).join(',')==='3,2','Release order changed');
+  assert(s.snapshot().data===clean,'Conversion changed project');
+  report('MPE 原分区、相同字节，普通 MIDI 导出保护和空闲通道恢复');
   const late=Project.create(),key={midiNote:64,velocity:74,startTime:0,endTime:1,
     expression:{range:12,points:[{at:1,type:'bend',value:0x81112222,after:.5},{at:1,type:'bend',value:0x82224444,after:1}]}};
   late.tracks[0].notes=[key];loadProject(late);

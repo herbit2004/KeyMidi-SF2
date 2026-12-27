@@ -16,6 +16,14 @@
 - 导出 MPE 时，按量化后实际发声区间分配相邻成员通道，尾音写入音长，复用前复位。声部不足、鼓组占用分区或组别冲突时停止转换并提示。选择**普通 MIDI**会明确舍弃逐音数据。两种 SMF 使用 7 位力度、单条 7 位或成对 14 位 CC 和 14 位弯音，额外 UMP、原生相对参数和内部音色设置需保留工程。绝对 RPN / NRPN 依据可用位宽投影。复杂的通道级参数或音色切换在 MPE 多音色接收器上的表现取决于设备。
 - 本地回放支持逐音弯音、压力、亮度和表情，实际响应取决于 SF2 音色。通道级 CC 和弯音使用工程的 7/14 位投影。设备专用控制器、扩展参数和相对参数不映射到本机音色。原有 Web MIDI 端口只在用户启用后传输普通 MIDI 1.0 消息，不能传输原生 UMP 或此处的离线 MPE 编配。不同组的相同通道不得串到同一 MIDI 1.0 端口。本功能不探测或打开硬件。
 
+### 原生分区和转换
+
+从 .mid 读入有明确配置的 MPE 后，导出 MPE 时选择「自动分区」。看到「沿用原 MPE 分区」，表示按原文件写回管理和成员通道、配置和复位消息，包括仅用于设置的源轨。支持保持原时刻的按键和抬键力度修改、音高修改，以及能唯一对应到原消息的逐音数值修改。多端口文件按各自的地址分区，文件输出端口不会打开系统设备。
+
+新增、删除或移动音符、改变表现曲线的时间、修改通道控制等操作可能需要重新分配成员。此时对话框会提示，已有单个分区时先尝试原方向。若改变共用控制会影响其他音，也会重新分配。要保留逐音数据的全精度编辑状态，请另存工程。
+
+转为普通 MIDI 时，重叠同音可能配错抬键。导出受阻时，优先保留分轨，或在允许时选「分配空闲通道」。确认接受配对变化只对当前转换有效，切换格式后会取消。
+
 ## English quick start
 
 Select one note and open **Note tools → Per-note expression**. Click to add, drag to adjust, and press Delete to remove a point. Use **Precision and velocity** to inspect exact values. Compare Before and After, then Apply. Escape discards the draft. **MIDI 2.0 controls** in the automation menu manages groups and channel controllers.
@@ -43,3 +51,5 @@ Use **MIDI 2.0 & MPE** under Project or Save to review the selected conversion. 
 - 改音长会按比例移动逐音点。只改变踏板抬起时间会保留各点的原拍位。早抬踏板后，晚于尾音的点在逐音面板虚线右侧另列，位置读数可超过 100%。点按或用左右键选择。将控制点拖回虚线左侧，或在精确位置输入小于 100 的百分数，即可在发声区使用。加长延音也可听到原来的数据。MPE 转换仅写可听区间，完整信息仍可另存为工程和 MIDI 2.0 Clip。
 - 同一组、同一通道上同键重奏时，两颗正在响的音可能共用一条压力消息。保存时只写一次这条原消息，同值但分别录入的多条事件照常保留。旧文件已有的重复事件无法推断录制意图，不会自动删除。
 - 切分时后半音符从切点当时的控制状态接续。连回去时移除衔接用的重复点。如果两组同音重叠曲线、弯音范围、音高属性或选择延音状态无法由一颗音表达，编辑器会保留选择、提示原因，可改用独立声部。
+
+With an imported MPE file, **Auto zone** keeps the original manager and member messages when the source still represents the edit. Repositioning a note or reshaping a gesture may require reallocating members. Each file port has its own zones. For overlapping keys in basic MIDI, keep separate tracks or use spare channels when offered. Accepting a change to note releases applies only to the current export.
