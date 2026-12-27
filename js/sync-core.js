@@ -45,6 +45,7 @@ const SyncCore=(()=>{
     const input={...p,tracks:p.tracks.map(t=>{
       const row={...t};
       delete row.fontId;delete row.fontName;
+      if(row.midiDevice)row.midiDevice='Port '+(row.midiPort+1);
       return row;
     })};
     delete input.font;delete input.reference;delete input.midiFile;
@@ -102,6 +103,7 @@ const SyncCore=(()=>{
     const old=new Map(prior.tracks.map(t=>[t._km,t]));
     for(const t of current.tracks){
       const earlier=old.get(t._km);
+      if(earlier?.midiDevice&&t.midiPort===earlier.midiPort)t.midiDevice=earlier.midiDevice;
       if(earlier&&earlier.patch===t.patch)for(const k of ['fontId','fontName'])if(earlier[k]!=null)t[k]=earlier[k];
     }
     for(const k of ['reference','font','midiFile'])if(prior[k]!=null)current[k]=copy(prior[k]);

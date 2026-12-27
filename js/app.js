@@ -753,8 +753,9 @@ function trackMenu(el,i){
       ask('音轨设置','<label>名称<input name="name" maxlength="64" value="'+esc(track.name)+'" placeholder="'+esc(toneName(track.patch,track))+'"></label>'+
         '<label>音量 (%)<input name="level" type="number" min="0" max="200" value="'+Math.round(track.level*100)+'"></label>'+
         '<label>MIDI 通道<select name="channel">'+channelOptions(track.channel)+'</select></label>'+
+        '<label>文件端口<select name="midiPort">'+portOptions(track)+'</select></label>'+
         '<label>音轨颜色<input name="color" type="color" value="'+track.color+'"></label>','应用',data=>{
-          s.setChannel(track,data.get('channel')===''?null:+data.get('channel'));
+          s.setChannel(track,data.get('channel')===''?null:+data.get('channel'),+data.get('midiPort'));
           track.name=data.get('name').trim();track.level=+data.get('level')/100;track.color=data.get('color');s.commit();
         });
     }],

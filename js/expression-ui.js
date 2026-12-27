@@ -387,7 +387,7 @@ const ExpressionUI=(()=>{
         '0x'+word.toString(16).padStart(8,'0').toUpperCase()+(relative?' · '+(word|0):''):'—';
       const reserved=k.value==='cc'&&[0,32,6,38,98,99,100,101].includes(+$('xpIndex').value);
       const group=+$('xpBankGroup').value,ch=$('xpChannel').value;
-      const collision=ch!==''&&s.p.tracks.some(other=>other!==t&&(other.midiGroup||0)===group&&other.channel===+ch);
+      const collision=ch!==''&&s.p.tracks.some(other=>other!==t&&(other.midiPort||0)===(t.midiPort||0)&&(other.midiGroup||0)===group&&other.channel===+ch);
       $('xpDescription').textContent=reserved?tr('请用 Bank / Program 或 RPN / NRPN 写入此编号。','Use Bank/Program or RPN/NRPN for this index.'):
         relative?tr('相对参数按 32 位补码保存。仅导出至 MIDI 2.0。','Relative values use 32-bit two’s complement. MIDI 2.0 export only.'):
         collision?tr('同组同通道的音轨将共用控制器。','Tracks on this group and channel share controls.'):

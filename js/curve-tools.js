@@ -286,7 +286,7 @@ const CurveTools=(()=>{
   function spare(s,t,midi){
     if(t.channel===9&&!t.mpe || t.patch.startsWith('128:'))return null;
     try{
-      const group=s.p.tracks.filter(x=>(x.midiGroup||0)===(t.midiGroup||0));
+      const group=s.p.tracks.filter(x=>E.bus(x)===E.bus(t));
       const used=new Set(midi.assign(group.filter(x=>x.channel!=null || x.notes.length || x.events.length||x.umpControls?.length)).values());
       for(const x of group)if(x.mpe)for(let i=0;i<=x.mpe.count;i++)used.add(x.mpe.manager?15-i:i);
       for(let ch=0;ch<16;ch++)if(ch!==9 && !used.has(ch))return ch;

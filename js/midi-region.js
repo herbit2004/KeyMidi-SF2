@@ -11,7 +11,7 @@ const MidiRegion=(()=>{
   const has=t=>t.notes.some(n=>!n.muted&&n.velocity>0)||t.events.length>0||!!t.umpControls?.length;
   const clip=(n,a,b)=>Math.max(a,Math.min(b,n));
   const channel=E.channelKey;
-  const managerKey=t=>(t.midiGroup||0)*16+t.mpe.manager;
+  const managerKey=t=>E.bus(t)*16+t.mpe.manager;
   const stamp=(e,k,from,to)=>{
     const index=E.orderAt(e[k],from);
     if(index)e[k]=[to,index];else delete e[k];
@@ -449,7 +449,7 @@ const MidiRegion=(()=>{
   function sourceRows(p){
     const map=new Map();
     for(const [i,t] of p.tracks.entries()){
-      const key=t.midiSource==null?String(i):t.midiSource+'|'+(t.midiGroup||0)+'|'+String(t.channel);
+      const key=t.midiSource==null?String(i):t.midiSource+'|'+E.bus(t)+'|'+String(t.channel);
       let row=map.get(key);
       if(!row){
         row={parts:[],notes:0,events:0,channel:t.channel,midiGroup:t.midiGroup||0,name:t.name||'',patch:t.patch,color:t.color};
@@ -473,7 +473,7 @@ const MidiRegion=(()=>{
     for(const t of dest.tracks)if(t.midiSource!=null)ids.add(t.midiSource);
     function occupied(group){
       if(banks.has(group))return banks.get(group);
-      const rows=dest.tracks.filter(t=>(t.midiGroup||0)===group),used=rows.filter(has);
+      const rows=dest.tracks.filter(t=>E.bus(t)===group),used=rows.filter(has);
       const reserved=new Set(rows.map(t=>t.channel).filter(ch=>ch!=null));
       for(const t of rows)if(t.mpe)for(let i=0;i<=t.mpe.count;i++)reserved.add(t.mpe.manager?15-i:i);
       try{for(const ch of M.assign(used).values())reserved.add(ch);}catch{
@@ -488,7 +488,7 @@ const MidiRegion=(()=>{
     }
     const mapping=new Map(),fixed=groups(src,new Set(src.tracks)),isolated=[],renumbered=[];
     for(const g of fixed){
-      const t=g.parts[0],reserved=occupied(t.midiGroup||0);
+      const t=g.parts[0],reserved=occupied(E.bus(t));
       const drums=t.patch.startsWith('128:')||t.channel===9&&!t.mpe;
       let ch=drums?9:t.channel;
       if(ch==null||reserved.has(ch)||!drums&&!t.mpe&&ch===9){

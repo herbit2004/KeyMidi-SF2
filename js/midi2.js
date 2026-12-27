@@ -259,15 +259,20 @@ const Midi2=(()=>{
   }
   function routes(tracks){
     const result=new Map(),reserved=new Set();
+    const buses=[...new Set(tracks.map(E.bus))].sort((a,b)=>a-b);
+    check(buses.length<=16,text('MIDI 2.0 最多容纳 16 组独立端口。','MIDI 2.0 supports up to 16 groups.'));
+    const groups=new Map(buses.filter(b=>b<16).map(b=>[b,b]));
+    const spare=Array.from({length:16},(_,i)=>i).filter(i=>!groups.has(i));
+    for(const bus of buses)if(bus>=16)groups.set(bus,spare.shift());
     for(const t of tracks)if(t.channel!=null){
-      const id=(t.midiGroup||0)*16+t.channel;
+      const id=groups.get(E.bus(t))*16+t.channel;
       result.set(t,id);reserved.add(id);
     }
     for(const t of tracks)if(!result.has(t)){
       const drum=t.patch.startsWith('128:');
       let id=-1;
       for(let i=0;i<256;i++){
-        const next=((t.midiGroup||0)*16+i)%256;
+        const next=(groups.get(E.bus(t))*16+i)%256;
         if((next%16===9)===drum&&!reserved.has(next)){id=next;break;}
       }
       check(id!==-1,text('没有可用的独立通道','No free group/channel'));
@@ -344,8 +349,9 @@ const Midi2=(()=>{
     for(const pkt of p.midi2?.extra||[])packets.push({...pkt,order:pkt.order*10});
     const tracks=p.tracks.filter(t=>t.notes.some(n=>!n.muted&&n.velocity>0)||t.events?.length||t.umpControls?.length);
     const grouped=new Map(),routing=routes(tracks);
+    if(tracks.some(t=>t.midiPort))warnings.add(text('文件端口已映射到独立 UMP 组，设备名称保留在工程中。','File ports are mapped to separate UMP groups. Device names stay in the project.'));
     let end=p.midiEnd||0;
-    const active=new Set(tracks.filter(t=>t.mpe&&t.channel!==t.mpe.manager).map(t=>(t.midiGroup||0)*16+t.mpe.manager));
+    const active=new Set(tracks.filter(t=>t.mpe&&t.channel!==t.mpe.manager).map(t=>E.bus(t)*16+t.mpe.manager));
     for(const t of tracks){
       if(t.mpe&&t.channel===t.mpe.manager&&!t.notes.length&&active.has(X.key(t)))continue;
       const id=routing.get(t);
@@ -355,7 +361,7 @@ const Midi2=(()=>{
     }
     for(const [id,list] of grouped){
       const member=list.find(t=>t.mpe&&t.channel!==t.mpe.manager);
-      const master=member?tracks.filter(t=>t.mpe&&t.channel===member.mpe.manager&&(t.midiGroup||0)===(member.midiGroup||0)):[];
+      const master=member?tracks.filter(t=>t.mpe&&t.channel===member.mpe.manager&&E.bus(t)===E.bus(member)):[];
       const events=master.concat(list).flatMap(t=>t.events||[]).sort(E.compare);
       const parameters=master.concat(list).flatMap(t=>t.umpControls||[]).sort(E.compare);
       const notes=list.flatMap(t=>t.notes).filter(n=>!n.muted&&n.velocity>0).sort((a,b)=>a.startTime-b.startTime||

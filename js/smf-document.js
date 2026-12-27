@@ -4,12 +4,13 @@
 // must still be present in the editor to survive. An unchanged track can reuse
 // its original chunk, including running status, after an event-by-event check.
 const SmfDocument=(()=>{
+  const ports=typeof module!=='undefined'?require('./smf-ports'):SmfPorts;
   const equal=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
   const release=d=>d[0]>>4===9&&!d[2];
   const code=d=>release(d)?d[0]-16:d[0];
-  const channelKey=(tr,tick,d)=>{
+  const channelKey=(tr,tick,d,port=0)=>{
     const status=code(d),hasKey=status<192;
-    return tr+':'+tick+':'+status+(hasKey?':'+d[1]:'');
+    return tr+':'+tick+':'+port+':'+status+(hasKey?':'+d[1]:'');
   };
   function enqueue(map,key,item){
     let list=map.get(key);
@@ -32,7 +33,7 @@ const SmfDocument=(()=>{
         event.position=position++;
         if(d[0]!==255){
           if(d[0]<240)src.musical=true;
-          enqueue(channels,channelKey(tr,tick,d),event);
+          enqueue(channels,channelKey(tr,tick,d,event.port),event);
         }else if(d[1]===3)src.names.push(event);
         else if(d[1]>127||event.payload.length>65536){
           // Larger binary packets stay isolated from the editable JSON.
@@ -59,7 +60,7 @@ const SmfDocument=(()=>{
       }
       result[index].end=Math.max(result[index].end,at(midiEnd));
       for(const e of events)if(e.event?.type==='cc'&&[120,123].includes(e.event.number))
-        modes.add(e.data[0]%16+':'+at(e.beat)+':'+e.event.number);
+        modes.add(ports.port(t)+':'+e.data[0]%16+':'+at(e.beat)+':'+e.event.number);
     }
     for(const src of doc.tracks){
       const id=src.source,t=owner.get(id),last=src.names.at(-1);
@@ -76,7 +77,7 @@ const SmfDocument=(()=>{
       const d=e.data;
       let tick=at(e.beat);
       if(e.off&&!e.same)tick=Math.max(tick,at(e.off.startTime)+1);
-      if(e.off?.offMode&&modes.has((d[0]&15)+':'+tick+':'+e.off.offMode))return;
+      if(e.off?.offMode&&modes.has((e.port||0)+':'+(d[0]&15)+':'+tick+':'+e.off.offMode))return;
       e.tick=tick;
       if(d[0]===255){
         const type=d[1],list=metadata.get(metaKey(type,tick,isRouted(type)?source:null));
@@ -92,6 +93,7 @@ const SmfDocument=(()=>{
         const old=take(list);
         if(old){
           e.position=old.position;
+          if(type===33||type===9)e.route=old.port;
           index=old.tr;
           // Preserve the source encoding of unchanged text (including
           // non-UTF-8 names) without letting it replace a changed caption.
@@ -103,7 +105,7 @@ const SmfDocument=(()=>{
           }
         }else index=result[source]?source:0;
       }else{
-        const old=take(channels.get(channelKey(source,tick,d)));
+        const old=take(channels.get(channelKey(source,tick,d,e.port)));
         if(old){
           e.position=old.position;
           if(release(old.data)&&code(old.data)===d[0]&&d[2]===0)e.data=old.data;
@@ -115,8 +117,12 @@ const SmfDocument=(()=>{
     // A detached release and its real counterpart may share both tick and
     // key. Match in MIDI order, even when the former lives on the conductor.
     const queue=conductor.map(e=>({e,index:0,source:e.source??0}));
-    for(const row of rows)for(const e of row.events)
+    for(const row of rows)for(const e of row.events){
+      if(e.data[0]<240&&e.port==null){
+        e.port=ports.port(row.t);e.device=row.t.midiDevice;
+      }
       queue.push({e,index:targets.get(row),source:e.source??e.off?.offSource??row.t.midiSource});
+    }
     queue.sort((a,b)=>a.e.beat-b.e.beat||a.e.order-b.e.order);
     for(const {e,index,source} of queue)place(e,source,index);
 
@@ -137,7 +143,8 @@ const SmfDocument=(()=>{
     const parts=[header];
     let last=doc.head;
     for(const [i,row] of tracks.entries()){
-      const src=same&&doc.tracks[i],list=row.events;
+      const src=same&&doc.tracks[i];
+      let list=row.events;
       if(src){
         if(src.begin>last)parts.push(doc.bytes.subarray(last,src.begin));
         last=src.end;
@@ -154,6 +161,7 @@ const SmfDocument=(()=>{
           for(let j=0;j<block.length;j++)list[first+j]=block[j];
         }
       }
+      list=ports.stamp(list,text);
       const stop=Math.max(row.end,list.at(-1)?.tick||0);
       if(src?.terminal&&src.tick===stop&&src.events.length===list.length&&
          list.every((e,j)=>e.tick===src.events[j].tick&&equal(e.data,src.events[j].data))){
@@ -181,6 +189,7 @@ const SmfDocument=(()=>{
   // complete source parts on spare channels, copying their shared controls.
   // Only offer that choice where a second GM channel is a faithful option.
   function overlap(project,channels,at,E){
+    if(ports.multiple(project.tracks))return null;
     const parts=new Map(),groups=new Map(),busy=new Set([9]);
     let ordinal=0;
     for(const [t,ch] of channels){

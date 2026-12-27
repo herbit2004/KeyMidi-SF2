@@ -397,7 +397,7 @@ const MPE=(()=>{
     const report=describe(p,mode),warnings=new Set(report.warnings);
     const {lanes}=E.compile(p,false);
     const voiceKeys=new Set(),records=[],ordinary=[],seen=new Set();
-    const active=new Set(p.tracks.filter(t=>t.mpe&&t.channel!==t.mpe.manager).map(t=>(t.midiGroup||0)*16+t.mpe.manager));
+    const active=new Set(p.tracks.filter(t=>t.mpe&&t.channel!==t.mpe.manager).map(t=>E.bus(t)*16+t.mpe.manager));
     const managerOnly=t=>t.mpe && t.channel===t.mpe.manager && !t.notes.length&&active.has(key(t));
     if(mode!=='basic')for(const t of p.tracks)if(t.notes.some(n=>alive(n)&&(tagged(n)||force&&!t.patch.startsWith('128:'))))voiceKeys.add(key(t));
     for(const t of p.tracks){

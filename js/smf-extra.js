@@ -3,6 +3,7 @@
 // File-only data. Never expose these packets through Midi.messages(), device
 // routing, the sampler or MIDI learn. F7 can even contain arbitrary bytes.
 const SmfExtra=(()=>{
+  const ports=typeof module!=='undefined'?require('./smf-ports'):SmfPorts;
   const maxPacketBytes=8*1024*1024,maxPackets=65536,maxOriginal=16*1024*1024,maxPatterns=1024;
   function encode(bytes){
     let raw='';
@@ -56,6 +57,7 @@ const SmfExtra=(()=>{
       if(!item||![240,247].includes(item.status))throw Error('MIDI SysEx 类型有误');
       bytes+=valid(item.data,maxPacketBytes-bytes);
       return {
+        ...ports.parse(item,number),
         beat:number(item.beat,0,1e7,'SysEx'),
         source:number(item.source,0,65534,'SysEx',true),
         status:item.status,data:item.data,
@@ -74,7 +76,10 @@ const SmfExtra=(()=>{
     return values.map(e=>{
       if(!e || !e.order || e.zeroOn!=null && (e.zeroOn!==true || e.release!==0) ||
          e.detached!=null && e.detached!==true)throw Error('MIDI 孤立抬键有误');
-      return {beat:field(e.beat,1e7,false),source:field(e.source,65534),channel:field(e.channel,15),
+      const midiPort=field(e.midiPort??0,65535);
+      if(midiPort>=256&&(!e.midiDevice||typeof e.midiDevice!=='string'||e.midiDevice.length>1024))throw Error('MIDI 端口名称有误');
+      return {...(midiPort?{midiPort}:{}),...(midiPort>=256?{midiDevice:e.midiDevice}:{}),
+        beat:field(e.beat,1e7,false),source:field(e.source,65534),channel:field(e.channel,15),
         key:field(e.key,127),release:field(e.release,127),order:field(e.order,0xffffffff),
         ...(e.zeroOn?{zeroOn:true}:{}),...(e.detached?{detached:true}:{})};
     });
@@ -86,15 +91,15 @@ const SmfExtra=(()=>{
     if(!p.smf?.orphanOffs?.length)return [];
     const rows=releases(p.smf.orphanOffs);
     const owners=new Set(),buckets=new Map(),keep=new Set();
-    for(const [t,ch] of channels)if(t.midiSource!=null && ch===t.channel)owners.add(t.midiSource*16+ch);
+    for(const [t,ch] of channels)if(t.midiSource!=null && ch===t.channel)owners.add((t.midiPort||0)*1048576+t.midiSource*16+ch);
     for(const e of rows){
-      if(!e.detached && !owners.has(e.source*16+e.channel))continue;
-      const key=e.channel*128+e.key;
+      if(!e.detached && !owners.has((e.midiPort||0)*1048576+e.source*16+e.channel))continue;
+      const key=((e.midiPort||0)*16+e.channel)*128+e.key;
       if(!buckets.has(key))buckets.set(key,{offs:[],notes:[]});
       buckets.get(key).offs.push({tick:at(e.beat),e});
     }
     for(const [t,ch] of channels)for(const n of t.notes){
-      const group=buckets.get(ch*128+n.midiNote);
+      const group=buckets.get(((t.midiPort||0)*16+ch)*128+n.midiNote);
       if(!group||n.muted||n.velocity<=0)continue;
       const tick=at(n.startTime),end=Math.max(tick+1,at(E.keyUp(n)));
       group.notes.push({tick,end,source:ch===t.channel?t.midiSource:null,order:E.orderAt(n.onOrder,n.startTime)});

@@ -125,6 +125,7 @@ class Session {
     if(this.inParts?.())for(const n of this.selected)if(!this.trackView.position.has(this.owners.get(n)))this.selected.delete(n);
   }
   refreshTracks(){
+    this.output?.routeProject?.(this);
     // An external channel can add its first track while recording. Update
     // only the visible mapping and gates until the take is actually closed.
     this.trackView=Project.folders.layout(this.p,this.collapsedFolders);
@@ -289,8 +290,8 @@ class Session {
     // History rebuilds track objects. Keep the part's identity at copy time,
     // even if the live track is renamed or reassigned before an undo.
     const origins=new Map(this.p.tracks.map((track,index)=>{
-      const {patch,fontId,fontName,channel,midiGroup,midiSource,name}=track;
-      return [track,{track,index,patch,fontId,fontName,channel,midiGroup:midiGroup||0,midiSource,name}];
+      const {patch,fontId,fontName,channel,midiGroup,midiPort,midiSource,name}=track;
+      return [track,{track,index,patch,fontId,fontName,channel,midiGroup:midiGroup||0,midiPort,midiSource,name}];
     }));
     this.clipboard=[...this.selected].map(n=>({note:this.copyNote(n),origin:origins.get(this.owners.get(n))}));
     if(cut)this.remove();
@@ -311,7 +312,7 @@ class Session {
           // Two hands can share one piano. Prefer their MIDI routing, then
           // their names and original slots, before the legacy preset fallback.
           let parts=tracks.filter(t=>t.patch===patch && t.fontId===fontId);
-          for(const field of ['midiGroup','channel','midiSource','name']){
+          for(const field of ['midiPort','midiGroup','channel','midiSource','name']){
             if(parts.length<2)break;
             const matches=parts.filter(t=>(field==='midiGroup'?t.midiGroup||0:t[field])===origin[field]);
             if(matches.length)parts=matches;
@@ -366,11 +367,11 @@ class Session {
     }
     this.commit(relative?'velocity':'',true);
   }
-  channelSibling(t,channel=t.channel){
+  channelSibling(t,channel=t.channel,route=t){
     if(channel==null)return null;
     let nearest=null,distance=Infinity;
     for(const x of this.p.tracks){
-      if(x===t || x.channel!==channel || (x.midiGroup||0)!==(t.midiGroup||0))continue;
+      if(x===t || x.channel!==channel || Project.events.bus(x)!==Project.events.bus(route))continue;
       const delta=x.midiSource!=null && t.midiSource!=null?Math.abs(x.midiSource-t.midiSource):Infinity;
       if(!nearest || delta<distance){nearest=x;distance=delta;}
     }
@@ -385,10 +386,14 @@ class Session {
       sibling[key]=(sibling[key]||[]).concat(t[key]).sort(Project.events.compare);
     return true;
   }
-  setChannel(t,next){
-    if(this.recording || t.channel===next || (next!==null && (!Number.isInteger(next)||next<0||next>15)))return false;
+  setChannel(t,next,port=t.midiPort||0){
+    if(!Number.isInteger(port)||port<0||port>65535)return false;
+    const changing=(t.midiPort||0)!==port;
+    const device=port>=256?this.p.tracks.find(x=>x.midiPort===port)?.midiDevice:null;
+    if(port>=256&&!device)return false;
+    if(this.recording || t.channel===next&&!changing || (next!==null && (!Number.isInteger(next)||next<0||next>15)))return false;
     this.controls.delete(t);
-    const target=this.channelSibling(t,next),lane=this.automation.lanes.get(t);
+    const target=this.channelSibling(t,next,{...t,midiPort:port}),lane=this.automation.lanes.get(t);
     if(t.midiSource!=null && this.transferChannel(t)){
       // A part split off an imported channel needs its own pedal, bank,
       // expression and program history. Keep the original stream intact.
@@ -406,6 +411,10 @@ class Session {
       }
     }
     t.channel=next;delete t.mpe;
+    if(changing){
+      if(port)t.midiPort=port;else delete t.midiPort;
+      if(device)t.midiDevice=device;else delete t.midiDevice;
+    }
     return true;
   }
   overrideProgram(t){

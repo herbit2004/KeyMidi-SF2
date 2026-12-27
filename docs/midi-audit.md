@@ -66,3 +66,13 @@ The default events check requires exact rational positions, message payloads, mu
 普通 MIDI 原件在 16 MiB 以内时随本机工程保存，工程 JSON 和便携包也含原件。不要把包含私有数据的工程交给他人。同步快照会排除原件。原始 SysEx 与未配对抬键只用于文件交换，不发送到乐器。厂商专用数据可保留，软件不执行私有指令。跨格式、裁剪、写入混音和重新分配通道不保证字节相同。与其他软件交流时请确认对方是否使用相同的音源、鼓组与弯音范围。
 
 Run `python3 -B tools/midi-edit-audit.py /path/to/music` for independent comparison after edits, undo, redo, save and reload. Type 0 may pair overlapping keys differently. The export dialog offers type 1 or, where possible, duplicates shared controls on a spare channel. Original downloads ignore edits. An embedded source up to 16 MiB remains in local project JSON and portable archives and is excluded from sync sessions. Keep private data out of shared projects.
+
+## 多端口与分轨
+
+一个管弦乐文件可能在 P1 和 P2 上都有第 1 通道。前者的弯音、踏板和换乐器指令不会作用到后者。端口号在界面从 P1 起算，在文件中从 0 起算。导入器识别 [FF 21 数字端口](https://spessasus.github.io/spessasynth_core/extra/about-multi-port/) 和 [FF 09 设备名](https://educypedia.karadimov.info/library/The_MIDI_Specification.pdf#page=176)。遇到轨内切换，后续事件归属新端口。文件内的设备名不会自动连接本机设备。
+
+格式 1 的完整导出默认沿用源文件轨。也可以改选编辑器轨，把按通道或 Program Change 拆分的各声部分开写入。多轨共用通道时，接收软件可能按轨号处理同一时刻的事件。若需要保留原始顺序，请使用源文件轨。端口和通道在轨道设置或 MIDI 设备中调整。向单个外接设备发送时需指定一个文件端口，切换工程会清除旧选择。
+
+将多端口工程导出为格式 0 时，只有通道足够且没有鼓组冲突、逐音表情或不可安全重映射的附加消息，才可选择合并并改派空闲通道。重新分配只影响导出的副本。原本就在格式 0 内切换端口的文件，可以按原结构回存。部分应用不识别端口指令，交换前需确认接收端的多端口能力。
+
+SMF type 1 defaults to the original file tracks. Choose editor tracks for separate parts. Shared channel messages at equal ticks may be ordered differently by receivers. Numeric ports and named devices isolate program and controller state. File names never open hardware. Select one source port for a physical output. Where possible a type 0 conversion can reassign spare channels in the exported copy. Keep type 1 if the destination supports multiple ports.

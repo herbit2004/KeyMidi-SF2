@@ -10,7 +10,7 @@ const MidiReview=(()=>{
   const count=n=>Number(n).toLocaleString('en-US');
   const range=(lo,hi)=>lo===hi?String(lo):lo+'–'+hi;
   const span=a=>range(a.min,a.max);
-  const chan=t=>(t.midiGroup!=null?'G'+(t.midiGroup+1)+' / ':'')+(t.channel==null?tr('自动','Auto'):'CH '+(t.channel+1));
+  const chan=t=>(t.midiPort?SmfPorts.label(t)+' / ':'')+(t.midiGroup!=null?'G'+(t.midiGroup+1)+' / ':'')+(t.channel==null?tr('自动','Auto'):'CH '+(t.channel+1));
   const pitch=k=>k>=0&&k<=127&&Number.isInteger(k)?Project.noteName(k):'MIDI '+formatted(k);
   const labels={
     gm:['GM 代奏','GM fallback'],binding:['原库待匹配','Bank fallback'],patch:['缺少音色','Missing preset'],
@@ -103,6 +103,8 @@ const MidiReview=(()=>{
     ];
     $('miFlow').innerHTML=values.map(([n,text])=>'<span><b>'+count(n)+'</b>'+text+'</span>').join(icon('right'));
     const facts=[];
+    const ports=SmfPorts.group(s.p.tracks);
+    if(ports.size>1)facts.push(count(ports.size)+tr(' 个文件端口',' file ports'));
     if(s.p.midiFile)facts.push(tr('含 MIDI 原件','Original MIDI embedded'));
     if(raw)facts.push(count(tracks)+' '+tr('编辑轨','editor tracks'));
     if(data.controls)facts.push(count(data.controls)+' '+tr('纯控制轨','control parts'));

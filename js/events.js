@@ -402,7 +402,8 @@ const MidiEvents=(()=>{
     // either side of its event. Recover the exact original PPQ boundary.
     return orderAt(n.offOrder,up) && n.offOrder[0]>n.startTime?n.offOrder[0]:up;
   }
-  const channelKey=t=>t.channel==null?t:(t.midiGroup||0)*16+t.channel;
+  const bus=t=>(t.midiPort||0)*16+(t.midiGroup||0);
+  const channelKey=t=>t.channel==null?t:bus(t)*16+t.channel;
   function compile(p,update=true){
     const byChannel=new Map(),lanes=new Map(),owners=new Map();
     let end=0,rest=p.midiEnd||0;
@@ -425,7 +426,7 @@ const MidiEvents=(()=>{
       // The editable stream must contain only real events belonging to this
       // group. A member hears its manager but cannot move the shared controls.
       const member=group.tracks.find(t=>t.mpe&&t.channel!==t.mpe.manager);
-      const master=member&&byChannel.get((member.midiGroup||0)*16+member.mpe.manager);
+      const master=member&&byChannel.get(bus(member)*16+member.mpe.manager);
       const manager=master?.tracks.some(t=>t.mpe&&t.channel===t.mpe.manager)?master:null;
       const own=group.events.sort(compare);
       const parameters=group.parameters.sort(compare);
@@ -454,7 +455,7 @@ const MidiEvents=(()=>{
     }
     return {lanes,owners,end};
   }
-  return {upper,intervals,compare,orderAt,parseOrder,clock,timingBytes,signatures,signature,keyBytes,keyName,setKey,
+  return {bus,upper,intervals,compare,orderAt,parseOrder,clock,timingBytes,signatures,signature,keyBytes,keyName,setKey,
     normalize,ccNames,label,fromBytes,bytes,state,rangeEvents,resumeParameters,clone,apply,lane,ramp,keyUp,channelKey,compile};
 })();
 if(typeof module!=='undefined')module.exports=MidiEvents;

@@ -48,13 +48,23 @@ class MidiPort {
       return false;
     }
   }
+  routeProject(session){
+    const tracks=session.p.tracks;
+    this.several=tracks.some(t=>(t.midiPort||0)!==(tracks[0].midiPort||0));
+    if(!this.several||this.boundDocument&&this.boundDocument!==session.documentRef||
+       !tracks.some(t=>(t.midiPort||0)===this.filePort))this.filePort=null;
+    this.boundDocument=session.documentRef;
+  }
   prepare(session){
-    this.stop();this.failed=false;
-    const all=session.p.tracks.filter(t=>session.audible(t));
+    this.stop();this.failed=false;this.routeProject(session);
+    const all=session.p.tracks.filter(t=>session.audible(t)&&
+      (this.filePort==null||(t.midiPort||0)===this.filePort));
     const tracks=all.filter(t=>!session.capture?.armed.has(t));
     try{
+      if(this.several&&this.filePort==null)throw Error(typeof I18n!=='undefined'&&I18n.lang==='en'?
+        'Choose one source port in MIDI devices.':'请在 MIDI 设备中选择发送端口');
       this.assignment=Midi.assign(all,session.p.tracks);
-      for(const [track,ch] of this.assignment)this.routed.set(ch,track.midiGroup||0);
+      for(const [track,ch] of this.assignment)this.routed.set(ch,Project.events.bus(track));
       this.messages=Midi.messages(tracks,this.assignment,session.p.tracks).flatMap(({t,events})=>{
         const lane=session.automation?.lanes.get(t);
         if(lane)for(const m of events)if(m.note)m.until=lane.soundingEnd(m.note);
@@ -139,13 +149,14 @@ class MidiPort {
     }
   }
   liveOn(id,track,pitch,velocity,patch,parts){
-    if(!this.thru||this.blocked||this.failed)return;
+    if(!this.thru||this.blocked||this.failed||this.several&&this.filePort==null||this.filePort!=null&&(track.midiPort||0)!==this.filePort)return;
+    if(parts&&this.filePort!=null)parts=parts.filter(t=>(t.midiPort||0)===this.filePort);
     if(parts && !this.assignment?.has(track)){
       try{this.assignment=Midi.assign(parts);}
       catch(err){this.notify('分区 MIDI 输出 · '+err.message);return;}
     }
     const ch=track.channel??this.assignment?.get(track)??(patch.startsWith('128:')?9:0);
-    const group=track.midiGroup||0;
+    const group=Project.events.bus(track);
     if(this.routed.has(ch)&&this.routed.get(ch)!==group){
       this.notify(typeof I18n!=='undefined'&&I18n.lang==='en'?
         'MIDI thru cannot combine groups on this channel.':'透传无法在同一通道混用不同的 MIDI 组。');
@@ -192,6 +203,14 @@ const learned=new Map();
 function channelOptions(ch){
   return '<option value="">自动</option>'+Array.from({length:16},(_,i)=>'<option value="'+i+'" '+(i===ch?'selected':'')+'>'+(i+1)+(i===9?' · 鼓组':'')+'</option>').join('');
 }
+function portOptions(track,usedOnly=false){
+  const values=new Map();
+  if(!usedOnly)for(let i=0;i<16;i++)values.set(i,'P'+(i+1));
+  for(const t of s.p.tracks)values.set(SmfPorts.port(t),SmfPorts.label(t));
+  const selected=typeof track==='number'?track:SmfPorts.port(track);
+  return [...values].sort((a,b)=>a[0]-b[0]).map(([id,name])=>
+    '<option translate="no" value="'+id+'" '+(id===selected?'selected':'')+'>'+esc(name)+'</option>').join('');
+}
 function midiMessage(event){
   const [status,key,value]=event.data,type=status>>4,ch=status&15;
   if(type===15){s.externalClock?.receive(event);return;}
@@ -213,13 +232,14 @@ function midiMessage(event){
   }
   let track=s.current;
   if(route==='channels'){
-    track=s.p.tracks.find(t=>t.channel===ch);
+    track=s.p.tracks.find(t=>t.channel===ch&&Project.events.bus(t)===Project.events.bus(s.current));
     if(!track && s.recording && !s.counting){
       if(s.current.channel==null && !s.current.notes.length && !s.current.events.length){
         track=s.current;track.channel=ch;
         if(ch===9)Object.assign(track,Project.track('128:0',s.active,{channel:ch}));
       }else{
-        track=Project.track(ch===9?'128:0':'0:0',s.p.tracks.length,{channel:ch,name:'CH '+(ch+1)});
+        track=Project.track(ch===9?'128:0':'0:0',s.p.tracks.length,{channel:ch,name:'CH '+(ch+1),
+          ...SmfPorts.fields(s.current.midiPort,s.current.midiDevice),...(s.current.midiGroup?{midiGroup:s.current.midiGroup}:{})});
         s.p.tracks.push(track);s.refreshTracks?.();s.change('track');
       }
     }
@@ -275,12 +295,17 @@ async function connectMidi(){
 function devicePanel(){
   const choices=(list,id)=>[...list?.values()||[]].filter(p=>p.state!=='disconnected').map(p=>
     '<option translate="no" value="'+esc(p.id)+'" '+(p.id===id?'selected':'')+'>'+esc(p.name||p.id)+'</option>').join('');
+  const many=SmfPorts.multiple(s.p.tracks),needsRoute=many&&s.output&&s.output.filePort==null;
+  const selectedPort=s.output?.filePort??SmfPorts.port(s.current);
+  const routeChoices=()=>needsRoute?'<option value="" disabled selected>选择端口</option>'+portOptions(-1,true):portOptions(selectedPort,true);
   modal('MIDI 设备',`<div id="deviceOptions">
     <label>当前音轨通道<select id="trackChannel" ${s.recording?'disabled':''}>${channelOptions(s.current.channel)}</select></label>
-    <p>设为相同通道的音轨共用控制消息。第 10 通道通常用于鼓组。</p>
+    <label>文件端口<select id="trackPort" ${s.recording?'disabled':''}>${portOptions(s.current)}</select></label>
+    <p>同一端口内，设为相同通道的音轨共用控制消息。第 10 通道通常用于鼓组。</p>
     ${midiAccess?`<label>输入<select id="inputDevice"><option value="">全部输入</option>${choices(midiAccess.inputs,portId)}</select></label>
       <label>接收方式<select id="routeMode"><option value="selected">当前轨</option><option value="channels">按通道分轨录制</option></select></label>
       <label>输出<select id="outputDevice" ${s.recording?'disabled':''}><option value="">仅本机合成</option>${choices(midiAccess.outputs,s.output?.port.id)}</select></label>
+      ${many?'<label>发送哪个端口<select id="sendPort" '+(s.recording?'disabled':'')+'>'+routeChoices()+'</select></label>':''}
       <label><input type="checkbox" id="midiThru" ${thru?'checked':''}> 同时发送实时演奏音符</label>
       <p>按通道分轨时，录制会自动添加缺少的通道。外部输出会发送音符与控制器，接入设备前请避免 MIDI 回路。</p>
       <div class="row"><select id="learnTarget" aria-label="学习目标">${dials.map(([id,name])=>'<option value="'+id+'">'+name+'</option>').join('')}</select>
@@ -299,6 +324,10 @@ function devicePanel(){
   $('trackChannel').onchange=e=>{
     s.setChannel(s.current,e.target.value===''?null:+e.target.value);s.commit();
   };
+  $('trackPort').onchange=e=>{
+    s.allOff();s.setChannel(s.current,s.current.channel,+e.target.value);s.commit();
+    devicePanel();
+  };
   $('doneMidi').onclick=()=>dialog.close();
   $('connectMidi').onclick=()=>midiAccess?(disconnectMidi(),devicePanel()):connectMidi();
   if(!midiAccess)return;
@@ -311,10 +340,19 @@ function devicePanel(){
     s.output?.stop();
     const port=midiAccess.outputs.get(e.target.value);
     s.output=port?new MidiPort(port,toast):null;
-    if(s.output)s.output.thru=thru;
+    if(s.output){
+      s.output.thru=thru;
+      if($('sendPort')?.value)s.output.filePort=+$('sendPort').value;
+      s.output.routeProject(s);
+    }
     s.recordTools?.syncClock();
     if(s.running)s.replan(s.beat);
     active($('midi'),!!s.output || midiAccess.inputs.size>0);
+  };
+  if($('sendPort'))$('sendPort').onchange=e=>{
+    if(!s.output)return;
+    s.output.stop();s.output.filePort=+e.target.value;
+    if(s.running)s.replan(s.beat);
   };
   $('midiThru').onchange=e=>{thru=e.target.checked;if(s.output)s.output.thru=thru;};
   if(learning)$('learnTarget').value=learning;
