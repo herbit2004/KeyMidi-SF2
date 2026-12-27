@@ -33,7 +33,10 @@ const MidiLyrics=(()=>{
         row={beat:e.beat,events:[],text:''};rows.push(row);
       }
       row.events.push(e);
-      if(row.text.length<1024)row.text+=display(e).slice(0,1024);
+      if(row.text.length<1024){
+        const separate=row.events.length>1&&(e.xmlLyric||row.events.at(-2).xmlLyric);
+        row.text+=((separate?' / ':'')+display(e)).slice(0,1024-row.text.length);
+      }
     }
     return rows;
   }

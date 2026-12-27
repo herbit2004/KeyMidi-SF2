@@ -106,6 +106,19 @@ const Project = (() => {
         Object.assign(entry,e.midiPrefix!=null?ports.association(e,number):ports.parse(e,number));
       }
       if(e.type===5&&e.midiEncoding!=null)Object.assign(entry,(typeof module!=='undefined'?require('./smf-extra'):SmfExtra).textFields(e,true));
+      if(e.type===5&&e.xmlLyric&&typeof e.xmlLyric==='object'){
+        const x=e.xmlLyric,hint={};
+        if(x.voice)hint.voice=String(x.voice).slice(0,24);
+        if(x.staff!=null)hint.staff=number(x.staff,1,2,'谱表',true);
+        if(x.pitch!=null)hint.pitch=number(x.pitch,0,127,'音高',true);
+        if(x.number&&/^[\p{L}\p{M}\p{N}_.:\u00b7-]+$/u.test(x.number))hint.number=String(x.number).slice(0,64);
+        if(x.name)hint.name=String(x.name).slice(0,64);
+        if(['single','begin','middle','end'].includes(x.syllabic))hint.syllabic=x.syllabic;
+        if(x.endLine)hint.endLine=true;
+        if(x.endParagraph)hint.endParagraph=true;
+        if(Array.isArray(x.extend))hint.extend=x.extend.map(v=>number(v,0,1e7,'歌词延长线'));
+        entry.xmlLyric=hint;
+      }
       return entry;
     });
     // Legacy imports can carry an initial FF 59 event and a placeholder C.

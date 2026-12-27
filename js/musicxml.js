@@ -23,7 +23,19 @@ const MusicXML = (() => {
     if(typeof xml!=='string')invalid();
     if(xml.length>limit)tooLarge();
     const doc={children:[],text:''},stack=[doc];
-    let i=0,count=0;
+    // Scores repeat the same short, read-only leaves (step, octave,
+    // duration...) thousands of times. Share only leaves with no attributes.
+    // Bound both the number of distinct objects and the total parsed work.
+    const blank=Object.freeze(Object.create(null)),empty=Object.freeze([]),leaves=new Map();
+    let i=0,count=0,objects=0;
+    function close(parent,node){
+      if(node.attr===blank&&node.children===empty&&node.text.length<=32&&node.name.length<=32){
+        const key=node.name+'|'+node.text,cached=leaves.get(key);
+        if(cached){parent.children[parent.children.length-1]=cached;return;}
+        if(leaves.size<4096)leaves.set(key,node);
+      }
+      if(++objects>600000)tooLarge();
+    }
     const attr=/\s+([\w.:_-]+)\s*=\s*(?:"([^"<]*)"|'([^'<]*)')/y;
     const term=/\s*(\/?)>/y;
     const skip=(word,begin)=>{
@@ -37,7 +49,7 @@ const MusicXML = (() => {
       const parent=stack.at(-1);
       if(xml[i]!=='<'){
         const end=xml.indexOf('<',i),value=xml.slice(i,end<0?xml.length:end);
-        if(value.trim())parent.text+=decode(value);
+        if(value.trim()||parent.tag==='text'||parent.tag==='words')parent.text+=decode(value);
         i+=value.length;continue;
       }
       if(xml.startsWith('<?',i)){skip('?>',2);continue;}
@@ -49,24 +61,27 @@ const MusicXML = (() => {
       }
       if(xml.startsWith('</',i)){
         if(stack.length<2 || skip('>',2).trim()!==stack.pop().name)invalid();
+        close(stack.at(-1),parent);
         continue;
       }
       const name=/^[\w.:-]+/.exec(xml.slice(i+1,i+257))?.[0];
       if(!name)invalid();
       i+=name.length+1;
-      const node={name,tag:name.split(':').at(-1),attr:Object.create(null),text:'',children:[]};
+      const node={name,tag:name.slice(name.lastIndexOf(':')+1),attr:blank,text:'',children:empty};
       for(;;){
         attr.lastIndex=i;const a=attr.exec(xml);
         if(!a)break;
+        if(node.attr===blank)node.attr=Object.create(null);
         if(a[1] in node.attr)invalid();
         node.attr[a[1]]=decode(a[2]??a[3]);i=attr.lastIndex;
       }
       term.lastIndex=i;const last=term.exec(xml);
       if(!last)invalid();
       i=term.lastIndex;
+      if(parent.children===empty)parent.children=[];
       parent.children.push(node);
-      if(!last[1])stack.push(node);
-      if(++count>600000||stack.length>80)tooLarge();
+      if(!last[1])stack.push(node);else close(parent,node);
+      if(++count>2000000||stack.length>80)tooLarge();
     }
     if(stack.length!==1||doc.children.length!==1||doc.text.trim())invalid();
     return doc.children[0];
@@ -471,13 +486,91 @@ const MusicXML = (() => {
     return out;
   }
   const activePass=(el,pass)=>!el?.attr['time-only']||el.attr['time-only'].split(',').some(n=>Number(n)===pass);
+  // Lyrics use the editor's FF 05 stream. Resolve onsets after grace and
+  // attack offsets, and keep extension points out of the text timeline.
+  const directionLyric=/^keymidi-lyric-\d+$/;
+  function readLyrics(warn){
+    const pending=[],encoder=new TextEncoder();
+    const place=(beat,n)=>n&&Math.abs(n.startTime-beat)<eps?n:{startTime:beat};
+    const simplified=()=>warn('部分歌词排版已简化为文字','Some lyric formatting was reduced to text');
+    let bytes=0;
+    function add(st,text,anchor,xmlLyric){
+      if(!text)return;
+      const data=text.length<=65536&&pending.length<100000&&bytes<4194304?encoder.encode(text):null;
+      if(!data||data.length>65536||bytes+data.length>4194304){
+        warn('已略过超长或过多的歌词','Excess lyrics or oversized syllables were skipped');
+        return;
+      }
+      bytes+=data.length;
+      st.t.midiSource=st.source;
+      const row={anchor,extensions:[],event:{type:5,source:st.source,data:[...data],xmlLyric}};
+      pending.push(row);
+      return row;
+    }
+    function note(st,el,n,beat,pass){
+      const staff=clip(num(el,'staff',1),1,2),voice=value(el,'voice','1').slice(0,24);
+      const anchor=place(beat,n);
+      st.verses??=new Map();
+      for(const [i,l] of all(el,'lyric').entries()){
+        if(!activePass(l,pass))continue;
+        const number=(l.attr.number||String(i+1)).slice(0,64),name=l.attr.name?.slice(0,64);
+        const id=JSON.stringify([staff,voice,number]);
+        const extend=one(l,'extend'),type=extend?.attr.type;
+        const words=l.children.filter(o=>o.tag==='text'||o.tag==='elision');
+        const text=words.map(o=>o.text).join('');
+        if(!text){
+          const prior=st.verses.get(id);
+          if(extend&&prior){
+            prior.extensions.push(anchor);
+            if(type==='stop')st.verses.delete(id);
+          }else simplified();
+          continue;
+        }
+        if(words.length>1)simplified();
+        const hint={staff,voice,number};
+        if(name)hint.name=name;
+        if(n)hint.pitch=n.midiNote;
+        if(one(l,'syllabic'))hint.syllabic=value(l,'syllabic');
+        if(one(l,'end-line'))hint.endLine=true;
+        if(one(l,'end-paragraph'))hint.endParagraph=true;
+        if(extend)hint.extend=[];
+        const row=add(st,text,anchor,hint);
+        st.verses.delete(id);
+        if(row&&extend&&type!=='stop')st.verses.set(id,row);
+      }
+    }
+    function direction(st,el,marks,beat){
+      if(!directionLyric.test(el.attr.id||''))return;
+      const words=marks.find(o=>o.tag==='words');
+      if(!words)return;
+      const hint={};
+      if(one(el,'voice'))hint.voice=value(el,'voice').slice(0,24);
+      if(one(el,'staff'))hint.staff=clip(num(el,'staff'),1,2);
+      add(st,words.text,place(beat),hint);
+    }
+    function finish(p){
+      if(!pending.length)return;
+      p.meta??=[];
+      for(const {anchor,extensions,event} of pending){
+        event.beat=anchor.startTime;
+        for(const point of extensions){
+          const span=point.startTime-event.beat;
+          if(span>eps)event.xmlLyric.extend.push(span);
+        }
+        p.meta.push(event);
+      }
+      p.meta.sort(E.compare);
+    }
+    return {note,direction,finish};
+  }
   function remember(st){
-    return {div:st.div,shift:st.shift,shifts:new Map(st.shifts),patch:st.patch,instruments:new Map(st.instruments),
+    return {div:st.div,shift:st.shift,shifts:new Map(st.shifts),writtenKey:st.writtenKey,patch:st.patch,instruments:new Map(st.instruments),
       heard:st.heard,levels:new Map(st.levels),lines:new Map(st.lines),controls:new Map(st.controls)};
   }
   function rewind(st,saved,beat){
-    st.div=saved.div;st.shift=saved.shift;st.shifts=new Map(saved.shifts);
+    st.div=saved.div;st.shift=saved.shift;st.shifts=new Map(saved.shifts);st.writtenKey=saved.writtenKey;
     st.patch=saved.patch;st.instruments=new Map(saved.instruments);
+    st.verses?.clear();
     st.levels=new Map(saved.levels);st.lines=new Map(saved.lines);
     if(st.heard!==saved.heard){
       st.programs.set(beat,saved.heard);st.heard=saved.heard;
@@ -508,14 +601,14 @@ const MusicXML = (() => {
     }else for(const el of all(root,'part'))parts.set(el.attr.id,all(el,'measure'));
     if(!parts.size)invalid();
     if(parts.size>512)tooLarge();
-    const states=[];
+    const states=[],lyrics=readLyrics(warn);
     let count=0;
     for(const [id,bars] of parts){
       const desc=catalog.get(id),instruments=new Map(all(desc,'midi-instrument').map(m=>[m.attr.id,program(m)]));
       const first=instruments.values().next().value||program(null);
       const t=P.track(first.patch,p.tracks.length,{name:value(desc,'part-name').slice(0,64),channel:first.channel});
       p.tracks.push(t);
-      const st={t,bars,instruments,patch:t.patch,div:1,shift:0,shifts:new Map(),lines:new Map(),levels:new Map(),
+      const st={t,bars,source:states.length+1,instruments,patch:t.patch,div:1,shift:0,shifts:new Map(),lines:new Map(),levels:new Map(),
         sequence:0,heard:t.patch,programAt:-1,controls:new Map(),ties:new Map(),programs:new Map(),graces:new Map(),offsets:new Map()};
       mixer(st,one(desc,'midi-instrument'),0);
       states.push(st);
@@ -538,15 +631,18 @@ const MusicXML = (() => {
       return Math.abs(exact-beat)<1e-9?exact:beat;
     };
     const keys=new Map(),meters=new Map(),tempos=new Map(),chords=new Map();
-    let saved,tempo=p.bpm,tempoBeat=-1,key=p.key,keyBeat=-1;
-    for(const {index,pass,turn} of route(states,count,warn)){
+    const path=route(states,count,warn),inferred=new Set();
+    let saved,tempo=p.bpm,tempoBeat=-1,key=p.key,keyBeat=-1,keyOwner,remaining=path.length,writtenEnd=0;
+    for(const {index,pass,turn} of path){
+      remaining--;
       let longest=0,implicit=false,resetTempo=false,resetKey=false;
-      if(turn===1)saved={time,tempo,key,parts:states.map(remember)};
+      if(turn===1)saved={time,tempo,key,keyOwner,parts:states.map(remember)};
       if(turn>1){
         if(time.beatsPerMeasure!==saved.time.beatsPerMeasure||time.denominator!==saved.time.denominator){
           time=saved.time;meters.set(start,time);
         }
         if(tempo!==saved.tempo){tempo=saved.tempo;tempoBeat=start;tempos.set(start,tempo);resetTempo=true;}
+        keyOwner=saved.keyOwner;
         if(key!==saved.key){key=saved.key;keyBeat=start;keys.set(start,key);resetKey=true;}
         states.forEach((st,n)=>rewind(st,saved.parts[n],start));
       }
@@ -562,6 +658,7 @@ const MusicXML = (() => {
             st.div=num(el,'divisions',st.div);
             if(st.div<=0||st.div>1e8)invalid();
             if(one(el,'divisions'))include(st.div);
+            const previousShift=st.shifts.get(st.writtenKey?.staff)??st.shift;
             for(const tr of all(el,'transpose')){
               const shift=num(tr,'chromatic')+12*num(tr,'octave-change');
               if(tr.attr.number)st.shifts.set(Number(tr.attr.number),shift);
@@ -577,17 +674,24 @@ const MusicXML = (() => {
               }else warn('复杂拍号按前一拍号读取','Unsupported meter kept at previous value');
             }
             const k=one(el,'key');
-            if(k&&one(k,'fifths')&&(!keys.has(where)||resetKey&&where===start)){
-              const minor=value(k,'mode')==='minor'?1:0;
-              let f=clip(Math.round(num(k,'fifths')),-7,7);
-              const shift=st.shifts.get(Number(k.attr.number)||1)??st.shift;
+            // Instrument changes can reuse the preceding written key.
+            // Follow the part that supplied the concert key. An explicit
+            // signature in any part takes priority at the same beat.
+            if(k)st.writtenKey=one(k,'fifths')?{minor:value(k,'mode')==='minor'?1:0,
+              fifths:clip(Math.round(num(k,'fifths')),-7,7),staff:Number(k.attr.number)||1}:null;
+            const shift=st.shifts.get(st.writtenKey?.staff)??st.shift;
+            const derived=!k&&keyOwner===st&&(shift-previousShift)%12!==0;
+            if(st.writtenKey&&(k||derived)&&(!keys.has(where)||resetKey&&where===start||k&&inferred.has(where))){
+              const {minor}=st.writtenKey;
+              let f=st.writtenKey.fifths;
               if(shift%12){
                 const options=E.signatures[minor].map((_,i)=>i-7).filter(n=>((n-f)*7-shift)%12===0);
                 f=options.sort((a,b)=>Math.abs(a)-Math.abs(b))[0]??f;
               }
               const signature=E.signatures[minor][f+7];
               keys.set(where,signature);
-              if(where>=keyBeat){key=signature;keyBeat=where;}
+              if(derived)inferred.add(where);else inferred.delete(where);
+              if(where>=keyBeat){key=signature;keyBeat=where;keyOwner=st;}
               if(where===start)resetKey=false;
             }
             if(num(el,'staves')>2)warn('每轨最多显示两行谱表','At most two staves shown per track');
@@ -616,6 +720,7 @@ const MusicXML = (() => {
             const audible=one(el,'offset')?.attr.sound==='yes'?offset:0;
             const at=align(Math.max(0,where+num(sound,'offset',audible)/st.div));
             const marks=all(el,'direction-type').flatMap(d=>d.children);
+            lyrics.direction(st,el,marks,written);
             const met=marks.find(e=>e.tag==='metronome');
             let bpm=Number(sound?.attr.tempo);
             if(!bpm&&met){
@@ -652,7 +757,11 @@ const MusicXML = (() => {
             const offset=chord?last:cursor;
             if(!chord){last=cursor;cursor=align(cursor+d);}
             longest=Math.max(longest,align(offset+d));
-            if(one(el,'rest')||!activePass(el,pass))continue;
+            if(!activePass(el,pass))continue;
+            if(one(el,'rest')){
+              if(one(el,'lyric'))lyrics.note(st,el,null,align(start+offset),pass);
+              continue;
+            }
             const pos=one(el,'pitch'),unpitched=one(el,'unpitched'),id=one(el,'instrument')?.attr.id;
             const begin=align(start+offset),end=align(begin+(grace?.125:d));
             const voice=value(el,'voice','1').slice(0,24),staff=clip(num(el,'staff',1),1,2);
@@ -711,6 +820,7 @@ const MusicXML = (() => {
               if(el.attr.dynamics==null)pending.push(n);
               t.notes.push(n);
             }
+            if(!cue&&one(el,'lyric'))lyrics.note(st,el,n,begin,pass);
             noteTiming(st,el,n,grace,chord,tie);
             if(el.attr['end-dynamics']!=null)n.release=vel(el.attr['end-dynamics']);
             if(tie.has('start')||tie.has('continue'))st.ties.set(key,n);
@@ -722,10 +832,13 @@ const MusicXML = (() => {
         applyLevels(st,levels,pending);
       }
       const expected=time.beatsPerMeasure*4/time.denominator;
+      // The last explicit rest/forward or an empty measure still takes
+      // written time. A short final measure needs no extra meter event.
+      writtenEnd=align(start+(longest||expected));
       if(implicit && longest>0 && longest<expected-eps){
         start=align(start+longest);
         // A same-signature point closes the pickup without shifting notes.
-        meters.set(start,time);
+        if(remaining)meters.set(start,time);
       }else start=align(start+Math.max(expected,longest));
       if(start>1e7)tooLarge();
     }
@@ -743,6 +856,13 @@ const MusicXML = (() => {
         last=patch;
       }
     }
+    lyrics.finish(p);
+    let lastPlayed=0;
+    for(const {t} of states){
+      for(const n of t.notes)lastPlayed=Math.max(lastPlayed,n.endTime);
+      for(const e of t.events)lastPlayed=Math.max(lastPlayed,e.beat);
+    }
+    if(writtenEnd>lastPlayed+eps)p.midiEnd=writtenEnd;
     const result=P.parse(p);
     if(chords.size){
       const list=[...chords].sort((a,b)=>a[0]-b[0]),marks=[];
@@ -815,6 +935,7 @@ const MusicXML = (() => {
     if(arts)marks+='<articulations>'+arts+'</articulations>';
     if(q.fermata&&!entry.to)marks+='<fermata/>';
     if(marks)xml+='<notations>'+marks+'</notations>';
+    if(n&&!entry.from&&ctx.lyrics?.has(n))xml+=ctx.lyrics.get(n).join('');
     return xml+'</note>';
   }
   function instrumentXml(inst,channel){
@@ -887,11 +1008,102 @@ const MusicXML = (() => {
     for(const [t,events] of out)if(events.some(reset))out.set(t,events.flatMap(e=>lifts.get(e)||e));
     return out;
   }
+  // Project lyric edits into MusicXML without altering FF 05 text, source
+  // ownership or timing. Unattached text uses a standard direction at its
+  // own offset, with a private ID prefix for lossless timestamp recovery.
+  function writeLyrics(project,selection){
+    const rows=project.meta?.filter(e=>e.type===5).sort(E.compare);
+    if(!rows?.length)return;
+    const lyrics=local?require('./lyrics'):MidiLyrics;
+    const heads=new Map(),marks=new Map(),sources=new Map(),anchors=new Map();
+    // MIDI lyric associations may name a source, port, channel prefix
+    // or a combination of them. Keep a global lyric available to any part.
+    const route=e=>[e.source,e.midiPort??(e.midiPrefix!=null?0:null),e.midiPrefix].join('|');
+    const tracks=selection.slice().sort((a,b)=>Number(E.kit(a))-Number(E.kit(b)));
+    const stamp=beat=>Math.round(beat*1e6);
+    const scope=(source,q)=>JSON.stringify([source,q?.staff||1,q?.voice||'1']);
+    const needed=new Set(),scoped=new Map();
+    for(const e of rows){
+      const id=route(e);
+      scoped.set(id,scoped.get(id)||!!e.xmlLyric?.voice);
+      needed.add(stamp(e.beat));
+      for(const span of e.xmlLyric?.extend||[])needed.add(stamp(e.beat+span));
+    }
+    const keep=(key,hit)=>{if(!anchors.has(key))anchors.set(key,hit);};
+    for(const t of tracks){
+      const routes=[];
+      for(const s of t.midiSource==null?[null]:[null,t.midiSource])
+        for(const p of [null,t.midiPort||0])for(const c of t.channel==null?[null]:[null,t.channel]){
+          const id=[s,p,c].join('|');
+          if(!scoped.has(id))continue;
+          if(!sources.has(id))sources.set(id,t);
+          routes.push(id);
+        }
+      if(!routes.length)continue;
+      for(const n of t.notes)if(!n.muted&&needed.has(stamp(n.startTime))){
+        const key=stamp(n.startTime)+'/',hit={t,n};
+        for(const id of routes){
+          keep(key+id,hit);
+          if(!scoped.get(id))continue;
+          const lane=key+scope(id,n.notation);
+          keep(lane,hit);keep(lane+'/'+n.midiNote,hit);
+        }
+      }
+    }
+    const text=s=>encode(s).replace(/\r/g,'&#13;');
+    let count=0,end=0;
+    const attach=(n,xml)=>{
+      if(!heads.has(n))heads.set(n,[]);
+      heads.get(n).push(xml);
+    };
+    for(const e of rows){
+      const source=route(e),home=sources.get(source),x=e.xmlLyric||{};
+      if(!home&&selection.length<project.tracks.length)continue;
+      const body=text(lyrics.decode(e));
+      if(!body)continue;
+      end=Math.max(end,e.beat);
+      const base=stamp(e.beat)+'/'+source;
+      const lane='/'+scope(source,x);
+      // A deleted vocal onset may coincide with another voice. Keep
+      // that syllable at its own timestamp instead of moving it between parts.
+      const hit=home&&x.voice?anchors.get(stamp(e.beat)+lane+'/'+x.pitch)||anchors.get(stamp(e.beat)+lane):anchors.get(base);
+      if(!hit){
+        const t=home||tracks[0];
+        if(!marks.has(t))marks.set(t,[]);
+        marks.get(t).push({beat:e.beat,body,id:++count,voice:x.voice,staff:x.staff});
+        continue;
+      }
+      const {t,n}=hit;
+      const number=x.number||String((heads.get(n)?.length||0)+1);
+      const prefix='<lyric number="'+encode(number)+'"'+(x.name?' name="'+encode(x.name)+'"':'')+'>';
+      let xml=prefix+(x.syllabic?'<syllabic>'+encode(x.syllabic)+'</syllabic>':'')+'<text>'+body+'</text>';
+      if(x.extend){
+        const points=[];
+        for(const span of x.extend){
+          const target=anchors.get(stamp(e.beat+span)+lane);
+          if(target?.t===t&&target.n!==n&&target.n!==points.at(-1))points.push(target.n);
+        }
+        xml+=points.length?'<extend type="start"/>':'<extend/>';
+        for(const point of points)attach(point,prefix+'<extend type="'+(point===points.at(-1)?'stop':'continue')+'"/></lyric>');
+      }
+      if(x.endLine)xml+='<end-line/>';
+      if(x.endParagraph)xml+='<end-paragraph/>';
+      attach(n,xml+'</lyric>');
+    }
+    return {heads,marks,end};
+  }
+  function lyricDirection(e,offset,multi){
+    return '<direction placement="below" id="keymidi-lyric-'+e.id+'"><direction-type><words>'+
+      e.body+'</words></direction-type>'+(offset?'<offset>'+offset+'</offset>':'')+
+      (e.voice?'<voice>'+encode(e.voice)+'</voice>':'')+(multi&&e.staff?'<staff>'+e.staff+'</staff>':'')+'</direction>';
+  }
   function write(project,selection=project.tracks){
     if(!selection.length)invalid();
     const clock=P.clock(project),events=scoreEvents(project,selection);
-    let end=0,total=0;
+    const lyrics=writeLyrics(project,selection);
+    let end=lyrics?.end||0,total=0;
     for(const t of selection){
+      if(t.midiEnd!=null)end=Math.max(end,t.midiEnd);
       for(const n of t.notes)if(!n.muted){end=Math.max(end,N.release(n));total++;}
       for(const e of events.get(t)){
         if(e.type==='program')end=Math.max(end,e.beat+1/480);
@@ -900,6 +1112,8 @@ const MusicXML = (() => {
     }
     end=Math.max(end,project.chords?.at(-1)?.end||0,project.midiEnd||0);
     const bars=N.bars(clock,0,end);
+    // Keep the actual ending, including partial EOT rests, on exchange.
+    if(end>bars.at(-1).start+eps&&end<bars.at(-1).end-eps)bars.at(-1).end=end;
     if(total>120000||bars.length*selection.length>160000)tooLarge();
     const source=project.ppq||480;
     // Reserve explicit melodic channels first. If more than 15 are
@@ -951,7 +1165,8 @@ const MusicXML = (() => {
       const list=[...instruments.values()];
       const low=!drums&&notes.some(n=>n.midiNote<12);
       if(low && notes.some(n=>n.midiNote>=120))fail('请将极高与极低音分轨','Split extreme pitches into separate tracks');
-      const ctx={tick,multi,drums,low,id:n=>{
+      const words=lyrics?.marks.get(t);
+      const ctx={tick,multi,drums,low,lyrics:lyrics?.heads,id:n=>{
         if(!n)return '';
         if(drums)return instrument(t.patch,n.midiNote).id;
         return (programs[E.upper(programs,n.startTime)-1]?.inst||list[0]).id;
@@ -994,6 +1209,7 @@ const MusicXML = (() => {
           const offset=tick(beat-start);
           xml+='<sound>'+instrumentXml(inst,channel)+(offset?'<offset>'+offset+'</offset>':'')+'</sound>';
         }
+        if(words)for(const e of changes(words,bar,bar===result.at(-1)))xml+=lyricDirection(e,tick(e.beat-start),multi);
         xml+=controlsXml(changes(mix,bar,bar===result.at(-1)),bar,ctx,lines,list,programs);
         for(const [i,line] of bar.lanes.entries()){
           if(i)xml+='<backup><duration>'+decimal(tick(bar.end)-tick(start))+'</duration></backup>';
@@ -1010,8 +1226,12 @@ const MusicXML = (() => {
       }
       parts.push('</part>');
     }
-    return header+'<score-partwise version="4.0"><work><work-title>'+encode(project.title)+'</work-title></work>\n'+
+    const xml=header+'<score-partwise version="4.0"><work><work-title>'+encode(project.title)+'</work-title></work>\n'+
       '<part-list>'+declarations.join('\n')+'</part-list>\n'+parts.join('\n')+'\n</score-partwise>';
+    // Byte limits apply to non-ASCII lyrics and part names as well. Leave
+    // enough space for the uncompressed MXL container on a later reopen.
+    if(xml.length>(limit-4096)/3&&new TextEncoder().encode(xml).length>limit-4096)tooLarge();
+    return xml;
   }
   return {read,write,open,archive,media};
 })();

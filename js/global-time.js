@@ -89,7 +89,13 @@ const GlobalTime=(()=>{
     p.tempos=time(p.tempos,['bpm','midiTempoTail','midiTempoTailAt']);
     p.meters=time(p.meters,['beatsPerMeasure','denominator','clickClocks','notated32','midiMeterTail','midiMeterTailAt']);
     const meta=p.meta||[],signature=meta.filter(m=>E.signature(m)).sort(E.compare);
-    const tags=meta.filter(m=>!E.signature(m));
+    const tags=meta.filter(m=>!E.signature(m)).map(m=>{
+      const spans=m.xmlLyric?.extend;
+      if(!spans?.length)return m;
+      const extend=spans.map(span=>m.beat+span).filter(b=>insert||!between(b,a,z))
+        .map(b=>move(b)-move(m.beat)).filter(span=>span>eps);
+      return {...m,xmlLyric:{...m.xmlLyric,extend}};
+    });
     // Sequence number and SMPTE origin must precede the first performance.
     const header=m=>m.beat===0 && [0,2,4,84].includes(m.type);
     const items=[...tags.filter(header),...shift(tags.filter(m=>!header(m)))];

@@ -337,7 +337,8 @@ const ScoreEditor=(()=>{
       '<div class="staffFormGrid">'+
       field(tr('范围','Scope'),'<select id="staffRange">'+option('all',tr('全部音轨','All tracks'))+option('visible',tr('可见音轨','Visible tracks'))+option('track',tr('当前音轨','Current track'))+'</select>')+
       field(tr('文件','File'),'<select id="staffFormat">'+option('musicxml','.musicxml')+option('mxl','.mxl · ZIP')+'</select>')+
-      '</div><small id="staffSummary"></small><p>'+tr('导出记谱与 MIDI 音色，不含音色采样、混音或静音音符。','Includes notation and MIDI programs. Excludes samples, mix settings and muted notes.')+'</p>',tr('导出','Export'));
+      '</div><small id="staffSummary"></small><p>'+tr('导出记谱与 MIDI 音色，不含音色采样、混音或静音音符。','Includes notation and MIDI programs. Excludes samples, mix settings and muted notes.')+'</p>'+
+      (s.p.meta?.some(e=>e.type===5)?'<p>'+tr('歌词按起音对齐。其余按原拍位写为谱面文字。','Lyrics attach to matching notes. Other lyrics appear as text at their original beats.')+'</p>':''),tr('导出','Export'));
     const selectedTracks=()=>control('Range').value==='track'?[t]:control('Range').value==='visible'?s.p.tracks.filter(x=>x.visible):s.p.tracks;
     function summary(){
       const list=selectedTracks();

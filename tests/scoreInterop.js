@@ -70,4 +70,37 @@ window.workflow=async report=>{
   const hint=MusicXML.read(xml.replace('direction="backward"','direction="backward" times="999"')).warnings[0];
   assert(I18n.lang==='en'?/repeat/i.test(hint):hint?.includes('反复'),'Localized fallback');
   report('Saved XML · independent DOM parser · reopened performance · localized fallback');
+
+  const words=note('D',2).replace('</note>',
+    '<lyric number="1" time-only="1"><text>A</text></lyric><lyric number="1" time-only="2"><text>C</text></lyric>'+
+    '<lyric number="2"><text>B</text></lyric></note>');
+  const input=xml.replace(note('D',2),words).replace('</part></score-partwise>',
+    '<measure number="4"><note><rest measure="yes"/><duration>6</duration></note></measure></part></score-partwise>');
+  await importFile(new File([input],'voice.musicxml'));await settle();
+  const lines=p=>MidiLyrics.get(p).map(e=>[Math.round(e.beat*6),MidiLyrics.decode(e)].join('/')).sort().join();
+  const initial=lines(s.p),edited='2/B,3/A<&,32/B,32/C';
+  assert(initial==='2/A,2/B,32/B,32/C'&&s.length===11,'Verses, pass numbers and final rest '+initial+' '+s.length);
+  s.seek(1/3);await settle();
+  assert($('lyricNow')?.textContent==='A / B','Multiple verses in the existing lyric strip');
+  $('lyricEdit').click();await settle();$('lyricList').querySelector('button').click();
+  assert($('lyricText').value==='A','First editable syllable');
+  $('lyricText').value='A<&';$('lyricBeat').value='0.5';$('lyricBeat').dispatchEvent(new Event('input',{bubbles:true}));
+  $('lyricSave').click();$('lyricDone').click();await settle();
+  assert(lines(s.p)===edited,'Edited syllable '+lines(s.p));
+  $('undo').click();await settle();assert(lines(s.p)===initial,'Undo lyric edit');
+  $('redo').click();await settle();assert(lines(s.p)===edited,'Redo lyric edit');
+  for(const format of ['0','1']){
+    const midi=await save(format);await settle();
+    const q=Midi.read(await midi.arrayBuffer(),midi.name).project;
+    assert(lines(q)===edited&&Project.events.compile(q).end===11,'SMF '+format+' timestamps and final rest '+lines(q));
+  }
+  const xmlFile=await save('musicxml');await settle();
+  const xmlDoc=new DOMParser().parseFromString(await xmlFile.text(),'application/xml');
+  assert(!xmlDoc.querySelector('parsererror')&&xmlDoc.querySelectorAll('lyric').length===3&&
+    xmlDoc.querySelector('direction[id^="keymidi-lyric-"] words')?.textContent==='A<&','Edited, escaped timed words');
+  await importFile(xmlFile);await settle();
+  assert(lines(s.p)===edited&&s.length===11,'Reopen edited lyrics and final rest');
+  const hintText=MusicXML.read(input.replace('<text>A</text>','<humming/>')).warnings[0];
+  assert(I18n.lang==='en'?/lyric/i.test(hintText):hintText?.includes('歌词'),'Localized lyric fallback');
+  report('Lyric strip · multiple verses · repeat passes · edit, undo and redo · FF 05 / XML timestamps · final rest');
 };
