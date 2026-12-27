@@ -490,5 +490,23 @@
       {"id":"after-youve-gone-return","title":"主题交还吉他","beat":336,"patch":"0:26","channel":1,"lane":"velocity"},
       {"id":"after-youve-gone-ending","title":"终止前的渐缓","beat":400,"patch":"0:11","channel":0,"lane":"tempo"}
     ]
+  },
+  {
+    "id": "xunyang",
+    "file": "xunyang.json",
+    "title": "浔阳琵琶 · 春江花月夜",
+    "credit": "李芳园编订 · 1895 年谱",
+    "style": "丝竹与弦乐 · 古谱新编",
+    "tags": "江山如画 春江花月夜 夕阳箫鼓 浔阳琵琶 潯陽琵琶 李芳园 琵琶 笛 箫 筝 丝竹 民乐 合奏 民族管弦乐 工尺谱 Moonlit River Spring River Flower Moon Night Xiao Dizi Chinese chamber ensemble Xunyang Pipa",
+    "accent": "#79c8b8",
+    "cue": 0,
+    "spots": [
+      {"id":"xunyang-petals","title":"花蕊散回风","beat":60,"patch":"0:15","channel":0,"lane":"velocity"},
+      {"id":"xunyang-sun","title":"临水斜阳","beat":188,"patch":"0:107","channel":2,"lane":"expression"},
+      {"id":"xunyang-gorge","title":"巫峡千寻","beat":348,"patch":"0:41","channel":6,"lane":"bend"},
+      {"id":"xunyang-xiao","title":"箫声红树里","beat":460,"patch":"0:75","channel":4,"lane":"bend"},
+      {"id":"xunyang-fisherman","title":"渔舟唱晚","beat":708,"patch":"0:73","channel":5,"lane":"velocity"},
+      {"id":"xunyang-home","title":"夕阳影里一归舟","beat":764,"patch":"0:15","channel":0,"lane":"tempo"}
+    ]
   }
 ]

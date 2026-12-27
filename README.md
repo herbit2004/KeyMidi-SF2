@@ -20,6 +20,7 @@
 
 首页和旧的 `?demo=library` 链接直接载入一首可编辑的随机乐曲，停在开头。手动点「曲库」可按曲名、乐器或风格搜索。在分轨缩略图上点选位置，按试听，或直接选一个段落。打开副本会定位到选中的段落，点「回到开头」可从头开始。曲目的 MIDI 可单独下载。选中具名段落后点「复制链接」，收件人打开时会同时定位音轨和控制曲线。未手动选择段落时，链接和「打开副本」都从曲首开始。网页刷新目录后就能识别[新发布的 JSON 或 MIDI](songs/README.md)，离线版带有构建时的曲库。
 
+- [浔阳琵琶 · 春江花月夜](https://herbit2004.github.io/KeyMidi-SF2/?demo=xunyang) · 9:31。李芳园 1895 年谱十段新编。可直接听[枫林箫声](https://herbit2004.github.io/KeyMidi-SF2/?demo=xunyang-xiao)和[归舟](https://herbit2004.github.io/KeyMidi-SF2/?demo=xunyang-home)。[古谱、段落和代奏说明](docs/xunyang.md)。
 - [鸳鸯茶 · Tea for Two](https://herbit2004.github.io/KeyMidi-SF2/?demo=tea-for-two) · 3:27。钢琴和原声贝斯。第二遍[贝斯接过主题](https://herbit2004.github.io/KeyMidi-SF2/?demo=tea-for-two-bass)，接着听两件乐器[轮流接句](https://herbit2004.github.io/KeyMidi-SF2/?demo=tea-for-two-trade)。
 - [我爱的人 · The Man I Love](https://herbit2004.github.io/KeyMidi-SF2/?demo=the-man-i-love) · 4:21。电钢琴负担低音，尼龙吉他唱出旋律。[小调中段](https://herbit2004.github.io/KeyMidi-SF2/?demo=the-man-i-love-bridge)后调换主奏。
 - [你走之后 · After You’ve Gone](https://herbit2004.github.io/KeyMidi-SF2/?demo=after-youve-gone) · 3:41。颤音琴、爵士吉他和原声贝斯。听[吉他双音](https://herbit2004.github.io/KeyMidi-SF2/?demo=after-youve-gone-sixths)、[贝斯独奏](https://herbit2004.github.io/KeyMidi-SF2/?demo=after-youve-gone-bass)和[颤音琴应答](https://herbit2004.github.io/KeyMidi-SF2/?demo=after-youve-gone-mallets)。

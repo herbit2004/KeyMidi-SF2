@@ -67,6 +67,10 @@
 - **Richard Strauss · Don Juan, Op. 20**　[1890 年 Jos. Aibl 总谱 R.2641](https://imslp.org/wiki/Don_Juan%2C_Op.20_%28Strauss%2C_Richard%29#IMSLP18774)。[开场和圆号两个选段](docs/don-juan.md)。
 - **Gustav Mahler · Symphony No. 8**　[1911 年 Universal Edition 总谱 U.E.2772 / 3000](https://imslp.org/wiki/Symphony_No.8_%28Mahler%2C_Gustav%29#IMSLP17066)。[第一部开篇与第二部结尾](docs/mahler.md)。
 
+## 浔阳琵琶 · 春江花月夜
+
+《江山如画》系列音乐会[节目表](https://tv.cctv.com/2022/10/03/VIDESb1bNiwRswx5vFEonfSq221003.shtml)用于选曲。谱源为李芳园编订《南北派十三套大曲琵琶新谱》卷下，光绪二十一年（1895）石印本，[浙江图书馆第二册影页 15–21](https://commons.wikimedia.org/wiki/File%3AZJLib-65e6fe79969db848e322aa0d-2_%E5%8D%97%E5%8C%97%E6%B4%BE%E5%8D%81%E4%B8%89%E5%A5%97%E5%A4%A7%E6%9B%B2%E7%90%B5%E7%90%B6%E6%96%B0%E8%AD%9C%E4%BA%8C%E5%8D%B7%E5%88%9D%E5%AD%B8%E5%85%A5%E9%96%80%E7%90%B5%E7%90%B6%E8%AD%9C%E4%B8%80%E5%8D%B7_%E7%AC%AC2%E5%86%8A.pdf)。采用公版古谱的主干旋律。节奏、取舍和合奏编排见[工程说明](docs/xunyang.md)。未使用电视演出音频或现代改编谱。
+
 ## 实现参考
 
 - [旧 KEYS-MIDI 项目](https://github.com/herbit2004/KEYS-MIDI/tree/52fbdb881eb20a3fc0fca92042761addb70bd43b) 只用于核对键位、交互和工程数据。新实现没有引用其站点资源或依赖旧目录。
