@@ -79,6 +79,49 @@ window.workflow=async report=>{
     $('undo').click();await frame();
     assert(s.p.tracks[0].clips[0].link===s.p.tracks[1].clips[1].link && s.p.tracks[0].clips[0].link,'撤销恢复关联');
     report('解除单份 · 移动仍关联 · 独立重复 · 裁剪及撤销恢复');
+
+    // An SMF control track may precede the source clip and share its
+    // channel. The user opens only the notes track, not the control row.
+    const q=Project.create();
+    q.tracks=[0,0,1,2].map((channel,i)=>Project.track('0:0',i,{channel}));
+    const [src,ctrl,dst,pad]=q.tracks;
+    src.clips=[{start:4,end:8,name:'Key'}];
+    src.notes=[{midiNote:60,startTime:4,endTime:8,velocity:91,release:44,onOrder:[4,5],offOrder:[8,8]}];
+    ctrl.events=[{type:'cc',beat:3.5,number:84,value:51},{type:'cc',beat:3.75,number:88,value:104},
+      {type:'poly',beat:5.5,number:60,value:63},{type:'cc',beat:8,number:88,value:31,midiOrder:[8,6]},
+      {type:'poly',beat:8,number:60,value:0}];
+    pad.notes=[{midiNote:45,startTime:15,endTime:16,velocity:70}];
+    loadProject(q);await settle();if(!Arrangement.visible())testView('clips');
+    await settle();$('fit').click();await frame();
+    tap(5,0);$('clipLink').click();await settle();
+    value('linkTrack',2);value('linkStart',12);value('linkCount',1);
+    assert(!$('linkApply').disabled,'不冲突的目的轨不可用');
+    $('linkApply').click();await settle();
+    assert(dst.notes.length===1&&dst.notes[0].startTime===12&&dst.clips[0].link===src.clips[0].link,'未建关联');
+    const verify=(project,from)=>{
+      const all=project.tracks.flatMap(t=>t.events);
+      const paired=[...KeyPressure.prefixes(project.tracks,project)].filter(([,b])=>b.n.midiNote===60);
+      assert(paired.length===6&&paired.filter(([e])=>e.number===84&&e.value===from).length===2,
+        '关联两份前缀应有 6 条，实际为 '+paired.length);
+      assert(all.filter(e=>e.type==='poly'&&e.number===60).length===4,'触后应有两次按压和两次归零');
+    };
+    verify(q,51);
+    $('fit').click();await frame();
+    canvas.dispatchEvent(new MouseEvent('dblclick',{...position(13,2),bubbles:true}));await settle();
+    assert(s.selected.has(dst.notes[0]),'副本选取');
+    $('editNotes').click();await frame();
+    $$('#menu button').find(b=>b.innerText.includes(I18n.lang==='en'?'Note properties':'音符属性')).click();
+    await settle();if($('kdExtra').inert)$('kdToggle').click();await settle();
+    const from=$('ask').elements.source;
+    assert(+from.value===51,'音符属性中的滑音起点缺失');
+    from.value=53;from.dispatchEvent(new Event('input',{bubbles:true}));$('ask').requestSubmit();await settle();
+    verify(q,53);
+    assert(ctrl.events.some(e=>e.number===84&&e.beat===3.5&&e.value===53),'修改副本移动了原件的外部控制');
+    const saved=Project.parse(JSON.parse(projectData(true)));
+    verify(saved,53);
+    for(const mode of [0,1])verify(Midi.read(Midi.write(saved,mode).buffer).project,53);
+    $('undo').click();await frame();verify(s.p,51);$('redo').click();await frame();verify(s.p,53);
+    report('跨文件轨的 CC84、CC88 和逐键触后 · 关联并修改副本 · 原控制轨位置 · 撤销、重做、JSON、MIDI 0 / 1');
   }finally{
     host.style.cssText=styles;
     if(dialog.open)dialog.close();
