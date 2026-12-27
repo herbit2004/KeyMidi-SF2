@@ -460,16 +460,29 @@ class Session {
     }
     t.events=structuredClone(((shared?lane?.sharedEvents:null)||lane?.events||t.events).filter(keep));
   }
+  // One audio block can deliver a pedal, a release and the next attack
+  // with the very same clock reading. Keep their arrival order per route,
+  // including the original floating-point position of the physical key-up.
+  // A lone event needs no stamp. Each route holds just its latest group.
+  recordEdge(t,beat,pass,entry,field){
+    if(!this.recordEdges)return;
+    const key=Project.events.channelKey(t),prev=this.recordEdges.get(key);
+    if(!prev || prev.beat!==beat || prev.pass!==pass){
+      this.recordEdges.set(key,{beat,pass,entry,field,count:1});
+      return;
+    }
+    if(prev.count===1)prev.entry[prev.field]=[beat,1];
+    entry[field]=[beat,++prev.count];
+  }
   writeEvent(t,e,at=this.recordBeat){
     if(!this.recording || this.counting)return;
     const closing=e.type==='cc' && [64,66,67].includes(e.number) && e.value<64;
     const beat=bound(at,this.beginBeat,this.endBeat-(this.capture&&!closing?1/480:0));
     const pass=this.passAt(this.recordTime);
-    const last=t.events.at(-1);
-    if(last && (!this.capture || this.capture.seen.get(last)===pass) && last.type===e.type && last.number===e.number && last.beat===beat && e.type!=='program'){
-      last.value=e.value;return;
-    }
+    // Repeated values can be distinct commands (Data Increment) or
+    // belong to different keys (High Resolution Velocity Prefix).
     const entry={...e,beat};
+    this.recordEdge(t,beat,pass,entry,'midiOrder');
     t.events.push(entry);RecordingData.add(this.capture,t,pass,entry,'events');
     this.length=Math.max(this.length,beat);
   }
@@ -630,6 +643,7 @@ class Session {
       k.pass=this.passAt(this.recordTime);
       const at=bound(RecordingData.position(this,start),this.beginBeat,this.endBeat-1/480);
       k.record={midiNote:pitch,startTime:at,endTime:at+1/480,velocity};
+      this.recordEdge(track,at,k.pass,k.record,'onOrder');
       track.visible=true;
       track.notes.push(k.record);RecordingData.add(this.capture,track,k.pass,k.record,'notes');
     }
@@ -692,6 +706,7 @@ class Session {
     if(k.record){
       this.extendTake(k);
       k.keyUp=Math.max(k.record.startTime+1/480,RecordingData.position(this,this.recordBeat));
+      this.recordEdge(k.track,k.keyUp,k.pass,k.record,'offOrder');
       if(velocity)k.record.release=velocity;
     }
     if(this.damped(k.track)||k.captured){
@@ -744,6 +759,7 @@ class Session {
     this.recordTools?.beforeStart();
     this.audio.start();
     this.recording=record;
+    this.recordEdges=record?new Map():null;
     this.running=true;
     if(record)this.selected.clear();
     this.replan(this.position,record?this.countIn:0);
@@ -911,6 +927,7 @@ class Session {
     if(record)this.allOff();
     this.position=reset?0:Math.min(this.beat,this.capture?.end??Infinity);
     this.running=this.recording=false;
+    this.recordEdges=null;
     clearInterval(this.timer);
     this.audio.silence(true);
     this.playing=[];this.queues=[];this.due=[];this.takes=[];this.reference?.stop();this.output?.stop();this.externalClock?.halt();

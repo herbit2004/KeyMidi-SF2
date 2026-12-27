@@ -683,6 +683,20 @@ const MPE=(()=>{
       const keep10=t.channel===9&&!t.mpe&&!t.fontId&&(t.midiGroup!=null||t.midiSource!=null);
       ordinary.push({id,kit:E.kit(t),keep10,t:{...strip,events:events.filter(e=>!E.nativeStep(e)).map(({midi2,...e})=>e).concat(mpe?[]:parameters(t,lanes.get(t).sharedEvents)).sort(E.compare),notes:t.notes.map(withoutPrecision)}});
     }
+    // One-shot controllers belong to the source member's own key, even
+    // when its new channel and its pedal-extended note length will differ.
+    const keys=typeof module!=='undefined'?require('./key-pressure'):KeyPressure;
+    const movePrefixes=[];
+    if(records.length&&p.tracks.some(t=>(voiceKeys.has(key(t))||managerOnly(t))&&t.events?.some(keys.prefix))){
+      const pairs=keys.prefixes(p.tracks,p),owners=new Map(records.map(r=>[r.n,r]));
+      for(const [e,pair] of pairs){
+        const r=owners.get(pair.n);
+        if(r)(r.prefixes??=[]).push({e,off:pair.off});
+      }
+      if(p.tracks.some(t=>(voiceKeys.has(key(t))||managerOnly(t))&&t.events?.some(e=>keys.prefix(e)&&!pairs.has(e))))
+        warnings.add(text('重新分配 MPE 时无法匹配到同刻按键或松键的 CC84、CC88 将略过。原消息保留在工程中。',
+          'MPE reassignment omits CC84 or CC88 without a matching key at the same time. The project retains the original messages.'));
+    }
     const ppq=p.ppq||480;
     const timecode=p.smf?.division&&(typeof module!=='undefined'?require('./smf-extra'):
       typeof SmfExtra!=='undefined'?SmfExtra:null);
@@ -761,7 +775,7 @@ const MPE=(()=>{
       if(records.some(r=>r.t.patch!==patch))warnings.add(text('此分区内有多种音色。部分 MPE 乐器只使用管理通道的音色。','Some MPE devices use the manager patch for the entire zone.'));
       if(records.some(r=>E.kit(r.t)))warnings.add(text('MPE 成员通道无法保证通用 MIDI 鼓组映射。','MPE members cannot guarantee General MIDI drum mapping.'));
     }
-    for(const {t,n,index} of records){
+    for(const {t,n,index,prefixes} of records){
       const ch=manager?15-index:index;
       if(!outputs.has(ch)){
         const out=Project.track(t.patch,tracks.length,{channel:ch,name:(t.name||'MPE')+' · '+(ch+1)});
@@ -814,10 +828,12 @@ const MPE=(()=>{
       const plain=withoutPrecision(n);
       delete plain.tail;if(!anchored)delete plain.onOrder;delete plain.offOrder;
       out.notes.push(plain);
+      if(prefixes)for(const item of prefixes)movePrefixes.push({...item,t:out,n:plain});
       emit('bend',0,end);emit('pressure',0,end);emit('cc',64,end,74);emit('cc',127,end,11);
       if(t.midiEnd)out.midiEnd=Math.max(out.midiEnd||0,t.midiEnd);
     }
     for(const t of outputs.values())t.events.sort(E.compare);
+    if(movePrefixes.length)keys.place({tracks,ppq},movePrefixes,true);
     tracks.push(...ordinary.map(r=>r.t));
     const {midi2,...plain}=p;
     if(plain.smf?.orphanOffs?.length){

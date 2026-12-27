@@ -17,6 +17,7 @@ const Edits = (()=>{
     const copies=new Set();
     for(const n of s.selected){
       const k=X.cloneNote(n);
+      s.pressureState?.clones?.set(n,k);
       Project.events.shiftNote(k,n,delta,s.p);
       s.owners.get(n).notes.push(k);copies.add(k);
     }

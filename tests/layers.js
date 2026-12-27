@@ -44,7 +44,11 @@ window.workflow=async report=>{
   s.stop();await frame();assert(!s.live.size && !s.layerKeys.size,'叠奏松键');
   const raw=JSON.parse(projectData(true));
   loadProject(Project.parse(raw));await frame();
-  assert(s.p.tracks.every(t=>t.notes.length===1 && t.notes[0].tail>0),'分轨录音与回读');
+  for(const t of s.p.tracks){
+    const [n]=t.notes,[down,up]=t.events.filter(e=>e.number===64);
+    assert(t.notes.length===1 && n.tail>0 && n.endTime===up.beat &&
+      Project.events.keyUp(n,s.p)>=down.beat,'分轨录音与回读 '+JSON.stringify([t.notes,down,up]));
+  }
   s.start();await wait(85);assert(s.playing.length===2,'回放不重复分配');s.stop();
   $('mix').click();await Motion.settled();$('mixLayers').click();$('stackAll').click();
   $('layerMin').value=95;$('layerMin').dispatchEvent(new Event('change'));$('layerApply').click();await frame();

@@ -74,7 +74,7 @@ class MidiPort {
         if(lane)for(const m of events)if(m.note)m.until=lane.soundingEnd(m.note);
         // A native MIDI 2.0 CC96/97 has no safe equivalent on a MIDI
         // 1.0 device. Never turn it into an unintended parameter step.
-        return events.filter(m=>!Project.events.nativeStep(m.event)&&!session.practice?.skip(m.note||m.off));
+        return events.filter(m=>!Project.events.nativeStep(m.event)&&!session.practice?.skip(m.note||m.off||m.forKey));
       });
       this.messages.sort((a,b)=>a.beat-b.beat||a.order-b.order);
     }catch(err){
@@ -91,12 +91,14 @@ class MidiPort {
       if(!chasing.has(ch))chasing.set(ch,Project.events.state(true));
       const st=chasing.get(ch);
       if(m.note){
-        if((m.until??m.note.endTime)>begin)notes.set(m.note,{d,ch,patch:patch(st)});
+        if((m.until??m.note.endTime)>begin)notes.set(m.note,{d,ch,patch:patch(st),velocity:st.cc[88]});
+        if(st.cc[84]!=null)delete st.cc[84];if(st.cc[88]!=null)delete st.cc[88];
         continue;
       }
       if(m.off){
         const n=notes.get(m.off);
-        if(n)n.off=d;
+        if(n){n.off=d;n.release=st.cc[88];}
+        if(st.cc[88]!=null)delete st.cc[88];
         continue;
       }
       const ev=Project.events.fromBytes(...d);
@@ -113,7 +115,7 @@ class MidiPort {
     for(const [ch,st] of chasing){
       if(st.program!=null)this.initial.push(...Midi.preset(st.bank+':'+st.program,ch,true));
       for(const [num,val] of Object.entries(st.cc)){
-        if(val!=null && ![6,38,66,96,97,98,99,100,101].includes(+num))this.initial.push([176|ch,+num,val]);
+        if(val!=null && ![6,38,66,84,88,96,97,98,99,100,101].includes(+num))this.initial.push([176|ch,+num,val]);
       }
       for(const [num,val] of Project.events.resumeParameters(st,{absoluteOnly:true}))this.initial.push([176|ch,num,val]);
       this.initial.push(Project.events.bytes({type:'bend',value:st.bend},ch),[208|ch,st.pressure]);
@@ -128,14 +130,22 @@ class MidiPort {
       };
       for(const captured of [true,false]){
         for(const n of notes.values())if(n.ch===ch && !!n.captured===captured){
-          select(n.patch);this.initial.push(n.d);
+          select(n.patch);
+          if(n.velocity!=null)this.initial.push([176|ch,88,n.velocity]);
+          this.initial.push(n.d);
         }
         if(captured && st.cc[66]!=null)this.initial.push([176|ch,66,st.cc[66]]);
-        for(const n of notes.values())if(n.ch===ch && !!n.captured===captured && n.off)this.initial.push(n.off);
+        for(const n of notes.values())if(n.ch===ch && !!n.captured===captured && n.off){
+          if(n.release!=null)this.initial.push([176|ch,88,n.release]);
+          this.initial.push(n.off);
+        }
       }
       select(patch(st));
       // A bank select queued for a future PC must survive the chase.
       if(switched)for(const num of [0,32])if(st.cc[num]!=null)this.initial.push([176|ch,num,st.cc[num]]);
+      // Only an unconsumed prefix can belong to a future note. Restore
+      // it after any held notes, never on an unrelated resumed key.
+      for(const num of [84,88])if(st.cc[num]!=null)this.initial.push([176|ch,num,st.cc[num]]);
     }
     this.index=i;this.cut=false;
   }

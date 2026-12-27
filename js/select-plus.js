@@ -6,6 +6,7 @@
 const SelectPlus=(()=>{
   const P=typeof module!=='undefined'?require('./project'):Project;
   const up=P.events.keyUp,eps=1e-8;
+  const keys=typeof module!=='undefined'?require('./key-pressure'):KeyPressure;
   const drums=t=>P.events.rhythm(t);
   const isOn=n=>n.velocity>0&&!n.muted;
   const dur=n=>up(n)-n.startTime;
@@ -151,7 +152,7 @@ const SelectPlus=(()=>{
   function plan(ctx,rows,o={}){
     const {p,ppq}=ctx;
     const kind=o.kind||'select',targets=new Map(),edits=[];
-    let limited=0,changed=0;
+    let limited=0,changed=0,pairs;
     if(kind==='move'&&!p.tracks[o.track])throw Error('track');
     for(const {n:original,t:source,index} of rows){
       let t=source,n=original;
@@ -171,7 +172,9 @@ const SelectPlus=(()=>{
           // double CC streams on the original MIDI channel or clone takes.
           const events=p.tracks.filter(track=>track===source||source.channel!=null&&track.channel===source.channel)
             .flatMap(track=>track.events).sort(P.events.compare);
-          clone.events=JSON.parse(JSON.stringify(events));
+          // One-shot prefixes are copied with selected keys at commit.
+          if(events.some(keys.prefix))pairs??=keys.prefixes(p.tracks,p);
+          clone.events=JSON.parse(JSON.stringify(pairs?events.filter(e=>!pairs.has(e)):events));
           targets.set(source,clone);
         }
         t=targets.get(source);
@@ -209,6 +212,7 @@ const SelectPlus=(()=>{
     for(const {source,t,n,original} of edits){
       if(session.owners.get(original)!==source)return false;
       selected.add(n);
+      if(kind==='copy')session.pressureState?.clones?.set(original,n);
       if(!t.visible)reveal=true;
       if(kind!=='copy'&&(source!==t||n!==original)){
         replace.set(original,source===t?n:null);

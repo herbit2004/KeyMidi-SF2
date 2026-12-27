@@ -111,6 +111,7 @@ const Midi = (() => {
     }
     const E=Project.events,opening=new Map(),initialized=new Set();
     const controls=sharedEvents(tracks,source),pedals=new Map(),modes=E.modeIndex();
+    let pairs;
     for(const t of tracks){
       const ch=assignments.get(t);
       if(!opening.has(ch))opening.set(ch,{imported:true});
@@ -118,6 +119,7 @@ const Midi = (() => {
       start.imported&&=t.midiSource!=null && t.channel!=null;
       for(const e of controls.get(t)){
         modes.add(ch,e);
+        if(!pairs&&pressure.prefix(e))pairs=pressure.prefixes(source,project);
         if(e.type==='program' && (!start.pc || E.compare(e,start.pc)<0))start.pc=e;
         if(e.type==='cc' && (e.number===64 || e.number===66) && e.value>=64)
           pedals.set(e.beat,(pedals.get(e.beat)||0)|(1<<ch));
@@ -151,7 +153,12 @@ const Midi = (() => {
           for(const data of preset(initial,ch))push(0,0,data);
       }
       initialized.add(ch);
-      for(const e of controls.get(t))push(e.beat,rank(e.midiOrder,e.beat,2),E.bytes(e,ch),{event:e});
+      for(const e of controls.get(t)){
+        const pair=pairs?.get(e);
+        if(pair&&(!controls.has(pair.t)||pair.n.muted||pair.n.velocity<=0||
+          pair.off&&modes.covers(ch,pair.n,e.beat)))continue;
+        push(e.beat,rank(e.midiOrder,e.beat,2),E.bytes(e,ch),pair&&!file?{event:e,forKey:pair.n}:{event:e});
+      }
       for(const n of t.notes){
         if(n.muted || n.velocity<=0)continue;
         const key=n.midiNote,release=E.keyUp(n,project);
@@ -359,6 +366,10 @@ const Midi = (() => {
     const keep=audible?selected.filter(included):selected;
     if(audible&&selected.length&&!keep.length)throw Error('没有可导出的音符或事件');
     const controls=sharedEvents(keep,selected),parameters=sharedEvents(keep,selected,'umpControls');
+    if(keep.length!==p.tracks.length&&p.tracks.some(t=>t.events?.some(pressure.prefix))){
+      const pairs=pressure.prefixes(p.tracks,p);
+      for(const [t,events] of controls)controls.set(t,events.filter(e=>!pairs.has(e)||controls.has(pairs.get(e).t)));
+    }
     const tracks=keep.map(t=>({...t,events:controls.get(t).slice(),
       ...(parameters.get(t).length?{umpControls:parameters.get(t).slice()}:{})}));
     // A muted manager can still own the expression heard by a solo member.
@@ -704,7 +715,7 @@ const Midi = (() => {
     const managers=new Map(),members=[0,0];
     for(let i=0,j=0;i<raw.length;i=j){
       let on=0,off=0,damper=0,sostenuto=0,marked=0;
-      let seen=0,shared=0,controls=0;
+      let seen=0,shared=0,controls=0,prefixes=0;
       let lower=members[0],upper=members[1],setup=false;
       while(j<raw.length && raw[j].tick===raw[i].tick){
         const {tr,status,a,b,packet}=raw[j++],type=status>>4,ch=status&15,bit=1<<ch;
@@ -730,6 +741,9 @@ const Midi = (() => {
           // A control or program following Note On must not be hoisted.
           marked|=on&bit;
           if(type===11){
+            // A one-shot prefix must remain on the correct side of a
+            // Note Off, including a same-tick reattack.
+            if(a===84||a===88)prefixes|=bit;
             // RPN 6 makes controls on a different channel order-sensitive
             // too. Mark only actual manager/member ties on this file port.
             if((ch===0||ch===15)&&[6,98,99,100,101,121].includes(a)){
@@ -751,6 +765,7 @@ const Midi = (() => {
       // before the other pedal lifts, even with no note at that tick.
       // A later row move must not put Program Change before Bank Select.
       marked|=(shared&controls)|(off&damper)|((on|off|damper)&sostenuto);
+      marked|=prefixes;
       if((controls&1)&&(seen&lower))marked|=1|(seen&lower);
       if((controls&0x8000)&&(seen&upper))marked|=0x8000|(seen&upper);
       if(setup&&(seen&0x8001)===0x8001)marked|=0x8001;

@@ -6,6 +6,7 @@ const MidiRegion=(()=>{
   const local=typeof module!=='undefined',P=local?require('./project'):Project,E=P.events;
   const M=local?require('./midi'):Midi,X=local?require('./expression'):MPE;
   const links=local?require('./clip-links'):ClipLinks;
+  const keys=local?require('./key-pressure'):KeyPressure;
   const extra=local?require('./smf-extra'):SmfExtra;
   const eps=1e-8,limit=1e7;
   const copy=obj=>typeof structuredClone==='function'?structuredClone(obj):JSON.parse(JSON.stringify(obj));
@@ -52,7 +53,10 @@ const MidiRegion=(()=>{
       const group=buckets.get(channel(t));
       if(!group)continue;
       group.source.push(t);
-      for(const e of t.events)group.events.push(e);
+      for(const e of t.events){
+        group.events.push(e);
+        if(keys.prefix(e))group.hasPrefix=true;
+      }
       for(const e of t.umpControls||[])group.parameters.push(e);
     }
     for(const g of buckets.values()){
@@ -70,6 +74,7 @@ const MidiRegion=(()=>{
           g.parameters=master.flatMap(t=>t.umpControls||[]).concat(g.parameters);
         }
       }
+      if(g.hasPrefix)g.pairs=keys.prefixes(g.source,p);
       g.events.sort(E.compare);
       g.parameters.sort(E.compare);
     }
@@ -210,7 +215,7 @@ const MidiRegion=(()=>{
   // NRPN can share data-entry bytes but have independent selected parameters.
   function chase(events,start,base,carry=[],previousEnd=Infinity){
     const state=E.state(true),opaque=new Map(),unresolved=new Set(),first=[];
-    const set=new Set([6,38,96,97,98,99,100,101]);
+    const set=new Set([6,38,84,88,96,97,98,99,100,101]);
     const changed=new Set();
     let pedal=null,sequence=0,reset;
     for(const e of events){
@@ -283,7 +288,9 @@ const MidiRegion=(()=>{
       (E.keyUp(n)>pedal.beat||E.keyUp(n)===pedal.beat&&
         (E.orderAt(n.offOrder,pedal.beat)||Infinity)>=E.orderAt(pedal.midiOrder,pedal.beat));
     function attack(a){
-      preset(patch(a.onset,a.t));a.out.onOrder=[0,++sequence];
+      preset(patch(a.onset,a.t));
+      if(a.velocity!=null)cc(88,a.velocity);
+      a.out.onOrder=[0,++sequence];
     }
     carry.sort((a,b)=>a.n.startTime-b.n.startTime||a.n.midiNote-b.n.midiNote);
     for(const a of carry)if(captured(a))attack(a);
@@ -298,6 +305,7 @@ const MidiRegion=(()=>{
   function sliceChannel(q,g,targets,start,end,origin,notes,ppq,previousEnd){
     const gate=end-start,offset=start-origin,body=[],carry=[],boundary=[];
     const curve=g.curve??=E.lane(g.playback||g.events);
+    const included=g.pairs?.size?new Set():null;
     const endPoint=beat=>beat-origin;
     let owns=false;
     for(const t of g.parts){
@@ -320,10 +328,19 @@ const MidiRegion=(()=>{
         if(release===up)stamp(out,'offOrder',up,endPoint(up));else delete out.offOrder;
         if(first===start&&n.startTime<start)carry.push({n,out,t,onset:curve.at(n.startTime,n.onOrder)});
         else if(first===start)boundary.push(out);
-        target.notes.push(out);owns=true;
+        target.notes.push(out);owns=true;included?.add(n);
       }
     }
-    for(const e of g.events)if(e.beat>=start&&e.beat<end)body.push(eventAt(e,e.beat-start));
+    if(carry.length&&included){
+      const held=new Map(carry.map(a=>[a.n,a]));
+      for(const [e,{n,off}] of g.pairs)if(e.number===88&&!off&&held.has(n))held.get(n).velocity=e.value;
+    }
+    for(const e of g.events){
+      const pair=g.pairs?.get(e);
+      if(pair&&!included.has(pair.n))continue;
+      // The half-open range still carries an included key's Note Off.
+      if(e.beat>=start&&(e.beat<end||e.beat===end&&pair?.off))body.push(eventAt(e,e.beat-start));
+    }
     const parameters=g.parameters.filter(e=>e.beat>=start&&e.beat<end).map(e=>eventAt(e,e.beat-start));
     if(!owns&&!body.length&&!parameters.length&&!g.hasMembers)return;
     const target=targets.get(g.parts[0]);
@@ -404,7 +421,8 @@ const MidiRegion=(()=>{
       const params=missing&&g.parameters.length?M.projectControls(g.source,g.parts,'umpControls'):null;
       const controls=missing?M.projectControls(g.source,g.parts):null;
       for(const t of g.parts){
-        const events=controls?.get(t)||t.events;
+        let events=controls?.get(t)||t.events;
+        if(g.pairs?.size)events=events.filter(e=>!g.pairs.has(e)||chosen.has(g.pairs.get(e).t));
         targets.get(t).events=preview?events:copy(events);
         const parameters=params?.get(t)||t.umpControls;
         if(parameters?.length)targets.get(t).umpControls=preview?parameters:copy(parameters);

@@ -163,3 +163,59 @@ test('Clock receive follows only the selected port, changes real transport speed
     s.stop();clock.configure();close(s.clock.tempo(0).bpm,90);
   }finally{s.stop();}
 });
+
+const wire=require('./smf-wire.cjs').scan;
+const reopen=p=>Project.parse(JSON.parse(Project.json(p)));
+function orderedCapture(at,up,first,cc=64){
+  const {s,ctx,p,t}=rig();
+  ctx.currentTime=.12266666666666666;
+  s.start(true);
+  try{
+    s.noteOn('a',58,102);
+    ctx.currentTime=at;
+    const hold=on=>cc===64?s.sustain('kbd',on):s.control(t,pedal(0,on?127:0,cc));
+    if(first)hold(true);
+    s.noteOff('a',41);
+    if(!first)hold(true);
+    ctx.currentTime=up;
+    hold(false);
+  }finally{s.stop();}
+  return p;
+}
+for(const cc of [64,66])for(const first of [true,false])test('Recorded CC'+cc+(first?' before':' after')+' key-up · equal audio times survive project reload and SMF 0/1',()=>{
+  // Real Web Audio clock samples from a two-layer pass. The first release
+  // falls one ULP above 128/480. The second is off-grid with a long tail.
+  for(const [at,up] of [[.256,.35733333333333334],[.276423,3.1203041]]){
+    const p=orderedCapture(at,up,first,cc),q=reopen(p);
+    const down=p.tracks[0].events[0].beat,release=p.tracks[0].events[1].beat;
+    for(const doc of [p,q,reopen(q)]){
+      const n=doc.tracks[0].notes[0];
+      assert.equal(Project.events.keyUp(n,doc),down);
+      assert.equal(n.endTime,first?release:down);
+      assert.equal(n.release,41);
+    }
+    for(const format of [0,1]){
+      const data=global.Midi.write(q,format);
+      const tied=wire(data).filter(e=>e.status<240&&e.tick===Math.round(down*q.ppq));
+      assert.deepEqual(tied.map(e=>e.status>>4),first?[11,8]:[8,11]);
+      const probed=global.Midi.read(data.buffer,'loopback').project.tracks.find(x=>x.notes.length);
+      assert.equal(!!probed.notes[0].tail,first);
+    }
+  }
+});
+test('Capture preserves same-block control changes around two attacks and repeated RPN increments',()=>{
+  const {s,t,ctx,p}=rig();
+  const cc=(number,value)=>s.control(t,{type:'cc',number,value});
+  s.start(true);
+  try{
+    ctx.currentTime=.25;
+    cc(101,0);cc(100,0);cc(96,0);cc(96,0);
+    cc(88,32);s.noteOn('a',61,81);cc(88,94);s.noteOn('b',66,104);
+    ctx.currentTime=.5;s.noteOff('a',24);s.noteOff('b',39);
+  }finally{s.stop();}
+  for(const format of [0,1]){
+    const data=global.Midi.write(reopen(p),format);
+    assert.deepEqual(wire(data).filter(e=>e.status<240&&e.tick===240).map(e=>[e.status>>4,...e.data]),
+      [[11,101,0],[11,100,0],[11,96,0],[11,96,0],[11,88,32],[9,61,81],[11,88,94],[9,66,104]]);
+  }
+});
