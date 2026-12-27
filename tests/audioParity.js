@@ -23,10 +23,7 @@ window.workflow=async report=>{
   // Use native Web Audio rendering for both sides. A deterministic clock
   // drives the real Session scheduler through successive 110 ms windows.
   // No microphone, hardware MIDI or real-time capture is involved.
-  async function compare(label,p,expected,tail=.2){
-    const original=new Session(audio,()=>{},e=>{throw Error(e);},p);
-    const plan=Bounce.plan(original,{fx:false,normalize:false,rate:44100,tail});
-    const {buffer:ref,silent}=await Bounce.render(plan,plan.jobs[0],()=>{});
+  function schedule(p,plan,beat=0,dryTap=false){
     const native=new OfflineAudioContext(2,plan.frames,plan.rate);
     let time=0;
     const clock=new Proxy(native,{get(target,k){
@@ -40,13 +37,25 @@ window.workflow=async report=>{
     engine.effects=false;engine.fx={...plan.bus,echo:0,room:0};
     engine.font=plan.font;engine.builtin=plan.builtin;engine.banks=plan.banks;
     engine.start();
+    if(dryTap){
+      engine.output.disconnect();
+      engine.master.connect(native.destination);
+    }
     const live=new Session(engine,()=>{},e=>{throw Error(e);},p);
-    live.running=true;live.seek(0);
-    const layers=[...engine.voices];
+    live.running=true;live.seek(beat);
+    return {layers:[...engine.voices],render(){
+      for(let i=1;i*.02<plan.seconds;i++){time=i*.02;live.schedule();}
+      return native.startRendering();
+    }};
+  }
+  async function compare(label,p,expected,tail=.2){
+    const original=new Session(audio,()=>{},e=>{throw Error(e);},p);
+    const plan=Bounce.plan(original,{fx:false,normalize:false,rate:44100,tail});
+    const {buffer:ref,silent}=await Bounce.render(plan,plan.jobs[0],()=>{});
+    const {layers,render}=schedule(p,plan);
     assert(layers.length===expected,label+' scheduled '+layers.length);
     if(expected===160)assert(layers.filter(v=>v.at===0).every(v=>v.until>=.038-1e-7),'early steal');
-    for(let i=1;i*.02<plan.seconds;i++){time=i*.02;live.schedule();}
-    const out=await native.startRendering();
+    const out=await render();
     assert(!silent&&out.length===ref.length,label+' frames');
     let peak=0,err=0;
     for(let i=0;i<2;i++){
@@ -150,6 +159,62 @@ window.workflow=async report=>{
     const a=balance(frozen,.53,.56),b=balance(moving,.53,.56);
     report('R/L at 48.87 s · frozen '+a.toFixed(2)+' → moving '+b.toFixed(2)+' dB');
     assert(a>6&&Math.abs(b)<1.5,'Unexpected stereo field after CC10');
+  }
+  // A one-shot has a physical end before its MIDI note-off. A fresh seek
+  // fades in, so compare the presence of PCM, not identical phases.
+  {
+    const peak=(buffer,start,end)=>{
+      let p=0;
+      for(let i=0;i<2;i++){
+        const x=buffer.getChannelData(i);
+        for(let j=Math.floor(start*buffer.sampleRate);j<end*buffer.sampleRate;j++)p=Math.max(p,Math.abs(x[j]));
+      }
+      return p;
+    };
+    // Skip the 4 ms entry fade. A new context has a cold compressor,
+    // while the running mix already has a gain history. Compare the
+    // same 10 ms at its input without adding latency to the player.
+    const rms=(buffer,start)=>{
+      const a=Math.round((start+.005)*buffer.sampleRate),n=Math.round(.01*buffer.sampleRate);
+      let sum=0;
+      for(let ch=0;ch<2;ch++){
+        const x=buffer.getChannelData(ch);
+        for(let i=a;i<a+n;i++)sum+=x[i]*x[i];
+      }
+      return Math.sqrt(sum/(2*n));
+    };
+    for(const up of [true,false]){
+      const score=Project.create(),t=score.tracks[0];score.bpm=120;
+      t.patch='0:124';t.channel=0;t.notes=[note(60,0,3)];
+      t.events=up?[cc(.3,101,0),cc(.3,100,2),cc(.3,6,76)]:
+        [bend(0,-8192),...E.rangeEvents(.3,12)];
+      const data=Midi.write(score,1),p=Midi.read(data.buffer).project;
+      const original=new Session(audio,()=>{},e=>{throw Error(e);},p);
+      const plan=Bounce.plan(original,{fx:false,normalize:false,rate:44100,tail:.2});
+      const {buffer:ref}=await Bounce.render(plan,plan.jobs[0],()=>{});
+      const beat=up?1/3:.75,time=beat*.5;
+      const live=schedule(p,plan,beat),out=await live.render();
+      const heard=peak(out,0,.04),before=peak(ref,time,time+.04);
+      assert(peak(ref,0,.12)>1e-3,'Missing reference onset');
+      if(up){
+        assert(heard>1e-3&&before>1e-3&&live.layers.length===1,'Lost the last part of the sample');
+        const a=rms(await schedule(p,plan,0,true).render(),time);
+        const b=rms(await schedule(p,plan,beat,true).render(),0);
+        const db=20*Math.log10(b/a);
+        assert(a>1e-3&&Math.abs(db)<1,'One-shot level '+a+' → '+b);
+        report('One-shot · RPN 2 ↑ · 5–15 ms RMS before compression · '+a.toFixed(5)+' → '+b.toFixed(5)+' · '+db.toFixed(3)+' dB');
+      }else{
+        assert(heard<1e-7&&before<1e-5&&!live.layers.length,'Restarted a spent sample');
+        report('One-shot · RPN 0 ↓ · seek '+heard.toFixed(5)+' · reference '+before.toFixed(5));
+      }
+    }
+    const p=Project.create();
+    p.tracks=[Project.track('128:16',0,{channel:9,notes:[note(29,0,1)]})];
+    const plan=Bounce.plan(new Session(audio,()=>{},e=>{throw Error(e);},p),
+      {fx:false,normalize:false,rate:44100,tail:.2});
+    const held=await schedule(p,plan,.2).render(),spent=await schedule(p,plan,.26).render();
+    assert(peak(held,0,.04)>1e-4&&peak(spent,0,.04)<1e-7,'Pitch envelope lost its sample end');
+    report('Pitch envelope · at 100 ms '+peak(held,0,.04).toFixed(5)+' · at 130 ms silent');
   }
   for(const fmt of [0,1]){
     const bytes=Midi.write(make(),fmt),p=Midi.read(bytes.buffer).project;

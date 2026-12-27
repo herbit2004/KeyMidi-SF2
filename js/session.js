@@ -893,7 +893,7 @@ class Session {
     const release=lane.release(end,limit,seconds,stream,n.midiNote);
     if(release)env.release=release;
   }
-  trigger(n,t,base,now,resume=false){
+  trigger(n,t,base,now,resume=false,budget){
     if(n.velocity<=0 || n.muted || this.practice?.skip(n))return;
     const at=Math.max(now,this.anchorTime,base+this.map.seconds(Math.max(this.beginBeat,n.startTime)));
     const part=this.keyParts?.get(n),first=part?.first||part;
@@ -926,7 +926,12 @@ class Session {
     // Ordinary scheduling jitter must never cut off an instrument's attack.
     const elapsed=resume?Math.max(0,at-base-this.map.seconds(n.startTime)):0;
     const duration=first?.last?base+this.map.seconds(audioEnd)-at:until-at;
-    this.audio.play(t,n.midiNote,n.velocity,at,duration,true,regions,expression,program,elapsed);
+    // The sampler consults prior events lazily, only when a one-shot
+    // needs a sample position. A slide has its own integrated trajectory.
+    const history=elapsed>0 && lane?.events && expression && !expression.fixedRate &&
+      !expression.slides && !n.expression && !n.midi2 && !t.mpe &&
+      {lane,n,from,seconds:this.map.seconds,budget};
+    this.audio.play(t,n.midiNote,n.velocity,at,duration,true,regions,expression,program,elapsed,history);
     if(first?.last)(this.soundingKeys??=new Set()).add(first);
     this.playing.push(display);
   }
@@ -967,6 +972,7 @@ class Session {
         }
       }
     }
+    let budget;
     for(;;){
       const base=this.origin+this.iteration*this.cycleSeconds;
       const limit=Math.min(this.endBeat,this.map.beat(horizon-base));
@@ -992,7 +998,10 @@ class Session {
       }
       if(this.due.length){
         this.due.sort((a,b)=>a.n.startTime-b.n.startTime);
-        for(const {n,t,resume} of this.due)this.trigger(n,t,base,now,resume);
+        for(const {n,t,resume} of this.due){
+          if(resume)budget??={left:2048};
+          this.trigger(n,t,base,now,resume,budget);
+        }
         this.due.length=0;
       }
       if(!this.cycling || base+this.map.seconds(this.endBeat)>=horizon)break;

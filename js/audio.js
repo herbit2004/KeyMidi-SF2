@@ -4,16 +4,27 @@ const bound = (v, min, max) => Math.min(max,Math.max(min,v));
 const seconds = tc => tc <= -32768 ? 0 : 2 ** (bound(tc,-12000,8000)/1200);
 const releaseLength=(track,r)=>bound(track.tone?.release?track.tone.release/1000:seconds(r.release),.018,12);
 
+// A one-shot may finish well before key-up. Account for its own pitch
+// envelope on a seek using the same four stages as the detune automation.
+function modulationTimes(shape,k,origin){
+  const t0=origin+seconds(shape.modDelay),t1=t0+seconds(shape.modAttack);
+  const t2=t1+seconds(shape.modHold+shape.modKeyHold*(60-k));
+  const t3=t2+seconds(shape.modDecay+shape.modKeyDecay*(60-k))*(1-shape.modSustain);
+  return {t0,t1,t2,t3};
+}
+function pitchDuration(r,key,elapsed){
+  const {t0,t1,t2,t3}=modulationTimes(r,key,0);
+  return keySlide([{a:t0,b:t1,initial:0,target:r.modPitch},
+    {a:t2,b:t3,initial:r.modPitch,target:r.modPitch*r.modSustain}]).distance(0,elapsed);
+}
+
 // Web Audio detune is in cents. This keeps modulation on the audio clock,
 // including when the UI thread is busy or a note is released mid-attack.
 function modulation(ctx,src,filter,region,key,at,canTremolo=false,elapsed=0,linked) {
   const r=region,p=linked?.r||r,envelopes=[],oscillators=[];
   function envelope(param,amount,shape,k) {
     if(!amount || !param)return;
-    const t0=at-elapsed+seconds(shape.modDelay);
-    const t1=t0+seconds(shape.modAttack);
-    const t2=t1+seconds(shape.modHold+shape.modKeyHold*(60-k));
-    const t3=t2+seconds(shape.modDecay+shape.modKeyDecay*(60-k))*(1-shape.modSustain);
+    const {t0,t1,t2,t3}=modulationTimes(shape,k,at-elapsed);
     const stage=t=>t<t0?0:t<t1?(t-t0)/(t1-t0):t<=t2?1:
       t<t3?1-(1-shape.modSustain)*(t-t2)/(t3-t2):shape.modSustain;
     if(elapsed)param.setValueAtTime(amount*stage(at),at);
@@ -72,10 +83,62 @@ function modulation(ctx,src,filter,region,key,at,canTremolo=false,elapsed=0,link
   };
 }
 
-function tunedRate(rate,m,state=SFMod.neutral){
+function tuningRatio(m,state=SFMod.neutral){
   const cents=m[51]*100+m[52]+m[59]+(state.coarse||0)*100+(state.fine||0)+(state.zoneCents||0)+(state.noteCents||0);
-  return bound(rate*2**(cents/1200),.001,512);
+  return 2**(cents/1200);
 }
+function tunedRate(rate,m,state){
+  return bound(rate*tuningRatio(m,state),.001,512);
+}
+// Reuse the distance travelled by one key across its eligible sample layers.
+// Only the stock pitch wheel and tuning controls may affect its rate here.
+// A bank can replace the wheel, remap a CC or move a sample's start address.
+function stockWheel(region){
+  let wheel;
+  for(const m of SFMod.rules(region)){
+    if(m.dest===59 && m.src===0x20e && m.aux===16 && m.value===12700 && !m.shape && !wheel)wheel=m;
+    else if(m.dest===6 && !m.aux && (m.src===10||m.src===13||m.src===129))continue;
+    else if(![8,9,10,11,13,15,16,17,48].includes(m.dest))return;
+  }
+  return wheel;
+}
+
+function pitchHistory({lane,n,from,seconds,budget},wheel,elapsed){
+  const E=Project.events,list=lane.events;
+  const start=E.through(list,n.startTime,n.onOrder),end=E.through(list,from,n.onOrder);
+  // Never use just the last part of a long history as if it were complete.
+  // Refuse before scanning. A schedule pass shares its allowance across keys.
+  const count=end-start;
+  if(count>1024 || budget&&count>budget.left)return null;
+  if(!count)return {steady:true};
+  if(budget)budget.left-=count;
+  const s=lane.at(n.startTime,n.onOrder),origin=seconds(n.startTime);
+  const vibrato=()=>s.pressure||s.poly[n.midiNote]||s.cc[1]||s.cc[33];
+  if(vibrato())return null;
+  const m={51:0,52:0};
+  function ratio(){
+    m[59]=SFMod.source(wheel.src,s)*SFMod.source(wheel.aux,s)*wheel.value;
+    return tuningRatio(m,s);
+  }
+  let target=ratio(),rate=target,lo=target,hi=target,pos=0,last=0;
+  // Integrate setTargetAtTime, including unfinished 4 ms transitions.
+  function advance(t){
+    const dt=t-last,delta=(rate-target)*-Math.expm1(-dt/.004);
+    pos+=dt*target+delta*.004;
+    rate-=delta;last=t;
+  }
+  for(let i=start;i<end;i++){
+    E.apply(s,list[i]);
+    if(vibrato())return null;
+    const next=ratio();
+    if(next===target)continue;
+    advance(bound(seconds(list[i].beat)-origin,last,elapsed));
+    target=next;lo=Math.min(lo,next);hi=Math.max(hi,next);
+  }
+  advance(elapsed);
+  return {steady:lo===hi,pos,lo,hi};
+}
+
 function loopOffset(src,time){
   if(!src.loop || time<src.loopEnd)return time;
   const span=src.loopEnd-src.loopStart;
@@ -658,7 +721,7 @@ class Sampler {
     this.voices.add(voice);
   }
   // Resolve all layers, including separately panned stereo samples, once per note.
-  play(track, pitch, velocity, when, duration, playback=false, matched, expression, program, elapsed=0) {
+  play(track, pitch, velocity, when, duration, playback=false, matched, expression, program, elapsed=0, history) {
     const c=this.start();
     pitch+=track.transpose||0;
     program??=this.localPatch(track.patch,track,pitch);
@@ -671,7 +734,7 @@ class Sampler {
       regions.find(r=>r.sample.name==='Ocean Wave' && r.mode===1);
     if(!regions.length)return ()=>{};
     const input=this.inputFor(track,playback);
-    let groups,rights,nextHits;
+    let groups,rights,nextHits,distance;
     for(const base of regions){
       if(base.group)(groups??=new Set()).add(base.group);
       if(base.stereo && (base.sample.type&2)){
@@ -748,10 +811,25 @@ class Sampler {
         src.loopStart=(r.ls-r.start)/src.buffer.sampleRate;
         src.loopEnd=(r.le-r.start)/src.buffer.sampleRate;
       }
-      // Resume from the current sample loop and envelope stage. The
-      // cursor's tuning approximates any earlier bends without replaying
-      // unbounded automation. A finished one-shot stays silent.
-      const offset=elapsed>0?loopOffset(src,(slide?slide.distance(0,elapsed):elapsed)*tunedRate(src.playbackRate.value,linked?.values||values,expression?.initial)):0;
+      // Loop phase and compound pitch sources retain the current-pitch
+      // estimate. Only one-shots can fall silent at the buffer boundary.
+      let offset=0;
+      if(elapsed>0){
+        const rate=src.playbackRate.value,current=tunedRate(rate,linked?.values||values,expression?.initial);
+        offset=loopOffset(src,(slide?slide.distance(0,elapsed):elapsed)*current);
+        if(!src.loop && !slide && !linked && !r.lfoPitch && !r.vibPitch && !values[5] && !values[6] &&
+          (history || r.modPitch && (!expression || expression.fixedRate))){
+          const wheel=stockWheel(base);
+          if(wheel){
+            if(history && distance===undefined)distance=pitchHistory(history,wheel,elapsed);
+            if(!history || distance?.steady){
+              if(r.modPitch)offset=pitchDuration(r,key,elapsed)*current;
+            }else if(distance && !r.modPitch && rate*distance.lo>=.001 && rate*distance.hi<=512){
+              offset=rate*distance.pos;
+            }
+          }
+        }
+      }
       if(offset>=src.buffer.duration)continue;
       if(this.voices.size>=144){
         // Reserve a slot at the attack, not at the lookahead callback.
