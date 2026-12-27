@@ -97,7 +97,8 @@ function selectPreset(mode,index,font,p){
     for(const n of notes)if(s.program(t,lane.at(n.startTime,n.onOrder))!==p.key)return false;
     return true;
   };
-  const collision=t=>t.patch.startsWith('128:') && !Project.events.kit(t);
+  const collision=t=>t.patch.startsWith('128:') && !Project.events.kit(t) ||
+    s.filePlayback?.initial.has(t)&&s.resolve(t)!==t.patch;
   const same=t=>t.patch===p.key && !collision(t) && !needsBank(t) && fontFor(p.key,t)===font &&
     (mode!=='move'||canPlay(t,s.selected));
   let existing=same(target)?target:s.p.tracks.find(same);

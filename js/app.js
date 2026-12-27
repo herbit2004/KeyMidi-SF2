@@ -17,7 +17,8 @@ const demoLink=new URL(document.baseURI).searchParams.get('demo');
 const s=new Session(audio,invalidate,toast,Project.create());
 const prefs={oct:0,tr:0,map:0};
 const keyOffset=()=>prefs.oct*12+prefs.tr;
-const monitorPatch=(patch,t=s.current)=>audio.localPatch(patch,t);
+const monitorPatch=(patch,t=s.current)=>t&&patch===t.patch&&s.filePlayback?.initial.has(t)?
+  s.resolve(t):audio.localPatch(patch,t);
 const fontFor=(patch,t=s.current)=>audio.bankFor(monitorPatch(patch,t),t);
 const patchFor=(patch,t=s.current)=>fontFor(patch,t)?.index.get(monitorPatch(patch,t));
 const presetName=(font,patch)=>(font===audio.builtin && Project.alias(patch)?.name)||font?.index.get(patch)?.name||'未匹配 · '+patch;

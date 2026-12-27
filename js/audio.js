@@ -114,7 +114,12 @@ function brushMotion(ctx,filter,amp,at,duration,elapsed){
 function expressiveVoice(ctx,src,pan,filter,region,getReturn,mod,settings){
   const {raw,key,velocity,at,expression,values,base,wet}=settings;
   const gain=ctx.createGain(),rate=src.playbackRate.value;
-  pan.connect(gain);
+  let master;
+  if(expression?.master){
+    const level=ctx.createGain();
+    pan.connect(level);level.connect(gain);
+    master=expression.master(level.gain,at);
+  }else pan.connect(gain);
   let bankRoom,room,chorus,lastRate=rate;
   // Only offline loop-until-release needs the complete pitch history.
   const last=new Map(),bends=ctx.startRendering && region.mode===3?[]:null;
@@ -170,7 +175,8 @@ function expressiveVoice(ctx,src,pan,filter,region,getReturn,mod,settings){
     }
     return {pos,rate:lastRate};
   }
-  const advance=expression?.timeline?.((state,offset)=>update(state,at+offset));
+  const controls=expression?.timeline?.((state,offset)=>update(state,at+offset));
+  const advance=master&&controls?(now,until)=>{controls(now,until);master(now,until);}:master||controls;
   return {output:gain,update,position,advance};
 }
 
@@ -299,7 +305,7 @@ class Sampler {
     // Prefer sustained ambience for its train and wind, not a short
     // timbale or triangle. A real SFX bank always wins above. The import
     // inspector identifies these as GM approximations for each key.
-    if(track.channel===9&&patch==='128:56'&&pitch!=null){
+    if(kit&&patch==='128:56'&&pitch!=null){
       const gmFX=({47:120,48:120,49:120,58:126,68:125,69:125,70:125,
         72:127,75:127,78:123,79:122,81:122,82:122,83:122})[pitch];
       if(gmFX!=null&&this.builtin?.index.has('0:'+gmFX))return '0:'+gmFX;

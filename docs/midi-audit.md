@@ -63,7 +63,7 @@ The default events check requires exact rational positions, message payloads, mu
 
 同通道同音高的重叠音可能在合并时错配。遇到提醒可保留格式 1，或在可行时选择空闲通道。选择后会复制相关音色切换、弯音与控制器，只改导出结果。接收方的通道定义与音源仍会影响音色。鼓组、逐音表情、跨轨抬键、设备包与通道用尽时，不自动换通道。
 
-普通 MIDI 原件在 16 MiB 以内时随本机工程保存，工程 JSON 和便携包也含原件。不要把包含私有数据的工程交给他人。同步快照会排除原件。原始 SysEx 与未配对抬键只用于文件交换，不发送到乐器。厂商专用数据可保留，软件不执行私有指令。跨格式、裁剪、写入混音和重新分配通道不保证字节相同。与其他软件交流时请确认对方是否使用相同的音源、鼓组与弯音范围。
+普通 MIDI 原件在 16 MiB 以内时随本机工程保存，工程 JSON 和便携包也含原件。不要把包含私有数据的工程交给他人。同步快照会排除原件。原始 SysEx 与未配对抬键不发送到乐器。回放可参考[白名单内的鼓道和主音量声明](midi-file-playback.md)。厂商专用数据可保留，软件不执行私有指令。跨格式、裁剪、写入混音和重新分配通道不保证字节相同。与其他软件交流时请确认对方是否使用相同的音源、鼓组与弯音范围。
 
 Run `python3 -B tools/midi-edit-audit.py /path/to/music` for independent comparison after edits, undo, redo, save and reload. Type 0 may pair overlapping keys differently. The export dialog offers type 1 or, where possible, duplicates shared controls on a spare channel. Original downloads ignore edits. An embedded source up to 16 MiB remains in local project JSON and portable archives and is excluded from sync sessions. Keep private data out of shared projects.
 

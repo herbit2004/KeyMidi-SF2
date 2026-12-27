@@ -28,7 +28,7 @@ const MidiCheck=(()=>{
     const stale=()=>s.p!==p||s.last!==saved||s.documentRef!==ref||s.recording||
       audio.font!==bank||audio.builtin!==stock||audio.banks.size!==bankCount;
     const data={
-      source:origin(s),tracks:[],check:[],channels:new Map(),events:Object.create(null),problems:Object.create(null),
+      source:origin(s),system:s.filePlayback?.report,tracks:[],check:[],channels:new Map(),events:Object.create(null),problems:Object.create(null),
       notes:0,active:0,matched:0,parts:0,covered:0,partial:0,controls:0,drums:0,shared:0,changes:0,
       range:{min:128,max:0},tempo:{initial:p.bpm,min:p.bpm,max:p.bpm,count:0},
       meter:{initial:p.beatsPerMeasure+'/'+p.denominator,count:0}
@@ -113,7 +113,7 @@ const MidiCheck=(()=>{
         yield;
       }
       for(const r of data.tracks){
-        const t=r.t,lane=lanes.get(t),patches=new Map();
+        const t=r.t,lane=(s.playbackLanes||lanes).get(t),patches=new Map();
         r.audible=p.folders?.length?s.folderMix.audible(t):!!(t.visible&&!t.mute&&t.level>0&&(!solo||t.solo));
         const check=n=>{
           if(n.expression?.points?.length)extra('perNote',n.expression.points.length,t,n.startTime,n);
@@ -122,10 +122,12 @@ const MidiCheck=(()=>{
           if(!r.attack||n.startTime<r.attack.startTime)r.attack=n;
           r.active++;data.active++;
           r.min=Math.min(r.min,n.velocity);r.max=Math.max(r.max,n.velocity);
-          const state=lane?.playbackEvents.length?lane.at(n.startTime,n.onOrder):undefined;
+          const state=lane?.fileLocal||lane?.playbackEvents.length?lane.at(n.startTime,n.onOrder):undefined;
           const requested=s.program(t,state),pitch=Project.pitch(t,n.midiNote);
-          const keyed=Project.events.keyedEffects(requested);
-          const cacheKey=keyed?requested+'/'+pitch:requested;
+          const hint=state?.fileVoice;
+          const keyed=Project.events.keyedEffects(hint?.patch??requested);
+          const key=hint?requested+'/'+hint.patch+'/'+hint.kit:requested;
+          const cacheKey=keyed?key+'/'+pitch:key;
           let patch=patches.get(cacheKey);
           if(!patch){
             const actual=s.resolve(t,state,pitch),sound=audio.bankFor(actual,t),preset=sound?.index.get(actual);
@@ -134,7 +136,7 @@ const MidiCheck=(()=>{
             else r.more=true;
           }
           if(!r.patch || n===r.attack){
-            r.patch=patch;r.drum=Project.events.kit(t,requested,state?.program!=null);
+            r.patch=patch;r.drum=hint?.kit??Project.events.kit(t,requested,state?.program!=null);
           }
           if(!patch.preset){
             issue(r,'patch',n,patch,pitch);return;

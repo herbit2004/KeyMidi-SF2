@@ -110,6 +110,7 @@ const MidiReview=(()=>{
     if(data.controls)facts.push(count(data.controls)+' '+tr('纯控制轨','control parts'));
     if(data.drums)facts.push(count(data.drums)+' '+tr('鼓轨','drum parts'));
     if(data.shared)facts.push(count(data.shared)+' '+tr('共用通道','shared channels'));
+    if(data.system)facts.push('SysEx ×'+count(data.system.total));
     facts.push(tr('力度 ','Velocity ')+(data.active?span(data.range):'—'));
     $('miOrigin').hidden=!marks.length;
     $('miOrigin').textContent=(raw?tr('源文件  ','Source  '):'')+marks.join(' · ');
@@ -122,12 +123,54 @@ const MidiReview=(()=>{
     $('miFirst').innerHTML=icon('cue')+tr('首个问题','First issue');
     $('miFirst').onclick=()=>locate(view,data.first);
   }
+  function systemRow(row){
+    const {kind,format,kit,ch}=row;
+    const percent=x=>formatted(x*100)+'%';
+    const port=row.port<256?'P'+(row.port+1):'D'+(row.port-255);
+    let title='SysEx',info;
+    if(kind==='init'){
+      title=format+tr(' 初始化',' initialization');
+      info=tr('仅清除本地鼓道与主音量推断','Clears only local part and volume estimates');
+    }else if(kind==='role'){
+      title=format+' · CH '+(ch+1)+' · '+(kit?tr('鼓组','Drums'):tr('旋律','Melody'));
+      info=tr('本机近似，显式银行优先','Local estimate, explicit banks take priority');
+    }else if(kind==='volume'){
+      title=format+' · '+tr('主音量','Master volume');
+      info=(row.min===row.max?percent(row.min):percent(row.min)+'–'+percent(row.max))+tr(' · 文件设定值',' · file value');
+    }else{
+      const why={
+        checksum:tr('GS 校验失败','Invalid GS checksum'),
+        identity:tr('接收通道保持默认','Default routing retained'),
+        routing:tr('接收通道另有分配','Part routing may differ'),
+        addressed:tr('指定了其他设备','Different device ID'),
+        outside:tr('没有适用的未绑定音轨','No eligible unbound track'),
+        muted:tr('原轨全部或部分静音','Source fully or partly muted'),
+        other:tr('分包或未支持的内容','Split or unsupported data')
+      };
+      info=why[kind]+tr(' · 仅保留',' · file only');
+    }
+    return {...row,title,kind:'system-'+kind,detail:port+' · '+info};
+  }
+  function notices(data){
+    const list=(data.source?.warnings||[]).filter(w=>!data.system||w!=='已保留 SysEx，不向设备发送');
+    const sys=data.system;
+    if(!sys)return list;
+    const text=[];
+    if(sys.local)text.push(tr('本机近似 ','Local estimate ')+count(sys.local));
+    if(sys.init)text.push(tr('识别初始化 ','Profiles ')+count(sys.init));
+    if(sys.skipped)text.push(tr('仅保留 ','File only ')+count(sys.skipped));
+    list.unshift('SysEx · '+text.join(' · ')+tr('。在「事件」查看，绝不发送至设备。','. See Events. Never sent to devices.'));
+    if(sys.rows.some(r=>r.kind==='volume'&&r.min===0))list.push(tr(
+      '文件主音量曾设为零，可在「事件」定位。','File master volume reaches zero. Locate it in Events.'));
+    return list;
+  }
   function events(data){
     const a=data.tempo,b=data.meter,decimal=n=>Math.round(n*100)/100;
     const out=[
       {...a,kind:'tempo',detail:range(decimal(a.min),decimal(a.max))+' BPM',event:{type:'tempo'},beat:a.beat??0},
       {...b,kind:'meter',detail:b.initial+(b.last&&b.last!==b.initial?' → '+b.last:''),event:{type:'meter'},beat:b.beat??0}
     ];
+    for(const row of data.system?.rows||[])out.push(systemRow(row));
     for(const key of Object.keys(labels)){
       const item=data.events[key];if(!item)continue;
       const e=item.event||{};
@@ -186,14 +229,14 @@ const MidiReview=(()=>{
     return b;
   }
   function eventRow(v,e){
-    const b=item(label(e.kind),e.detail,(e.count?'×'+count(e.count):tr('固定','Fixed')),e.t?.color);
+    const b=item(e.title||label(e.kind),e.detail,(e.count?'×'+count(e.count):tr('固定','Fixed')),e.t?.color);
     b.dataset.event=e.kind;navi(v,b,e);return b;
   }
 
   function paint(v,animate=true){
     const d=v.job.result;
     if(!d||stale(v))return;
-    const warnings=d.source?.warnings||[];
+    const warnings=notices(d);
     const rows=v.tab==='tracks'?d.tracks:v.tab==='check'?d.check:v.events;
     const size=rows.length+(v.tab==='check'?warnings.length:0);
     const list=$('miRows'),top=v.page*pageSize,limit=Math.min(size,top+pageSize);
@@ -252,7 +295,7 @@ const MidiReview=(()=>{
           return;
         }
         const d=v.job.result;
-        v.tab=d.check.length||d.source?.warnings?.length?'check':'tracks';
+        v.tab=d.check.length||d.source?.warnings?.length||d.system?'check':'tracks';
         progress.hidden=note.hidden=true;note.replaceChildren();$('miResult').hidden=false;
         localize(v);Motion.reveal?.($('miResult'),4);
         v.el.dataset.ready='1';v.el.setAttribute('aria-busy','false');

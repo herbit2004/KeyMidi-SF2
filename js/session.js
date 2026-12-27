@@ -137,6 +137,10 @@ class Session {
     this.audio.syncMix?.(this.p.tracks,this.p.folders||[]);
     this.timing=Project.clock(this.p);
     this.automation=Project.events.compile(this.p);
+    // Keep local-only gain and part hints off the editable channel lanes.
+    this.filePlayback=this.p.smf?.sysex?.length?
+      (typeof module!=='undefined'?require('./file-playback'):FilePlayback).compile(this.p,this.automation.lanes,this.folderMix):null;
+    this.playbackLanes=this.filePlayback?.lanes||this.automation.lanes;
     this.pressureState=PressureData.capture(this.p,this.automation);
     this.length=this.automation.end;
     this.owners=new Map();
@@ -525,6 +529,9 @@ class Session {
     return Project.events.programKey(channel,state,!!t.mpe);
   }
   resolve(t,state,pitch){
+    const hint=state?.fileVoice===undefined && state?.program==null?
+      this.filePlayback?.initial.get(t):state?.fileVoice;
+    if(hint)return this.audio.localPatch?.(hint.patch,t,pitch,hint.kit)??hint.patch;
     const patch=this.program(t,state);
     const wire=state?.program!=null;
     const kit=wire || t.midiSource!=null || t.midiGroup!=null?Project.events.kit(t,patch,wire):undefined;
@@ -534,7 +541,7 @@ class Session {
   // note retains its own program even after a live bank or program change.
   keyPreset(t,pitch,n){
     const at=n?.startTime;
-    const state=at==null?this.controls.get(t):this.automation.lanes.get(t)?.at(at,n.onOrder);
+    const state=at==null?this.controls.get(t):this.playbackLanes.get(t)?.at(at,n.onOrder);
     const program=n?.program??this.resolve(t,state,pitch==null?undefined:Project.pitch(t,pitch));
     const bank=this.audio.bankFor(program,t);
     return {program,bank,preset:bank?.index.get(program)};
@@ -542,7 +549,7 @@ class Session {
   // Editor clicks follow the same channel and same-tick patch as playback.
   // They never send a note to a physical output or start a recording.
   preview(t,n,duration,when){
-    const state=this.automation.lanes.get(t)?.at(n.startTime,n.onOrder);
+    const state=this.playbackLanes.get(t)?.at(n.startTime,n.onOrder);
     const program=this.resolve(t,state,Project.pitch(t,n.midiNote));
     return this.audio.play(t,n.midiNote,n.velocity,when,duration,false,null,
       state?{initial:state,changes:[]}:undefined,program);
@@ -781,7 +788,7 @@ class Session {
   trigger(n,t,base,now,resume=false){
     if(n.velocity<=0 || n.muted || this.practice?.skip(n))return;
     const at=Math.max(now,this.anchorTime,base+this.map.seconds(Math.max(this.beginBeat,n.startTime)));
-    const lane=this.automation.lanes.get(t);
+    const lane=this.playbackLanes.get(t);
     const end=Math.min(this.endBeat,lane?.soundingEnd(n)??n.endTime);
     const until=base+this.map.seconds(end);
     if(at>=until-1e-8)return;

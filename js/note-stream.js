@@ -119,7 +119,7 @@ class NoteStream {
         // A predicted past attack that never reached Session.playing is
         // silent. In paused preview a sustained note can cross the cursor.
         if(start>=seconds || s.running && start<=0)return;
-        const lane=s.automation.lanes.get(t);
+        const lane=(s.playbackLanes||s.automation.lanes).get(t);
         const stop=Math.min(end,lane?.soundingEnd(n)??n.endTime);
         const from=Math.max(first,n.startTime);
         if(stop<=from || stop<=lo)return;

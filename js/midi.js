@@ -418,7 +418,7 @@ const Midi = (() => {
         events.push({beat:e.beat,source:e.source,port:ports.port(e),device:e.midiDevice,order:e.order+2,data:[(e.zeroOn?144:128)|e.channel,e.key,e.release]});
       }
     }
-    // File output is the only place that decodes opaque F0/F7 bytes.
+    // File output always uses the original F0/F7 packet bodies.
     // Keep packet boundaries, source track, status and simultaneous order.
     const runs=extra.packetRuns(p.smf?.sysex),transfers=new Map();
     for(const run of runs)for(const packet of run)transfers.set(packet,run[0]);
@@ -628,7 +628,7 @@ const Midi = (() => {
           check(bytesSeen<=extra.maxPacketBytes && p.smf.sysex.length<extra.maxPackets,'SysEx 附加数据过大');
           const packet={beat:tick/ppq,source:tr,...route(),status,data:extra.encode(new Uint8Array(buffer,i,len))};
           p.smf.sysex.push(packet);raw.push({tr,tick,status,packet,port});
-          warnings.add('已保留 SysEx，仅供文件往返');
+          warnings.add('已保留 SysEx，不向设备发送');
           i+=len;running=null;continue;
         }
         check(status<240);

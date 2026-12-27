@@ -17,10 +17,11 @@ const Drums=(()=>{
     }
     // Keyed SFX can use a different GM instrument for each row, including
     // pitches above the range of a conventional General MIDI drum kit.
-    const effects=new Set();
-    if(bank===audio.builtin && Project.events.kit(track) && Project.events.keyedEffects(track.patch)){
+    const effects=new Set(),hint=s.filePlayback?.initial.get(track);
+    const kit=hint?.kit??Project.events.kit(track),request=hint?.patch??track.patch;
+    if(bank===audio.builtin && kit && Project.events.keyedEffects(request)){
       for(let p=0;p<128;p++){
-        const pitch=Project.pitch(track,p),key=audio.localPatch(track.patch,track,pitch);
+        const pitch=Project.pitch(track,p),key=audio.localPatch(request,track,pitch,hint?.kit);
         if(key===preset.key)continue;
         const layers=bank.index.get(key)?.regions.filter(r=>pitch>=r.lo&&pitch<=r.hi);
         if(layers?.length){matrix.set(p,layers);effects.add(p);}
@@ -53,7 +54,7 @@ const Drums=(()=>{
     $('stepBank').textContent=displayTrackName(track);
     const name=p=>{
       const pitch=Project.pitch(track,p);
-      if(bank===audio.builtin && Project.events.kit(track) && !effects.has(p) && named[pitch])return I18n.t(named[pitch]);
+      if(bank===audio.builtin && kit && !effects.has(p) && named[pitch])return I18n.t(named[pitch]);
       return matrix.get(p)?.[0].sample.name || Project.noteName(p);
     };
     // Cache the per-row SF2 labels and per-column step labels. A grid

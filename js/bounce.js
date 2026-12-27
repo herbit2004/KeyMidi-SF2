@@ -107,7 +107,7 @@ const Bounce=(()=>{
     return {clock,crop,frames,start,end,rate,bits,mono,normalize,fx,jobs,missing,offset,name,
       ...layout(jobs,frames,wavSize,stems),
       folders:p.folders?.map(g=>({...g}))||[],tracks,
-      output,mode,seconds:output/rate,title,session,automation:session.automation,
+      output,mode,seconds:output/rate,title,session,automation:session.automation,playbackLanes:session.playbackLanes,
       bus:{...session.audio.fx},banks:new Map(session.audio.banks),font:session.audio.font,builtin:session.audio.builtin};
   }
   async function render(p,job,report,signal){
@@ -128,7 +128,7 @@ const Bounce=(()=>{
         const at=Math.max(0,seconds(n.startTime)-p.offset);
         if(at>=until)break;
         cursor++;
-        const lane=p.automation.lanes.get(t);
+        const lane=(p.playbackLanes||p.automation.lanes).get(t);
         const release=Math.min(p.end,lane?.soundingEnd(n)??n.endTime),len=seconds(release)-p.offset-at;
         if(len<=0)continue;
         const expr=lane?.expression(n.startTime,release,seconds,n);

@@ -17,8 +17,8 @@ I18n.add({
   '每次播放一条序列。切换时会保留其他序列的编辑。':'Play one sequence at a time. Switching keeps the edits in other sequences.',
   '当前序列':'Current sequence','原始文件':'Original file','导出原始文件':'Export original','格式 2 · 全部序列':'Type 2 · All',
   '格式 2 · 独立序列':'Type 2 · Independent sequences','导出所有序列，未改动的序列保留原始字节。':'Exports all sequences. Unedited sequences retain their original bytes.',
-  '保留文件中的 SysEx':'Keep SysEx in the file','仅保存到文件，不向 MIDI 设备发送。':'File only. Never sent to MIDI devices.',
-  '已保留 SysEx，仅供文件往返':'SysEx retained for file round-trip only',
+  '保留文件中的 SysEx':'Keep SysEx in the file','原始消息仅写入文件，不向设备发送。':'Original packets are file-only and never sent to devices.',
+  '已保留 SysEx，不向设备发送':'SysEx retained. Never sent to devices.',
   '同一端口的连续 SysEx 中夹有其他消息，请检查原文件的发送顺序':'Other messages interrupt a continued SysEx on the same port. Check the original event order.',
   '孤立抬键仅保留在文件中，不参与播放':'Unmatched Note Offs are kept in the file and excluded from playback.',
   '已略过可能截断新音符或失去原轨的孤立抬键':'Skipped unmatched Note Offs that could cut notes short or lost their original track.',
@@ -49,7 +49,7 @@ I18n.add({
   '保留原始文件，不包含后续编辑':'Original source without subsequent edits',
   '原始字节不变。点击原始文件可导出导入时的副本。':'Original file exports the exact imported bytes without changes.',
   '文件时间制':'File timing','正在编辑':'Editing','播放时显示歌词':'Display lyrics during playback','拍位置':'Beat position'
-},[[/^(已保留 SysEx，仅供文件往返|孤立抬键仅保留在文件中，不参与播放) · (.+)$/,(_,head,rest)=>I18n.en(head)+' · '+I18n.en(rest)]]);
+},[[/^(已保留 SysEx，不向设备发送|孤立抬键仅保留在文件中，不参与播放) · (.+)$/,(_,head,rest)=>I18n.en(head)+' · '+I18n.en(rest)]]);
 
 const ExchangePlus=(()=>{
   const text=v=>I18n.t(v),L=MidiLyrics;
@@ -147,7 +147,7 @@ const ExchangePlus=(()=>{
       $('smfHint').insertAdjacentHTML('beforebegin','<div class="smfExtra">'+
         (smf.division?'<output>'+division(s.p)+'</output>':'')+
         (smf.sysex?.length?'<label><input id="smfKeepSysex" type="checkbox" checked>保留文件中的 SysEx <b>× '+smf.sysex.length+'</b></label>'+
-          '<small>仅保存到文件，不向 MIDI 设备发送。</small>':'')+'</div>');
+          '<small>原始消息仅写入文件，不向设备发送。</small>':'')+'</div>');
     }
   }
   function exportMode(){

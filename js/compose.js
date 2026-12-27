@@ -2,7 +2,7 @@
 
 // Shared by the note and drum editors. A small lookahead keeps previews local,
 // interruptible, and separate from recording, song position and MIDI Output.
-function auditionRows(rows,from,to,repeat,progress,ended,curves=s.automation.lanes,maxDuration=16,map=s.clock,playback=false){
+function auditionRows(rows,from,to,repeat,progress,ended,curves=s.playbackLanes,maxDuration=16,map=s.clock,playback=false){
   if(s.running)s.stop(false);
   const ctx=audio.start(),base=map.seconds(from);
   const length=Math.max(.03,Math.min(map.seconds(to)-base,repeat?3600:maxDuration));
