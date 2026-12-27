@@ -235,8 +235,22 @@ const SyncLink=(()=>{
       this.host=host;this.handlers=handlers;this.closed=false;this.pair=null;
       const pc=this.pc=new Connection({iceServers:[],bundlePolicy:'max-bundle'});
       const state=()=>{
-        if(pc.connectionState==='failed'||pc.iceConnectionState==='failed')this.close(this.pair?.ready?'connection':'noRoute');
-        if(pc.connectionState==='closed')this.close('connection');
+        if(this.closed)return;
+        const {connectionState:link,iceConnectionState:ice}=pc;
+        if(link==='failed'||ice==='failed')return this.close(this.pair?.ready?'connection':'noRoute');
+        if(link==='closed'||ice==='closed')return this.close('connection');
+        if(!this.pair?.ready)return;
+        // A transient interruption can recover on the existing transport.
+        // No ICE restart, polling, service lookup or alternate route.
+        if(link==='disconnected'||ice==='disconnected'){
+          if(this.interruption==null){
+            this.interruption=setTimeout(()=>this.close('connection'),20000);
+            this.handlers.interrupted?.(true);
+          }
+        }else if(this.interruption!=null && (link==='connected'||ice==='connected'||ice==='completed')){
+          clearTimeout(this.interruption);this.interruption=null;
+          this.handlers.interrupted?.(false);
+        }
       };
       pc.onconnectionstatechange=pc.oniceconnectionstatechange=state;
       pc.ontrack=()=>this.close('signal');
@@ -309,7 +323,7 @@ const SyncLink=(()=>{
       if(this.closed)return;
       this.pair?.close(why);
       if(this.closed)return;
-      this.closed=true;this.cancel?.();
+      this.closed=true;this.cancel?.();clearTimeout(this.interruption);this.interruption=null;
       this.channel?.close();this.pc.close();
       this.handlers.close?.(why);
     }

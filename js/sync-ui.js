@@ -25,6 +25,7 @@ const SyncUI=(()=>{
       'No direct route. The network must allow peers to reach one another. In the same browser, use This device instead.'),
     unresolved:tr('请为每项差异选择一个版本。','Choose one version for every conflict.'),
     stale:tr('编辑已更新，请重新核对差异。','There are newer edits. Check the differences again.'),
+    unsaved:tr('当前编辑未能保存，已取消恢复。请检查目录权限或先另存副本。','Restore cancelled. Current edits could not be saved. Check folder access or save a copy.'),
     busy:tr('请先结束播放、录音或当前编辑。','Finish playback, recording or the current edit first.'),
     exists:tr('快照已存在，未覆盖。','This snapshot already exists. It was left intact.'),
     missing:tr('同步目录缺少上次的快照，请重新选择副本。','The last snapshot is missing. Choose the copy again.'),
@@ -82,8 +83,9 @@ const SyncUI=(()=>{
   }
   function state(c=ctx){
     if(!c)return tr('关闭','Off');
-    if(conflicts(c))return tr('有冲突','Conflict');
     if(c.offline)return tr('独立副本','Private copy');
+    if(c.interrupted)return tr('连接中断','Interrupted');
+    if(conflicts(c))return tr('有冲突','Conflict');
     if(!c.work)return tr('待确认','Pending');
     if(c.replica?.waiting)return tr('待合并','Awaiting merge');
     if(c.kind==='folder')return c.paused?tr('已暂停','Paused'):c.busy?tr('同步中','Syncing'):tr('已连接','Linked');
@@ -127,6 +129,7 @@ const SyncUI=(()=>{
     clearTimeout(draftTimer);savedDraft=true;
     c.work=new SyncSession(s);
     c.work.open(S.localize(score,prior));
+    clearTimeout(c.timeout);
     Arrangement.reset();roll.fit();invalidate('init');badge();
   }
   function repaint(c){
@@ -158,16 +161,15 @@ const SyncUI=(()=>{
   }
   function release(c){
     clearTimeout(c.timer);clearTimeout(c.timeout);clearInterval(c.poll);
-    c.offline=true;c.branch?.close();c.folder?.close();
+    const head=c.branch?.head||c.replica?.head;
+    if(head)c.imported={project:head.project,id:head.id};
+    c.offline=true;c.interrupted=false;c.branch?.close();c.folder?.close();
     c.pair?.close();c.direct?.close();
     c.received=[];c.receivedSize=0;c.folder=null;c.branch=null;c.direct=null;c.pair=null;
     c.replica=null;c.pin='';c.offer='';c.answer='';c.localPending=null;c.remote=null;
   }
   function disconnect(c,reason='closed'){
     if(!current(c)||c.offline)return;
-    if(c.work?.current){
-      try{latest=snapshot(c);}catch{}
-    }
     release(c);
     c.error=message(reason);
     if(!c.work){finish(false);if(page()){home();connectionIssue(reason);}return;}
@@ -176,12 +178,15 @@ const SyncUI=(()=>{
   }
   function finish(keep=false){
     const c=ctx;if(!c)return;
-    c.finished=true;
     let split;
     if(c.work?.current){
-      try{latest=snapshot(c);}catch{}
       if(keep)split=Project.parse(s.p);
+      // Retain one detached, tab-private document, even if it outgrew
+      // the wire limit. Every export still goes through capture().
+      const h=c.branch?.head||c.replica?.head||c.imported;
+      latest={score:s.p,created:Date.now(),head:h?{project:h.project,id:h.id}:null};
     }
+    c.finished=true;
     release(c);ctx=null;badge();
     if(c.work?.current){
       c.work.restore();
@@ -223,7 +228,7 @@ const SyncUI=(()=>{
     }else if(!S.equal(now,result.score))applied(c,result.score);
   }
   async function pump(c,manual=false){
-    if(!current(c)||c.offline||c.busy)return;
+    if(!current(c)||c.offline||c.interrupted||c.busy)return;
     if(!safe(c)){schedule(c,350);return;}
     c.busy=true;
     try{
@@ -307,7 +312,7 @@ const SyncUI=(()=>{
     };
     $('ksSelect').onchange=enable;enable();
     if(!available&&!isFolder)connectionIssue('unsupported');
-    action('ksLast',()=>preview(latest));
+    action('ksLast',()=>preview(latest,true));
     action('ksRecoverMine',()=>preview(recovery.mine));action('ksRecoverIncoming',()=>preview(recovery.incoming));
     action('ksForget',()=>{latest=recovery=null;home();});
     action('ksDownload',()=>{try{download(snapshot(null));}catch(e){status(message(e),true);}});
@@ -323,7 +328,7 @@ const SyncUI=(()=>{
     action('ksFolder',pickFolder);
     action('ksStart',startPair);
   }
-  function preview(r){
+  function preview(r,localRecovery=false){
     if(!page())return;
     body('preview','<h3>'+tr('打开快照','Open snapshot')+'</h3>'+identity(r.score)+
       '<p>'+formatDate(r.created)+' · '+originalNotice()+'</p>'+
@@ -331,7 +336,7 @@ const SyncUI=(()=>{
     action('ksBack',home);
     action('ksAccept',()=>{
       try{
-        const c=create('snapshot');c.offline=true;c.imported=r;
+        const c=create('snapshot');c.offline=true;c.imported=localRecovery?r.head:r;
         mount(c,r.score);dashboard();
       }catch(e){finish(false);status(message(e),true);}
     });
@@ -425,9 +430,11 @@ const SyncUI=(()=>{
                 $('ksRestore').disabled=true;
                 try{
                   await pump(c,true);if(!current(c)||!c.branch)return;
+                  if(c.error)throw Error('unsaved');
                   if(conflicts(c))return review();
+                  if(c.dirty || c.remote || !safe(c) || !S.equal(c.work.read(),c.branch.head.score))throw Error('stale');
                   c.work.apply(r.score);c.dirty=true;await pump(c,true);dashboard();
-                }catch(e){report(c,e);}
+                }catch(e){if($('ksRestore'))$('ksRestore').disabled=false;report(c,e);}
               });
             }catch(e){report(c,e);}
           };
@@ -451,7 +458,8 @@ const SyncUI=(()=>{
         state:()=>{if(current(c)&&!c.work)pairing();},
         ready:()=>{
           if(!current(c)||!c.pair?.ready)return;
-          clearTimeout(c.timeout);
+          // The receiver is not mounted until the first validated score.
+          clearTimeout(c.timeout);c.timeout=setTimeout(()=>disconnect(c,'connection'),180000);
           if(c.origin!==s.documentRef||s.recording||s.running||roll.down)return disconnect(c,'stale');
           try{
             c.replica=new L.Replica(c.host,msg=>c.pair.send(msg),score=>applied(c,score),why=>mark(c,why));
@@ -463,9 +471,15 @@ const SyncUI=(()=>{
           }catch(e){disconnect(c,errorCode(e));}
         },
         data:msg=>route(c,msg),
+        interrupted:lost=>{
+          if(!current(c)||c.offline)return;
+          c.interrupted=lost;
+          if(!lost)schedule(c,0);
+          badge();if(page()&&view==='active')dashboard();
+        },
         close:why=>disconnect(c,why)
       };
-      c.timeout=setTimeout(()=>disconnect(c,'connection'),180000);
+      c.timeout=setTimeout(()=>disconnect(c,c.kind==='direct'&&!c.pair?'noRoute':'connection'),180000);
       if(mode==='room'){
         c.pin=c.host?L.code():L.normalizeCode($('ksCode').value);
         c.pair=L.sameBrowser(c.pin,c.host,handlers);pairing();
@@ -480,7 +494,8 @@ const SyncUI=(()=>{
         pairing();
       }
     }catch(error){
-      if(c&&current(c)){finish(false);home();}
+      if(c&&!current(c))return;
+      if(c){finish(false);home();}
       connectionIssue(errorCode(error));
     }
   }
@@ -568,7 +583,7 @@ const SyncUI=(()=>{
       action('ksEdit',()=>dialog.close());
       action('ksReview',review);action('ksHistoryOpen',()=>history(c));
       action('ksDownload',()=>{try{download(snapshot(c));}catch(e){report(c,e);}});
-      action('ksKeep',()=>{finish(true);dialog.close();});
+      action('ksKeep',()=>{try{finish(true);dialog.close();}catch(e){report(c,e);}});
       action('ksReturn',()=>{
         finish(false);dialog.close();toast(tr('已恢复原工程。本页副本可从同步菜单找回。','Original restored. Reopen this tab’s copy from Sync.'));
       });
@@ -582,7 +597,8 @@ const SyncUI=(()=>{
     }
     $('ksStatus').textContent=state();
     $('ksWork').innerHTML=identity(s.p);
-    $('ksStamp').textContent=c.replica?.waiting?tr('已保留编辑，等待创建者合并。','Edits preserved. Waiting for the host to merge.'):
+    $('ksStamp').textContent=c.interrupted?tr('编辑保留在本页，等待现有连接恢复。','Edits stay in this tab while the existing connection recovers.'):
+      c.replica?.waiting?tr('已保留编辑，等待创建者合并。','Edits preserved. Waiting for the host to merge.'):
       c.dirty?tr('有待同步的编辑。','Edits pending.'):(c.updated?tr('最近同步 ','Last sync ')+formatDate(c.updated):'');
     if(folder)for(const id of ['ksHistoryOpen','ksSync','ksPause'])$(id).disabled=c.busy||!!conflict;
     if(c.error)status(c.error,true);else status();
@@ -594,7 +610,7 @@ const SyncUI=(()=>{
       tracks:tr('音轨','Track'),notes:tr('音符','Note'),events:tr('控制器','Control'),chords:tr('和弦','Chord'),
       velocity:tr('力度','Velocity'),startTime:tr('起拍','Start'),endTime:tr('结束拍','End'),midiNote:tr('音高','Pitch'),
       name:tr('名称','Name'),level:tr('音量','Level'),pan:tr('声像','Pan'),value:tr('数值','Value'),mute:tr('静音','Mute'),
-      $order:tr('顺序','Order'),$document:tr('整体工程','Whole document')
+      $point:tr('同拍控制点','Coincident control'),$order:tr('顺序','Order'),$document:tr('整体工程','Whole document')
     })[k]||k;
   }
   function conflictName(item,c){
@@ -606,6 +622,11 @@ const SyncUI=(()=>{
       if(path[2]==='notes'){
         const n=track?.notes.find(x=>x._km===path[3])||item.local||item.incoming;
         if(Number.isInteger(n?.midiNote))labels.push(Project.noteName(n.midiNote)+' @ '+formatted(n.startTime));
+      }
+      if(path[2]==='events'||path[2]==='umpControls'){
+        const e=track?.[path[2]]?.find(x=>x._km===path[3])||item.local||item.incoming;
+        if(Number.isFinite(e?.beat))labels.push((e.type==='cc'?'CC '+e.number:
+          e.status!=null?'UMP '+e.bank+'/'+e.index:tr(Project.events.label(e),e.type))+' @ '+formatted(e.beat));
       }
     }
     labels.push(fieldName(path.slice().reverse().find(k=>!S.isId(k))||'$document'));
@@ -657,7 +678,8 @@ const SyncUI=(()=>{
       panel.innerHTML=list.slice(start,start+16).map((x,i)=>{
         const choice=which=>'<button type="button" data-side="'+which+'" data-pick="'+(i+start)+'" aria-pressed="'+(answers[x.id]===which)+'"'+
           (answers[x.id]===which?' class="on"':'')+'><small>'+(which==='local'?local():other())+'</small><span>'+esc(showValue(x[which]))+'</span></button>';
-        return '<section><b>'+esc(conflictName(x,c))+'</b><small>'+tr('原值 ','Base ')+esc(showValue(x.base))+'</small>'+
+        const base=x.path.at(-1)==='$point'?tr('同时新增的控制点','Both added a control point'):tr('原值 ','Base ')+esc(showValue(x.base));
+        return '<section><b>'+esc(conflictName(x,c))+'</b><small>'+base+'</small>'+
           '<div class="ksCompare">'+choice('local')+choice('incoming')+'</div></section>';
       }).join('');
       for(const b of panel.querySelectorAll('button'))b.onclick=()=>{
@@ -674,6 +696,7 @@ const SyncUI=(()=>{
     action('ksPrev',()=>{start-=16;rows();$('ksConflicts').scrollTop=0;});
     action('ksNext',()=>{start+=16;rows();$('ksConflicts').scrollTop=0;});
     action('ksResolve',async()=>{
+      if(c.interrupted)return status(tr('等待现有连接恢复。','Wait for the current connection to recover.'),true);
       if(c.busy||!safe(c))return status(message('busy'),true);
       try{
         $('ksResolve').disabled=true;
@@ -688,7 +711,14 @@ const SyncUI=(()=>{
           if(!current(c)||c.offline)return;
           c.remote={base:localScore,score:merged.score};rebase(c);
           if(c.branch?.followed)toast(tr('另一窗口已合并这两个版本，已载入结果。','Another window already merged these versions. Loaded its result.'));
-        }else if(c.replica)c.replica.resolve(answers);
+        }else if(c.replica){
+          // A very fast review can open before the pending local edit
+          // reaches the host head. Recompute before accepting choices.
+          if(c.received.length || !S.equal(localScore,c.replica.head.score)){
+            c.dirty=true;schedule(c,0);throw Error('stale');
+          }
+          c.replica.resolve(answers);
+        }
         dashboard();
       }catch(e){if($('ksResolve'))$('ksResolve').disabled=false;report(c,e);}
       finally{c.busy=false;if(current(c)&&page()&&view==='active')dashboard();}
@@ -716,6 +746,17 @@ const SyncUI=(()=>{
       open();preview(row);
     }catch(e){toast(message(e));}
   }
-  window.addEventListener('pagehide',()=>{if(ctx){ctx.finished=true;release(ctx);}});
+  window.addEventListener('pagehide',e=>{
+    if(!ctx)return;
+    if(!ctx.work?.current){finish(false);return;}
+    // A page in the back-forward cache retains its JS objects. Revoke
+    // access now and return as a private copy, never as a stale live room.
+    ctx.finished=!e.persisted;release(ctx);
+  });
+  window.addEventListener('pageshow',e=>{
+    if(!e.persisted)return;
+    badge();
+    if(page()){if(ctx?.work?.current)dashboard();else home();}
+  });
   return {entry,label,open,changed,beforeLoad,importFile,state};
 })();

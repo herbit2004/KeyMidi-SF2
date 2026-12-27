@@ -15,7 +15,7 @@ const SyncStore=(()=>{
   }
   async function readFile(file){
     if(!file || file.size>S.maxBytes)throw Error('size');
-    return S.decode(await file.text());
+    return S.decode(await file.text(),true);
   }
   class Folder {
     constructor(handle){

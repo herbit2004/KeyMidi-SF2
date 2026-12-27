@@ -42,6 +42,8 @@ const SyncCore=(()=>{
     markers:['midiText','midiTextAt','midiEncoding','midiPrefix','midiDevice','midiPort'],
     tracks:['midiText','midiEncoding'],tempos:['midiTempoTail','midiTempoTailAt'],meters:['midiMeterTail','midiMeterTailAt']
   };
+  const builtin=profile=>profile?.fontId==='builtin';
+  const byPoint=(a,b)=>a.at-b.at||(a.after||0)-(b.after||0);
   function clean(p){
     // Opaque SysEx, embedded SMF 2 sequences, reference tracks and unmapped
     // UMP words can contain device data or filenames. Strip before parsing.
@@ -62,6 +64,12 @@ const SyncCore=(()=>{
       });
     }
     delete input.font;delete input.reference;delete input.midiFile;
+    // An instrument velocity preset also carries a local bank fingerprint.
+    // Share built-in presets and explicit track curves, never these bindings.
+    if(Array.isArray(input.velocityProfiles)){
+      input.velocityProfiles=input.velocityProfiles.filter(builtin);
+      if(!input.velocityProfiles.length && p.velocityProfiles.length)delete input.velocityProfiles;
+    }
     if(input.smf?.division)input.smf={division:input.smf.division};
     else delete input.smf;
     if(input.midi2)input.midi2={...input.midi2,extra:[]};
@@ -71,7 +79,7 @@ const SyncCore=(()=>{
     // JSON serialization also drops undefined optional values in old projects.
     return copy(score);
   }
-  function capture(project,mutate=false,strict=false){
+  function capture(project,mutate=false,strict=false,merging=false){
     const result=clean(project);
     const prefix=token().slice(0,16),seen=new Set();
     let count=0;
@@ -81,13 +89,16 @@ const SyncCore=(()=>{
         let rows=Array.isArray(source)?source:[];
         if(lists.has(field)&&target.length&&target.every(object)){
           if(['events','markers','tempos','meters','umpControls'].includes(field))rows=rows.slice().sort(P.events.compare);
-          if(field==='points')rows=rows.slice().sort((a,b)=>a.at-b.at);
+          if(field==='points')rows=rows.slice().sort(byPoint);
+          if(field==='velocityProfiles')rows=rows.filter(builtin);
           if(strict)assert(rows.length===target.length,'identity');
           for(let i=0;i<target.length;i++){
             const row=rows[i],item=target[i];
             let key=row?._km;
             if(!isId(key)||seen.has(key)){
-              assert(!strict,'identity');
+              // A local duplicate operation gets a fresh identity. A merge
+              // cannot invent one to hide two competing destinations.
+              assert(!strict && !(merging && seen.has(key)),'identity');
               do{key=prefix+(++count).toString(16).padStart(8,'0');}while(seen.has(key));
               if(mutate&&object(row))row._km=key;
             }
@@ -121,13 +132,23 @@ const SyncCore=(()=>{
         if(old)for(const key of keys)if(old[key]!=null)row[key]=old[key];
       }
     }
-    const old=new Map(prior.tracks.map(t=>[t._km,t]));
+    const localProfiles=prior.velocityProfiles?.filter(v=>!builtin(v));
+    if(localProfiles?.length)current.velocityProfiles=[...current.velocityProfiles||[],...copy(localProfiles)];
+    const old=new Map(prior.tracks.map(t=>[t._km,t])),names=new Map();
+    for(const t of prior.tracks)if(t.midiPort>=256 && t.midiDevice){
+      if(!names.has(t.midiPort))names.set(t.midiPort,t.midiDevice);
+      else if(names.get(t.midiPort)!==t.midiDevice)names.set(t.midiPort,null);
+    }
     for(const t of current.tracks){
       const earlier=old.get(t._km);
       if(earlier?.midiDevice&&t.midiPort===earlier.midiPort)t.midiDevice=earlier.midiDevice;
+      else if(names.get(t.midiPort))t.midiDevice=names.get(t.midiPort);
       if(earlier&&earlier.patch===t.patch)for(const k of ['fontId','fontName'])if(earlier[k]!=null)t[k]=earlier[k];
     }
-    for(const k of ['reference','font','midiFile'])if(prior[k]!=null)current[k]=copy(prior[k]);
+    for(const k of ['reference','font'])if(prior[k]!=null)current[k]=copy(prior[k]);
+    // The MIDI archive contains scalars and an immutable base64 string.
+    // Reuse that string instead of round-tripping up to 16 MiB per edit.
+    if(prior.midiFile)current.midiFile={...prior.midiFile};
     if(prior.midi2?.extra?.length&&current.midi2)current.midi2.extra=copy(prior.midi2.extra);
     if(prior.smf){
       for(const k of ['sysex','sequence','orphanOffs'])if(prior.smf[k]!=null)(current.smf??={})[k]=copy(prior.smf[k]);
@@ -142,7 +163,9 @@ const SyncCore=(()=>{
       }
       for(const e of current.meta||[])if(e.type===89&&groups.has(e.beat)){
         const group=groups.get(e.beat),src=group.events[group.next++];
-        if(src?.data.length>2)e.data.push(...src.data.slice(2));
+        if(!src)continue;
+        if(src.data.length>2)e.data=e.data.concat(src.data.slice(2));
+        for(const k of ['source','midiPort','midiDevice','midiPrefix'])if(src[k]!=null)e[k]=src[k];
       }
       const local=prior.meta.filter(e=>e.type!==89||e.data.length<2);
       if(local.length)current.meta=(current.meta||[]).concat(copy(local)).sort(P.events.compare);
@@ -150,13 +173,73 @@ const SyncCore=(()=>{
     return current;
   }
   const identityArray=v=>Array.isArray(v)&&v.every(x=>object(x)&&isId(x._km));
+  function settleRows(score,base,local,incoming,kept,conflict){
+    let tracks=score.tracks;
+    if(!tracks)return score;
+    // A move across tracks appears as removal plus insertion. Choosing
+    // the edit at the old location rejects the other side's insertion.
+    if(kept.size)tracks=tracks.map(t=>{
+      let row=t;
+      for(const k of ['notes','events','clips','umpControls']){
+        if(!t[k]?.some(x=>kept.has(x._km) && kept.get(x._km)!==t._km))continue;
+        if(row===t)row={...t};
+        row[k]=t[k].filter(x=>!kept.has(x._km)||kept.get(x._km)===t._km);
+      }
+      return row;
+    });
+    const result=tracks===score.tracks?score:{...score,tracks};
+    if(!base || !tracks.some(t=>t.events.length || t.umpControls?.length))return result;
+    // Two curve gestures can both place a brand new point on one channel,
+    // even on different source tracks. Never let MTrk order decide which
+    // value survives. Existing wire ties and ordered packet runs are intact.
+    const existing=new Set(),added=new Map();
+    function visit(p,side){
+      for(const t of p.tracks)for(const key of ['events','umpControls'])for(const e of t[key]||[]){
+        if(!side)existing.add(e._km);
+        else if(!existing.has(e._km))added.set(e._km,(added.get(e._km)||0)|side);
+      }
+    }
+    visit(base,0);visit(local,1);
+    if(!added.size)return result;
+    visit(incoming,2);
+    const points=new Map(),drop=new Set();
+    for(const t of tracks){
+      const bus=t.channel==null?t._km:P.events.channelKey(t);
+      for(const key of ['events','umpControls'])for(const e of t[key]||[]){
+        const branch=added.get(e._km);
+        if(!branch || branch===3 || P.events.orderAt(e.midiOrder,e.beat))continue;
+        // Selectors, relative increments, program/bank sequences and channel
+        // modes are commands. Two identical messages may mean two actions.
+        if(e.status>=4 || e.type==='program' || e.type==='cc' &&
+            (e.number>=120 || [0,6,32,38,96,97,98,99,100,101].includes(e.number)))continue;
+        const route=[bus,e.beat,e.type,e.number,e.status,e.bank,e.index].join('/');
+        const slot=points.get(route)||{};
+        if(slot[branch])slot.multiple=true;
+        slot[branch]={owner:t._km,key,e};points.set(route,slot);
+      }
+    }
+    for(const {1:a,2:b,multiple} of points.values()){
+      if(!a || !b || multiple)continue;
+      const same=a.e.value===b.e.value && a.e.midi2===b.e.midi2;
+      const keep=same?a.e:conflict(['tracks',a.owner,a.key,a.e._km,'$point'],undefined,a.e,b.e);
+      drop.add(keep===a.e?b.e._km:a.e._km);
+    }
+    if(!drop.size)return result;
+    return {...result,tracks:tracks.map(t=>{
+      const row={...t};
+      for(const k of ['events','umpControls'])if(t[k])row[k]=t[k].filter(e=>!drop.has(e._km));
+      return row;
+    })};
+  }
   function merge(base,local,incoming,choices={}){
-    const conflicts=[];
+    const conflicts=[],kept=new Map();
     function conflict(path,a,b,c){
       const id=path.join('/');
       const decision=choices[id];
       if(decision!=='local'&&decision!=='incoming')conflicts.push({id,path,base:a,local:b,incoming:c});
-      return decision==='incoming'?c:b;
+      const chosen=decision==='incoming'?c:b;
+      if(chosen && a?._km && (!b||!c) && path[0]==='tracks' && path.length===4)kept.set(a._km,path[1]);
+      return chosen;
     }
     function combine(a,b,c,path){
       if(equal(b,c)||equal(a,c))return b;
@@ -188,7 +271,7 @@ const SyncCore=(()=>{
         const sequence=[...new Set([...maps[side].keys(),...maps[3-side].keys(),...ids])];
         const rows=sequence.filter(k=>merged.has(k)).map(k=>merged.get(k));
         if(['events','markers','tempos','meters','umpControls'].includes(path.at(-1)))rows.sort(P.events.compare);
-        if(path.at(-1)==='points')rows.sort((a,b)=>a.at-b.at);
+        if(path.at(-1)==='points')rows.sort(byPoint);
         return rows;
       }
       return conflict(path,a,b,c);
@@ -197,7 +280,8 @@ const SyncCore=(()=>{
     try{
       // Colliding tempo positions and invalid cross-field combinations are
       // conflicts too. The canonical parser must not discard either edit.
-      const valid=capture(result);
+      result=settleRows(result,base,local,incoming,kept,conflict);
+      const valid=capture(result,false,false,true);
       if(['tempos','meters'].some(k=>result[k]?.length!==valid[k]?.length))throw Error('timeline');
       result=valid;
     }catch{
@@ -216,7 +300,20 @@ const SyncCore=(()=>{
     assert(Number.isSafeInteger(r.created)&&r.created>0&&r.created<=8640000000000000);
     return {schema,project:r.project,id:r.id,parents:r.parents.slice(),created:r.created,score:capture(r.score,false,true)};
   }
-  function decode(text){return validate(parse(text));}
+  function decode(text,legacyFile=false){
+    const r=parse(text),profiles=r?.score?.velocityProfiles;
+    // Older on-disk snapshots could contain an external instrument ID.
+    // It cannot be rebound safely. Discard only that obsolete private
+    // mapping before normal strict validation. Peer packets remain strict.
+    if(legacyFile===true && Array.isArray(profiles)){
+      const allowed=profiles.filter(v=>builtin(v)||typeof v?.fontId!=='string'||!v.fontId);
+      if(allowed.length!==profiles.length){
+        if(allowed.length)r.score.velocityProfiles=allowed;
+        else delete r.score.velocityProfiles;
+      }
+    }
+    return validate(r);
+  }
   function encode(r){
     const text=JSON.stringify(r);
     assert(size(text)<=maxBytes,'size');

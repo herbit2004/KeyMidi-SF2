@@ -5,7 +5,7 @@
 const SyncSession=(()=>{
   const S=typeof module!=='undefined'?require('./sync-core'):SyncCore;
   const fields=['p','documentRef','undoList','redoList','last','lastGroup','lastChange','clipboard',
-    'selected','active','position','loop','recordMode','capture','controls'];
+    'selected','active','position','loop','recordMode','capture','controls','linkState','practiceRate','practiceClock'];
   return class SyncSession{
     constructor(session){
       this.s=session;this.prior=null;this.ref={syncBranch:true};this.applying=false;
@@ -54,6 +54,9 @@ const SyncSession=(()=>{
       try{
         s.stop(false);s.allOff();
         for(const k of fields)s[k]=this.prior[k];
+        // End any step entry or temporary performance capture enabled
+        // in the copy. Its events must not follow us into the original.
+        s.recordTools?.document(s.documentRef);
         this.prior=null;s.refresh();s.change('init');
       }finally{this.applying=false;}
     }
