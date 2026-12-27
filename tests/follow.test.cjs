@@ -60,3 +60,45 @@ test('跟随 · 播放中拖动松手不跳帧，手动查看时暂停保留窗�
   v.hold(s);s.running=false;near(v.step(s,19.4,42,10,1500),42);
   s.viewSeek++;near(v.step(s,0,42,10,1600),0);
 });
+
+test('ruler · labels keep the same phase when moving, even at a nonintegral low zoom',()=>{
+  const map=P.clock({...P.create(),meters:[{beat:30,denominator:8,beatsPerMeasure:7},{beat:48,denominator:8,beatsPerMeasure:9}]});
+  const capture=(from,to,ppb)=>{
+    const ids=[],all=[];
+    for(const m of map.meters){
+      Follow.bars(m,from,to,ppb,(b,n,visible)=>{
+        assert.ok(b>=from-1e-7&&b<=to+1e-7);
+        assert.equal(map.locate(b).bar,n);
+        all.push(b);
+        if(visible)ids.push(b);
+      });
+    }
+    assert.deepEqual(all,[...new Set(all)]);
+    return ids;
+  };
+  for(const ppb of [.00009,.002,.033,.33,1,6.99,8.97,10.55,22,138.4,360]){
+    const end=48+1280/ppb,shift=48+137/ppb;
+    const all=capture(0,end,ppb),later=capture(shift,end,ppb);
+    assert.deepEqual(all.filter(b=>b>=shift),later);
+    assert.ok(all.includes(30)&&all.includes(48));
+    if(ppb<1){
+      assert.ok(later.length>=8&&later.length<=33,'legible, bounded count '+later.length);
+      for(let i=1;i<later.length;i++)assert.ok((later[i]-later[i-1])*ppb>=36-1e-6);
+    }
+  }
+});
+test('ruler · clipped and multilingual titles are elided at native type width, with bounded reuse',()=>{
+  let calls=0;
+  const c={font:'11px system-ui',measureText(s){calls++;return {width:[...s].length*7};}};
+  assert.equal(Follow.fitCaption(c,'A long name',20),'A…');
+  assert.equal(Follow.fitCaption(c,'弦乐过门',22),'弦乐…');
+  assert.equal(Follow.fitCaption(c,'🎶🎶🎶',14),'🎶…');
+  if(Follow.graphemes)assert.equal(Follow.fitCaption(c,'A\u0301BC',14),'');
+  assert.equal(Follow.fitCaption(c,'弦乐过门',28),'弦乐过门');
+  const previous=calls;
+  assert.equal(Follow.fitCaption(c,'弦乐过门',28.4),'弦乐过门');
+  assert.equal(calls,previous);
+  assert.equal(Follow.fitCaption(c,'x',2),'');
+  for(let i=0;i<1000;i++)Follow.fitCaption(c,'Take '+i,31);
+  assert.ok(Follow.captions.size<=768);
+});

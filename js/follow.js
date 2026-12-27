@@ -4,6 +4,48 @@
 // quadratic shoulder joins the stationary camera to constant-speed travel
 // with matching velocity at both ends. Traversing it twice never adds lag.
 class TimelineFollow {
+  // Anchor every line to its time signature. Using independent, rounded
+  // strides for labels and for lines can leave thousands of bars unlabelled.
+  static bars(m,left,right,ppb,visit){
+    if(!(ppb>0&&m.bar>0&&right>=left))return;
+    const pixels=m.bar*ppb;
+    const stride=target=>2**Math.max(0,Math.ceil(Math.log2(target/pixels)));
+    const grid=stride(5);
+    const start=Math.max(0,Math.ceil(((left-m.beat)/m.bar-1e-8)/grid)*grid);
+    const end=Math.min(right+1e-8,m.until-1e-8);
+    let digits=0,step=0;
+    for(let k=start;m.beat+k*m.bar<=end;k+=grid){
+      const number=k+m.first,n=String(number).length;
+      if(n!==digits){digits=n;step=stride(Math.max(36,10+8*n));}
+      visit(m.beat+k*m.bar,number,k%step===0);
+    }
+  }
+  // Cache by score width rather than the part of the clip on screen. A
+  // label never squeezes into the canvas edge, even during a cached pan.
+  static captions=new Map();
+  static fitCaption(ctx,name,pixels){
+    const available=Math.floor(pixels+.00001);
+    if(!name||available<13)return '';
+    const text=String(name).slice(0,512),key=ctx.font+'\n'+available+'\n'+text;
+    const cache=TimelineFollow.captions;
+    if(cache.has(key))return cache.get(key);
+    let result=text;
+    if(ctx.measureText(text).width>available){
+      const ellipsis='…',chars=TimelineFollow.graphemes
+        ?Array.from(TimelineFollow.graphemes.segment(text),s=>s.segment):Array.from(text);
+      let lo=0,hi=chars.length;
+      while(lo+1<hi){
+        const mid=(lo+hi)>>1;
+        if(ctx.measureText(chars.slice(0,mid).join('')+ellipsis).width<=available)lo=mid;
+        else hi=mid;
+      }
+      result=lo?chars.slice(0,lo).join('').trimEnd()+ellipsis:'';
+    }
+    if(cache.size>=768)cache.delete(cache.keys().next().value);
+    cache.set(key,result);
+    return result;
+  }
+  static graphemes=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
   static get idleMs(){return 4500;}
   // The roll and clip editor share one passive activity record. Playback
   // already calls step() on each frame; browsing never needs its own timer.

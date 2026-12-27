@@ -75,7 +75,8 @@ const Sections=(()=>{
         c.fillStyle=t?t.color:'#b8adff';
         c.fillRect(x,t?0:r.band-2,x2-x,2);
         if(!(s.p.range || r.down?.range) && x2-x>44 && !labelled.has(a.start)){
-          c.fillText(displayMarker(a.name),x+5,r.band/2,x2-x-10);
+          const label=TimelineFollow.fitCaption(c,displayMarker(a.name),x2-x-10);
+          if(label)c.fillText(label,x+5,r.band/2);
           labelled.add(a.start);
         }
       }

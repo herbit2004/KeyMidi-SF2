@@ -699,7 +699,7 @@ dialog{border-radius:22px}
 .track.playing:after{right:2px;top:38%;height:24%;width:2px}
 @media(hover:hover) and (pointer:fine) and (min-width:701px){
   .trackDetails{position:relative}
-  .trackDetails .row{transition:opacity .16s,transform .19s;position:absolute;top:calc(100% - 8px);opacity:0;transform:translateY(3px)}
+  .trackDetails .row{transition:opacity .16s,transform .19s;position:absolute;top:calc(100% - 8px);opacity:0;transform:translateY(-3px)}
   .trackDetails .trackName{transition:color .16s,transform .2s}
   .track:is(:hover,:focus-within,.invisible,:has(.on)) .trackDetails .row{opacity:1;transform:none}
   .track:is(:hover,:focus-within,.invisible,:has(.on)) .trackName{transform:translateY(-9px)}
@@ -1464,7 +1464,9 @@ dialog.library{width:min(692px,96vw);background:#202127}
   #score :is(#tracks,.retiredTracks) .track .trackIcon{width:38px;height:38px}
 }
 @media(hover:hover) and (pointer:fine) and (min-width:701px){
-  #score :is(#tracks,.retiredTracks) .track .trackDetails .row{top:calc(100% - 7px);margin-top:2px}
+  /* The M/S buttons unfold within the row. Their hidden position must not
+     extend the rail's scroll range when compact rows are only 45px tall. */
+  #score :is(#tracks,.retiredTracks) .track .trackDetails .row{top:calc(50% + 2px);margin-top:0}
 }
 @media(hover:none), (pointer:coarse){
   #score :is(#tracks,.retiredTracks) .trackDetails .row{margin-top:3px}

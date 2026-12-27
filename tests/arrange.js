@@ -17,6 +17,15 @@ window.workflow=async report=>{
   const rail9=$('tracks');
   const row=()=>rail9.firstElementChild.getBoundingClientRect().height;
   await frame();
+  // Compact layout may fit the entire nine-part song. Exercise that case
+  // as well as a height that requires fractional scrolling in both modes.
+  if(rail9.scrollHeight<=rail9.clientHeight){
+    testView('clips');await Motion.settled();await frame();
+    assert(rail9.scrollTop===0,'首屏能放下时意外滚动');
+    testView('clips');await Motion.settled();await frame();
+  }
+  const originalHeight=window.frameElement.style.height;
+  window.frameElement.style.height='570px';await frame();await frame();await Motion.settled();
   rail9.scrollTop=34;const at=rail9.scrollTop;
   report('进入片段前 '+at+' px · '+rail9.children.length+' 轨');
   testView('clips');await Motion.settled();await frame();await wait(200);
@@ -41,6 +50,12 @@ window.workflow=async report=>{
   rail9.scrollTop=rail9.scrollHeight;await wait(210);
   assert(Math.abs(rail9.lastElementChild.getBoundingClientRect().bottom-visibleRail().bottom)<1.5,'左栏底部留白或最后一轨裁切');
   checkRows('最后一行');
+  const beforeFocus=rail9.scrollHeight;
+  const mute=rail9.lastElementChild.querySelector('[data-track=mute]');
+  mute.focus({preventScroll:true});await wait(230);
+  assert(rail9.scrollHeight===beforeFocus&&mute.getBoundingClientRect().bottom<=visibleRail().bottom+1,'末行控件改变滚动范围');
+  mute.blur();await wait(230);
+  assert(rail9.scrollHeight===beforeFocus,'收起控件时滚动范围改变');
   assert(Math.abs(Arrangement.rowY(rail9.children.length)+score().top-$('clipFooter').getBoundingClientRect().top)<1.5,'右栏底部留白或最后一轨裁切');
   $('clipCanvas').dispatchEvent(new WheelEvent('wheel',{deltaY:-10000,cancelable:true}));await frame();
   assert(starts(),'右栏滚动回到顶部');
@@ -53,7 +68,7 @@ window.workflow=async report=>{
     rail9.scrollTop=71.33;await frame();checkRows(w+'px 滚动');
     rail9.scrollTop=0;
   }
-  host.style.width=original;await frame();
+  host.style.width=original;host.style.height=originalHeight;await frame();await frame();
   testView('clips');await Motion.settled();
   report('9 轨片段 · 5 种宽度首尾与中间逐行对齐、自由滚动、反向同步和定位');
   const p=sampleProject();

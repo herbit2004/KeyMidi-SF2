@@ -406,14 +406,11 @@ class PianoRoll {
         const part=k%(m.beatsPerMeasure||4);
         if(m.unit*this.ppb>50 && part)numbers.push({x,text:String(part+1)});
       }
-      const stride=Math.max(1,Math.ceil(4/(m.bar*this.ppb)));
-      const min=Math.max(0,Math.ceil((this.left-m.beat)/(m.bar*stride))*stride);
-      for(let k=min;m.beat+k*m.bar<=end;k+=stride){
-        const x=this.x(m.beat+k*m.bar);
+      TimelineFollow.bars(m,this.left,endBeat,this.ppb,(beat,number,label)=>{
+        const x=this.x(beat);
         line(x,r-7,x,h,'#373840');
-        const space=Math.max(34,10+8*String(k+m.first).length);
-        if(k%Math.max(1,Math.ceil(space/(m.bar*this.ppb)))===0)numbers.push({x,text:String(k+m.first),bar:true});
-      }
+        if(label)numbers.push({x,text:String(number),bar:true});
+      });
     }
     c.fillStyle='#191a1f';c.fillRect(0,0,w,this.band);
     c.font='bold 9px ui-monospace,monospace';c.fillStyle='#8c91a7';c.fillText('A–B',g/2,this.band/2);

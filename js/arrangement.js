@@ -142,18 +142,26 @@ const Arrangement=(()=>{
     c.fillStyle='#1d1e24';c.fillRect(0,0,width,bar);
     const last=left+span()+12/ppb;
     c.textBaseline='middle';c.font='11px system-ui';c.textAlign='left';
-    let b=s.clock.locate(left).start;
-    for(let j=0;b<=last && j<2000;j++){
-      const m=s.clock.meter(b),step=Math.max(1,Math.ceil(38/(m.bar*ppb)));
-      const right=Math.min(b+step*m.bar,m.until),a=x(b);
-      if(a>=-10){
-        c.fillStyle='#b5b5bf';c.fillText(s.clock.locate(b).bar,a+4,bar/2);
-        c.fillStyle='#ffffff1c';c.fillRect(Math.round(a),0,1,bottom);
+    const meters=s.clock.meters,numbers=[];
+    const from=left-12/ppb;
+    for(let i=Math.max(0,Project.events.upper(meters,from)-1);i<meters.length;i++){
+      const m=meters[i];
+      if(m.beat>last)break;
+      TimelineFollow.bars(m,from,last,ppb,(b,n,label)=>{
+        const a=x(b);
+        c.fillStyle=label?'#ffffff1c':'#ffffff0b';c.fillRect(Math.round(a),0,1,bottom);
+        if(label)numbers.push({a,text:String(n)});
+      });
+      if(m.unit*ppb<=11)continue;
+      c.fillStyle='#ffffff0a';
+      const start=Math.max(0,Math.ceil((from-m.beat)/m.unit));
+      for(let k=start;m.beat+k*m.unit<Math.min(m.until,last);k++){
+        if(k%(m.beatsPerMeasure||4))c.fillRect(Math.round(x(m.beat+k*m.unit)),bar,1,bottom-bar);
       }
-      if(m.unit*ppb>11)for(let i=b+m.unit;i<right-1e-7;i+=m.unit){
-        c.fillStyle='#ffffff0a';c.fillRect(Math.round(x(i)),bar,1,bottom-bar);
-      }
-      if(right<=b)break;b=right;
+    }
+    c.fillStyle='#b5b5bf';
+    for(const [i,{a,text}] of numbers.entries()){
+      if(a+7+c.measureText(text).width<=(numbers[i+1]?.a??width))c.fillText(text,a+4,bar/2);
     }
     const range=s.p.range;
     if(s.loop && range){
@@ -177,18 +185,20 @@ const Arrangement=(()=>{
     c.strokeStyle=selected?'#edeaff':related?rgb:rgb+(hover===u?'aa':'52');c.lineWidth=selected?1.7:1;c.stroke();
     c.clip();
     c.fillStyle=rgb;c.fillRect(l,top,3,h);
-    if(z-a>30){
+    if(w>16){
       c.font='500 11px system-ui';c.textBaseline='middle';
       const inset=u.linked?17:0;
-      if(u.linked)LinkedUI.symbol(c,Math.max(1,a)+7,top+5,rgb);
-      if(z-a>inset+22)c.fillText(displayMarker(u.name),Math.max(1,a)+9+inset,top+12,z-a-22-inset);
+      if(u.linked&&l+25>0&&w>25)LinkedUI.symbol(c,l+7,top+5,rgb);
+      const label=w-inset>=48?TimelineFollow.fitCaption(c,displayMarker(u.name),w-16-inset):'';
+      if(label)c.fillText(label,l+9+inset,top+12);
       if(!ghost){
         const {lo,hi}=pitchRange(t);
         c.fillStyle=NoteInk.tint(rgb).body;
+        const headroom=label||u.linked?22:10;
         for(const n of u.notes){
           const from=x(n.startTime),to=x(n.endTime);
           if(from>width||to<0)continue;
-          const py=top+22+(hi-n.midiNote)/Math.max(1,hi-lo)*(h-31);
+          const py=top+headroom+(hi-n.midiNote)/Math.max(1,hi-lo)*(h-headroom-9);
           const stroke=3.1*NoteInk.weight(n.velocity);
           c.globalAlpha=(audible?1:.5)*(n.muted?.12:NoteInk.opacity(n.velocity));
           const size=Math.max(2,to-from-2),up=n.tail?bound(x(Project.events.keyUp(n))-from,0,size):size;
