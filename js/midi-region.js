@@ -424,15 +424,18 @@ const MidiRegion=(()=>{
     }
   }
   function exportParts(p,options={}){
-    const max=duration(p),out=[],mix=P.folders.mix(p);
+    const max=duration(p),out=[],mix=P.folders.mix(p),parts=[],sources=[];
     for(const t of p.tracks){
       if(!has(t)||t.mpe&&t.channel===t.mpe.manager&&!t.notes.length)continue;
       if(options.audible && !mix.audible(t))continue;
       const q=pick(p,[t]);
       q.midiEnd=max;
       q.tracks[0].midiEnd=max;
-      const data=M.exchange(q,{mix:options.mix});
-      if(data.project.tracks.some(t=>t.events.length||t.notes.some(n=>!n.muted&&n.velocity>0)))out.push({...data,source:t});
+      parts.push(q);sources.push(t);
+    }
+    const projected=M.exchangeMany(parts,{mix:options.mix,balance:options.balance});
+    for(const [i,data] of projected.entries()){
+      if(data.project.tracks.some(t=>t.events.length||t.notes.some(n=>!n.muted&&n.velocity>0)))out.push({...data,source:sources[i]});
     }
     if(!out.length)throw Error('没有可导出的音符或事件');
     return out;

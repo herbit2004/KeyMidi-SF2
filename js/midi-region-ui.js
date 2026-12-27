@@ -184,6 +184,10 @@ const MidiRegions=(()=>{
       '<div id="smfLayout" hidden>'+label('分轨依据','Track layout','<select id="smfGrouping">'+
         opt('source','源文件轨','Original tracks')+opt('editor','编辑器声部','Editor parts')+'</select>')+'</div>'+
       '<p id="smfHint"></p>'+
+      '<section id="smfVolume" class="smfExtra" hidden>'+
+        '<label><input type="checkbox" id="smfBalance" checked>'+tr('保留声部平衡','Keep part balance')+
+        '<span id="smfVolumeGain" aria-live="polite"></span></label>'+
+        '<details id="smfVolumeDetails"><summary id="smfVolumeWhy"></summary><div id="smfVolumeRows"></div></details></section>'+
       '<section id="smfPorts" class="smfExtra" hidden aria-live="polite"><span id="smfPortInfo"></span>'+
         '<label id="smfJoinOption"><input type="checkbox" id="smfJoin">'+tr('合并端口并重新分配通道','Merge ports and reassign channels')+'</label></section>'+
       '<section id="smfConflict" hidden aria-live="polite"><p id="smfWhy"></p><div>'+
@@ -240,6 +244,28 @@ const MidiRegions=(()=>{
       }
       table.replaceChildren(fragment);
     }
+    const volumeBox=$('smfVolume'),balance=$('smfBalance'),details=$('smfVolumeDetails'),volumeRows=$('smfVolumeRows');
+    function showVolume(volume,wasHidden){
+      if(!volume){volumeBox.hidden=true;return;}
+      const amount=Math.abs(volume.db).toFixed(2)+' dB',n=volume.affected.length;
+      volumeBox.hidden=false;
+      $('smfVolumeGain').textContent=volume.balance?tr('整体 −','Overall −')+amount:tr('逐轨限幅','Limit each part');
+      $('smfVolumeWhy').textContent=volume.balance?
+        tr(n+' 个声部会超出 CC7 上限',n+(n===1?' part exceeds':' parts exceed')+' the CC7 limit'):
+        tr(n+' 个声部最高限至 127，最多降低 '+amount,n+(n===1?' part capped':' parts capped')+' at 127, up to −'+amount);
+      const fragment=document.createDocumentFragment();
+      for(const {t,peak} of volume.affected){
+        const row=document.createElement('div'),value=volume.balance?Math.round(peak*volume.factor):127;
+        row.innerHTML='<i></i><span translate="no">'+esc(displayTrackName(t))+'</span>'+
+          '<small>CC7 '+Math.round(peak)+' → '+value+'</small>';
+        row.querySelector('i').style.background=t.color;
+        fragment.append(row);
+      }
+      volumeRows.replaceChildren(fragment);
+      if(!volume.balance)details.open=true;
+      if(wasHidden)Motion.reveal?.(volumeBox);
+    }
+    details.ontoggle=()=>{if(details.open)Motion.reveal?.(volumeRows);};
     const conflictBox=$('smfConflict'),isolate=$('smfIsolate');
     $('smfSeparate').onclick=()=>{
       $('smfType').value='1';$('smfType').focus();review();
@@ -256,14 +282,14 @@ const MidiRegions=(()=>{
       $('smfHint').textContent=hint+(type==='zip'?tr('各文件从同一时刻开始。',' Files share the same time origin.'):'');
       status.textContent='';status.classList.remove('risk');table.replaceChildren();
       $('smfSummary').textContent='';save.disabled=true;data=zipParts=null;
-      const hidden=conflictBox.hidden,portsHidden=$('smfPorts').hidden;
+      const hidden=conflictBox.hidden,portsHidden=$('smfPorts').hidden,volumeHidden=volumeBox.hidden;
       conflictBox.hidden=true;$('smfPorts').hidden=true;
       const layout=$('smfLayout');
       layout.hidden=type!=='1'||p.midiFile?.format!==1||mode!=='all';
       const parts=!layout.hidden&&$('smfGrouping').value==='editor';
       save.textContent=tr('导出 ','Export ')+(type==='zip'?'.zip':'.mid');
       try{
-        if(ExchangePlus.exportMode()){data={project:p};return;}
+        if(ExchangePlus.exportMode()){volumeBox.hidden=true;data={project:p};return;}
         let raw=R.scope(p,mode,{current,clips,notes,tracks:pick?chosen:undefined,start:+$('smfStart').value,end:+$('smfEnd').value});
         if(parts){
           // Create separate MTrks even when two parts share a source and channel.
@@ -282,14 +308,15 @@ const MidiRegions=(()=>{
         }
         const total=R.duration(raw);
         if(type==='zip'){
-          zipParts=R.exportParts(raw,{mix,audible});
+          zipParts=R.exportParts(raw,{mix,audible,balance:balance.checked});
           const channels=new Map(),warnings=new Set();
           for(const part of zipParts){
             for(const [t,ch] of part.channels)channels.set(t,ch);
             for(const w of part.warnings)warnings.add(w);
           }
-          data={project:raw,channels,warnings:[...warnings]};
-        }else data=Midi.exchange(raw,{mix,audible});
+          data={project:raw,channels,warnings:[...warnings],volume:zipParts[0].volume};
+        }else data=Midi.exchange(raw,{mix,audible,balance:balance.checked});
+        showVolume(data.volume,volumeHidden);
         let unresolved=false;
         if(type==='0'||type==='1'){
           const ports=SmfPorts.group(data.project.tracks);
@@ -348,7 +375,7 @@ const MidiRegions=(()=>{
           tr('从第 0 拍开始，带入起点的速度、调号、音色和控制器。','Starts at zero with tempo, key, program and live controller values.'):
           tr('Bank 显示 MSB / LSB。编号起点只影响查看。','Bank shows MSB / LSB. Numbering changes the display only.');
         save.disabled=unresolved;
-      }catch(err){error(err);}
+      }catch(err){volumeBox.hidden=true;error(err);}
     }
     $('smfCancel').onclick=()=>dialog.close();
     form.onchange=e=>{

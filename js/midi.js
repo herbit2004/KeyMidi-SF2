@@ -252,7 +252,33 @@ const Midi = (() => {
       warnings.add(en?'UMP packets without a track assignment were omitted.':'已略过无法归属到音轨的 UMP 包。');
     }
   }
-  function exchange(p,{mix=false,audible=false}={}){
+  // Measure the actual projection after slicing, channel-control transfer
+  // and visibility filtering. No samples, UMP sources or live tracks change.
+  function fader(group,performers,t,level){
+    let start=Infinity,rank=Infinity,first=Infinity,order=Infinity,high=0;
+    const E=Project.events;
+    for(const x of performers)for(const n of x.notes){
+      if(n.muted||n.velocity<=0||n.startTime>start)continue;
+      const at=E.orderAt(n.onOrder,n.startTime)||Infinity;
+      if(n.startTime<start)rank=at;else rank=Math.min(rank,at);
+      start=n.startTime;
+    }
+    for(const x of group)for(const e of x.events){
+      if(e.type!=='cc'||e.number!==7)continue;
+      high=Math.max(high,e.value);
+      if(e.beat>first)continue;
+      const at=E.orderAt(e.midiOrder,e.beat)||0;
+      if(e.beat<first)order=at;else order=Math.min(order,at);
+      first=e.beat;
+    }
+    // A chased or explicitly set volume before the first attack wins.
+    // A later, same-tick change must not erase that attack's default.
+    const opening=first>start||first===start&&order>rank;
+    const scale=Math.sqrt(level);
+    const peak=performers.length?(opening?127:high)*scale:0;
+    return {group,performers,t,scale,opening,peak};
+  }
+  function prepareExchange(p,{mix=false,audible=false}={}){
     const selected=p.tracks.filter(t=>hasData(t)||t.umpControls?.length);
     const buses=Project.folders.mix(p);
     const included=t=>!audible || buses.audible(t);
@@ -275,10 +301,7 @@ const Midi = (() => {
       if(!byChannel.has(ch))byChannel.set(ch,[]);
       byChannel.get(ch).push(t);
     }
-    const bounded=value=>{
-      if(value<-.5 || value>127.5)warnings.add('部分控制值已限制在 0–127');
-      return Math.max(0,Math.min(127,Math.round(value)));
-    };
+    const mixers=[];
     for(const group of byChannel.values()){
       if(group.length>1)warnings.add('同一通道上的各轨共享音色和控制器');
       if(!mix)continue;
@@ -289,23 +312,49 @@ const Midi = (() => {
       if(performers.some(x=>buses.level(x)!==buses.level(t)||['pan','roomSend','chorusSend'].some(k=>x[k]!==t[k])))throw Error(
         '第 '+(t.channel+1)+' 通道有不同的混音设置。请先分配独立通道，或保留原始事件。');
       pressure.mix(group,warnings);
+      mixers.push(fader(group,performers,t,buses.level(t)));
+    }
+    return {p,mix,audible,tracks,keep,warnings,mixers};
+  }
+  function finishExchange({p,mix,audible,tracks,keep,warnings,mixers},volume){
+    const bounded=value=>{
+      if(value<-.5 || value>=127.5)warnings.add('部分控制值已限制在 0–127');
+      return Math.max(0,Math.min(127,Math.round(value)));
+    };
+    const common=new Set();
+    for(const {group,t,performers,scale,opening} of mixers){
       const controls=new Map();
-      // GM implementations ordinarily square volume, so scale the controller
-      // by the square root of the linear gain. Send amounts are approximations.
-      if(buses.level(t)!==1)controls.set(7,[127,v=>v*Math.sqrt(buses.level(t))]);
+      // CC7 normally controls squared amplitude. Keep positive values
+      // positive when a common reduction would round an audible step to 0.
+      const factor=performers.length&&volume?.balance?volume.factor:1;
+      if(scale!==1||factor!==1)controls.set(7,[127,v=>{
+        const value=v*scale;
+        return factor<1&&value>=.5?Math.max(1,value*factor):value*factor;
+      }]);
       if(t.pan)controls.set(10,[64,v=>v+t.pan*(t.pan<0?64:63)]);
       if(t.roomSend)controls.set(91,[0,v=>v+127*t.roomSend]);
       if(t.chorusSend)controls.set(93,[0,v=>v+127*t.chorusSend]);
       const first=new Set(controls.keys());
+      // A common CC7 alone must not turn otherwise identical automatic
+      // instruments into independent channels and exhaust the 15 GM slots.
+      if(factor<1&&scale===1&&controls.size===1&&t.channel==null&&!t.events.length&&!t.umpControls?.length)
+        common.add(t);
       for(const x of group)x.events=x.events.map(e=>{
         if(e.type!=='cc' || !controls.has(e.number))return e;
-        if(!e.beat)first.delete(e.number);
+        if(!e.beat&&(e.number!==7||!opening))first.delete(e.number);
         return {...e,value:bounded(controls.get(e.number)[1](e.value))};
       });
       for(const number of first){
         const [def,scale]=controls.get(number);
-        t.events.unshift({beat:0,type:'cc',number,value:bounded(scale(def))});
+        // Preserve the traditional tick-zero placeholder before a later
+        // initialization. It is silent, so never lower the whole mix for it.
+        const value=number===7&&!opening&&performers.length?Math.min(127,scale(def)):scale(def);
+        t.events.unshift({beat:0,type:'cc',number,value:bounded(value)});
       }
+    }
+    if(common.size&&tracks.length>15&&!tracks.some(t=>t.mpe||t.notes.some(n=>n.expression))){
+      const view=tracks.map(t=>common.has(t)?{...t,events:[]}:t),channels=fileAssign(view);
+      for(const [i,t] of tracks.entries())if(common.has(t))t.channel=channels.get(view[i]);
     }
     const prepared={...p,tracks};
     if(audible)heardData(p,prepared,keep,warnings);
@@ -321,8 +370,24 @@ const Midi = (() => {
     }
     project=projectOffs(project,channels,warnings,mix||audible);
     if(!tracks.length && !fileEvents(project))throw Error('没有可导出的音符或事件');
-    return {project,channels,warnings:[...warnings]};
+    return {project,channels,warnings:[...warnings],...(volume?{volume}:{})};
   }
+  // A ZIP consists of separate files but is one mix. Find the largest
+  // required CC7 once, before rounding or writing any channel.
+  function exchangeMany(projects,options={}){
+    const prepared=projects.map(p=>prepareExchange(p,options));
+    let peak=127;
+    const affected=[];
+    for(const {mixers} of prepared)for(const row of mixers){
+      if(Math.round(row.peak)<=127)continue;
+      peak=Math.max(peak,row.peak);
+      for(const t of row.performers)affected.push({t,peak:row.peak});
+    }
+    const factor=127/peak;
+    const volume=affected.length?{balance:options.balance!==false,factor,db:40*Math.log10(factor),affected}:null;
+    return prepared.map(row=>finishExchange(row,volume));
+  }
+  function exchange(p,options){return exchangeMany([p],options)[0];}
   function write(p,format=1,pattern=false){
     if(format===2)return extra.writePatterns(p,read,write);
     if(mpe.has(p))p=mpe.render(p).project;
@@ -780,6 +845,6 @@ const Midi = (() => {
   const overlaps=plan=>Doc.overlap(plan.project,plan.channels,extra.ticks(plan.project,Project.clock(plan.project)).at,Project.events);
   const isolate=(plan,conflict=overlaps(plan))=>Doc.isolate(plan,conflict,Project.events);
   const selectSequence=(p,index)=>extra.select(p,index,read,Project.parse);
-  return {read,write,exchange,overlaps,isolate,assign,fileAssign,ports,messages,preset,projectControls,selectSequence,original:extra.original};
+  return {read,write,exchange,exchangeMany,overlaps,isolate,assign,fileAssign,ports,messages,preset,projectControls,selectSequence,original:extra.original};
 })();
 if(typeof module!=='undefined') module.exports=Midi;
