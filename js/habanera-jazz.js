@@ -1058,11 +1058,11 @@ function create(Project){
   const color=(color,attack,release,brightness)=>({color,tone:{attack,release,brightness,resonance:0}});
   const band={
     piano:part('三角钢琴','0:0',0,.98,105,58,.245,color('#91beff',2,208,-3)),
-    air:part('长笛','0:73',1,1.04,112,73,.28,color('#8ec7ea',19,163,-10)),
+    air:part('长笛','0:73',1,1.04,112,73,.28,color('#8ec7ea',19,163,-18)),
     nylon:part('尼龙吉他','0:24',2,.95,95,42,.215,color('#ebc27a',2,177,-2)),
     rhodes:part('电钢琴','0:4',3,.86,91,80,.23,{...color('#b9a3ec',6,271,0),chorusSend:.085}),
     low:part('原声贝斯','0:32',4,.84,81,62,.05,color('#63cbae',2,130,-2)),
-    reed:part('中音萨克斯','0:65',5,1.02,108,56,.29,color('#eca26f',27,138,-30)),
+    reed:part('中音萨克斯','0:65',5,1.02,108,56,.29,color('#eca26f',27,138,-37)),
     kit:part('拉丁打击乐','128:0',9,.93,104,65,.13,color('#ed828b',0,0,-4))
   };
   const {piano,reed,air,nylon,rhodes,low,kit}=band;

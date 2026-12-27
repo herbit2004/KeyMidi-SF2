@@ -342,7 +342,7 @@ function create(Project){
   const {part,envelope}=writer;
   const tone=(attack,release,brightness)=>({tone:{attack,release,brightness,resonance:0}});
   const band={
-    sax:part('次中音萨克斯','0:66',0,.98,111,57,.35,tone(10,152,-5)),
+    sax:part('次中音萨克斯','0:66',0,.98,111,57,.35,tone(10,152,-11)),
     reed:part('单簧管','0:71',1,.91,107,77,.34,tone(8,132,-4)),
     lead:part('爵士吉他','0:26',2,.93,101,69,.25,{...tone(1,128,-2),echoSend:.095,chorusSend:.125}),
     piano:part('三角钢琴','0:0',3,.77,91,44,.21,tone(1,181,-3)),

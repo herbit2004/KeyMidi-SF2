@@ -27,9 +27,12 @@ class SoundFont {
     this.major=u16(info.offset);
     this.filename = filename;
     this.name = name ? str(name.offset, Math.min(name.size, 150)) : filename;
-    this.version = this.major+'.' + String(u16(info.offset + 2)).padStart(2, '0');
+    const minor=u16(info.offset+2),sf24=this.major===2 && minor>=4;
+    this.version = this.major+'.' + String(minor).padStart(2, '0');
+    this.issues={rom:0,empty:0,loop:0,stereo:0,low:0};
     const data = chunks.get('sdtasmpl'), low = chunks.get('sdtasm24');
-    check(data?.size && (this.major===3 || !(data.size&1) && str(data.offset)!=='OggS'),'采样数据错误');
+    check(data?.size,'未找到内嵌采样，外部 ROM 不可用');
+    check(this.major===3 || data.size>=4 && !(data.size&1) && str(data.offset)!=='OggS','采样数据错误');
     function table(tag, width, read) {
       const chunk = chunks.get('pdta' + tag);
       check(chunk && !(chunk.size % width), tag);
@@ -51,10 +54,15 @@ class SoundFont {
         this.encodedCount++;
       }
     }
-    check(!(prefix&1),'未对齐的 PCM 数据');
+    check(!(prefix&1) && (!prefix || !(data.offset&1)),'未对齐的 PCM 数据');
     if(this.encodedCount)this.encoded=new Uint8Array(buffer,data.offset,data.size);
     this.pcm=prefix?new Int16Array(buffer,data.offset,prefix/2):new Int16Array(0);
-    this.low=prefix && low && low.size>=this.pcm.length?new Uint8Array(buffer,low.offset,this.pcm.length):null;
+    // SF2.04 §6.2. An unrelated or malformed low-byte plane must not
+    // corrupt valid 16-bit PCM. Hybrid SF3 uses only its leading PCM block.
+    const frames=this.pcm.length;
+    this.low=frames && low && (this.major===3?low.size>=frames:sf24 && low.size===frames+(frames&1))
+      ?new Uint8Array(buffer,low.offset,frames):null;
+    if(frames && low && !this.low)this.issues.low++;
     const merge=(global,local)=>{
       if(!global.length)return local;
       if(!local.length)return global;
@@ -110,30 +118,40 @@ class SoundFont {
       for (const p of patch.list) {
         const instrument = instruments[p[41] & 65535];
         check(instrument, '预设引用的乐器不存在');
+        let pairs;
         for (const z of instrument.list) {
           check(++count <= 500000, '区域过多');
           const sample = this.samples[z[53] & 65535];
           check(sample, '乐器引用的采样不存在');
-          if (sample.type & 0x8000) continue; // external ROM
+          if(sample.type&0x8000){this.issues.rom++;continue;} // external ROM
           const amount = (op, fallback = 0) => (p[op] ?? 0) + (z[op] ?? fallback);
           const min = op => Math.max((p[op] ?? 0) & 255, (z[op] ?? 0) & 255);
-          const max = op => Math.min((p[op] ?? 0x7f00) >>> 8, (z[op] ?? 0x7f00) >>> 8);
+          const max = op => Math.min(127,((p[op] ?? 0x7f00) >>> 8)&255,((z[op] ?? 0x7f00) >>> 8)&255);
           if (min(43) > max(43) || min(44) > max(44)) continue;
+          // §8.5: sample offsets are absolute instrument generators. A
+          // stray preset offset must never reach into an adjacent sample.
+          const offset=(fine,coarse)=>(z[fine]||0)+32768*(z[coarse]||0);
           const encoded=!!(sample.type&16);
-          const start = (encoded?0:sample.start) + amount(0) + amount(4)*32768;
-          const end = (encoded?0:sample.end) + amount(1) + amount(12)*32768;
-          const ls = sample.loopStart + amount(2) + amount(45)*32768;
-          const le = sample.loopEnd + amount(3) + amount(50)*32768;
+          // A negative instrument offset must not disguise an invalid
+          // sample header. Modulators still use the original bounds.
+          if(!encoded)check(sample.start<=sample.end && sample.end<=this.pcm.length,'采样越界');
+          const start = (encoded?0:sample.start) + offset(0,4);
+          const end = (encoded?0:sample.end) + offset(1,12);
+          const ls = sample.loopStart + offset(2,45);
+          const le = sample.loopEnd + offset(3,50);
           check(start>=0 && (encoded || end<=this.pcm.length) && sample.rate>0,'采样越界');
-          if(!encoded && end<=start)continue;
-          regions.push({
+          if(!encoded && end<=start){this.issues.empty++;continue;}
+          let mode=z[54]&1?z[54]&3:0;
+          if(mode && !encoded && (ls<start || le>end || le<=ls)){mode=0;this.issues.loop++;}
+          const region={
             sample, instrument:instrument.name, start, end, ls, le,
             lo:min(43), hi:max(43), soft:min(44), hard:max(44),
-            mode: encoded || ls>=start && le<=end && le>ls ? (z[54]&3) : 0,
+            mode,
             imod:z.mods,pmod:p.mods,chorus:amount(15),room:amount(16),
-            root:z[58] >= 0 ? z[58] : sample.root === 255 ? 60 : sample.root,
+            root:z[58]>=0 && z[58]<=127 ? z[58] : sample.root>127 ? 60 : sample.root,
             scale:amount(56,100), tune:amount(51)*100 + amount(52) + sample.correction,
-            fixedKey:z[46], fixedVel:z[47], pan:amount(17)/500, group:z[57] || 0,
+            fixedKey:z[46]<=127?z[46]:undefined,fixedVel:z[47]<=127?z[47]:undefined,
+            pan:amount(17)/500,group:z[57]>0 && z[57]<=127?z[57]:0,
             // EMU-compatible initial attenuation. Separate from envelope centibels.
             gain:10 ** (-.4*Math.max(0, amount(48))/200), cutoff:amount(8,13500), resonance:amount(9),
             modPitch:amount(7), modCutoff:amount(11), modDelay:amount(25,-12000),
@@ -146,8 +164,25 @@ class SoundFont {
             delay:amount(33,-12000), attack:amount(34,-12000), hold:amount(35,-12000),
             decay:amount(36,-12000), sustain:10 ** (-Math.max(0, amount(37))/200),
             release:amount(38,-12000), keyHold:amount(39), keyDecay:amount(40)
-          });
+          };
+          if(sf24)region.sf24=true;
+          // §7.10. A reciprocal stereo link describes two real zones of
+          // one instrument. It does not itself create another voice.
+          const side=sample.type&15;
+          if(side===2 || side===4){
+            const other=this.samples[sample.link];
+            if(other && !(other.type&0x8000) && other.link===sample.index &&
+                (other.type&15)===6-side && other.rate===sample.rate){
+              const right=side===2?sample.index:other.index;
+              pairs??=new Map();
+              if(!pairs.has(right))pairs.set(right,{id:count,sides:0});
+              const pair=pairs.get(right);
+              pair.sides|=side;region.stereo=pair.id;
+            }else this.issues.stereo++;
+          }
+          regions.push(region);
         }
+        if(pairs)for(const pair of pairs.values())if(pair.sides!==6)this.issues.stereo++;
       }
       if (!regions.length) continue;
       const {bank,program,name} = patch;
@@ -157,7 +192,7 @@ class SoundFont {
       this.index.set(key,preset);
     }
     this.presets.sort((a,b) => a.bank - b.bank || a.program - b.program);
-    check(this.presets.length, '未发现可演奏的预设');
+    check(this.presets.length,this.issues.rom?'未找到内嵌采样，外部 ROM 不可用':'未发现可演奏的预设');
     this.cache = new Map();
     this.bytes = 0;
   }
@@ -190,7 +225,7 @@ class SoundFont {
       if(!(r.sample.type&16))continue;
       r.end+=r.sample.data.length;
       if(r.start>=r.end || r.end>r.sample.data.length)throw Error('SF3 解码后采样范围有误');
-      if(r.ls<r.start || r.le>r.end || r.le<=r.ls)r.mode=0;
+      if(r.mode && (r.ls<r.start || r.le>r.end || r.le<=r.ls)){r.mode=0;this.issues.loop++;}
     }
     this.decodedBytes=decodedBytes;
     delete this.encoded;
@@ -223,6 +258,8 @@ class SoundFont {
       this.cache.set(key,buf);
       return buf;
     }
+    if(!(start>=0 && start<end && end<=(sample.data?.length??this.pcm.length)))
+      throw Error('SF2 / SF3 文件不完整或不支持 · 采样越界');
     const buf = ctx.createBuffer(1, end-start, Math.min(96000,Math.max(8000,sample.rate)));
     const channel = buf.getChannelData(0);
     if(sample.data)channel.set(sample.data.subarray(start,end));

@@ -284,6 +284,19 @@ function library(mode='play',index=s.active,preferred){
     $('lostFonts').hidden=false;
     $('lostFonts').textContent='待重连 '+[...new Set(lost.map(t=>t.fontName))].join('、')+' · 拖入原文件自动恢复，或在管理中重新匹配。';
   }
+  const issues=font.issues;
+  if(issues && Object.values(issues).some(Boolean)){
+    const en=I18n.lang==='en',note=document.createElement('div');
+    note.id='bankIssues';note.setAttribute('role','status');
+    note.textContent=[
+      issues.rom && (en?'External ROM zones skipped':'跳过外部 ROM 分区')+' × '+issues.rom,
+      issues.empty && (en?'Empty zones skipped':'跳过空分区')+' × '+issues.empty,
+      issues.loop && (en?'Invalid loops played once':'无效循环改为单次播放')+' × '+issues.loop,
+      issues.stereo && (en?'Broken stereo links played independently':'立体声链接不完整，按独立分区播放')+' × '+issues.stereo,
+      issues.low && (en?'Unsupported low bytes, using 16-bit PCM':'低位数据不兼容，使用 16 位采样')
+    ].filter(Boolean).join(' · ');
+    $('lostFonts').hidden=false;$('lostFonts').append(note);
+  }
   const area=$('bankActions');
   const candidates=s.p.tracks.filter(t=>font.index.has(t.patch) && t.fontId!==font.id &&
     !(font===audio.builtin && monitorPatch(t.patch,t)!==t.patch));

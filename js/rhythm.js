@@ -621,8 +621,8 @@ const Rhythm=(()=>{
     }
     const tone=(release,brightness=0,attack=0)=>({tone:{attack,release,brightness,resonance:0}});
     const band={
-      sax:part('萨克斯','0:66',0,.98,111,-.10,.40,tone(123,-4,9)),
-      brass:part('小号','0:56',1,.91,101,.26,.39,tone(116,-5,6)),
+      sax:part('萨克斯','0:66',0,.98,111,-.10,.40,tone(123,-8,9)),
+      brass:part('小号','0:56',1,.91,101,.26,.39,tone(116,-9,6)),
       guitar:part('主奏吉他',leadPatch,2,.90,102,.11,.32,{echoSend:.095,chorusSend:.15,...tone(151)}),
       keys:part('电钢琴','0:4',3,.71,88,-.38,.21,{chorusSend:.19}),
       bass:part('指弹贝斯','0:33',4,.80,97,0,.04,tone(82,-6)),

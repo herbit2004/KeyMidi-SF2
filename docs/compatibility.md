@@ -70,10 +70,12 @@
 - 支持常用文本和调号元事件。初始调性在 `key`，导入的调号和中途转调在 `meta` 的 `FF 59 02 sf mi`。标准的 15 个大调和 15 个小调可编辑。老工程第 0 拍已有有效 MIDI 调号时以最后一个为准。MIDI 无法表示的旧调名在导出时用等音调代替。无效调号原样保留，跳过分析。
 - 拍号保留 FF 58 的可选 `clickClocks` 与 `notated32`。导入中因 Program Change 而拆开的音轨使用 `midiSource` 标记原轨号，若原轨和通道相同，导出格式 1 时重新合并。缺少对应音色的未绑定 MIDI 变体可临时使用内置 GM 同编号或标准鼓代奏，导出的 Bank 与 Program 不变。GM2 和 XG 能在其他通道指定鼓组，GS 的 Bank MSB 1 也可能是旋律音色。详见[按通道和音色库选择预设](midi-patches.md)。
 - 「弯音范围」输入 0 到 127.99 半音，通过 CC101、100、6、38 写入 RPN 0，并恢复此前的参数选择。「MIDI 导出设置」可单独选择可听范围和混音转换。具体映射与限制见[交换检查表](capabilities.md)。
-- 导出会重建音轨及事件顺序。格式 2、SMPTE 时间、SysEx 与设备私有扩展不在支持范围内。MIDI 不嵌入 SF2 采样或界面设置，完整恢复请用 JSON。
+- 可按源轨或编辑器声部导出。未改动的原始轨可复用源数据。参阅[格式 2、SMPTE 和 SysEx](midi-sequences-lyrics.md)以及[本机系统声明的范围](midi-file-playback.md)。不保证其他软件的私有数据可编辑或可重放。MIDI 不嵌入 SF2 采样或界面设置。保留可编辑内容用工程 JSON，需要连同自选音色一起移交时用[便携包](portable.md)。
 - 参阅 MIDI Association 的[文件格式说明](https://midi.org/standard-midi-files)和[控制器与 RPN 编号](https://midi.org/midi-1-0-control-change-messages)。
 
 ## SoundFont 引擎
+
+[分区、立体声、音高与循环的处理及验证](soundfont-native.md)
 
 - 支持未压缩的 RIFF sfbk 2.x、16 位 smpl 和可选的 24 位 sm24。解析预设、乐器、分区、键位和力度交集、分层、采样点偏移、根音、调音、声像、循环、力度、音量及调制包络、滤波、部分 LFO 与互斥组。自带库为 2.01、16 位、520 个采样，Bank 0 含 128 个预设，Bank 128 含 8 个鼓组。
 - 音色库二进制一次读入，按触键解析相应区域的 PCM 缓冲。每个库设置约 64 MiB 解码缓存目标，单个过大的采样可超过目标。浏览器最多同时保留 144 个发声层，复杂的多层音色占用多层。

@@ -563,7 +563,7 @@ function create(Project){
   }
   const tone=(attack,release,brightness)=>({tone:{attack,release,brightness,resonance:0}});
   const band={
-    sax:part('次中音萨克斯','0:66',0,.93,108,-.10,.34,tone(9,136,-5)),
+    sax:part('次中音萨克斯','0:66',0,.93,108,-.10,.34,tone(9,136,-12)),
     mute:part('弱音小号','0:59',1,.99,109,.17,.36,{color:'#93baf6',...tone(7,127,-2)}),
     guitar:part('钢弦吉他',leadPatch,2,.90,101,.15,.28,{echoSend:.073,chorusSend:.09,...tone(6,208,-5)}),
     piano:part('三角钢琴','0:0',3,.87,102,-.33,.23,{color:'#bf9dff'}),

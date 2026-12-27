@@ -881,6 +881,7 @@ const GM_NAMES = {
     '乐器引用的采样不存在': 'An instrument references a missing sample',
     '采样越界': 'Sample outside data bounds',
     '未发现可演奏的预设': 'No playable presets found',
+    '未找到内嵌采样，外部 ROM 不可用': 'No playable embedded samples. External ROM is unavailable.',
     'SF3 需要独立的单声道采样': 'SF3 requires separate mono samples',
     'SF3 解码超过 512 MiB，请选择较小的音色库': 'Decoded SF3 data exceeds 512 MiB. Choose a smaller SoundFont.',
     'SF3 解码后采样范围有误': 'Invalid sample range after SF3 decoding',

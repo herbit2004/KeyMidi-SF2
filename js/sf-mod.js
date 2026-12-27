@@ -11,16 +11,25 @@ const SFMod=(()=>{
     [0x587,48,960],[0x28a,17,500],[0x58b,48,960],[219,16,200],[221,15,200],
     [0x20e,59,12700,16]
   ].map(([src,dest,value,aux=0])=>({src,dest,value,aux,shape:0}));
+  // §8.4.2 in SF2.04 has no velocity switch. Older banks use both
+  // switch directions to cancel this default. Keep the legacy response
+  // unless the bank opts out, without discarding custom nonzero layers.
+  const modern=defaults.map(m=>m.dest===8?{...m,aux:0}:m);
+  const cancelsCutoff=m=>m.src===0x102 && m.dest===8 && !m.shape && !m.value &&
+    (m.aux===0 || m.aux===0xc02 || m.aux===0xd02);
   const cache=new WeakMap();
   const id=m=>[m.src,m.dest,m.aux,m.shape].join('/');
   function rules(region){
     if(cache.has(region))return cache.get(region);
-    const instrument=new Map(defaults.map(m=>[id(m),m]));
+    const basis=region.sf24?modern:defaults;
+    const suppress=region.imod?.some(cancelsCutoff);
+    const instrument=new Map(basis.filter(m=>!suppress || m.dest!==8).map(m=>[id(m),m]));
     for(const m of region.imod||[])instrument.set(id(m),m);
-    const result=[...instrument.values(),...region.pmod||[]].filter(m=>m.value && m.dest<60 && (m.shape===0 || m.shape===2));
+    const declared=[...instrument.values(),...region.pmod||[]];
+    const result=declared.filter(m=>m.value && m.dest<60 && (m.shape===0 || m.shape===2));
     // Keep polyphonic touch expressive where the instrument did not provide
     // a mapping for it. This is the editor's MIDI monitoring convention.
-    if(!result.some(m=>[m.src&255,m.aux&255].includes(10)))result.push({src:10,dest:6,value:50,aux:0,shape:0});
+    if(!declared.some(m=>(m.src&255)===10 || (m.aux&255)===10))result.push({src:10,dest:6,value:50,aux:0,shape:0});
     cache.set(region,result);
     return result;
   }
