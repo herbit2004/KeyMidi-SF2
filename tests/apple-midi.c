@@ -105,7 +105,18 @@ int main(int argc,char **argv){
   CHECK(NewMusicSequence(&seq));
   if(!strcmp(argv[1],"write"))sample(seq,url);
   else{
-    CHECK(MusicSequenceFileLoad(seq,url,kMusicSequenceFile_MIDIType,0));
+    if(!strcmp(argv[2],"-")){
+      // Pipe edited data directly from the audit, keeping the user's
+      // original files and their directory completely untouched.
+      CFMutableDataRef data=CFDataCreateMutable(NULL,0);
+      if(!data)return 2;
+      UInt8 chunk[16384];
+      size_t n;
+      while((n=fread(chunk,1,sizeof chunk,stdin)))CFDataAppendBytes(data,chunk,(CFIndex)n);
+      if(ferror(stdin))return 2;
+      CHECK(MusicSequenceFileLoadData(seq,data,kMusicSequenceFile_MIDIType,0));
+      CFRelease(data);
+    }else CHECK(MusicSequenceFileLoad(seq,url,kMusicSequenceFile_MIDIType,0));
     UInt32 count;
     MusicTrack t;
     CHECK(MusicSequenceGetTempoTrack(seq,&t));

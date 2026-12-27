@@ -2992,7 +2992,9 @@ dialog.compSheet{width:min(735px,96vw);background:#202229}
   #effects{max-height:34dvh;overflow:auto}
 }
 @media(max-width:680px){
-  #effects{padding:7px 10px;gap:6px}
+  /* Leave one usable track below the toolbar even on short phones.
+     11.6dvh is the keyboard. Scroll the desk inside its own bounds. */
+  #effects{padding:7px 10px;gap:6px;max-height:clamp(138px,calc(88.4dvh - 417px),34dvh);overscroll-behavior:contain}
   #deskPanes [role=tabpanel]{grid-template-columns:minmax(0,1fr);gap:6px}
   #deskPanes [role=tabpanel]:before{display:none}
   #effects #deskPanes .dialGroup{padding:0;gap:16px}
@@ -3138,6 +3140,8 @@ dialog.compSheet{width:min(735px,96vw);background:#202229}
   #studio{min-height:510px}
   #studio>header{height:clamp(59px,7.68vh,90px);gap:11px}
   #studio>header>.row{zoom:.8}
+  /* Keep the language target above 24 screen pixels at compact density. */
+  #studio>header #language{min-width:31px}
   #studio>header :is(#project,#views,#save,#examples,#open,#help,#language){font-size:14px}
   #studio>header #title{max-width:16vw}
   .conductor #position{font-size:clamp(20px,1.55vw,27px)}
@@ -3228,6 +3232,12 @@ html:lang(en) #score .trackHead #viewMode{width:83px}
 #menu.viewModes [aria-checked=true]{color:#d4caff;background:#b4a0ff16}
 #menu.viewModes [aria-checked=true] svg:last-child{opacity:1}
 #menu.viewModes button:is(:hover,:focus-visible){background:#b4a0ff28}
+@media(min-width:701px) and (max-width:900px){
+  #score .trackHead{padding-inline:8px 4px;gap:1px;font-size:12px}
+  #score .trackHead #viewMode{width:62px;padding:0 3px;gap:2px}
+  #score #viewMode>span svg{width:15px;height:15px}
+  html:lang(en) #score .trackHead{padding-inline:6px 4px;gap:0}
+}
 @media(min-width:701px) and (max-width:1479px){
   #score .trackHead #count{display:none}
   html:lang(en) #score .trackHead #viewMode{width:62px}
@@ -3819,10 +3829,14 @@ dialog.ksDialog{width:min(588px,95vw);padding:19px 22px;background:#17181d;color
 
 #smfLayout label{display:flex;align-items:center;justify-content:space-between;color:var(--dim);gap:14px;font-size:12px;margin:0 0 8px}
 #smfLayout select{width:auto;max-width:75%;height:28px;font-size:12px}
-#smfExport #smfTuning,#smfExport #smfPorts,#smfExport #smfVolume{margin-block:8px}
-#smfTuning label,#smfVolume label{min-height:32px;flex-wrap:wrap;cursor:pointer;font-size:12px}
-#smfBalance{width:16px;height:16px;accent-color:var(--cyan);margin:0}
-#smfTuneRange,#smfVolumeGain{margin-left:auto;white-space:nowrap;color:var(--cyan);font:12px var(--mono)}
+#smfExport :is(#smfTuning,#smfPorts,#smfVolume,#smfLayers){margin-block:8px}
+#smfLayersHint{color:var(--dim);line-height:1.55;overflow-wrap:anywhere}
+#smfLayers:has(:checked){background:#19302e}
+#smfLayers:has(:checked) #smfLayersHint{color:#a0d6c9}
+#smfLayerKeys{flex:none}
+#smfTuning label,#smfVolume label,#smfLayers label{min-height:32px;flex-wrap:wrap;cursor:pointer;font-size:12px}
+#smfBalance,#smfLayerKeys{width:16px;height:16px;accent-color:var(--cyan);margin:0}
+#smfTuneRange,#smfVolumeGain,#smfLayerCount{margin-left:auto;white-space:nowrap;color:var(--cyan);font:12px var(--mono)}
 #smfTuning:not(:has(:checked)) #smfTuneRange{color:var(--dim)}
 #smfVolume:not(:has(:checked)) #smfVolumeGain{color:#f9d5ac}
 #smfVolume summary{line-height:1.55;min-height:32px;cursor:pointer;color:var(--dim);padding-block:6px}

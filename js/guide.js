@@ -7,11 +7,13 @@ I18n.add({
   "点「曲库」试听其他作品，也可以从左上角的工程名菜单新建空白工程。": "Use Library to preview more music or open the project menu at the top left to start a blank project.",
   "搜索帮助、功能或快捷键": "Search help, features or shortcuts",
   "没有找到相关说明，试试“弯音”或“MIDI”": "No matching topics. Try “pitch bend” or “MIDI”.",
+  "如果其他软件把重叠同音的长短读反，选格式 1 并勾选“拆开重叠同音”。每次重按写入同通道的独立音轨，保留音长和松键力度。": "If another app swaps the durations of overlapping notes, choose Type 1 and Separate overlapping keys. Repeated notes use additional tracks on the same channel and retain their lengths and release velocities.",
   "默认键位": "Default keys",
   "播放或暂停": "Play or pause",
   "演奏、音流与录制": "Playing, note flow and recording",
   "把 MIDI 带到其他编辑器": "Taking MIDI to another editor",
   "打开 MIDI 后，从工程名菜单选「MIDI 导入检查」。先看源文件轨与演奏轨的对应关系，再检查实际使用的音色、鼓组和采样范围。缺少变体时可以代奏，保存 MIDI 保留文件里的编号。": "After opening a MIDI file, choose Inspect MIDI import in the project menu. Compare source and playing tracks, then check sounds, drum kits and sample coverage. A local substitute leaves the program number in the file intact.",
+  "切到「曲线」看每个通道发送了多少条弯音、CC 或触后。连续重复同一个值会标为固定。点击有变化的行，可直接查看第一次变化。": "In Curves, check how many pitch bend, CC and pressure messages each channel sent. Repeated identical values are marked Fixed. Select a changing lane to go to its first change.",
   "一般选格式 1 保留原轨。设备只接受格式 0 时，先看合轨提示。同一通道的同音重叠可能出现先弹的音后松开，接收方却按先后顺序松键。可以保留分轨，或按提示分配空闲通道。": "Use Type 1 to keep source tracks. If a device needs Type 0, review merge warnings. Two notes on the same channel and key may be released in reverse order. Some players pair them in order of arrival. Keep separate tracks or use a spare channel when offered.",
   "在「保存」里打开 MIDI 导出设置。保留原始事件可以继续调曲线。写入推子与移调便于带走当前平衡。要保留听到的音色与效果，请导出 WAV。": "Open MIDI export settings under Save. Original events keeps your controller data editable. Faders & transpose includes your current balance. Export WAV to keep the sound and effects you hear.",
   "五线谱、歌词与旧文件": "Staff notation, lyrics and older files",
@@ -72,7 +74,9 @@ $('help').onclick=()=>{
     </details>
     <details><summary>把 MIDI 带到其他编辑器</summary>
       <p>打开 MIDI 后，从工程名菜单选「MIDI 导入检查」。先看源文件轨与演奏轨的对应关系，再检查实际使用的音色、鼓组和采样范围。缺少变体时可以代奏，保存 MIDI 保留文件里的编号。</p>
+      <p>切到「曲线」看每个通道发送了多少条弯音、CC 或触后。连续重复同一个值会标为固定。点击有变化的行，可直接查看第一次变化。</p>
       <p>一般选格式 1 保留原轨。设备只接受格式 0 时，先看合轨提示。同一通道的同音重叠可能出现先弹的音后松开，接收方却按先后顺序松键。可以保留分轨，或按提示分配空闲通道。</p>
+      <p>如果其他软件把重叠同音的长短读反，选格式 1 并勾选“拆开重叠同音”。每次重按写入同通道的独立音轨，保留音长和松键力度。</p>
       <p>在「保存」里打开 MIDI 导出设置。保留原始事件可以继续调曲线。写入推子与移调便于带走当前平衡。要保留听到的音色与效果，请导出 WAV。</p>
     </details>
     <details><summary>弯音、音量与精确渐变</summary>

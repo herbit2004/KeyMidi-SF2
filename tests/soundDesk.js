@@ -19,13 +19,14 @@ window.workflow=async report=>{
   $('rack').click();await Motion.settled();
   const initial=JSON.stringify(audio.fx);
   assert($('deskScene').value==='natural'&&audio.fx.cut===25,'自然预设');
-  for(const [w,h] of [[320,680],[390,844],[680,784],[844,390],[912,750],[1062,740],[1280,840],[1352,819],[1600,900]]){
+  for(const [w,h] of [[320,620],[320,680],[390,844],[680,784],[844,390],[912,750],[1062,740],[1280,840],[1352,819],[1600,900]]){
     host.style.width=w+'px';host.style.height=h+'px';await paint();
     const sizes=[];
     for(const tab of tabs){
       tab.click();await paint();
       const pane=$(tab.getAttribute('aria-controls'));
       sizes.push(rack.offsetHeight);
+      assert($('tracks').clientHeight>=50,w+'×'+h+' 音轨列表高度 '+$('tracks').clientHeight);
       assert(!pane.hidden&&pane.offsetWidth&&tab.getAttribute('aria-selected')==='true','切页 '+tab.id);
       for(const el of [rack,$('soundDesk'),$('deskTabs'),pane,...pane.querySelectorAll('.dialGroup,.dial')])
         assert(el.scrollWidth<=el.clientWidth+2,w+' 横向溢出 '+(el.id||el.className)+' '+el.scrollWidth+'/'+el.clientWidth);
@@ -34,7 +35,7 @@ window.workflow=async report=>{
     }
     assert(Math.max(...sizes)-Math.min(...sizes)<1,'切页改变高度 '+w+' '+sizes);
   }
-  report('9 种尺寸 · 3 页等高 · 18 个参数与双语');
+  report('10 种尺寸 · 3 页等高 · 18 个参数与双语');
   for(const scene of ['studio','chamber','late','legacy','natural']){
     set(scene);await paint();
     assert($('deskScene').value===scene&&MasterMix.scenes[scene].ratio===audio.fx.ratio,'切换预设 '+scene);

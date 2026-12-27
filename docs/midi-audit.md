@@ -83,6 +83,19 @@ Quick export and per-track ZIP check repeated notes on each port and channel. Ch
 
 SMF type 1 defaults to the original file tracks. Choose editor tracks for separate parts. Shared channel messages at equal ticks may be ordered differently by receivers. Numeric ports and named devices isolate program and controller state. File names never open hardware. Select one source port for a physical output. Where possible a type 0 conversion can reassign spare channels in the exported copy. Keep type 1 if the destination supports multiple ports.
 
+### 重叠同音与外部软件
+
+同一通道的 C4 还没松开，又按下第二个 C4。如果第一次在第 0 刻度按下，第二次在第 12 刻度按下，松键分别在第 24 和 36 刻度，按先后配对时两个音各长 24 刻度。先释放后按的音时，时长就变成了 36 和 12，松键力度也可能交换。[MIDI 1.0 规范，第 97 页](https://amei.or.jp/midistandardcommittee/MIDI1.0.pdf#page=97)允许接收端自行处理同通道同键的多次按下。
+
+**在「保存 → MIDI 导出设置」选格式 1**。遇到同轨、同端口、同通道的叠音时，可勾选「拆开重叠同音」。普通导出默认保持原布局。这里按实际松键检查，延音踏板的余音不算键仍按着。
+
+- 导出的附加文件轨单独保留每对按键和松键。相同通道和端口仍共享乐器、弯音和控制器。鼓组继续使用自己的鼓通道。附轨不重复发送初始化。为保持同刻的先后关系，有时还要把相邻音符移到附轨。
+- 选项只影响当前导出的格式 1 或分轨 ZIP。改变选择范围需重新勾选。文件轨不再逐个对应原轨，重开后可能看到更多声部。外部软件若合并同通道、隔离轨道控制器，或者把事件发送到同一台硬件，结果仍取决于它的处理方式。
+- 跨轨抬键、未配对的松键、管理通道和成员通道关联的 MPE，或无法同时保留的控制次序，可能限制这项处理。导出会提示，避免打乱配对或歌词的通道归属。单轨格式 0 可按前文处理合轨冲突。
+- 在已配置 Apple 开发工具的 macOS 上运行 `python3 -B tools/midi-apple-audit.py /path/to/music`，或加 `--as-zero` 模拟单轨输入。脚本用本机 AudioToolbox 读取原件、实际编辑结果和拆轨副本。独立 SMF 读取器再按端口检查时值、起音音色、控制与踏板。只支持 PPQ 时间，输出统计值，音乐不落盘。不能用这个结果代替其他宿主、具体设备或主观听感实测。
+
+**Overlapping notes in other apps.** If a reader assigns the first release to the newest press, select **Save → MIDI Export Settings → Type 1 → Separate overlapping keys**. Additional tracks retain the same channel and port. Do not merge them back if the receiving app depends on track boundaries. Sustain alone does not count as an overlap.
+
 ### 曲库与分轨导出
 
 在仓库内运行 `node tools/library-audit.cjs`，或加 `--transpose` 把非鼓轨交替上移或下移一个半音后复查。脚本只在内存中处理当前曲库，每曲输出两行 JSON。对每种 SMF 格式分别读取轨道块、通道、音符、弯音与控制器值、同类事件顺序、速度与拍号。再通过本机回读检查原起落时刻、踏板、程序、实际命中的 TimGM 分区、音量曲线和微调。另核对按轨 ZIP 成员的 MIDI 内容与对应通道。采用 `--limit` 可检查旧的逐轨限幅。用 `--report` 可在发现预期之外的差异时继续输出记录。

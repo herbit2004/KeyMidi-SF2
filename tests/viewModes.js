@@ -22,6 +22,7 @@ window.workflow=async report=>{
       eq(!!b.querySelector('svg path[d]'),true,'view icon');
       const r=b.getBoundingClientRect();
       eq(r.left>=0&&r.width>24&&r.right<=$('mix').getBoundingClientRect().left+1,true,'width');
+      eq($('add').getBoundingClientRect().right<=b.closest('.trackHead').getBoundingClientRect().right+1,true,'add button clipped at '+width);
       b.click();await frame();
       eq(panel.querySelectorAll('[role=menuitemradio]').length,3,'radio options');
       eq(panel.querySelector('[aria-checked=true]').dataset.view,target,'check mark');

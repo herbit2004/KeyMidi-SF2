@@ -52,7 +52,7 @@ process.stdout.write(JSON.stringify(result));
 """
 
 
-def check(raw, editor):
+def check(raw, editor, inspect=None):
     src = decode(raw)
     expected, edits, selected = list(src.events), [], set()
     for i, event in enumerate(src.events):
@@ -86,7 +86,8 @@ def check(raw, editor):
     for key in ("restored", "redo", "reopen"):
         if not got[key]:
             raise ValueError("byte comparison failed for " + key)
-    written = decode(b64decode(got["edited"]))
+    edited = b64decode(got["edited"])
+    written = decode(edited)
     if (written.fmt, written.division, written.tracks, written.extra) != (src.fmt, src.division, src.tracks, src.extra):
         raise ValueError("header, routing or extensions changed")
     if written.events != expected:
@@ -105,7 +106,13 @@ def check(raw, editor):
                 restored[(at, remap.get(ch, ch), *rest)] += count
             if restored != source[key]:
                 raise ValueError("isolated merge mismatch in " + key)
-    return dict(messages=len(expected), changes=sorted(selected), isolated=len(got.get("routes", [])))
+    result = dict(messages=len(expected), changes=sorted(selected), isolated=len(got.get("routes", [])))
+    if inspect:
+        result["source"] = inspect(raw, src)
+        result["edited"] = inspect(edited, written)
+        if "spare" in got:
+            result["spare"] = inspect(b64decode(got["spare"]), converted)
+    return result
 
 
 def main():

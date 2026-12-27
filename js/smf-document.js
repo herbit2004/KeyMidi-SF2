@@ -254,6 +254,7 @@ const SmfDocument=(()=>{
   function weave(rows,at,doc,allowReorder=true){
     if(rows.length<2)return;
     const owner=new Map(),shared=new Map(),packets=new Map(),prefixRows=new Set();
+    const strict=new Set();
     const port=(e,row)=>e.port??row.t?.midiPort??0;
     const bus=(e,row)=>port(e,row)*16+(e.data[0]&15);
     const tick=e=>e.tick??(e.off&&!e.same?Math.max(at(e.beat),at(e.off.startTime)+1):at(e.beat));
@@ -265,6 +266,7 @@ const SmfDocument=(()=>{
         continue;
       }
       const key=bus(e,row);
+      if(row.t?.keyLayer||row.layer)strict.add(key);
       if(!owner.has(key))owner.set(key,index);
       else if(owner.get(key)!==index&&!shared.has(key))shared.set(key,new Map());
     }
@@ -344,7 +346,8 @@ const SmfDocument=(()=>{
         const block=items.concat(packets.get((key>>4)+'/'+time)||[]).sort((a,b)=>compareOrder(a.e,b.e));
         // Notes uninterrupted by a controller or a packet need no new
         // relative order between physical tracks.
-        for(let i=0,j=0;i<block.length;i=j){
+        const oneShot=block.some(({e})=>e.data[0]>>4===11&&(e.data[1]===84||e.data[1]===88));
+        for(let i=0,j=0;!oneShot&&i<block.length;i=j){
           if(block[i].packet||block[i].control){j=i+1;continue;}
           while(j<block.length&&!block[j].packet&&!block[j].control)j++;
           if(j>i+1){
@@ -352,7 +355,9 @@ const SmfDocument=(()=>{
             for(let k=i;k<j;k++)block[k]=notes[k-i];
           }
         }
-        if(!arrange(block,0)&&!arrange(block,1)){
+        const fixed=arrange(block,0);
+        if(!fixed&&strict.has(key))problem(items[0].e);
+        if(!fixed&&!arrange(block,1)){
           slots(block);
           if(!arrange(block,2))problem(items[0].e);
         }
@@ -561,6 +566,8 @@ const SmfDocument=(()=>{
       const {t,midiEnd}=row,id=t.midiSource;
       const original=doc.tracks[id],index=split||!original?append():id;
       targets.set(row,index);
+      if(row.reordered)result[index].reordered=true;
+      if(t.keyLayer)result[index].layer=true;
       const key=titleKey(id,ports.port(t),row.ch);
       const named=lastTitle.has(key),slot=named?key:id,primary=!owner.has(slot);
       const addr=ports.port(t)*16+row.ch;
@@ -574,7 +581,7 @@ const SmfDocument=(()=>{
       }else if(original&&primary)owner.set(slot,t);
       if(original)assigned.add(id);
       if(!original || (split&&(!named||!primary))){
-        if(format&&t.name)result[index].events.push({tick:0,order:-1,position:-1,data:text(3,t.name,t)});
+        if(format&&t.name&&!t.keyLayer)result[index].events.push({tick:0,order:-1,position:-1,data:text(3,t.name,t)});
       }
       const route=ports.port(t);
       if(opening.has(route))result[index].events.push({tick:0,order:-1,position:-1,route,data:opening.get(route)});
@@ -785,7 +792,148 @@ const SmfDocument=(()=>{
     }
     return {depth,moved};
   }
-  function overlap(project,channels,at,E,format=0){
+  // A player pairing the newest key-down first (e.g. MusicSequence) can
+  // give different durations even for a perfectly FIFO-compatible file.
+  // Only consider actual key occupancy, not sound sustained by the pedal.
+  // Allocate an extra MTrk to a second press, keeping its original channel.
+  // Release before attack at a shared tick unless the file says otherwise.
+  const upBefore=(a,b)=>a.stop<b.begin||a.stop===b.begin&&a.off<=b.on;
+  function layerKeys(notes,layers){
+    if(notes.every((n,i)=>!i||upBefore(notes[i-1],n)))return;
+    const ends=notes.slice().sort(orderUp),slots=new Map(),free=[];
+    let head=0,depth=0,available=true;
+    for(const key of notes){
+      while(head<ends.length&&upBefore(ends[head],key)){
+        const prior=ends[head];
+        if(!slots.has(prior))break;
+        const lane=slots.get(prior);
+        if(lane)free.push(lane);else available=true;
+        slots.delete(prior);head++;
+      }
+      const lane=available?0:free.pop()||++depth;
+      slots.set(key,lane);
+      if(lane){
+        layers.moved.set(key.n,lane);
+        if(key.n.offSource!=null||key.n.offMode!=null)layers.linked=true;
+      }else available=false;
+    }
+  }
+  // A simultaneous PC, pedal or one-shot prefix may require key A to be
+  // written before key B. Promote the whole B pair if necessary. Advancing
+  // by a full set of layers preserves the non-overlap of every pitch.
+  function orderLayers(groups,parts,layers,at,E){
+    const ties=new Map(),graph=new Map(),{moved}=layers;
+    const affected=new Set(),prefixBuses=new Set();
+    for(const [key,notes] of groups)
+      if(notes.some(row=>moved.has(row.n)))affected.add(key>>7);
+    const group=(bus,time,create)=>{
+      const key=bus+':'+time;
+      if(create&&!ties.has(key))ties.set(key,{first:Infinity,last:-Infinity,bus,edges:[]});
+      return ties.get(key);
+    };
+    let width=1;
+    for(const lane of moved.values())width=Math.max(width,lane+1);
+    // A prefix can wait past its own tick. On a channel with CC84/88
+    // preserve the order of tied keys even when there is no CC at the
+    // consuming tick, and even if the CC is on a controller-only MTrk.
+    for(const bus of affected)for(const {t} of parts.get(bus))for(const e of t.events){
+      const tie=group(bus,at(e.beat),true);
+      // Mirror messages(): ordinary release, controller, ranked events,
+      // damper-held release, attack. A stored positive rank starts at 1.
+      const rank=E.orderAt(e.midiOrder,e.beat)||.5;
+      tie.first=Math.min(tie.first,rank);tie.last=Math.max(tie.last,rank);
+      if(e.type==='cc'&&(e.number===84||e.number===88))prefixBuses.add(bus);
+    }
+    for(const [key,notes] of groups){
+      const bus=key>>7;
+      if(!affected.has(bus))continue;
+      for(const row of notes){
+        group(bus,row.begin,prefixBuses.has(bus))?.edges.push({row,rank:row.on});
+        group(bus,row.stop,prefixBuses.has(bus))?.edges.push({row,rank:row.off});
+      }
+    }
+    const node=row=>{
+      if(!graph.has(row))graph.set(row,{row,lane:moved.get(row.n)||0,prev:0,next:[]});
+      return graph.get(row);
+    };
+    for(const {edges,first,last,bus} of ties.values()){
+      if(edges.length<2)continue;
+      edges.sort((a,b)=>a.rank-b.rank||a.row.seq-b.row.seq);
+      if(!prefixBuses.has(bus)&&(first>edges.at(-1).rank||last<edges[0].rank))continue;
+      for(let i=1;i<edges.length;i++){
+        const a=node(edges[i-1].row),b=node(edges[i].row);
+        if(a===b)continue;
+        a.next.push(b);b.prev++;
+      }
+    }
+    const ready=Array.from(graph.values()).filter(v=>!v.prev);
+    for(const v of ready)for(const next of v.next){
+      if(next.lane<v.lane)next.lane+=Math.ceil((v.lane-next.lane)/width)*width;
+      if(!--next.prev)ready.push(next);
+    }
+    // If two different keys must stay in opposite orders on press and
+    // release, they must share a track. Keep an unresolved cycle and its
+    // dependants together, without joining overlapping copies of one key.
+    if(ready.length<graph.size){
+      const stuck=[];
+      let layer=1,conflict=false;
+      for(const v of graph.values()){
+        if(!v.prev)layer=Math.max(layer,v.lane+1);
+        else{
+          stuck.push(v);
+          if(v.next.some(x=>x.lane<v.lane))conflict=true;
+        }
+      }
+      if(conflict){
+        const last=new Map();
+        for(const v of stuck.sort((a,b)=>orderOn(a.row,b.row))){
+          const id=v.row.key+'/'+v.row.source;
+          if(last.has(id)&&!upBefore(last.get(id),v.row)){layers.orderBlocked=true;return;}
+          last.set(id,v.row);v.lane=Math.max(width,layer);
+        }
+      }
+    }
+    for(const {row,lane} of graph.values()){
+      if(!lane)continue;
+      moved.set(row.n,lane);
+      if(row.n.offSource!=null||row.n.offMode!=null)layers.linked=true;
+    }
+  }
+  function separateKeys(plan,layers){
+    // Keep controllers, metadata and track names on their original tracks.
+    // A synthetic source outside the 16-bit MTrk range tells the archived
+    // writer to append a row even for parts split by Program Change.
+    const channels=new Map(),tracks=[],extra=[],ids=new Map();
+    let next=65536;
+    for(const t of plan.project.tracks){
+      const ch=plan.channels.get(t);
+      if(ch==null){tracks.push(t);continue;}
+      const buckets=new Map(),keep=[];
+      for(const n of t.notes){
+        const lane=layers.moved.get(n);
+        if(!lane)keep.push(n);
+        else enqueue(buckets,lane,n);
+      }
+      const main={...t,channel:ch,notes:keep,layerSource:!!buckets.size};
+      tracks.push(main);channels.set(main,ch);
+      for(const [lane,notes] of buckets){
+        const tag=(t.midiSource??('t'+tracks.length))+'/'+ports.port(t)+'/'+ch+'/'+lane;
+        if(!ids.has(tag))ids.set(tag,next++);
+        const v={...t,notes,events:[],channel:ch,midiSource:ids.get(tag),keyLayer:lane};
+        extra.push(v);channels.set(v,ch);
+      }
+    }
+    extra.sort((a,b)=>a.keyLayer-b.keyLayer);
+    // Assign sources in the final physical order. Output rows can combine
+    // adjacent program changes in the same layer.
+    const sources=new Map();
+    for(const t of extra){
+      if(!sources.has(t.midiSource))sources.set(t.midiSource,65536+sources.size);
+      t.midiSource=sources.get(t.midiSource);
+    }
+    return {...plan,channels,project:{...plan.project,tracks:tracks.concat(extra)}};
+  }
+  function overlap(project,channels,at,E,format=0,layers=null){
     const parts=new Map(),groups=new Map(),busy=new Map(),pedals=new Map();
     const reserve=(port,ch)=>{
       if(!busy.has(port))busy.set(port,new Set([9]));
@@ -815,7 +963,7 @@ const SmfDocument=(()=>{
         const begin=at(n.startTime),up=E.keyUp(n,project);
         const zero=n.zeroTick!=null&&Math.abs(up-n.startTime-n.zeroTick)<1e-8;
         const stop=zero?begin:Math.max(begin+1,at(up));
-        groups.get(key).push({n,source,slot,seq:seq++,begin,stop,
+        groups.get(key).push({n,source,slot,seq:seq++,begin,stop,...(layers?{key}:{}),
           on:E.orderAt(n.onOrder,n.startTime)||Infinity,release:n.release||0,
           off:E.orderAt(n.offOrder,zero?n.startTime:up)||(zero?Infinity:0)});
       }
@@ -837,13 +985,17 @@ const SmfDocument=(()=>{
       }
       const merged=!format&&mismatches(notes,flat);
       let internal=false;
-      for(const list of bySource.values())if(mismatches(list,same))internal=true;
+      for(const list of bySource.values()){
+        if(mismatches(list,same))internal=true;
+        if(layers&&list.length>1)layerKeys(list,layers);
+      }
       if(!merged&&!internal)continue;
       if(!owners.has(bus))owners.set(bus,{groups:[],internal:false});
       const owner=owners.get(bus);
       owner.internal||=internal;
       owner.groups.push(notes);
     }
+    if(layers?.moved.size)orderLayers(groups,parts,layers,at,E);
     if(!owners.size)return null;
     const routes=[],splits=new Map(),sourceChannels=new Set(),addresses=[];
     let possible=!project.smf?.sysex?.length&&!project.smf?.orphanOffs?.length&&
@@ -914,6 +1066,6 @@ const SmfDocument=(()=>{
     });
     return {...plan,project:{...plan.project,tracks,meta},channels};
   }
-  return {write,overlap,isolate,instruments,mergeNames,nameConflicts,weave,checkPrefix,compareOrder};
+  return {write,overlap,isolate,separateKeys,instruments,mergeNames,nameConflicts,weave,checkPrefix,compareOrder};
 })();
 if(typeof module!=='undefined')module.exports=SmfDocument;

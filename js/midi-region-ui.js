@@ -191,6 +191,10 @@ const MidiRegions=(()=>{
         '<details id="smfVolumeDetails"><summary id="smfVolumeWhy"></summary><div id="smfVolumeRows"></div></details></section>'+
       '<section id="smfPorts" class="smfExtra" hidden aria-live="polite"><span id="smfPortInfo"></span>'+
         '<label id="smfJoinOption"><input type="checkbox" id="smfJoin">'+tr('合并端口并重新分配通道','Merge ports and reassign channels')+'</label></section>'+
+      '<section id="smfLayers" class="smfExtra" hidden>'+
+        '<label id="smfLayersOption"><input type="checkbox" id="smfLayerKeys" aria-describedby="smfLayersHint">'+
+          tr('拆开重叠同音','Separate overlapping keys')+'<span id="smfLayerCount"></span></label>'+
+        '<span id="smfLayersHint" aria-live="polite"></span></section>'+
       '<section id="smfConflict" hidden aria-live="polite" aria-labelledby="smfWhy"><p id="smfWhy"></p><div>'+
         '<button type="button" id="smfSeparate">'+tr('保留分轨','Keep type 1')+'</button>'+
         '<label id="smfIsolateOption"><input type="checkbox" id="smfIsolate" aria-describedby="smfWhy">'+tr('分配空闲通道','Use spare channels')+'</label>'+
@@ -284,6 +288,7 @@ const MidiRegions=(()=>{
       if(wasHidden)Motion.reveal?.(volumeBox);
     }
     details.ontoggle=()=>{if(details.open)Motion.reveal?.(volumeRows);};
+    const layersBox=$('smfLayers'),layerKeys=$('smfLayerKeys');
     const conflictBox=$('smfConflict'),isolate=$('smfIsolate'),accept=$('smfPairLoss');
     $('smfSeparate').onclick=()=>{
       $('smfType').value='1';review(null,'separate');
@@ -296,6 +301,7 @@ const MidiRegions=(()=>{
       // across a new selection, mix, port map, time range or file type.
       if(choiceMade!==accept)accept.checked=false;
       if(choiceMade!==isolate)isolate.checked=false;
+      if(choiceMade!==layerKeys&&choiceMade!==accept)layerKeys.checked=false;
       if(choiceMade!==accept&&choiceMade!==isolate&&choiceMade!==$('smfJoin'))$('smfJoin').checked=false;
       const mix=$('smfMix').value==='mix',mode=selector.value,type=$('smfType').value;
       const chosen=choice.read(),all=type==='2',pick=!all&&mode==='tracks';
@@ -311,6 +317,8 @@ const MidiRegions=(()=>{
       const tuneBox=$('smfTuning'),tuning=$('smfTune').checked,wasHidden=tuneBox.hidden;
       tuneBox.hidden=true;
       const hidden=conflictBox.hidden,portsHidden=$('smfPorts').hidden,volumeHidden=volumeBox.hidden;
+      const layersHidden=layersBox.hidden;
+      layersBox.hidden=true;
       conflictBox.hidden=true;$('smfPorts').hidden=true;
       const layout=$('smfLayout');
       layout.hidden=type!=='1'||p.midiFile?.format!==1||mode!=='all';
@@ -320,7 +328,7 @@ const MidiRegions=(()=>{
       const config={mode,type,mix,parts,current,notes,clips,tracks:pick?chosen:undefined,
         start:+$('smfStart').value,end:+$('smfEnd').value,keepSysex:$('smfKeepSysex')?.checked,
         balance:balance.checked,tuning,join:$('smfJoin').checked,isolate:isolate.checked,
-        accept:accept.checked,quick:quick&&focus==='open'};
+        separateKeys:layerKeys.checked,accept:accept.checked,quick:quick&&focus==='open'};
       volumeBox.hidden=true;
       function ready(view,write){
         if(!alive())return;
@@ -339,7 +347,25 @@ const MidiRegions=(()=>{
         if(sequences)ExchangePlus.exportMode();
         if(karNote)$('smfHint').textContent+=' '+karNote;
         if(sequences)return;
-        const {offsets,portInfo,conflict,names,volume,sources,start,total}=view;
+        const {offsets,portInfo,stacked,conflict,names,volume,sources,start,total}=view;
+        if(stacked){
+          layersBox.hidden=false;
+          const n=stacked.count;
+          const caption=count(n,'个音符',n===1?'note':'notes');
+          layerKeys.checked=stacked.active;
+          $('smfLayersOption').hidden=stacked.linked||type==='0';
+          $('smfLayerCount').textContent=caption;
+          $('smfLayersHint').textContent=stacked.linked?
+            tr('同音重叠，拆轨可能改变松键、控制顺序或逐音表情。请保留原轨。','Keep the original tracks. Splitting could change releases, event order or per-note expression.'):
+            type==='0'?tr('同一琴键重复按下，部分软件会调换松键顺序。可选格式 1 拆开重叠同音。',
+              'Some readers pair overlapping keys differently. Choose type 1 to separate them.'):
+            stacked.active?tr('同音和需要保持先后顺序的按键会写到同通道的附加轨，时值不变。重新合轨可能影响音长。',
+              'Overlaps move to new tracks on the same channel. Durations stay intact. Merging removes this separation.'):
+            tr('同一琴键还没松开又被按下。若其他软件读出的音长不对，可将它们分到不同文件轨。',
+              'Some readers pair a release with the newest press. If durations differ, put overlapping notes on separate tracks.');
+          if(layersHidden)Motion.reveal?.(layersBox);
+          else if(choiceMade===layerKeys)Motion.reveal?.($('smfLayersHint'));
+        }
         if(offsets.length){
           const lo=Math.min(...offsets),hi=Math.max(...offsets),show=x=>(x>0?'+':'')+x;
           $('smfTuneRange').textContent=show(lo)+(lo===hi?'':' … '+show(hi))+tr(' 音分',' cent'+(lo===hi&&Math.abs(lo)===1?'':'s'));
@@ -365,7 +391,7 @@ const MidiRegions=(()=>{
         }
         if(parts)$('smfHint').textContent+=tr(' 每个声部单独写轨。同通道同时换音色时，请优先使用源文件轨。',' One track per part. Use original tracks for simultaneous patch changes.');
         if(SmfExtra.extension(p)==='.rmi')$('smfHint').textContent+=' '+I18n.t('仅原件含 RIFF 附带块。');
-        else if(!parts&&p.midiFile&&mode==='all'&&type===String(p.midiFile.format))
+        else if(!parts&&!stacked?.active&&p.midiFile&&mode==='all'&&type===String(p.midiFile.format))
           $('smfHint').textContent+=tr(' 原轨结构和附加信息会一并保留。',' Source track layout and attached metadata retained.');
         if(conflict){
           $('smfLossText').textContent=tr('保留通道，接受配对变化','Keep channels and accept changed releases');

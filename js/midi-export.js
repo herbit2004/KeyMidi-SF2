@@ -126,10 +126,33 @@ const MidiExport=(()=>{
         else blocked=flatten;
       }
     }
-    const jobs=parts||[data],issues=[];
+    const jobs=parts||[data],issues=[],checks=[];
+    // The normal pairing guard protects FIFO readers. Some hosts prefer
+    // the most recent press, so normal overlaps can also benefit from a
+    // separate physical track, without changing channels or shortening notes.
+    let stacked;
     if(!blocked)for(const [i,part] of jobs.entries()){
-      const risk=M.overlaps(part,type==='0'?0:1);
-      if(risk&&(type==='0'||risk.internal))issues.push({i,risk});
+      const layers={moved:new Map()};
+      const risk=M.overlaps(part,type==='0'?0:1,layers);
+      checks.push({i,risk,layers});
+      if(layers.moved.size){
+        stacked??={count:0,linked:false,active:false};
+        stacked.count+=layers.moved.size;
+        stacked.linked||=!!(layers.linked||layers.orderBlocked||raw.tracks.some(t=>t.mpe)||
+          part.project.smf?.orphanOffs?.length||
+          part.project.tracks.some(t=>t.mpe||t.notes.some(n=>n.offSource!=null)));
+      }
+    }
+    if(stacked)stacked.active=!!(options.separateKeys&&type!=='0'&&!stacked.linked);
+    for(const {i,risk,layers} of checks){
+      if(stacked?.active&&layers.moved.size){
+        jobs[i]=M.separateKeys(jobs[i],layers);
+        if(M.overlaps(jobs[i],1))throw Error('无法隔离重叠音符');
+      }else if(risk&&(type==='0'||risk.internal))issues.push({i,risk});
+    }
+    if(stacked?.active){
+      if(parts)data.channels=new Map(jobs.flatMap(job=>[...job.channels]));
+      else data=jobs[0];
     }
     if(issues.length){
       const canIsolate=issues.every(x=>x.risk.canIsolate);
@@ -156,7 +179,7 @@ const MidiExport=(()=>{
     const volume=data.volume&&{...data.volume,affected:data.volume.affected.map(({t,peak})=>({t:brief(t),peak}))};
     const start=mode==='notes'?R.bounds(options.notes).start:mode==='clips'?Math.min(...options.clips.map(c=>c.start)):
       mode==='loop'?p.range.start:mode==='time'?options.start:null;
-    const view={allowed,volume,portInfo,conflict,names,kar,karNote,offsets,start,total:R.duration(raw),
+    const view={allowed,volume,portInfo,conflict,stacked,names,kar,karNote,offsets,start,total:R.duration(raw),
       division:{ppq:raw.ppq,smf:{division:raw.smf?.division}},warnings:data.warnings,
       rows:table(data),multi:ports.multiple(data.project.tracks),count:data.project.tracks.length,
       sources:parts?.map(({source})=>({index:p.tracks.indexOf(source),t:brief(source)}))};
@@ -167,7 +190,7 @@ const MidiExport=(()=>{
       if(parts)return zip(parts,labels,progress,onOrderNotice);
       // Quick download historically writes the directly edited project.
       // The settings dialog instead serializes its exact reviewed projection.
-      return file(quick?p:data.project,+type,onOrderNotice);
+      return file(quick&&!stacked?.active?p:data.project,+type,onOrderNotice);
     }};
   }
   function encode(project,type,onOrderNotice){

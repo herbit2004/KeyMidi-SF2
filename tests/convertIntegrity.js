@@ -29,7 +29,7 @@ window.workflow=async report=>{
   const sizes=async()=>{
     for(const [w,h] of [[320,680],[844,390],[1280,840]]){
       frameElement.style.width=w+'px';frameElement.style.height=h+'px';await settle();
-      for(const el of [dialog,$('smfBody'),$('smfConflict'),...dialog.querySelectorAll('.midiActions')])
+      for(const el of [dialog,$('smfBody'),$('smfConflict'),$('smfLayers'),...dialog.querySelectorAll('.midiActions')])
         check(el.scrollWidth<=el.clientWidth+2,w+'px overflow '+el.id);
       const rect=$('smfSave').getBoundingClientRect();
       check(rect.left>=0&&rect.bottom<=innerHeight&&rect.right<=innerWidth,'Save position '+w);
@@ -83,6 +83,26 @@ window.workflow=async report=>{
   check($('smfIsolateOption').hidden&&$('smfSeparate').hidden&&$('smfSave').disabled,'Unsafe drum remapping');
   $('smfCancel').click();await settle();check(!dialog.open,'Cancel');
   report('Drum channel guard and cancel');
+  loadProject(Midi.read(kit.buffer).project);
+  const before=s.snapshot().data;
+  MidiRegions.exportDialog('all',s.current,'0');await settle();
+  check(!$('smfLayers').hidden&&$('smfLayersOption').hidden,'No type 0 explanation');
+  check(!$('smfSave').disabled,'No implicit MIDI changes');
+  change('smfType','1');await settle();
+  check(!$('smfLayersOption').hidden&&!$('smfLayerKeys').checked,'Layers must be opt-in');
+  check($('smfLayerCount').textContent.startsWith('1 '),'One extra attack');
+  if(I18n.lang==='en')check(!/[一-龥]/u.test($('smfLayers').innerText),'Untranslated layers');
+  await sizes();$('smfLayerKeys').click();await settle();
+  check($('smfLayerKeys').checked&&$('smfParts').rows.length===2,'No extra file track');
+  await sizes();
+  change('smfScope','current');await settle();
+  check(!$('smfLayerKeys').checked,'Layout not reset on scope change');
+  $('smfLayerKeys').click();await settle();
+  const layered=await save(),copy=Midi.read(layered).project;
+  check(pairs(layered)==='80,72,17,90,48,23','Layered note releases');
+  check(copy.tracks.length===2&&copy.tracks.every(t=>t.channel===9&&t.notes.length===1),'Drum channel changed');
+  check(s.snapshot().data===before,'Layering overwrote source');
+  report('Overlapping keys, separate drum note pairs, scope reset and source isolation');
   const titled=channel=>smf(row(0,255,3,1,84),row(0,255,3,1,65,0,144,60,70,12,128,60,20),
     row(0,255,3,1,66,24,144|channel,60,80,12,128|channel,60,21));
   loadProject(Midi.read(titled(1).buffer).project);await settle();

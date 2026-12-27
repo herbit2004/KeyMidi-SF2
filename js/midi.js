@@ -168,7 +168,7 @@ const Midi = (() => {
         if(modes.covers(ch,n,up))continue;
         push(up,rank(n.offOrder,up,same?last:pedals.get(up)&(1<<ch)?last-1:1),[128|ch,key,n.release||0],{off:n,same});
       }
-      return {t,ch,events,midiEnd:t.midiEnd||0};
+      return {t,ch,events,midiEnd:t.midiEnd||0,...(t.layerSource?{reordered:true}:{})};
     });
   }
   // Rejoin *only* the parts split from one source track by Program Change.
@@ -184,6 +184,7 @@ const Midi = (() => {
       if(id!=null && joined.has(id)){
         const previous=joined.get(id);
         previous.midiEnd=Math.max(previous.midiEnd,row.midiEnd);
+        if(row.reordered)previous.reordered=true;
         for(const e of row.events)previous.events.push(e);
       }else{
         if(id!=null)joined.set(id,row);
@@ -689,7 +690,7 @@ const Midi = (() => {
         if(t.midiPort)events.unshift({beat:0,order:-1,route:t.midiPort,data:directive(t)});
         const gs=t.patch.startsWith('128:')&&!Project.events.kit(t)&&!t.mpe;
         const key=gs?'0:'+t.patch.slice(4):t.patch;
-        events.unshift({beat:0,order:-1,data:text(3,t.name||Project.alias(key)?.name||t.instrument,t)});
+        if(!t.keyLayer)events.unshift({beat:0,order:-1,data:text(3,t.name||Project.alias(key)?.name||t.instrument,t)});
         chunk(events,midiEnd,reordered);
       }else{
         end=Math.max(end,midiEnd);
@@ -713,6 +714,10 @@ const Midi = (() => {
     // including a re-attack that follows it at the exact same tick.
     const down=new Uint32Array(16*128),source=new Int32Array(16),last=new Uint32Array(8*16*128);
     const managers=new Map(),members=[0,0];
+    // A portamento source waits for the next attack. The high-resolution
+    // velocity prefix also applies to a release. Preserve the order on
+    // the consuming tick, even if the CC is earlier or in a different row.
+    let pending84=0,pending88=0;
     for(let i=0,j=0;i<raw.length;i=j){
       let on=0,off=0,damper=0,sostenuto=0,marked=0;
       let seen=0,shared=0,controls=0,prefixes=0;
@@ -731,9 +736,14 @@ const Midi = (() => {
         const slot=((family-8)*16+ch)*128+(family<12?a:0);
         if(last[slot]===i+1)marked|=bit;
         last[slot]=i+1;
-        if(type===9 && b){on|=bit;down[offset+a]++;}
+        if(type===9 && b){
+          marked|=(pending84|pending88)&bit;
+          pending84&=~bit;pending88&=~bit;
+          on|=bit;down[offset+a]++;
+        }
         else if(type===8 || type===9){
-          marked|=on&bit;
+          marked|=(on|pending88)&bit;
+          pending88&=~bit;
           off|=bit;
           if(down[offset+a])down[offset+a]--;else marked|=bit;
         }
@@ -743,7 +753,9 @@ const Midi = (() => {
           if(type===11){
             // A one-shot prefix must remain on the correct side of a
             // Note Off, including a same-tick reattack.
-            if(a===84||a===88)prefixes|=bit;
+            if(a===84){prefixes|=bit;pending84|=bit;}
+            if(a===88){prefixes|=bit;pending88|=bit;}
+            if(a===121){pending84&=~bit;pending88&=~bit;}
             // RPN 6 makes controls on a different channel order-sensitive
             // too. Mark only actual manager/member ties on this file port.
             if((ch===0||ch===15)&&[6,98,99,100,101,121].includes(a)){
@@ -1072,9 +1084,10 @@ const Midi = (() => {
     mpe.restore(p,warnings);
     return {project:Project.parse(p,title),...(projectOrigin?{origin:projectOrigin(p)}:{}),warnings:[...warnings],source,...(pattern?{patternName:names[0]}:{})};
   }
-  const overlaps=(plan,format=0)=>Doc.overlap(plan.project,plan.channels,extra.ticks(plan.project,Project.clock(plan.project)).at,Project.events,format);
+  const overlaps=(plan,format=0,layers)=>Doc.overlap(plan.project,plan.channels,
+    extra.ticks(plan.project,Project.clock(plan.project)).at,Project.events,format,layers);
   const isolate=(plan,conflict=overlaps(plan))=>Doc.isolate(plan,conflict,Project.events);
   const selectSequence=(p,index)=>extra.select(p,index,read,Project.parse);
-  return {read,write,routeKar,karHeader,karImpact,karConflict,supportsOrderNotice:true,exchange,exchangeMany,expressionPlan,overlaps,isolate,nameConflicts:Doc.nameConflicts,assign,fileAssign,ports,messages,preset,projectControls,selectSequence,original:extra.original};
+  return {read,write,routeKar,karHeader,karImpact,karConflict,supportsOrderNotice:true,exchange,exchangeMany,expressionPlan,overlaps,isolate,separateKeys:Doc.separateKeys,nameConflicts:Doc.nameConflicts,assign,fileAssign,ports,messages,preset,projectControls,selectSequence,original:extra.original};
 })();
 if(typeof module!=='undefined') module.exports=Midi;
