@@ -2,6 +2,7 @@
 
 // Beat positions always refer to quarter notes, even for a non-quarter meter.
 const LinkedData=typeof module!=='undefined'?require('./clip-links'):ClipLinks;
+const PressureData=typeof module!=='undefined'?require('./key-pressure'):KeyPressure;
 const RecordingData=typeof module!=='undefined'?require('./takes'):TakeBank;
 class Session {
   constructor(audio, change, notify, project=Project.create()) {
@@ -136,6 +137,7 @@ class Session {
     this.audio.syncMix?.(this.p.tracks,this.p.folders||[]);
     this.timing=Project.clock(this.p);
     this.automation=Project.events.compile(this.p);
+    this.pressureState=PressureData.capture(this.p,this.automation);
     this.length=this.automation.end;
     this.owners=new Map();
     this.timeline=new Map();
@@ -172,6 +174,7 @@ class Session {
     // Mirror once, before building indexes and the undo snapshot. Live
     // recording is isolated until stop closes every pedal and held key.
     if(!this.recording){
+      if(!velocityOnly&&source==='edit')PressureData.edit(this);
       const links=LinkedData.sync(this.p,this.linkState,{isolate:source==='record'||source==='time',velocityOnly});
       this.linkState=links.state;
       if(links.structural)velocityOnly=false;
@@ -276,6 +279,7 @@ class Session {
     this.commit();
   }
   remove(commit=true){
+    if(this.pressureState)for(const n of this.selected)this.pressureState.removed.add(n);
     for (const t of this.p.tracks)t.notes=t.notes.filter(n=>!this.selected.has(n));
     this.selected.clear();
     if(commit)this.commit();
@@ -293,7 +297,9 @@ class Session {
       const {patch,fontId,fontName,channel,midiGroup,midiPort,midiSource,name}=track;
       return [track,{track,index,patch,fontId,fontName,channel,midiGroup:midiGroup||0,midiPort,midiSource,name}];
     }));
-    this.clipboard=[...this.selected].map(n=>({note:this.copyNote(n),origin:origins.get(this.owners.get(n))}));
+    const pressure=PressureData.collect(this.pressureState,this.selected);
+    this.clipboard=[...this.selected].map(n=>({note:this.copyNote(n),origin:origins.get(this.owners.get(n)),
+      ...(pressure.has(n)?{points:pressure.get(n)}:{})}));
     if(cut)this.remove();
     this.notify((cut?'已剪切 ':'已复制 ')+this.clipboard.length+' 个音符');
   }
@@ -303,7 +309,8 @@ class Session {
     const offset=this.quantize(at)-start;
     this.selected.clear();
     const destinations=new Map(),tracks=this.p.tracks;
-    for(const {origin,note} of this.clipboard){
+    const pressure=[];
+    for(const {origin,note,points} of this.clipboard){
       let target=destinations.get(origin);
       if(!target){
         const {track,index,patch,fontId,fontName}=origin;
@@ -327,8 +334,10 @@ class Session {
       n.startTime+=offset;n.endTime+=offset;
       target.visible=true;
       target.notes.push(n);
+      if(points)pressure.push({points,t:target,delta:offset});
       this.selected.add(n);
     }
+    PressureData.paste(pressure);
     this.commit();
   }
   toTrack(t){

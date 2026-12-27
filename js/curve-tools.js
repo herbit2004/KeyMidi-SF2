@@ -257,6 +257,9 @@ const CurveTools=(()=>{
       const overlap=E.intervals(others.sort((a,b)=>a.startTime-b.startTime));
       for(const e of source){
         if(!followable(e))continue;
+        // Session.commit handles key-specific moves and fan-out, including
+        // controls stored on another MTrk and same-key pedal overlaps.
+        if(s.pressureState&&!duplicate&&e.type==='poly')continue;
         const same=n=>e.type!=='poly' || n.midiNote===e.number;
         const match=index.between(e.beat,e.beat).filter(x=>same(x.before));
         if(!match.length)continue;

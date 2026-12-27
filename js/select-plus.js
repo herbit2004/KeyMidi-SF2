@@ -210,7 +210,10 @@ const SelectPlus=(()=>{
       if(session.owners.get(original)!==source)return false;
       selected.add(n);
       if(!t.visible)reveal=true;
-      if(kind!=='copy'&&(source!==t||n!==original))replace.set(original,source===t?n:null);
+      if(kind!=='copy'&&(source!==t||n!==original)){
+        replace.set(original,source===t?n:null);
+        session.pressureState?.replaced.set(original,n);
+      }
     }
     if(replace.size){
       for(const t of new Set(edits.map(e=>e.source)))t.notes=t.notes.map(n=>replace.has(n)?replace.get(n):n).filter(Boolean);

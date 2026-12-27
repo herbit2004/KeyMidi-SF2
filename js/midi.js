@@ -1,6 +1,7 @@
 'use strict';
 
 const Midi = (() => {
+  const pressure=typeof module!=='undefined'?require('./key-pressure'):KeyPressure;
   const ports=typeof module!=='undefined'?require('./smf-ports'):SmfPorts;
   const Doc=typeof module!=='undefined'?require('./smf-document'):SmfDocument;
   const extra=typeof module!=='undefined'?require('./smf-extra'):SmfExtra;
@@ -208,11 +209,53 @@ const Midi = (() => {
     warnings.add(omit?'局部、混音或通道重排导出已略过孤立抬键':'已略过可能截断新音符或失去原轨的孤立抬键');
     return {...p,smf:{...p.smf,orphanOffs:safe}};
   }
+  // A muted source cannot quietly become conductor data when rebuilding
+  // heard tracks. Keep stand-alone conductor tracks (even with no notes)
+  // and shared channel controls, but never cut a multi-packet transfer.
+  function heardData(p,q,keep,warnings){
+    delete q.midiFile;
+    const selected=new Set(keep),present=new Set(),hidden=new Set();
+    for(const t of p.tracks){
+      if(t.midiSource==null)continue;
+      const audible=selected.has(t)&&(!t.notes.length||t.notes.some(n=>!n.muted&&n.velocity>0));
+      (audible?present:hidden).add(t.midiSource);
+    }
+    const en=typeof I18n!=='undefined'&&I18n.lang==='en';
+    if(p.meta?.length){
+      let shared=false;
+      q.meta=p.meta.filter(e=>{
+        if(!hidden.has(e.source))return true;
+        if(!present.has(e.source))return false;
+        shared=true;
+        return true;
+      });
+      if(q.meta.length!==p.meta.length)warnings.add(en?
+        'Lyrics and metadata on muted source tracks were omitted.':'已略过静音原轨上的歌词和元数据。');
+      if(shared)warnings.add(en?'A source track is partly muted. Its shared metadata is included.':
+        '原轨中只有部分声部静音，已保留共用的元数据。');
+    }
+    if(p.smf){
+      const smf={...p.smf};
+      delete smf.sequence;
+      if(smf.sysex?.some(e=>hidden.has(e.source))){
+        smf.sysex=smf.sysex.filter(e=>!hidden.has(e.source));
+        if(!smf.sysex.length)delete smf.sysex;
+        warnings.add(en?'SysEx on muted or partly muted source tracks was omitted.':
+          '已略过静音或部分静音原轨上的 SysEx。');
+      }
+      if(Object.keys(smf).length)q.smf=smf;else delete q.smf;
+    }
+    if(keep.length!==p.tracks.length&&p.midi2?.extra?.length){
+      q.midi2={ppq:p.midi2.ppq,extra:[]};
+      warnings.add(en?'UMP packets without a track assignment were omitted.':'已略过无法归属到音轨的 UMP 包。');
+    }
+  }
   function exchange(p,{mix=false,audible=false}={}){
     const selected=p.tracks.filter(t=>hasData(t)||t.umpControls?.length);
     const buses=Project.folders.mix(p);
     const included=t=>!audible || buses.audible(t);
     const keep=audible?selected.filter(included):selected;
+    if(audible&&selected.length&&!keep.length)throw Error('没有可导出的音符或事件');
     const controls=sharedEvents(keep,selected),parameters=sharedEvents(keep,selected,'umpControls');
     const tracks=keep.map(t=>({...t,events:controls.get(t).slice(),
       ...(parameters.get(t).length?{umpControls:parameters.get(t).slice()}:{})}));
@@ -235,22 +278,15 @@ const Midi = (() => {
       return Math.max(0,Math.min(127,Math.round(value)));
     };
     for(const group of byChannel.values()){
-      const t=group[0];
       if(group.length>1)warnings.add('同一通道上的各轨共享音色和控制器');
       if(!mix)continue;
-      if(group.some(x=>buses.level(x)!==buses.level(t)||['pan','roomSend','chorusSend'].some(k=>x[k]!==t[k])))throw Error(
+      // A control-only MTrk has no signal through its local fader. Use
+      // the sounding part for mix translation, even if it comes second.
+      const performers=group.filter(x=>x.notes.some(n=>!n.muted&&n.velocity>0));
+      const t=performers[0]||group[0];
+      if(performers.some(x=>buses.level(x)!==buses.level(t)||['pan','roomSend','chorusSend'].some(k=>x[k]!==t[k])))throw Error(
         '第 '+(t.channel+1)+' 通道有不同的混音设置。请先分配独立通道，或保留原始事件。');
-      for(const x of group){
-        const shift=n=>{
-          const pitch=n+x.transpose;
-          if(pitch<0 || pitch>127)throw Error((x.name||x.patch)+' 的移调超出 0–127，请先调整');
-          return pitch;
-        };
-        if(x.transpose){
-          x.notes=x.notes.map(n=>n.muted||!n.velocity?n:{...n,midiNote:shift(n.midiNote)});
-          x.events=x.events.map(e=>e.type==='poly'?{...e,number:shift(e.number)}:e);
-        }
-      }
+      pressure.mix(group,warnings);
       const controls=new Map();
       // GM implementations ordinarily square volume, so scale the controller
       // by the square root of the linear gain. Send amounts are approximations.
@@ -270,7 +306,7 @@ const Midi = (() => {
       }
     }
     const prepared={...p,tracks};
-    if(audible)delete prepared.midiFile;
+    if(audible)heardData(p,prepared,keep,warnings);
     const advanced=mpe.has(prepared)?mpe.render(prepared):null;
     for(const message of advanced?.warnings||[])warnings.add(message);
     let project=advanced?.project||prepared;
@@ -552,6 +588,11 @@ const Midi = (() => {
         raw.push({tr,tick,status,a,b,port});
       }
       if(track)track.tick=tick;
+      // FF 05 on a real first performance track has source 0. A lyric
+      // on a separate conductor track remains global in partial exports.
+      if(!tr&&!layout&&fmt===1&&tracks>1&&(role==='notes'||role==='controls')){
+        for(const e of p.meta)if(e.type===5)e.source=0;
+      }
       source[role]++;
       ends.push(tick);
       i=limit;

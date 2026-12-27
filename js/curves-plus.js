@@ -36,7 +36,7 @@ const CurvesPlus=(()=>{
     const originalDoc=s.documentRef;
     const editTitle=tr('多曲线编辑器','Multi-lane editor');
     const canvasTip=tr('拖动框选，双击加点，拖点移动。点音符聚焦，点左侧选择整行。','Drag a box to select, double-click to add, drag points to move. Click a note to focus or a label to select its row.');
-    const choose=tr('选择曲线','Choose lanes'),link=tr('移动音符时带走对应的连续控制点，重叠的共用控制点保留原位','Move continuous controls with notes. Shared points under other notes stay in place.');
+    const choose=tr('选择曲线','Choose lanes'),link=tr('移动音符时带走连续控制点。共用控制点留在原位，复音触后始终跟随改键。','Move continuous controls with notes. Shared channel data stays put. Key pressure always follows pitch edits.');
     modal(editTitle,
       '<div id="cvRoot" translate="no"><div id="cvBar" class="row">'+
       '<div class="cvTools row">'+button('Select','select',tr('框选与移动','Select & move'))+
