@@ -451,10 +451,33 @@ class Session {
     t.events.push(entry);RecordingData.add(this.capture,t,pass,entry,'events');
     this.length=Math.max(this.length,beat);
   }
-  control(t,e,write=true){
+  control(t,e,write=true,source=null){
     if(write){this.recordTools?.event(t,e);this.writeEvent(t,e);}
+    const E=Project.events,cc=e.type==='cc'?e.number:null;
+    // Explicit channel assignments share pedal and mode state, including
+    // parts split by Program Change. Auto tracks, groups and ports do not.
+    const shared=t.channel!=null&&(cc===64 || cc===66 || cc>=120);
+    const targets=shared?this.p.tracks.filter(x=>E.channelKey(x)===E.channelKey(t)):[t];
+    if(cc===121){
+      // Release hardware pedals for this input/channel. The independent
+      // UI pedal (a null target) can still be held by another source.
+      for(const [id,track] of this.pedalTargets)if(targets.includes(track)||source!=null&&id===source){
+        this.pedals.delete(id);this.pedalTargets.delete(id);
+      }
+      if(write&&this.damped(t))this.writeEvent(t,{type:'cc',number:64,value:127});
+    }
+    for(const track of targets)this.applyControl(track,e,write&&this.recording&&!this.counting);
+    if(E.isModeRelease(cc))for(const [key,voices] of this.layerKeys){
+      const down=voices.filter(voice=>this.live.has(voice));
+      if(!down.length)this.layerKeys.delete(key);
+      else if(down.length!==voices.length)this.layerKeys.set(key,down);
+    }
+    this.change('live');
+  }
+  applyControl(t,e,recorded){
     if(!this.controls.has(t))this.controls.set(t,Project.events.state());
     const state=Project.events.apply(this.controls.get(t),e);
+    if(e.type==='cc'&&e.number===121&&this.damped(t))state.cc[64]=127;
     this.audio.control?.(t,state,e);
     if(this.traceControl)this.traceControl(t,state,this.audio.ctx?.currentTime??0);
     if(e.type==='cc'){
@@ -470,18 +493,25 @@ class Session {
           }
         }
       }
-      if(e.number===123){
-        // Held physical keys receive a normal key-up. Do not release
-        // existing damper/sostenuto tails or reset either controller.
-        for(const [id,k] of [...this.live])if(k.track===t && !k.held)this.noteOff(id);
+      if(Project.events.isModeRelease(e.number)){
+        const cut=e.number===120;
+        // CC123–127 are ordinary key-ups. A captured or damped tail
+        // survives until its pedal lifts. Only CC120 forces silence.
+        for(const [id,k] of [...this.live])if(k.track===t && (cut||!k.held)){
+          if(recorded&&k.record&&!k.held)k.record.offMode=e.number;
+          if(cut)this.release(id);else this.noteOff(id);
+        }
+        if(cut)this.audio.cutTrack?.(t);
       }
-      if(e.number===120){
-        for(const [id,k] of this.live)if(k.track===t)this.release(id);
-        this.audio.cutTrack?.(t);
+      if(e.number===121){
+        // Reset releases both pedals, never a key still physically down.
+        this.sostenuto.delete(t);
+        for(const [id,k] of this.live)if(k.track===t){
+          k.captured=false;
+          if(k.held&&!this.damped(t))this.release(id);
+        }
       }
-      if(e.number===121)this.releaseTrack(t);
     }
-    this.change('live');
   }
   program(t,state){
     if(state?.program==null)return t.patch;
@@ -593,7 +623,7 @@ class Session {
   damped(t){
     for(const source of this.pedals){
       const target=this.pedalTargets.get(source);
-      if(!target || target===t)return true;
+      if(!target || Project.events.channelKey(target)===Project.events.channelKey(t))return true;
     }
     return false;
   }
@@ -624,7 +654,8 @@ class Session {
   }
   sustain(id,on,t=null,value=on?127:0){
     const target=this.pedalTargets.get(id)??t;
-    const tracks=target?[target]:[...new Set([...this.layerTargets(),...[...this.live.values()].map(k=>k.track)])];
+    const all=target?[target]:[...this.layerTargets(),...[...this.live.values()].map(k=>k.track)];
+    const tracks=[...new Map(all.map(t=>[Project.events.channelKey(t),t])).values()];
     const held=tracks.map(track=>this.damped(track));
     if(on){this.pedals.add(id);this.pedalTargets.set(id,t);}
     else{this.pedals.delete(id);this.pedalTargets.delete(id);}
@@ -644,7 +675,7 @@ class Session {
   allOff(){
     this.recordTools?.cancelHeld();
     for(const source of [...this.pedals])this.sustain(source,false);
-    for(const t of [...this.sostenuto])this.control(t,{type:'cc',number:66,value:0});
+    for(const t of [...this.sostenuto])if(this.sostenuto.has(t))this.control(t,{type:'cc',number:66,value:0});
     this.layerKeys.clear();
     for(const id of this.live.keys())this.release(id);
     this.change('live');

@@ -100,11 +100,12 @@ const Midi2=(()=>{
       if(!row.keys.has(key))row.keys.set(key,{down:[],tails:[],pending:[],held:new Map()});
       return row.keys.get(key);
     }
-    function release(row,q,beat,order,velocity,attributeType,attribute){
+    function release(row,q,beat,order,velocity,attributeType,attribute,mode){
       const note=q.down.shift();
       if(!note)return false;
       note.endTime=Math.max(note.startTime+1/ppq,beat);
       note.offOrder=stamp(beat,order);
+      if(E.isModeRelease(mode))note.offMode=mode;
       if(row.pedal||row.sostenuto&&note.captured)q.tails.push(note);
       if(velocity){note.release=velocity>>>9;}
       if(attributeType!=null){
@@ -213,7 +214,7 @@ const Midi2=(()=>{
           value:s===14?(v>>>18)-8192:v>>>25,...(s<=11?{number:a}:{})};
       }
       if(!event){spare(pkt);continue;}
-      if(event.type==='cc' && [64,66,120,121,123].includes(event.number)){
+      if(event.type==='cc' && ([64,66,121].includes(event.number)||E.isModeRelease(event.number))){
         const {number:k,value}=event;
         if(k===64)row.pedal=value>=64;
         if(k===66 && !row.sostenuto && value>=64){
@@ -222,7 +223,7 @@ const Midi2=(()=>{
         if(k===66)row.sostenuto=value>=64;
         if(k===121)row.sostenuto=row.pedal=false;
         for(const q of row.keys.values()){
-          if(k===120||k===123)while(q.down.length)release(row,q,beat,order,0,null,0);
+          if(E.isModeRelease(k))while(q.down.length)release(row,q,beat,order,0,null,0,k);
           if(!row.sostenuto)for(const n of q.down.concat(q.tails))delete n.captured;
           if(k===120)q.tails=[];
           else if(!row.pedal)q.tails=q.tails.filter(n=>n.captured);

@@ -21,7 +21,7 @@ const SmfDocument=(()=>{
   function write(doc,{format,division,at,rows,conductor,end,text,vlq,be32,be16}){
     const same=doc.format===format,split=format&&!doc.format;
     const decoder=new TextDecoder(),decode=(e,len)=>decoder.decode(e.payload.subarray(0,len));
-    const channels=new Map(),metadata=new Map(),modes=new Set();
+    const channels=new Map(),metadata=new Map();
     const result=doc.tracks.map(()=>({events:[],end:0}));
     const metaKey=(type,tick,source)=>type+':'+tick+':'+(source??'');
     const isRouted=type=>![0,1,2,3,4,6,7,81,84,88,89].includes(type);
@@ -50,7 +50,7 @@ const SmfDocument=(()=>{
     const owner=new Map(),assigned=new Set(),targets=new Map();
     const append=()=>result.push({events:[],end:0})-1;
     for(const row of rows){
-      const {t,midiEnd,events}=row,id=t.midiSource;
+      const {t,midiEnd}=row,id=t.midiSource;
       const original=doc.tracks[id],index=split||!original?append():id;
       targets.set(row,index);
       if(original&&!owner.has(id))owner.set(id,t);
@@ -59,8 +59,6 @@ const SmfDocument=(()=>{
         if(format&&t.name)result[index].events.push({tick:0,order:-1,data:text(3,t.name)});
       }
       result[index].end=Math.max(result[index].end,at(midiEnd));
-      for(const e of events)if(e.event?.type==='cc'&&[120,123].includes(e.event.number))
-        modes.add(ports.port(t)+':'+e.data[0]%16+':'+at(e.beat)+':'+e.event.number);
     }
     for(const src of doc.tracks){
       const id=src.source,t=owner.get(id),last=src.names.at(-1);
@@ -77,7 +75,6 @@ const SmfDocument=(()=>{
       const d=e.data;
       let tick=at(e.beat);
       if(e.off&&!e.same)tick=Math.max(tick,at(e.off.startTime)+1);
-      if(e.off?.offMode&&modes.has((e.port||0)+':'+(d[0]&15)+':'+tick+':'+e.off.offMode))return;
       e.tick=tick;
       if(d[0]===255){
         const type=d[1],list=metadata.get(metaKey(type,tick,isRouted(type)?source:null));

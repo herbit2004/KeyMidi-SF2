@@ -327,7 +327,8 @@ class State:
             elif number == 32:
                 self.lsb = value
             elif number == 121:
-                self.cc = {k: v for k, v in self.cc.items() if k in (7, 10, 91, 93)}
+                self.cc = {k: v for k, v in self.cc.items()
+                           if k in (7, 39, 10, 42) or 70 <= k <= 79 or 91 <= k <= 95}
                 self.bend, self.pressure, self.poly = 8192, 0, {}
             elif number < 120:
                 self.cc[number] = value
@@ -351,12 +352,20 @@ def pair_events(events, prefer_track=True):
         "attacks", "releases", "pairs", "patch_at_attack", "control_at_attack",
         "pedal_at_release", "unmatched_off", "unterminated", "zero_length",
     )}
-    down = [defaultdict(deque) for _ in range(16)]
-    channels = [State() for _ in range(16)]
+    down = defaultdict(lambda: defaultdict(deque))
+    channels, ports = defaultdict(State), {}
     for e in events:
+        # Routes are per MTrk. A command on one device cannot lift a key
+        # on the same numbered channel of a different device.
+        if e.code == META+0x21 and len(e.data) == 1:
+            ports[e.track] = e.data[0]
+        if e.code == META+9 and len(e.data) <= 1024:
+            ports[e.track] = e.data or 0
         if e.code >= 240:
             continue
         kind, ch = e.normalized >> 4, e.code & 15
+        if ports.get(e.track):
+            ch = ports[e.track], ch
         state, keys, coord = channels[ch], down[ch], e.at
         if kind == 9:
             k, velocity = e.data
@@ -384,7 +393,7 @@ def pair_events(events, prefer_track=True):
             released = [(k, start)]
         else:
             state.control(kind, e.data)
-            if kind != 11 or e.data[0] not in (120, 123):
+            if kind != 11 or e.data[0] not in (120, 123, 124, 125, 126, 127):
                 continue
             released = [(k, n) for k, held in keys.items() for n in held]
             keys.clear()
@@ -396,7 +405,7 @@ def pair_events(events, prefer_track=True):
                 values["zero_length"][identity+(release,)] += 1
             values["pedal_at_release"][(coord, ch, key, release,
                                          state.cc.get(64, 0), state.cc.get(66, 0))] += 1
-    for ch, keys in enumerate(down):
+    for ch, keys in down.items():
         for key, held in keys.items():
             for start in held:
                 values["unterminated"][(start.at, ch, key, start.data[1])] += 1

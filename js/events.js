@@ -182,9 +182,44 @@ const MidiEvents=(()=>{
       })
     };
   }
+  // MIDI 1.0 Channel Mode. Omni and Mono/Poly changes also lift all
+  // keys. Only CC120 silences the envelopes through active pedals.
+  const isAllNotesOff=k=>Number.isInteger(k)&&k>=123&&k<=127;
+  const isModeRelease=k=>k===120||isAllNotesOff(k);
+  // GM Level 1 Developer Guidelines, second revision, p. 5. Keep
+  // both bytes of channel volume/pan as well as the sound and effect
+  // settings. Saved mode values are never chased as device commands.
+  const survivesReset=k=>k===0||k===32||k===7||k===39||k===10||k===42||
+    (k>=70&&k<=79)||(k>=91&&k<=95)||k===120||(k>=122&&k<=127);
+  // Index only transmitted controls, after routing and track selection.
+  // A mode already lifting a key must not be followed by its obsolete
+  // scheduled Note Off: that packet could truncate a later reattack.
+  // Removing the command restores the release from the unedited note.
+  function modeIndex(){
+    const scopes=new Map();
+    function add(scope,e){
+      if(e.type!=='cc'||!isModeRelease(e.number))return;
+      let row=scopes.get(scope);
+      if(!row)scopes.set(scope,row={list:[],sort:false});
+      if(row.list.length&&compare(row.list.at(-1),e)>0)row.sort=true;
+      row.list.push(e);
+    }
+    function covers(scope,n,up){
+      const row=scopes.get(scope);
+      if(!row)return false;
+      if(row.sort){row.list.sort(compare);row.sort=false;}
+      const mode=row.list[through(row.list,n.startTime,n.onOrder)];
+      if(!mode)return false;
+      if(Math.abs(mode.beat-up)>1e-8)return mode.beat<up;
+      // Preserve a real Note Off that preceded a simultaneous command.
+      return isModeRelease(n.offMode)||orderAt(mode.midiOrder,mode.beat)<orderAt(n.offOrder,up);
+    }
+    return {add,covers};
+  }
   const ccNames={0:'Bank MSB',1:'调制',5:'滑音时间',6:'数据 MSB',7:'音量',10:'声像',11:'表情',32:'Bank LSB',
     38:'数据 LSB',64:'延音',65:'滑音',66:'选择延音',67:'柔音',71:'共振',72:'释放',73:'起音',74:'亮度',
-    91:'混响',93:'合唱',98:'NRPN LSB',99:'NRPN MSB',100:'RPN LSB',101:'RPN MSB',120:'全部静音',121:'复位控制器',123:'全部抬键'};
+    91:'混响',93:'合唱',98:'NRPN LSB',99:'NRPN MSB',100:'RPN LSB',101:'RPN MSB',120:'全部静音',121:'复位控制器',122:'本机控制',123:'全部抬键',
+    124:'全通道模式关',125:'全通道模式开',126:'单音模式',127:'复音模式'};
   const label=e=>e.type==='cc'?'CC '+e.number+' '+(ccNames[e.number]||''):e.type==='poly'?'复音触后 '+e.number:
     ({bend:'弯音',pressure:'通道触后',program:'音色切换',tempo:'速度',meter:'拍号',velocity:'力度'})[e.type];
   function fromBytes(status,a,b){
@@ -241,8 +276,9 @@ const MidiEvents=(()=>{
     if(type==='cc'){
       if(st.absolute)remember(st,k,v);
       if(k===121){
-        const {0:msb,32:lsb,7:volume,10:pan}=st.cc;
-        st.cc={0:msb,32:lsb,7:volume,10:pan};st.bend=st.pressure=0;st.poly={};delete st.selector;
+        const kept={};
+        for(const n in st.cc)if(survivesReset(+n))kept[n]=st.cc[n];
+        st.cc=kept;st.bend=st.pressure=0;st.poly={};delete st.selector;
         return st;
       }
       st.cc[k]=v;
@@ -310,7 +346,7 @@ const MidiEvents=(()=>{
       apply(st,e);
       if(e.type!=='cc')continue;
       if(e.number===120)cuts.push(e);
-      if(e.number===123)releases.push(e);
+      if(isAllNotesOff(e.number))releases.push(e);
       for(const [j,k] of [64,66].entries()){
         if(e.number!==k && e.number!==121)continue;
         const intervals=steps[j],open=intervals.at(-1)?.end===Infinity;
@@ -331,7 +367,9 @@ const MidiEvents=(()=>{
     const at=(b,stamp)=>read(through(events,b,stamp));
     const next=(list,n)=>list[through(list,n.startTime,n.onOrder)];
     function extend(n,up,end,stamp=n.offOrder){
-      let release=up;
+      // A same-tick release is drawn at least one tick wide. A pedal
+      // pressed later in that tick must not catch an already lifted key.
+      let release=n.zeroTick!=null&&Math.abs(up-n.startTime-n.zeroTick)<1e-8?n.startTime:up;
       for(let j=1;j>=0;j--){
         const spans=steps[j],interval=spans[through(spans,release,stamp)-1];
         if(!interval || interval.end<release)continue;
@@ -456,6 +494,6 @@ const MidiEvents=(()=>{
     return {lanes,owners,end};
   }
   return {bus,upper,intervals,compare,orderAt,parseOrder,clock,timingBytes,signatures,signature,keyBytes,keyName,setKey,
-    normalize,ccNames,label,fromBytes,bytes,state,rangeEvents,resumeParameters,clone,apply,lane,ramp,keyUp,channelKey,compile};
+    normalize,isAllNotesOff,isModeRelease,survivesReset,modeIndex,ccNames,label,fromBytes,bytes,state,rangeEvents,resumeParameters,clone,apply,lane,ramp,keyUp,channelKey,compile};
 })();
 if(typeof module!=='undefined')module.exports=MidiEvents;

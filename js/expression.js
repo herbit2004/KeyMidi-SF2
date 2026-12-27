@@ -123,7 +123,7 @@ const MPE=(()=>{
     for(const e of events){
       if(e.beat>=start)break;
       if(e.type==='cc'&&e.number===121){
-        for(const id of recent.keys())if(!['cc/0','cc/32','cc/7','cc/10'].includes(id))recent.delete(id);
+        for(const [id,prior] of recent)if(prior.type!=='cc'||!E.survivesReset(prior.number))recent.delete(id);
       }else if(e.midi2!=null)recent.set(key(e),e);
       else recent.delete(key(e));
     }

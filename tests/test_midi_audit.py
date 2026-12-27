@@ -99,6 +99,31 @@ class EventAudit(unittest.TestCase):
         b = smf(track(ON, (96, 176, 64, 127), (0, 128, 60, 55)))
         self.assertIn("pedal_at_release", compare(a, b)["checks"])
 
+    def test_channel_mode_key_lifts_and_reset_preservation(self):
+        for number in range(120, 128):
+            mode = (96, 176, number, 3 if number == 126 else 0)
+            data = smf(track(ON, tail=288), track(mode, tail=192))
+            result = profile(decode(data)).checks
+            self.assertFalse(result["releases"])
+            if number in (121, 122):
+                self.assertTrue(result["unterminated"])
+                continue
+            self.assertFalse(result["unterminated"])
+            self.assertEqual(result["pairs"], {(0, 0, 60, 91, 1, 0): 1})
+        for k in (7, 10, 39, 42, 70, 74, 79, 91, 93, 95, 11, 64, 66):
+            a = smf(track((0, 176, k, 87), (0, 176, 121, 0), ON, OFF))
+            b = smf(track((0, 176, 121, 0), ON, OFF))
+            self.assertEqual("control_at_attack" in compare(a, b)["checks"], k not in (11, 64, 66))
+
+    def test_mode_message_is_limited_to_its_own_port(self):
+        for port in ((0, 255, 33, 1, 3), (0, 255, 9, 1, 65)):
+            src = smf(track(ON, tail=288), track((96, 176, 126, 2)),
+                      track(port, ON, (192, 128, 60, 49)))
+            result = profile(decode(src)).checks
+            self.assertEqual(len(result["pairs"]), 2)
+            self.assertFalse(result["unmatched_off"])
+            self.assertFalse(result["unterminated"])
+
     def test_repeated_release_and_zero_length_are_distinguished(self):
         a = smf(track(ON, (0, 128, 60, 1), (0, 128, 60, 2)))
         b = smf(track(ON, (1, 128, 60, 1)))

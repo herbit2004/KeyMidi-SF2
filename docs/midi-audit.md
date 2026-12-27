@@ -27,7 +27,7 @@ python3 -B tests/test_midi_audit.py
 
 每个比较的 events 统计原始事件缺少或新增的次数。位移或数值改变各贡献一次缺少和一次新增。normalized 把力度为零的 Note On 和释放力度为零的 Note Off 合并核对，保留事件的精确时间、通道和所有负载。运行状态、变长字段编码等字节差异另由 bytes 判断。
 
-- checks 中的 attacks 和 releases 分别核对音高、通道、时间与按下和释放力度。pairs 优先在原轨中按先进先出配对，再从同通道同键的其他轨中取最早的按下。fifo_pairs 完全忽略轨号。合并 SMF 0 时两者可能不同。unmatched_off 是无对应按下的抬键，unterminated 是未结束的按键，zero_length 是同刻按下和抬起的音。CC120 与 CC123 在配对模型中会结束按键。
+- checks 中的 attacks 和 releases 分别核对音高、通道、时间与按下和释放力度。pairs 优先在原轨中按先进先出配对，再从同通道同键的其他轨中取最早的按下。fifo_pairs 完全忽略轨号。合并 SMF 0 时两者可能不同。unmatched_off 是无对应按下的抬键，unterminated 是未结束的按键，zero_length 是同刻按下和抬起的音。配对按轨内 FF 21 端口号或 FF 09 设备名区分同号通道。CC120 与 CC123–127 会结束按键，CC121 和 CC122 不会。控制器抬键不计入独立的 releases 消息数。
 - patch_at_attack 核对按下时最近一次程序消息生效的 Bank 和 Program，初始按 0 和 0 计算。单独的 CC0 与 CC32 只用于预选。control_at_attack 核对该时刻已有的连续控制器、弯音、通道压力及对应键的复音压力。pedal_at_release 核对放键时的 CC64 与 CC66。完整控制器事件仍逐条比较。
 - tempo_map、meter_map、key_map 保留真正生效的变化。初始假设每四分音符 500,000 微秒、4/4、C 大调。重复或显式写入的默认事件仍计入原始差异。song_end 取最晚的轨尾，包括静默。PPQ 文件按精确分数拍位核对，SMPTE 文件按精确分数秒核对，29.97 使用 30000/1001。同一比较不混用两种时间基准，格式 2 的独立序列需另行测试。
 - reordered 统计同刻共同事件中顺序发生变化的组数。raw 为原始顺序，all 为归一化的全部事件，channels 为全部通道消息的总顺序，per_channel 和 per_key 分别在每个通道或键上核对，controls 只核对通道内的控制消息。同刻跨轨采用文件轨号顺序。重复的相同事件按出现次序匹配，单纯插入与删除另计。

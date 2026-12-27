@@ -244,7 +244,7 @@ const Lanes=(()=>{
       const e=src[i];
       if(!isTime() && !matches(e)){
         if(e.type==='cc' && e.number===121 && chosen.type!=='program' &&
-          !(chosen.type==='cc' && [0,7,10,32].includes(chosen.number))){
+          !(chosen.type==='cc' && E.survivesReset(chosen.number))){
           entries.push({beat:e.beat,value:initial(),reset:true});
         }
         continue;

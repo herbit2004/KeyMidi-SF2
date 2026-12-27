@@ -119,7 +119,7 @@ const GlobalTime=(()=>{
           if([64,66,69].includes(e.number))pedal.set(e.number,e);
         }
       }else if(!insert && e.beat<z){
-        if(e.type==='cc' && [120,123].includes(e.number))continue;
+        if(e.type==='cc' && E.isModeRelease(e.number))continue;
         if(e.type==='cc' && e.number===121){joins.clear();prior.clear();}
         else if(e.type!=='program' && (e.type!=='cc'||!important.has(e.number))){
           const k=e.type+':'+(e.number??'');

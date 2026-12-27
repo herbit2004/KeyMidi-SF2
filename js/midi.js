@@ -110,13 +110,14 @@ const Midi = (() => {
       return tracks.map(t=>byTrack.get(t));
     }
     const E=Project.events,opening=new Map(),initialized=new Set();
-    const controls=sharedEvents(tracks,source),pedals=new Map();
+    const controls=sharedEvents(tracks,source),pedals=new Map(),modes=E.modeIndex();
     for(const t of tracks){
       const ch=assignments.get(t);
       if(!opening.has(ch))opening.set(ch,{imported:true});
       const start=opening.get(ch);
       start.imported&&=t.midiSource!=null && t.channel!=null;
       for(const e of controls.get(t)){
+        modes.add(ch,e);
         if(e.type==='program' && (!start.pc || E.compare(e,start.pc)<0))start.pc=e;
         if(e.type==='cc' && (e.number===64 || e.number===66) && e.value>=64)
           pedals.set(e.beat,(pedals.get(e.beat)||0)|(1<<ch));
@@ -157,6 +158,7 @@ const Midi = (() => {
         const same=n.zeroTick!=null&&Math.abs(release-n.startTime-n.zeroTick)<1e-8;
         const up=same?n.startTime:release;
         push(n.startTime,rank(n.onOrder,n.startTime,last),[144|ch,key,Math.max(1,Math.round(n.velocity))],{note:n});
+        if(modes.covers(ch,n,up))continue;
         push(up,rank(n.offOrder,up,same?last:pedals.get(up)&(1<<ch)?last-1:1),[128|ch,key,n.release||0],{off:n,same});
       }
       return {t,ch,events,midiEnd:t.midiEnd||0};
@@ -458,7 +460,7 @@ const Midi = (() => {
           // A control or program following Note On must not be hoisted.
           marked|=on&bit;
           if(type===11){
-            if(a===120 || a===123){off|=bit;down.fill(0,offset,offset+128);}
+            if(Project.events.isModeRelease(a)){off|=bit;marked|=bit;down.fill(0,offset,offset+128);}
             if(a===64)damper|=bit;
             if(a===66 || a===121)sostenuto|=bit; // Reset also lifts CC66.
           }
@@ -637,7 +639,7 @@ const Midi = (() => {
         // Some sequencers use a channel mode command in place of
         // individual note-offs. All Notes Off still obeys the pedal.
         // All Sound Off also cuts already released tails in the lane.
-        if(e.type==='cc' && (a===120 || a===123)){
+        if(e.type==='cc' && E.isModeRelease(a)){
           for(let k=0;k<128;k++){
             const id=bus+'-'+k;
             const q=down.get(id);

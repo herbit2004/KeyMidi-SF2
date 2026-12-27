@@ -94,10 +94,10 @@ class MidiPort {
         continue;
       }
       const ev=Project.events.fromBytes(...d);
-      if(kind===11 && (d[1]===66 || d[1]===120 || d[1]===121 || d[1]===123)){
+      if(kind===11 && (d[1]===66 || d[1]===121 || Project.events.isModeRelease(d[1]))){
         for(const [key,n] of notes)if(n.ch===ch){
           if(d[1]===120)notes.delete(key);
-          if(d[1]===123)n.off=[128|ch,n.d[1],0];
+          if(Project.events.isAllNotesOff(d[1])&&!n.off)n.off=[128|ch,n.d[1],0];
           if(d[1]===121 || d[1]===66 && d[2]<64)n.captured=false;
           if(d[1]===66 && d[2]>=64 && !(st.cc[66]>=64) && !n.off)n.captured=true;
         }
@@ -252,7 +252,15 @@ function midiMessage(event){
   else if(type===11 && key===64)s.sustain(src,value>=64,route==='channels' || !s.p.layers?track:null,value);
   else{
     const e=Project.events.fromBytes(status,key,value);
-    if(e)for(const t of route==='channels'?[track]:s.layerTargets())s.control(t,e);
+    if(e){
+      const sent=new Set();
+      for(const t of route==='channels'?[track]:s.layerTargets()){
+        const channel=Project.events.channelKey(t);
+        if(sent.has(channel))continue;
+        if(type===11&&(key===66||key>=120))sent.add(channel);
+        s.control(t,e,true,src);
+      }
+    }
   }
 }
 function midiInputs(){

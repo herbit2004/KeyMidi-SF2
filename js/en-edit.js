@@ -87,7 +87,8 @@ I18n.add({
   '事件数值':'Event value','事件编号':'Event number','调制':'Modulation','滑音时间':'Portamento Time','数据 MSB':'Data Entry MSB',
   '音量':'Volume','声像':'Pan','表情':'Expression','数据 LSB':'Data Entry LSB','延音':'Sustain','滑音':'Portamento',
   '选择延音':'Sostenuto','柔音':'Soft Pedal','共振':'Resonance','释放':'Release','起音':'Attack','亮度':'Brightness',
-  '混响':'Reverb','合唱':'Chorus','全部静音':'All Sound Off','复位控制器':'Reset All Controllers','全部抬键':'All Notes Off',
+  '混响':'Reverb','合唱':'Chorus','全部静音':'All Sound Off','复位控制器':'Reset All Controllers','本机控制':'Local Control','全部抬键':'All Notes Off',
+  '全通道模式关':'Omni Mode Off','全通道模式开':'Omni Mode On','单音模式':'Mono Mode On','复音模式':'Poly Mode On',
   '复音触后':'Poly Aftertouch','通道触后':'Channel Pressure','音色切换':'Program Change','速度':'Tempo','拍号':'Time Signature','力度':'Velocity',
   '大三和弦':'Major triad','小三和弦':'Minor triad','减三和弦':'Diminished triad','增三和弦':'Augmented triad',
   '大七和弦':'Major seventh','小七和弦':'Minor seventh','属七和弦':'Dominant seventh','大六和弦':'Major sixth',
@@ -410,13 +411,13 @@ I18n.add({
   [/^通道 (\d+)$/,'Channel $1'],
   [/^按键 (\d+)$/,'Key $1'],
   [/^复音触后 (\d+)$/,'Poly Aftertouch $1'],
-  [/^CC (\d+) (调制|滑音时间|数据 MSB|音量|声像|表情|数据 LSB|延音|滑音|选择延音|柔音|共振|释放|起音|亮度|混响|合唱|全部静音|复位控制器|全部抬键)$/,(_,num,name)=>'CC '+num+' '+I18n.en(name)],
+  [/^CC (\d+) (调制|滑音时间|数据 MSB|音量|声像|表情|数据 LSB|延音|滑音|选择延音|柔音|共振|释放|起音|亮度|混响|合唱|全部静音|复位控制器|本机控制|全部抬键|全通道模式关|全通道模式开|单音模式|复音模式)$/,(_,num,name)=>'CC '+num+' '+I18n.en(name)],
   [/^([+-]?[\d.]+) 半音 +\((-?\d+)\)$/,'$1 st ($2)'],
   [/^(开|关) +(\d+)$/,(_,state,value)=>I18n.en(state)+' '+value],
   [/^弯音范围 · (±[\d.]+ 半音)$/,(_,v)=>'Pitch Bend Range · '+I18n.en(v)],
   [/^从此处生效，直至下一次范围变化。写入标准 RPN 0，保留原弯音曲线。同一通道的各轨共用。$/,'Applies here until the next range change. Writes standard RPN 0 and keeps the existing pitch bend curve. All tracks on this channel share the range.'],
   ...(()=>{
-    const cc='Bank [ML]SB|N?RPN [ML]SB|调制|滑音时间|数据 [ML]SB|音量|声像|表情|延音|滑音|选择延音|柔音|共振|释放|起音|亮度|混响|合唱|全部静音|复位控制器|全部抬键';
+    const cc='Bank [ML]SB|N?RPN [ML]SB|调制|滑音时间|数据 [ML]SB|音量|声像|表情|延音|滑音|选择延音|柔音|共振|释放|起音|亮度|混响|合唱|全部静音|复位控制器|本机控制|全部抬键|全通道模式关|全通道模式开|单音模式|复音模式';
     const label='(CC \\d+(?: (?:'+cc+'))?|'+cc+'|(?:复音触后|按键) \\d+|力度|弯音|通道触后|音色切换|音色|速度|拍号)';
     const lane=suffix=>new RegExp('^'+label+suffix+'$');
     return [

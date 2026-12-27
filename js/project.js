@@ -210,7 +210,7 @@ const Project = (() => {
         }
         if(n.onOrder!=null)extras.onOrder=events.parseOrder(n.onOrder,number);
         if(n.zeroTick!=null)extras.zeroTick=number(n.zeroTick,0,100,'同刻抬键');
-        if(n.offMode===120||n.offMode===123)extras.offMode=n.offMode;
+        if(events.isModeRelease(n.offMode))extras.offMode=n.offMode;
         if(n.offSource!=null)extras.offSource=number(n.offSource,0,65534,'抬键音轨',true);
         if(n.offOrder!=null)extras.offOrder=events.parseOrder(n.offOrder,number);
         if(n.tail)extras.tail=number(n.tail,0,endTime-startTime,'踏板时长');

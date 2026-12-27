@@ -45,8 +45,9 @@ const CurveTools=(()=>{
       const id=key(e);
       rows.get(id)?.push({id,beat:e.beat,value:e.value,ref:e,owner:s.automation.owners.get(e)});
       if(e.type==='cc' && e.number===121)for(const [id,row] of rows){
-        if(!['velocity','tempo','cc:0','cc:7','cc:10','cc:32','cc:121'].includes(id))
-          row.push({id,beat:e.beat,value:initial(id),reset:true});
+        if(['velocity','tempo','program','cc:121'].includes(id))continue;
+        if(id.startsWith('cc:')&&E.survivesReset(+id.slice(3)))continue;
+        row.push({id,beat:e.beat,value:initial(id),reset:true});
       }
     }
     return rows;
