@@ -3859,3 +3859,98 @@ dialog.ksDialog{width:min(588px,95vw);padding:19px 22px;background:#17181d;color
   background:#b9a9ff0d;padding:7px 10px;border-radius:10px;margin:0 0 8px;color:#ccccdf;font-size:12px}
 #karConvert{padding:6px 10px;color:#cabdff;background:#b9a9ff15;font-size:12px}
 #karConvert:hover{background:#b9a9ff22}
+
+/* Command palette. Keep the field stationary while queries change length. */
+#dialog.paletteDialog{
+  width:min(612px,calc(100vw - 22px));max-width:calc(100vw - 22px);
+  height:min(516px,74dvh);max-height:calc(100dvh - 26px);
+  margin:clamp(13px,10dvh,120px) auto auto;padding:0;background:#202229;
+  border:1px solid #ffffff18;border-radius:19px;overflow:hidden;transition-property:opacity,scale,translate,overlay;
+  box-shadow:0 22px 70px #0007,0 2px 9px #0003
+}
+#dialog.paletteDialog[open]{display:flex;flex-direction:column}
+.paletteDialog .dialogTitle{display:flex;align-items:center;gap:9px;flex:none;margin:0;padding:11px 14px;
+  min-height:56px;background:#1c1d23;border-bottom:1px solid #ffffff0c}
+#paletteField{display:flex;align-items:center;min-width:0;gap:11px;flex:1;padding-left:4px;color:var(--dim)}
+#paletteField:focus-within{color:var(--cyan)}
+#paletteField svg{width:20px;height:20px}
+#paletteField #paletteFind{
+  min-width:0;flex:1;height:34px;padding:0;background:none;border:0;border-radius:0;box-shadow:none;
+  color:var(--ink);font:500 16px system-ui,sans-serif;letter-spacing:-.15px;outline:none;caret-color:var(--cyan)
+}
+#paletteFind::placeholder{font-weight:400;color:#969bab}
+#paletteFind::-webkit-search-cancel-button{cursor:pointer;opacity:.66}
+#paletteRoot{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+#paletteHeading,.paletteGroup{font-size:11px;line-height:16px;font-weight:500;color:var(--dim)}
+#paletteHeading{padding:11px 18px 8px;flex:none;display:flex;align-items:center;justify-content:space-between}
+#paletteHeading strong{font-weight:500}
+#paletteCount{font:11px var(--mono);color:#949aad}
+#paletteList{position:relative;min-height:0;flex:1;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;
+  scrollbar-color:#ffffff25 transparent;padding:0 8px 6px;scroll-padding:4px}
+#paletteEmpty{flex:1;display:flex;align-items:center;justify-content:center;gap:9px;color:var(--dim);font-size:14px}
+#paletteEmpty svg{opacity:.75}
+.paletteGroup{padding:12px 10px 7px;border-top:1px solid var(--rim);margin:7px 0 0}
+#paletteList .paletteItem{
+  display:flex;gap:11px;align-items:center;justify-content:flex-start;min-height:40px;width:100%;max-width:100%;border-radius:9px;
+  padding:5px 11px;font-size:13.5px;line-height:18px;color:#e9e9f0;text-align:left;
+  background:none;transition:background .11s ease,color .11s ease,scale .12s ease
+}
+#paletteList .paletteItem:active{scale:.993}
+#paletteList .paletteItem[aria-disabled=true]{color:#888d9d;cursor:default;scale:1}
+#paletteList .paletteItem[aria-disabled=true] :is(svg,kbd,small){opacity:.65}
+#paletteList .paletteItem[aria-selected=true]{background:#b4a3ff1c;color:#f4f1ff}
+#paletteList .paletteItem[aria-selected=true] svg{color:var(--cyan)}
+.paletteItem svg{width:17px;height:17px;color:#a7abbb;transition:color .13s ease}
+.paletteName{display:block;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.paletteName mark{color:#d0c7ff;background:transparent;font-weight:600}
+.paletteItem small{flex:none;color:var(--dim);font-size:11.5px}
+.paletteKeys,#paletteFooter span{display:flex;align-items:center;gap:4px}
+#paletteRoot kbd{
+  display:inline-flex;justify-content:center;align-items:center;min-width:21px;height:21px;border-radius:5px;
+  padding:0 5px;font:500 11px var(--mono);line-height:1;color:#c8cbd7;background:#17181d;box-shadow:inset 0 0 0 1px #ffffff0c
+}
+#paletteFooter{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:15px;
+  border-top:1px solid #ffffff0b;background:#1c1d23;padding:9px 16px;color:var(--dim);font-size:11px}
+#paletteFooter span kbd:last-of-type{margin-right:2px}
+@media(max-width:520px){
+  #dialog.paletteDialog{margin-top:max(12px,env(safe-area-inset-top));height:min(570px,calc(100dvh - 42px));border-radius:16px}
+  .paletteDialog .dialogTitle{gap:5px;padding:9px 10px}
+  #paletteField{gap:8px}
+  #paletteField #paletteFind{font-size:16px}
+  #paletteField #paletteFind::placeholder{font-size:13px}
+  #paletteList .paletteItem{gap:9px;min-height:44px;padding-inline:9px;font-size:13px}
+  #paletteList .paletteItem[aria-disabled=false] small{display:none}
+  #paletteFooter{padding:9px 12px;gap:12px}
+}
+@media(max-width:360px){
+  #paletteRoot kbd{min-width:18px;height:20px;padding-inline:4px;font-size:10px}
+  #paletteFooter{gap:10px}
+  #paletteList .paletteItem[aria-disabled=true] .paletteKeys{display:none}
+  #paletteField #paletteFind::placeholder{font-size:12px}
+}
+@media(max-height:520px){
+  #dialog.paletteDialog{margin-top:10px;height:calc(100dvh - 20px);max-height:calc(100dvh - 20px)}
+  .paletteDialog .dialogTitle{padding-block:6px;min-height:46px}
+  #paletteHeading{padding-block:7px 4px}
+  #paletteFooter{padding-block:6px}
+}
+#dialog.paletteDialog.paletteKeyboard{margin-top:calc(var(--paletteTop) + 10px);max-height:var(--paletteHeight)}
+.paletteKeyboard #paletteFooter{display:none}
+.paletteKeyboard #paletteHeading{padding-block:5px}
+@media(prefers-reduced-motion:reduce){#paletteList .paletteItem,.paletteItem svg{transition:none}}
+
+/* Keyboard navigation is opt-in. The first focus target is available from
+   the address bar without changing the default Tab-to-play mapping. */
+#navAccess{position:fixed;left:12px;top:10px;z-index:2000;color:#f6f5ff;background:#232331;border:1px solid #a698f3;gap:10px;padding-inline:14px}
+#navAccess:not(:focus){width:1px;height:1px;min-width:0;min-height:0;overflow:hidden;clip-path:inset(50%);padding:0;pointer-events:none}
+#navAccess kbd{font:12px var(--mono);color:#c9bafb}
+.keyNavigation #mapping{color:var(--accent);background:#b4a0ff1f}
+.keyNavigation #keyboard .key:focus-visible{outline:2px solid #9676ff;outline-offset:-3px}
+.keyNavigation #keyboard .key span:after{content:none}
+.keyNavigation #keyboard .key.white span{font-size:clamp(10px,1vw,14px)}
+.keyNavigation #keyboard .key.black span{font-size:clamp(8px,.84vw,11px)}
+.keyNavigation #pedal kbd{visibility:hidden}
+.keyNavigation :is(button,summary,[tabindex]):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+@media(max-width:650px){
+  .keyNavigation .keyBed:not(.wideKeys) #keyboard .key.black span{font-size:0}
+}

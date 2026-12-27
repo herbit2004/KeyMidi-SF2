@@ -32,6 +32,11 @@ const Lanes=(()=>{
     $('laneReading').hidden=!roll.lane || !custom();
     if(!roll.lane || !custom())$('curveDot').hidden=true;
   }
+  function chooseCC(number){
+    if(Number.isInteger(number)&&number>=0&&number<=127)return select('cc',number);
+    ask('控制器编号','<label>CC 0–127<input type="number" name="n" value="'+(chosen.number??1)+'" min="0" max="127" required></label>',
+      '展开',d=>select('cc',+d.get('n')));
+  }
   function menu(anchor){
     const ids=new Map(),id=e=>e.type+'-'+(e.number??'');
     const events=s.automation.lanes.get(s.current)?.events||[];
@@ -60,7 +65,7 @@ const Lanes=(()=>{
     option('pressure');
     entries.push(['复音触后…',()=>ask('按键触后','<label>MIDI 音高<input type="number" min="0" max="127" step="1" name="n" value="'+(s.selected.values().next().value?.midiNote??60)+'" required></label>','展开',d=>select('poly',+d.get('n')))]);
     for(const n of [66,67,74,91,93])option('cc',n);
-    entries.push(['其他 CC…',()=>ask('控制器编号','<label>CC 0–127<input type="number" name="n" value="'+(chosen.number??1)+'" min="0" max="127" required></label>','展开',d=>select('cc',+d.get('n')))]);
+    entries.push(['其他 CC…',()=>chooseCC()]);
     const standard=new Set(options.map(x=>id(x.e)));
     const extra=new Map(ids);
     if(chosen.type==='poly'||chosen.type==='cc')extra.set(id(chosen),chosen);
@@ -657,5 +662,5 @@ const Lanes=(()=>{
       };
     });
   }
-  return {get active(){return chosen;},menu,select,sync,follow,custom,inside,activeTime,ruler,rulerHint,draw,hover,context,begin,move,end,wheel,list,editMeter,edit,bendRange};
+  return {get active(){return chosen;},menu,select,chooseCC,sync,follow,custom,inside,activeTime,ruler,rulerHint,draw,hover,context,begin,move,end,wheel,list,editMeter,edit,bendRange};
 })();

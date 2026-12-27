@@ -32,6 +32,10 @@ const Shortcuts=(()=>{
   function register(command){
     if(!command || typeof command.run!=='function' || !command.label)throw Error('重复或无效的命令');
     const {id,key='',aliases=[]}=command;
+    // An optional new default must respect an older user-assigned binding.
+    // Keep both the existing override and all unrelated preferences intact.
+    if(command.optionalDefault&&key&&!Object.hasOwn(saved,id)&&(keys.byKey.has(key)||Object.values(saved).includes(key)))
+      saved={...saved,[id]:''};
     keys.register(id,key,aliases);
     commands.set(id,{group:'工作区',...command});
     keys.apply(saved);
@@ -79,15 +83,21 @@ const Shortcuts=(()=>{
     const ok=context?.enabled??(typeof c.enabled==='function'?c.enabled():c.enabled!==false);
     return {run:context?.run||c.run,enabled:!!ok && (!s.recording||!!c.recording) && !roll.down && !trackDrag};
   }
-  function list(){
-    return [...commands.values()].map(c=>({
-      id:c.id,label:text(c.label),group:text(c.group),shortcut:shortcut(c.id),enabled:resolve(c.id).enabled
-    }));
+  function list(metadata=false){
+    const raw=value=>typeof value==='function'?value():value;
+    return [...commands.values()].map(c=>{
+      const label=raw(c.label),group=raw(c.group);
+      const item={id:c.id,label:t(label),group:t(group),shortcut:shortcut(c.id),enabled:resolve(c.id).enabled};
+      if(metadata)Object.assign(item,{original:label,english:I18n.en(label),originalGroup:group,englishGroup:I18n.en(group),
+        search:c.search||'',initials:c.initials||'',icon:c.icon});
+      if(metadata&&typeof EditorCommands!=='undefined')EditorCommands.enrich(item);
+      return item;
+    });
   }
-  function run(id){
+  function run(id,...args){
     const command=resolve(id);
     if(!command?.enabled || dialog.open)return false;
-    flyouts.close();command.run();return true;
+    flyouts.close();command.run(...args);return true;
   }
   function handle(e){
     if(e.defaultPrevented || e.isComposing || dialog.open || e.target?.closest?.('input,textarea,select,[contenteditable=true]'))return false;
@@ -104,6 +114,7 @@ const Shortcuts=(()=>{
   }
   const tip=(label,id)=>t(label)+(shortcut(id)?'  '+shortcut(id):'');
   function syncTips(){
+    if(typeof KeyNavigation!=='undefined')KeyNavigation.sync();
     for(const [el,id,label] of [
       ['home','home','回到开头'],['undo','undo','撤销'],['redo','redo','重做'],
       ['clipRepeat','duplicate','向后重复一次'],['clipCycle','cycle','循环试听选中的片段']

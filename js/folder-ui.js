@@ -169,7 +169,7 @@ const FolderUI=(()=>{
     el.innerHTML='<button class="folderToggle" aria-expanded="'+(!folded)+'">'+icon(folded?'right':'down')+icon('folder')+
       '<span translate="no">'+esc(displayFolderName(g))+'</span><small>'+tracks.length+'</small></button>'+
       '<button class="more folderMore" title="轨道组选项">'+icon('more')+'</button>'+
-      '<div class="folderTools"><button class="folderMute" title="组静音">M</button><button class="folderSolo" title="组独奏">S</button>'+
+      '<div class="folderTools"><button class="folderMute" title="组静音" aria-label="组静音">M</button><button class="folderSolo" title="组独奏" aria-label="组独奏">S</button>'+
       '<button class="folderEye" title="'+(all?'隐藏整组':'显示整组')+'">'+icon(some?'eye':'hide')+'</button>'+
       '<button class="folderGain" title="组音量">'+Math.round(g.level*100)+'%</button></div>';
     const button=selector=>el.querySelector(selector),arrow=button('.folderToggle');
@@ -214,7 +214,7 @@ const FolderUI=(()=>{
     el.className='strip folderStrip';
     el.innerHTML='<button class="mixName" translate="no">'+icon('folder')+'<span></span></button>'+
       '<label class="mixField field-level"><input type="range" class="folderFader" min="0" max="200" step="1"><output></output></label>'+
-      '<button class="mixMute" title="组静音">M</button><button class="mixSolo" title="组独奏">S</button>';
+      '<button class="mixMute" title="组静音" aria-label="组静音">M</button><button class="mixSolo" title="组独奏" aria-label="组独奏">S</button>';
     el.querySelector('.mixName').onclick=()=>fold(el.folderRow);
     el.querySelector('.mixMute').onclick=()=>toggle(g,'mute');
     el.querySelector('.mixSolo').onclick=()=>toggle(g,'solo');

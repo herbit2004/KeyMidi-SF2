@@ -111,7 +111,7 @@ const Mixer=(()=>{
       const strip=document.createElement('div');
       strip.className='strip';
       strip.innerHTML='<button class="mixName" translate="no"></button><div class="meterTrack"><i></i></div>'+
-        '<button class="mixMute" title="静音">M</button><button class="mixSolo" title="独奏">S</button>';
+        '<button class="mixMute" title="静音" aria-label="静音">M</button><button class="mixSolo" title="独奏" aria-label="独奏">S</button>';
       strip.querySelector('.mixName').onclick=()=>{s.choose(s.p.tracks.indexOf(t));roll.focusTrack(t);};
       strip.querySelector('.mixMute').onclick=()=>toggle(t,'mute');
       strip.querySelector('.mixSolo').onclick=()=>toggle(t,'solo');

@@ -320,5 +320,5 @@ const ExchangePlus=(()=>{
     };
     select(entries[L.at(entries,s.beat)]);
   }
-  return {menu,sequences,division,exportOptions,exportMode,sync,follow,lyrics};
+  return {menu,sequences,encoding,division,exportOptions,exportMode,sync,follow,lyrics};
 })();

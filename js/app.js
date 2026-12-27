@@ -666,6 +666,10 @@ function renderTracks(selectionOnly=false){
   clearTrackHint();
   roll.hotTrack=null;
   const box=$('tracks'), scroll=box.scrollTop;
+  const focused=document.activeElement,owner=focused?.closest('#tracks .track');
+  const keepFocus=owner&&document.body.classList.contains('keyNavigation')&&box.documentRef===s.documentRef;
+  const buttonIndex=keepFocus?[...owner.querySelectorAll('button')].indexOf(focused):-1;
+  let restore;
   // Retain the pointed or focused node while switching instruments. Its
   // buttons, playing indicator and colour transitions can finish in place.
   if(selectionOnly && !s.p.folders?.length && box.children.length===s.p.tracks.length &&
@@ -692,17 +696,21 @@ function renderTracks(selectionOnly=false){
     if(row.folder){box.append(FolderUI.header(row));return;}
     const {t,index:i}=row,el=document.createElement('div');
     el.dataset.index=i;el.sourceTrack=t;
+    el.setAttribute('role','group');el.setAttribute('aria-labelledby','trackName-'+i);
     el.className='track'+(t===s.current?' current':'')+(t.visible?'':' invisible');
     el.style.setProperty('--track',t.color);
     el.classList.toggle('unlinked',!!needsBank(t));
     el.classList.toggle('folderMember',!!t.folder);
     el.innerHTML='<button class="trackIcon" data-track="visible" aria-label="点击显隐 · 右键仅显示此轨 · 拖至键盘选用">'+icon(patchIcon(monitorPatch(t.patch,t)))+'</button><div class="trackDetails">'+
       '<button class="trackName" translate="no" title="'+esc(displayTone(t.patch,t)+' · '+I18n.t('选择本轨，再点更换整轨音色'))+'">'+esc(displayTrackName(t))+'</button>'+
-      '<div class="row"><button data-track="mute" title="静音">M</button><button data-track="solo" title="独奏">S</button>'+
+      '<div class="row"><button data-track="mute" title="静音" aria-label="静音">M</button><button data-track="solo" title="独奏" aria-label="独奏">S</button>'+
       '<button data-track="visible" aria-label="显示 / 隐藏音符">'+icon(t.visible?'eye':'hide')+'</button></div></div>'+
       '<button data-track="more" class="more" title="音轨选项">'+icon('more')+'</button>';
+    el.querySelector('.trackName').id='trackName-'+i;
+    if(keepFocus&&owner.sourceTrack===t)restore=el.querySelectorAll('button')[buttonIndex];
     for(const prop of ['mute','solo'])active(el.querySelector('[data-track="'+prop+'"]'),t[prop]);
     for(const badge of el.querySelectorAll('[data-track="visible"]')){
+      badge.setAttribute('aria-pressed',String(!!t.visible));
       badge.onpointerenter=e=>{if(e.pointerType==='mouse' && !e.buttons)offerTrackHint(badge,t);};
       badge.onpointerleave=clearTrackHint;
     }
@@ -735,6 +743,7 @@ function renderTracks(selectionOnly=false){
     box.append(el);
   });
   box.scrollTop=scroll;
+  if(restore&&restore.offsetWidth&&document.activeElement===document.body)restore.focus({preventScroll:true});
 }
 function trackMenu(el,i){
   const track=s.p.tracks[i];
@@ -987,7 +996,8 @@ $('project').onclick=()=>{
     ['导出 MusicXML…',()=>ScoreEditor.exportDialog(),'.musicxml · .mxl'],
     [ExpressionUI.exportTitle(),()=>ExpressionUI.exportFile(),'.midi2'],
     ['MIDI 导出设置…',()=>midiExport(),'编号 · 通道'],['导出音频…',()=>Bounce.open(),'WAV · ZIP'],
-    null,['自定义快捷键…',()=>Shortcuts.open()],['使用说明与快捷键',()=>$('help').click()]
+    null,['命令搜索…',()=>Shortcuts.run('palette'),Shortcuts.shortcut('palette')],
+    ['自定义快捷键…',()=>Shortcuts.open()],['使用说明与快捷键',()=>$('help').click()]
   ]);
 };
 $('add').onclick=()=>library('add');
@@ -1092,6 +1102,7 @@ function editMenu(el,beat=s.beat){
   };
   popup(el,[
     ['撤销',()=>s.history(),'⌘ Z',!s.undoList.length],['重做',()=>s.history(true),'⌘ ⇧ Z',!s.redoList.length],
+    ['命令搜索…',()=>Shortcuts.run('palette'),Shortcuts.shortcut('palette')],
     ...compactZoom(el),null,
     ['剪切',()=>s.copy(true),'⌘ X',empty],['复制',()=>s.copy(),'⌘ C',empty],
     ['粘贴',()=>s.paste(),'⌘ V',!s.clipboard.length],
@@ -1200,6 +1211,7 @@ function keyboard(){
   $('oct').textContent=(prefs.oct>0?'+':'')+prefs.oct;
   $('tr').textContent=(prefs.tr>0?'+':'')+prefs.tr;
   $('mapping').querySelector('span').textContent=prefs.map?'映射二':'映射一';
+  if(typeof KeyNavigation!=='undefined'&&KeyNavigation.active)KeyNavigation.syncKeys();
   refreshKeyRanges();
   if(!$('stage').hidden)Waterfall.resize();
   lastKeys='';
@@ -1216,7 +1228,7 @@ for(const el of $$('[data-step]'))el.onclick=()=>{
 $('mapping').onclick=()=>popup($('mapping'),[
   ['映射一 · Tab 起音',()=>{prefs.map=0;keyboard();},prefs.map?'':'✓'],
   ['映射二 · Z 起音',()=>{prefs.map=1;keyboard();},prefs.map?'✓':''],
-  null,['自定义快捷键…',()=>Shortcuts.open(),'',s.recording]
+  null,KeyNavigation.entry(),['自定义快捷键…',()=>Shortcuts.open(),'',s.recording]
 ]);
 $('reset').onclick=()=>{prefs.tr=prefs.oct=0;keyboard();};
 $('pedal').onclick=()=>s.sustain('lock',!s.pedals.has('lock'));
@@ -1340,6 +1352,7 @@ const physicalKey=code=>({
 document.addEventListener('keydown',e=>{
   if(e.isComposing || e.defaultPrevented || dialog.open || e.target.isContentEditable)return;
   if(trackDrag && e.code==='Escape'){trackDrag(e);return;}
+  if(typeof KeyNavigation!=='undefined'&&KeyNavigation.native(e))return;
   if(e.target.closest('#quick,#menu,#toneMenu') && ['Enter','Space','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))return;
   if(e.target.matches('input,textarea,select')){
     if(['Enter','Escape'].includes(e.key))e.target.blur();
@@ -1378,7 +1391,7 @@ document.addEventListener('keydown',e=>{
   if(i>=0){e.preventDefault();if(!e.repeat)s.noteOn(code,36+i+keyOffset());}
 });
 document.addEventListener('keyup',e=>{
-  if(e.code==='Space')s.sustain('space',false);
+  if(e.code==='Space'){if(s.pedals.has('space'))s.sustain('space',false);}
   else s.noteOff(e.code);
 });
 window.addEventListener('blur',()=>{pointerKeys.clear();previewKeys();s.allOff();});
@@ -1583,6 +1596,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   I18n.bind(()=>{
     labels();
+    KeyNavigation.sync();
     lastHarmonyKey=lastKeys='';
     invalidate('init');
   });

@@ -45,7 +45,7 @@ window.workflow=async report=>{
   sendKey(document.activeElement,'Escape');
   assert(menu.hidden && sectionJump.ariaExpanded==='false' && document.activeElement===sectionJump,'退出后返回焦点');
   sectionJump.click();
-  assert(menu.children[2].textContent.includes('第 4 小节') && menu.children[2].textContent.includes('0:05'),'变拍与变速换算');
+  assert(menu.children[2].textContent.includes(I18n.t('第 4 小节')) && menu.children[2].textContent.includes('0:05'),'变拍与变速换算');
   choose('吉他独奏');await frame();
   assert(s.position===8 && !s.running && !roll.head.hidden && sectionName.textContent==='吉他独奏','暂停定位');
   $('play').click();await wait(160);
@@ -65,7 +65,7 @@ window.workflow=async report=>{
       $(i===1?'performView':'arrangeView').click();await Motion.settled();
     }
     await frame();await wait(90);
-    assert(s.live.size===3 && $('chordSource').textContent.includes('含延音'),'跨段延音 '+i+' / '+s.live.size+' / '+$('chordSource').textContent);
+    assert(s.live.size===3 && $('chordSource').textContent.includes(I18n.t('含延音')),'跨段延音 '+i+' / '+s.live.size+' / '+$('chordSource').textContent);
     if(i===7)window.dispatchEvent(new Event('blur'));
     else hw(0xb2,64,0);
     assert(!s.live.size && !s.pedals.size,'松踏板或失焦后静音');
@@ -73,7 +73,7 @@ window.workflow=async report=>{
   report('模拟 MIDI · 8 次延音、段落与演奏视图切换，松踏板或失焦后收音');
   await size(390);
   assert(!sectionJump.getClientRects().length,'小屏入口收起');
-  $('project').click();choose('跳到段落…');choose('结束');await frame();
+  $('project').click();choose(I18n.t('跳到段落…'));choose('结束');await frame();
   assert(s.position===12 && sectionName.textContent==='结束','窄屏从工程菜单定位');
   await size(1280);
   testView('clips');await Motion.settled();await frame();
@@ -96,7 +96,7 @@ window.workflow=async report=>{
   const form=$('ask');
   form.elements.at.value=8;form.elements.key.value='Eb';form.requestSubmit();
   assert(s.clock.signature(8).key==='Eb' && s.p.key==='Dm','添加转调');
-  const keyRow=$$('.eventList [data-edit]').find(el=>el.textContent.includes('Eb 大调'));
+  const keyRow=$$('.eventList [data-edit]').find(el=>el.textContent.includes(I18n.t('Eb 大调')));
   keyRow.parentElement.querySelector('[data-go]').click();await frame();
   openHarmony(true);await Motion.settled();await wait(100);
   assert(s.position===8 && keyChoice.value==='Eb','跳到转调，和弦建议跟随');
@@ -114,17 +114,17 @@ window.workflow=async report=>{
   assert(Midi.read(Midi.write(s.p).buffer,'重读').project.key==='Bb','原始调号不覆盖编辑');
   openHarmony(false);await Motion.settled();
   Lanes.list('time');
-  const erase=$$('.eventList [data-edit]').find(el=>el.textContent.includes('Eb 大调'));
+  const erase=$$('.eventList [data-edit]').find(el=>el.textContent.includes(I18n.t('Eb 大调')));
   erase.parentElement.querySelector('[data-delete]').click();
   assert(s.clock.keys.length===1 && s.clock.signature(8).key==='Bb','删除转调');
   $('close').click();loadProject(data);await frame();
   sectionJump.click();choose('吉他独奏');await frame();
   assert(s.key==='F#' && sectionName.textContent==='吉他独奏','从纯 MIDI 标记导航');
   roll.highlight=false;
-  Compose.pitchMenu($('grid'));choose('工程调性…');
+  Compose.pitchMenu($('grid'));choose(I18n.t('工程调性…'));
   $('cancel').click();
   assert(!dialog.open && !roll.highlight && s.p.key==='Dm','取消修改调性');
-  Compose.pitchMenu($('grid'));choose('工程调性…');
+  Compose.pitchMenu($('grid'));choose(I18n.t('工程调性…'));
   $('ask').elements.key.value='Ab';$('ask').requestSubmit();
   await Motion.settled();
   assert(!dialog.open && roll.highlight && s.p.key==='Ab' && s.key==='F#','只改变起始调性并开启高亮');

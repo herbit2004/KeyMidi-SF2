@@ -10,6 +10,7 @@ $('help').onclick=()=>{
   modal('演奏与编辑',`
   <div class="guide">
     <div class="row guideKeys"><span>下文使用默认快捷键。</span><button id="guideShortcuts">自定义快捷键…</button></div>
+    <p>按 Ctrl K 或 ⌘ K 搜索命令。按 F2 在弹琴和键盘导航之间切换。导航时用 Tab 移动、回车确认。在钢琴上用左右键选音，按住空格试奏。</p>
     <h3>第一次试琴</h3>
     <p>右上角的 CH / EN 可切换语言。演奏、录音和回放会继续，工程名和自定义轨名保留原文。</p>
     <p>按 <kbd>Enter</kbd> 播放或暂停。默认随机载入一首乐曲，本地草稿单独保留。载入时按播放会在就绪后开始，再按一次或点停止可取消。点「曲库」或工程名菜单中的「${Catalog.label}」，可试听、跳到独奏、打开可编辑副本或下载 MIDI。映射一按 <kbd>Z</kbd> <kbd>C</kbd> <kbd>B</kbd> 试弹 C 大三和弦。按住空格延音，点击「延音」锁定。点「释放」立即停音。</p>
