@@ -43,7 +43,7 @@ const NoteInk=(()=>{
     if(focus?.type==='cc')value=cc[focus.number];
     if(focus?.type==='pressure')value=st.pressure;
     if(focus?.type==='poly' && k===focus.number)value=st.poly[k];
-    return {beat,gain,bend:st.bend*st.range/8192+(st.coarse||0)+((st.fine||0)+(st.noteCents||0))/100,accent,value};
+    return {beat,gain,bend:st.bend*st.range/8192+(st.coarse||0)+((st.fine||0)+(st.zoneCents||0)+(st.noteCents||0))/100,accent,value};
   }
   function series(){
     return {points:[],bent:false,changing:false,accent:0,focused:false};
@@ -77,7 +77,7 @@ const NoteInk=(()=>{
     const start=n.startTime,end=n.endTime,k=n.midiNote;
     if(prior && prior.lane===lane && prior.start===start && prior.end===end &&
       prior.expr===n.expression && prior.attr===n.midi2?.attribute && prior.key===k && prior.focus===focus)return prior.row;
-    const row=series(),events=lane.playbackEvents||lane.events;
+    const row=series(),events=lane.voiceEvents||lane.playbackEvents||lane.events;
     cache.set(n,{lane,start,end,key:k,focus,row,expr:n.expression,attr:n.midi2?.attribute});
     if(tagged(n)){
       // Match the combined manager/channel/per-note stream used by the sampler.

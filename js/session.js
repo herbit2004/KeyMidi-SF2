@@ -549,7 +549,15 @@ class Session {
   // Editor clicks follow the same channel and same-tick patch as playback.
   // They never send a note to a physical output or start a recording.
   preview(t,n,duration,when){
-    const state=this.playbackLanes.get(t)?.at(n.startTime,n.onOrder);
+    const lane=this.playbackLanes.get(t);
+    if(lane&&(n.expression||n.midi2?.attributeType===3)){
+      // A short editor preview follows the note's own attack, including
+      // its zero-time points. Do not advance a long envelope during a click.
+      const env=lane.expression(n.startTime,n.startTime+1e-9,b=>b,n);
+      const program=this.resolve(t,env.initial,Project.pitch(t,n.midiNote));
+      return this.audio.play(t,n.midiNote,n.velocity,when,duration,false,null,env,program);
+    }
+    const state=lane?.at(n.startTime,n.onOrder);
     const program=this.resolve(t,state,Project.pitch(t,n.midiNote));
     return this.audio.play(t,n.midiNote,n.velocity,when,duration,false,null,
       state?{initial:state,changes:[]}:undefined,program);

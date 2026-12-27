@@ -68,7 +68,7 @@ function modulation(ctx,src,filter,region,key,at,canTremolo=false,elapsed=0,link
 }
 
 function tunedRate(rate,m,state=SFMod.neutral){
-  const cents=m[51]*100+m[52]+m[59]+(state.coarse||0)*100+(state.fine||0)+(state.noteCents||0);
+  const cents=m[51]*100+m[52]+m[59]+(state.coarse||0)*100+(state.fine||0)+(state.zoneCents||0)+(state.noteCents||0);
   return bound(rate*2**(cents/1200),.001,512);
 }
 function loopOffset(src,time){
@@ -645,16 +645,22 @@ class Sampler {
       // unbounded automation. A finished one-shot stays silent.
       const offset=elapsed>0?loopOffset(src,elapsed*tunedRate(src.playbackRate.value,linked?.values||values,expression?.initial)):0;
       if(offset>=src.buffer.duration)continue;
-      while(this.voices.size>=144){
-        let victim=this.voices.values().next().value;
-        // In real time prefer release tails, then playback over a held
-        // live key. Keep insertion order within each class and offline.
-        if(!c.startRendering)for(const v of this.voices){
-          if(v.off<=now){victim=v;break;}
-          if(!victim.playback && v.playback)victim=v;
+      if(this.voices.size>=144){
+        // Reserve a slot at the attack, not at the lookahead callback.
+        // Earlier layers can finish between now and that attack. They
+        // remain cancellable and keep receiving their automation meanwhile.
+        let count=0,victim,best=Infinity;
+        for(const v of this.voices){
+          if(v.until<=at || v.stolen<=at || v.at>at)continue;
+          count++;
+          const rank=v.off<=at?0:v.playback?1:2;
+          if(rank<best){victim=v;best=rank;}
         }
-        victim.stop(now,true);
-        this.voices.delete(victim);
+        if(count>=144){
+          victim.stop(at,true);
+          if(at>now && victim.at<at)victim.stolen=at;
+          else this.voices.delete(victim);
+        }
       }
       let node=src,filter;
       if (swirl || r.cutoff+values[8]<13500 || r.modCutoff || r.lfoCutoff || values[10] || values[9] || r.resonance || !playback || expression) {

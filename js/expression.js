@@ -358,7 +358,7 @@ const MPE=(()=>{
     }
     return out;
   }
-  function local(base,n,from,to,seconds,reduce=false){
+  function local(base,n,from,to,seconds,reduce=false,newer){
     const controlValue=value=>reduce?value>>>25:value*127/MAX;
     if(!tagged(n))return base;
     const {initial,changes}=base;
@@ -372,11 +372,23 @@ const MPE=(()=>{
     function put(event,beat,order){
       const position=E.orderAt(order,beat);
       const after=attack&&position>attack&&Math.abs(from-n.startTime)<1e-9&&Math.abs(beat-from)<1e-9;
-      if(beat<=from+1e-9&&!after)E.apply(initial,event);
+      if(beat<=from+1e-9&&!after){
+        // Merge historical points in the same order as continuous playback.
+        // An older local pressure/CC cannot undo a more recent channel write.
+        if(newer&&(event.type==='cc'||event.type==='pressure')){
+          const key=event.type==='cc'?event.number:-1;
+          if(newer(key,beat,order,from,n.onOrder))return;
+          if(E.highByte(key)&&newer(key+32,beat,order,from,n.onOrder)){
+            initial.cc[key]=event.value;
+            return;
+          }
+        }
+        E.apply(initial,event);
+      }
       else changes.push({event:position?{...event,midiOrder:order}:event,offset:seconds(beat)-seconds(from)});
     }
     for(const x of n.expression?.points||[]){
-      const beat=time(n,x);
+      const at=time(n,x),beat=E.orderAt(x.midiOrder,at)?x.midiOrder[0]:at;
       if(beat>=to||x.after)break;
       let event;
       if(x.type==='manage' && (x.value&1)){
@@ -451,8 +463,9 @@ const MPE=(()=>{
         if(e.number===121)hi=lo=null;
         if([98,99,121].includes(e.number)){rpn=false;armed=false;}
         if(e.number===6 && rpn && hi?.value===0 && lo?.value===6 && e.value<=15){
-          if(!zones.has(id))zones.set(id,[]);
-          zones.get(id).push({beat:e.beat,manager,count:e.value});
+          const port=id&~15;
+          if(!zones.has(port))zones.set(port,[]);
+          zones.get(port).push({beat:e.beat,midiOrder:e.midiOrder,manager,count:e.value});
           setup.add(hi);setup.add(lo);setup.add(e);armed=true;
         }
         if(armed && e.number===38)setup.add(e);
@@ -465,19 +478,31 @@ const MPE=(()=>{
       for(const e of shared)setup.delete(e);
     }
     if(!zones.size)return 0;
+    // MPE 1.1 §2.2.1 / Appendix B. A newer zone takes the overlapping
+    // channels. Shrinking it later does not revive the previous one.
+    for(const list of zones.values()){
+      let lower=0,upper=0;
+      for(const z of list.sort(E.compare)){
+        if(z.manager===0)lower=z.count;else upper=z.count;
+        if(z.count && lower+upper>14){
+          if(z.manager===0)upper=Math.max(0,14-lower);
+          else lower=Math.max(0,14-upper);
+        }
+        z.lower=lower;z.upper=upper;
+      }
+    }
     const members=new Map();
     for(const [id,tracks] of rows){
       const channel=id&15;
+      const list=zones.get(id&~15);
+      if(!list)continue;
       let match=null,mixed=false;
-      const notes=tracks.flatMap(t=>t.notes).sort((a,b)=>a.startTime-b.startTime);
+      const rank=n=>E.orderAt(n.onOrder,n.startTime)||Infinity;
+      const notes=tracks.flatMap(t=>t.notes).sort((a,b)=>a.startTime-b.startTime||rank(a)-rank(b));
       for(const n of notes){
-        let zone=null;
-        for(const mgr of [0,15]){
-          const list=zones.get((id&~15)+mgr);
-          if(!list || channel===mgr)continue;
-          const active=list[E.upper(list,n.startTime)-1];
-          if(active && Math.abs(channel-mgr)<=active.count){zone=active;break;}
-        }
+        const active=list[E.through(list,n.startTime,n.onOrder)-1];
+        const zone=active&&channel>0&&channel<=active.lower?{manager:0,count:active.lower}:
+          active&&channel<15&&15-channel<=active.upper?{manager:15,count:active.upper}:null;
         if(!match)match=zone;
         if(!zone||zone.manager!==match?.manager)mixed=true;
       }
@@ -495,7 +520,7 @@ const MPE=(()=>{
         }
       }
       for(const t of rows.get((id&~15)+manager)||[])t.mpe={manager,count};
-      members.set(id,{notes,tracks});
+      members.set(id,{notes,tracks,master:rows.get((id&~15)+manager)?.[0]});
     }
     if(!members.size)return 0;
     for(const t of p.tracks)if(t.mpe && t.channel===t.mpe.manager){
@@ -503,9 +528,10 @@ const MPE=(()=>{
     }
     // Extend from the key-up before normalizing any tail points. Manager
     // pedals are heard across the zone by the same lane compiler as playback.
-    E.compile(p);
+    const {lanes}=E.compile(p);
     let restored=0;
-    for(const {notes,tracks} of members.values()){
+    for(const {notes,tracks,master} of members.values()){
+      const manager=lanes.get(master);
       const events=tracks.flatMap(t=>t.events||[]).sort(E.compare);
       // A CC11/43 pair must stay a channel pair. Moving its MSB into a
       // per-note point would clear the LSB again at every note attack.
@@ -514,9 +540,13 @@ const MPE=(()=>{
       const st=E.state(),dims=[],latest=new Map();
       st.range=48;
       for(const e of events){
+        const previous=st.range;
         E.apply(st,e);
         if(dimension(e)){
           dims.push({...e,range:st.range});
+        }else if(st.bend&&st.range!==previous){
+          // An RPN 0 change also retunes a wheel already off centre.
+          dims.push({type:'bend',beat:e.beat,midiOrder:e.midiOrder,value:st.bend,range:st.range});
         }else if(e.type==='cc'&&e.number===121){
           // CC 121 also resets the state later chased into a new member
           // attack. Do not revive a previous bend or pressure after it.
@@ -530,7 +560,8 @@ const MPE=(()=>{
       const sensitivity=E.lane(events);
       for(const n of notes){
         if(n.startTime<end-1e-8)warnings.add(text('多个音共用了同一 MPE 成员，已沿用共同的表情。','Overlapping notes on one MPE member share its expression.'));
-        end=Math.max(end,n.endTime);
+        const up=E.keyUp(n);
+        end=Math.max(end,up);
         const order=E.orderAt(n.onOrder,n.startTime)||Infinity;
         while(i<dims.length && (dims[i].beat<n.startTime||dims[i].beat===n.startTime&&E.orderAt(dims[i].midiOrder,n.startTime)<=order)){
           const e=dims[i++];latest.set(e.type+(e.number||0),e);
@@ -542,14 +573,26 @@ const MPE=(()=>{
           const point={type:e.type,at:fraction(n,e.beat),value:control(e)};
           if(e.type==='cc')point.number=e.number;
           if(e.beat>=n.startTime&&E.orderAt(e.midiOrder,e.beat))point.midiOrder=e.midiOrder.slice();
-          if(e.type==='bend' && e.beat>n.startTime && range && e.range!==range){
+          if(e.type==='bend' && (e.beat>n.startTime || e.beat===n.startTime&&E.orderAt(e.midiOrder,e.beat)>order)
+            && range && e.range!==range){
             point.value=limit(Math.round(MID+(point.value-MID)*e.range/range),0,MAX);
             warnings.add(text('音符内改变的弯音范围已折算为起音时的范围。','A mid-note bend range was rescaled to its onset range.'));
           }
           points.push(point);
         };
-        for(const e of latest.values())add(e);
-        for(let j=i;j<dims.length && dims[j].beat<n.endTime;j++)add(dims[j]);
+        for(const e of latest.values()){
+          if(e.type!=='bend'&&e.beat<n.startTime&&manager?.newer(e.type==='cc'?e.number:-1,
+            e.beat,e.midiOrder,n.startTime,n.onOrder))continue;
+          add(e);
+        }
+        // A released voice sustained by the manager must not inherit the
+        // next member attack's setup. Keep existing tail edits until reuse.
+        const reuse=n.tail?notes[E.upper(notes,up-Math.min(1e-8,(up-n.startTime)/2),'startTime')]?.startTime:undefined;
+        for(let j=i;j<dims.length && dims[j].beat<n.endTime;j++){
+          const e=dims[j];
+          if(reuse!=null&&e.beat>=reuse&&!(e.beat===up&&E.orderAt(e.midiOrder,up)<E.orderAt(n.offOrder,up)))break;
+          add(e);
+        }
         n.expression={range,points};
         restored++;
       }
@@ -723,7 +766,7 @@ const MPE=(()=>{
       // Member channels are reused across instruments. Recompute absolute
       // pitch for each voice so its tuning never leaks to the next note.
       const offset=mixTuning?t.detune||0:0;
-      const pitch=()=>st.bend/8192*st.range+st.coarse+((st.noteCents||0)+st.fine+offset)/100;
+      const pitch=()=>st.bend/8192*st.range+st.coarse+((st.zoneCents||0)+(st.noteCents||0)+st.fine+offset)/100;
       const bends=[{beat,v:pitch()}];
       const common=[1,5,7,10,11,33,37,39,42,43,65,67,71,72,73,74,91,93];
       const defaults={7:127,10:64,11:127,71:64,72:64,73:64,74:64};

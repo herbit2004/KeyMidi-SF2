@@ -627,9 +627,11 @@ const Midi = (() => {
     // If a key release has no owner, retain the whole same-channel tie,
     // including a re-attack that follows it at the exact same tick.
     const down=new Uint32Array(16*128),source=new Int32Array(16),last=new Uint32Array(8*16*128);
+    const managers=new Map(),members=[0,0];
     for(let i=0,j=0;i<raw.length;i=j){
       let on=0,off=0,damper=0,sostenuto=0,marked=0;
       let seen=0,shared=0,controls=0;
+      let lower=members[0],upper=members[1],setup=false;
       while(j<raw.length && raw[j].tick===raw[i].tick){
         const {tr,status,a,b,packet}=raw[j++],type=status>>4,ch=status&15,bit=1<<ch;
         if(packet){marked=65535;packet.order=j-i;continue;}
@@ -654,6 +656,17 @@ const Midi = (() => {
           // A control or program following Note On must not be hoisted.
           marked|=on&bit;
           if(type===11){
+            // RPN 6 makes controls on a different channel order-sensitive
+            // too. Mark only actual manager/member ties on this file port.
+            if((ch===0||ch===15)&&[6,98,99,100,101,121].includes(a)){
+              if(!managers.has(ch))managers.set(ch,Project.events.state());
+              const st=Project.events.apply(managers.get(ch),Project.events.fromBytes(status,a,b));
+              if(a===6&&b<=15&&st.selector==='rpn'&&st.cc[101]===0&&st.cc[100]===6){
+                setup=true;
+                if(ch===0)lower|=members[0]=((1<<b)-1)<<1;
+                else upper|=members[1]=((1<<b)-1)<<(15-b);
+              }
+            }
             if(Project.events.isModeRelease(a)){off|=bit;marked|=bit;down.fill(0,offset,offset+128);}
             if(a===64)damper|=bit;
             if(a===66 || a===121)sostenuto|=bit; // Reset also lifts CC66.
@@ -664,6 +677,9 @@ const Midi = (() => {
       // before the other pedal lifts, even with no note at that tick.
       // A later row move must not put Program Change before Bank Select.
       marked|=(shared&controls)|(off&damper)|((on|off|damper)&sostenuto);
+      if((controls&1)&&(seen&lower))marked|=1|(seen&lower);
+      if((controls&0x8000)&&(seen&upper))marked|=0x8000|(seen&upper);
+      if(setup&&(seen&0x8001)===0x8001)marked|=0x8001;
       if(!marked)continue;
       for(let k=i;k<j;k++)if(marked&(1<<(raw[k].status&15)))raw[k].midiOrder=[toBeat(raw[k].tick),k-i+1];
     }

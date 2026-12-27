@@ -299,6 +299,20 @@ const MidiEvents=(()=>{
   // M2-104-UM D.3.3: a native MIDI 2.0 CC96/97 is an independent
   // controller. It is not the MIDI 1.0 relative Data Entry operation.
   const nativeStep=e=>e?.type==='cc'&&e.midi2!=null&&(e.number===96||e.number===97);
+  // A manager's RPN 0 and wheel are independent of every member's.
+  // Only the compiled playback view carries these snapshots. Keep source
+  // events and their channel identity intact for editing and MIDI output.
+  const wheel=Symbol('MPE pitch');
+  function zonePitch(events,manager){
+    const global=state(),local=state();
+    local.range=48;
+    return events.map(e=>{
+      if(e.type!=='bend' && !(e.type==='cc'&&[6,38,96,97,98,99,100,101,121].includes(e.number)))return e;
+      apply(manager.has(e)?global:local,e);
+      const zoneCents=global.bend*global.range*100/(global.bend>0?8191:8192);
+      return {...e,[wheel]:{zoneCents,bend:local.bend,range:local.range}};
+    });
+  }
   function apply(st,e){
     const {type,number:k,value:v}=e;
     if(type==='cc'){
@@ -308,7 +322,7 @@ const MidiEvents=(()=>{
         const kept={};
         for(const n in st.cc)if(survivesReset(+n))kept[n]=st.cc[n];
         st.cc=kept;st.bend=st.pressure=0;st.poly={};delete st.selector;
-        return st;
+        return e[wheel]?Object.assign(st,e[wheel]):st;
       }
       if(highByte(k) && st.cc[k+32]!=null)delete st.cc[k+32];
       st.cc[k]=v;
@@ -321,7 +335,7 @@ const MidiEvents=(()=>{
     else if(type==='program'){
       st.program=v;st.bank=(st.cc[0]||0)*128+(st.cc[32]||0);
     }else st[type]=v;
-    return st;
+    return e[wheel]?Object.assign(st,e[wheel]):st;
   }
   // Restore an inactive address too, since the next selection can be just
   // one byte. When no address is selected explicitly leave Data Entry null.
@@ -414,6 +428,28 @@ const MidiEvents=(()=>{
       return s;
     }
     const at=(b,stamp)=>read(through(events,b,stamp));
+    // A note point earlier than the cursor can have been superseded by a
+    // channel write. Index only on demand for voices that actually need it.
+    let controls;
+    function newer(number,beat,stamp,from,onOrder){
+      if(!controls){
+        controls=new Map();
+        for(const e of events){
+          if(e.type!=='cc'&&e.type!=='pressure')continue;
+          const key=e.type==='pressure'?-1:e.number;
+          if(!controls.has(key))controls.set(key,[]);
+          controls.get(key).push(e);
+        }
+      }
+      const later=k=>{
+        const list=controls.get(k);
+        if(!list)return false;
+        const last=list[through(list,from,onOrder)-1];
+        return !!last&&(last.beat>beat+1e-9||Math.abs(last.beat-beat)<1e-9&&
+          orderAt(last.midiOrder,last.beat)>orderAt(stamp,beat));
+      };
+      return later(number)||!survivesReset(number)&&later(121);
+    }
     const next=(list,n)=>list[through(list,n.startTime,n.onOrder)];
     function extend(n,up,end,stamp=n.offOrder){
       // A same-tick release is drawn at least one tick wide. A pedal
@@ -488,9 +524,9 @@ const MidiEvents=(()=>{
       }
       if(!perNote)return base;
       const helper=typeof module!=='undefined'?require('./expression'):MPE;
-      return helper.local(base,n,from,to,seconds,reduce);
+      return helper.local(base,n,from,to,seconds,reduce,newer);
     }
-    return {events,at,extend,expression,soundingEnd,pedals:steps.some(x=>x.length)};
+    return {events,at,extend,expression,soundingEnd,newer,pedals:steps.some(x=>x.length)};
   }
   // The plotted ramp and the saved MIDI messages have the same samples.
   function ramp(beat,end,a,b,shape='linear',ppq=0){
@@ -570,12 +606,19 @@ const MidiEvents=(()=>{
       const parameters=group.parameters.sort(compare);
       const shared=manager?manager.events.concat(own).sort(compare):own;
       const allParameters=manager?manager.parameters.concat(parameters).sort(compare):parameters;
+      const pitch=manager && (manager.events.some(e=>e.type==='bend')||own.some(e=>e.type==='bend'))?
+        new Set(manager.events):null;
       let playback=shared;
       if(allParameters.length){
         const helper=typeof module!=='undefined'?require('./expression'):MPE;
-        playback=shared.concat(helper.parameters({umpControls:allParameters},shared)).sort(compare);
+        if(pitch){
+          const masterControls=helper.parameters({umpControls:manager.parameters.slice().sort(compare)},manager.events.slice().sort(compare));
+          for(const e of masterControls)pitch.add(e);
+          playback=shared.concat(masterControls,helper.parameters({umpControls:parameters},own)).sort(compare);
+        }else playback=shared.concat(helper.parameters({umpControls:allParameters},shared)).sort(compare);
       }
-      const curve=lane(playback);
+      const curve=lane(pitch?zonePitch(playback,pitch):playback);
+      if(pitch)curve.voiceEvents=curve.events;
       curve.events=own;curve.parameters=parameters;
       curve.playbackEvents=playback;curve.sharedEvents=shared;curve.sharedParameters=allParameters;
       if(p.midi2&&curve.pedals){
@@ -601,7 +644,7 @@ const MidiEvents=(()=>{
     }
     return {lanes,owners,end};
   }
-  return {bus,programKey,kit,rhythm,keyedEffects,upper,intervals,compare,orderAt,parseOrder,clock,timingBytes,signatures,signature,keyBytes,keyName,setKey,
+  return {bus,programKey,kit,rhythm,keyedEffects,upper,through,intervals,compare,orderAt,parseOrder,clock,timingBytes,signatures,signature,keyBytes,keyName,setKey,
     normalize,isAllNotesOff,isModeRelease,survivesReset,modeIndex,highByte,nativeStep,scopedParameter,ccNames,label,fromBytes,bytes,state,rangeEvents,resumeParameters,clone,apply,lane,ramp,keyUp,channelKey,compile};
 })();
 if(typeof module!=='undefined')module.exports=MidiEvents;
