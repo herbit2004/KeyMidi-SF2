@@ -151,7 +151,7 @@ test('Split a channel from either side, restore the old lane once on rejoin and 
     assert.notEqual(part.events[0],sibling.events[0]);
     const changed=json(p);
     verify(changed,want);
-    assert.deepEqual(changed.tracks.map(t=>Project.events.compile(changed).lanes.get(t).at(.75).range),[3,3]);
+    assert.deepEqual(changed.tracks.map(t=>Project.events.compile(changed).lanes.get(t).at(.75).range),[2.01,2.01]); // CC96 increments RPN 0 by one cent.
     assert.notEqual(...Midi.assign(p.tracks).values());
     assert.equal(s.setChannel(part,0),true);s.commit();
     verify(p,want);assert.equal(s.automation.lanes.get(part).events.length,old.length);

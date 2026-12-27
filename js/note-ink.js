@@ -5,6 +5,7 @@
 // sampled audio, DOM geometry or MIDI mutations are involved.
 const NoteInk=(()=>{
   const E=typeof module!=='undefined'?require('./events'):MidiEvents;
+  const {ccUnit}=typeof module!=='undefined'?require('./sf-mod'):SFMod;
   const cache=new WeakMap(),neutral=E.state();
   const clamp=v=>Math.max(0,Math.min(1,v));
   const weight=v=>.58+.42*Math.sqrt(clamp(v/127));
@@ -32,17 +33,17 @@ const NoteInk=(()=>{
     if(palette.size>=128)palette.delete(palette.keys().next().value);
     palette.set(color,swatch);return swatch;
   }
-  const supported=new Set([1,6,7,11,38,67,74,96,97,121]);
+  const supported=new Set([1,6,7,11,33,38,39,43,67,74,96,97,121]);
   function capture(st,k,beat,focus){
     const cc=st.cc;
-    const gain=((cc[7]??127)/127)*((cc[11]??127)/127)*(cc[67]>=64?.68:1);
+    const gain=ccUnit(cc,7)*ccUnit(cc,11)*(cc[67]>=64?.68:1);
     const pressure=Math.max(st.poly[k]||0,st.pressure||0);
-    const accent=Math.max((cc[1]||0)/127,pressure/127,Math.max(0,(cc[74]??64)-64)/63);
+    const accent=Math.max(ccUnit(cc,1),pressure/127,Math.max(0,(cc[74]??64)-64)/63);
     let value;
     if(focus?.type==='cc')value=cc[focus.number];
     if(focus?.type==='pressure')value=st.pressure;
     if(focus?.type==='poly' && k===focus.number)value=st.poly[k];
-    return {beat,gain,bend:st.bend*st.range/8192+(st.noteCents||0)/100,accent,value};
+    return {beat,gain,bend:st.bend*st.range/8192+(st.coarse||0)+((st.fine||0)+(st.noteCents||0))/100,accent,value};
   }
   function series(){
     return {points:[],bent:false,changing:false,accent:0,focused:false};

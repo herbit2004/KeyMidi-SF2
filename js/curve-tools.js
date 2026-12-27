@@ -41,9 +41,15 @@ const CurveTools=(()=>{
       a.push({id:'tempo',beat:0,value:s.p.bpm,ref:s.p,base:true});
       for(const e of s.p.tempos)a.push({id:'tempo',beat:e.beat,value:e.bpm,ref:e});
     }
+    let position=0;
     for(const e of s.automation.lanes.get(t).events){
       const id=key(e);
-      rows.get(id)?.push({id,beat:e.beat,value:e.value,ref:e,owner:s.automation.owners.get(e)});
+      position++;
+      if(e.type==='cc'&&E.highByte(e.number)){
+        const low='cc:'+(e.number+32),row=rows.get(low);
+        if(row?.at(-1)?.value)row.push({id:low,beat:e.beat,value:0,reset:true});
+      }
+      rows.get(id)?.push({id,beat:e.beat,value:e.value,ref:e,position,owner:s.automation.owners.get(e)});
       if(e.type==='cc' && e.number===121)for(const [id,row] of rows){
         if(['velocity','tempo','program','cc:121'].includes(id))continue;
         if(id.startsWith('cc:')&&E.survivesReset(+id.slice(3)))continue;
@@ -133,9 +139,9 @@ const CurveTools=(()=>{
     return out;
   }
   function copy(data){
-    const {start}=bounds(data);
-    return data.map(({id,beat,value,ref})=>{
-      const out={id,beat:beat-start,value},order=E.orderAt(ref?.midiOrder,beat);
+    const source=data.filter(p=>!p.reset),{start}=bounds(source);
+    return source.map(({id,beat,value,ref,position})=>{
+      const out={id,beat:beat-start,value,...(position?{position}:{})},order=E.orderAt(ref?.midiOrder,beat);
       if(order)out.order=order;
       if(id==='velocity'){
         if(ref?.midi2?.velocity!=null&&ref.velocity===value)out.velocity16=ref.midi2.velocity;
@@ -166,15 +172,18 @@ const CurveTools=(()=>{
   // Replace the selected references, plus collisions on the same lane and
   // destination tick. In-place value edits leave even same-tick ties intact.
   // Callers commit once after the entire gesture, never during the preview.
-  function write(s,t,take,put){
+  function write(s,t,take,put,{paired=false}={}){
     const drop=new Set(),targets=new Set(),picked=new Set(),additions=new Map();
     const ppq=s.p.ppq,slot=(id,beat)=>id+'@'+Math.round(beat*ppq);
-    const origins=take.length && put.some(p=>!p.ref && p.id!=='tempo')?new Map():null;
+    const origins=!paired && take.length && put.some(p=>!p.ref && p.id!=='tempo')?new Map():null;
     for(const p of take)if(!p.reset && !p.base && p.id!=='velocity'){
       drop.add(p.ref);
       if(origins && p.ref && p.id!=='tempo')origins.set(slot(p.id,p.beat),p.ref);
     }
-    for(const p of put){
+    // Reassemble a copied or moved tie in source order even if the user
+    // displayed the LSB row above the MSB row in the multi-lane editor.
+    const ordered=put.some(p=>p.position)?put.slice().sort((a,b)=>a.beat-b.beat||(a.position||0)-(b.position||0)):put;
+    for(const p of ordered){
       if(p.reset || !Number.isFinite(p.beat) || !Number.isFinite(p.value))continue;
       const {id}=p,beat=clamp(p.beat,0,1e7),v=round(id,p.value);
       // A drawn sample replacing an existing point at the same tick is
@@ -215,7 +224,7 @@ const CurveTools=(()=>{
         if(order)event.midiOrder=[beat,order];
       }
       // Distinct incoming messages may legitimately share one destination tick.
-      additions.set(tempo?token:event,{event,owner:tempo?null:p.owner||t});
+      additions.set(tempo?token:event,{event,owner:tempo?null:p.owner||t,before:p.before});
     }
     if(drop.size || targets.size){
       const filter=(e,id)=>!drop.has(e) && (!targets.size || picked.has(e) || !targets.has(slot(id,e.beat)));
@@ -225,13 +234,73 @@ const CurveTools=(()=>{
         if(s.automation.lanes.get(track)!==s.automation.lanes.get(t))continue;
         track.events=track.events.filter(e=>filter(e,key(e)));
       }
-      for(const {event,owner} of additions.values()){
-        const list=owner?owner.events:s.p.tempos;
-        touched.add(list);list.push(event);picked.add(event);
+      for(const {event,owner,before} of additions.values()){
+        const list=owner?owner.events:s.p.tempos,index=before?list.indexOf(before):-1;
+        if(index<0)list.push(event);else list.splice(index,0,event);
+        touched.add(list);picked.add(event);
       }
       for(const list of touched)list.sort(E.compare);
     }
     return picked;
+  }
+  // End a note-focused edit at the original channel value. Restoring
+  // an MSB also clears its fine byte. Restore both, or put the MSB just
+  // before an existing low-byte event without overwriting that event.
+  function noteReturns(s,t,ids,beat){
+    const stream=s.automation.lanes.get(t),ppq=s.p.ppq,events=stream.events;
+    const tick=Math.round(beat*ppq),boundary=new Map(),result=[],needed=new Set(ids);
+    for(let i=E.upper(events,beat-1/ppq);i<events.length;i++){
+      const e=events[i],at=Math.round(e.beat*ppq);
+      if(at>tick)break;
+      if(at===tick&&!boundary.has(key(e)))boundary.set(key(e),e);
+    }
+    const st=stream.at(beat);
+    for(const id of ids){
+      const {type,number:k}=lane(id);
+      if(type!=='cc')continue;
+      if(E.highByte(k)&&!boundary.has(id)&&st.cc[k+32]!=null)needed.add('cc:'+(k+32));
+      if(E.highByte(k-32)&&st.cc[k]==null&&!boundary.has(id)){
+        needed.delete(id);needed.add('cc:'+(k-32));
+      }
+    }
+    for(const id of [...needed].sort((a,b)=>(lane(a).number||0)-(lane(b).number||0))){
+      const {type,number:k}=lane(id);
+      if(boundary.has(id)||boundary.has('cc:121')&&(type!=='cc'||!E.survivesReset(k)))continue;
+      const point={id,beat,value:at(s,t,id,beat)};
+      if(type==='cc'&&E.highByte(k)){
+        const next=boundary.get('cc:'+(k+32));
+        if(next)Object.assign(point,{owner:s.automation.owners.get(next)||t,before:next,
+          beat:next.beat,order:E.orderAt(next.midiOrder,next.beat)});
+      }
+      result.push(point);
+    }
+    return result;
+  }
+  // Replace both halves of a single continuous controller in one undo
+  // step. Keep the owner's same-tick attack order, but always write the
+  // new MSB and LSB adjacent, even when the old bytes lived on two parts.
+  function pairRamp(s,t,k,first,last,a,b,shape='linear'){
+    if(!Number.isInteger(k)||!E.highByte(k)||k===6||!(first>=0&&last>first&&last<=1e7)||
+      ![a,b].every(v=>Number.isInteger(v)&&v>=0&&v<=16383))return false;
+    const {ppq}=s.p,lo=Math.round(first*ppq),hi=Math.round(last*ppq);
+    if(lo===hi)return false;
+    const stream=s.automation.lanes.get(t),take=[],put=[],anchors=new Map();
+    for(const ref of stream.events){
+      const at=Math.round(ref.beat*ppq);
+      if(at>hi)break;
+      if(at<lo||ref.type!=='cc'||(ref.number!==k&&ref.number!==k+32))continue;
+      take.push({id:key(ref),ref,beat:ref.beat});
+      if(!anchors.has(at)||ref.number===k)anchors.set(at,ref);
+    }
+    for(const {beat,value} of E.ramp(first,last,a,b,shape,ppq)){
+      const ref=anchors.get(Math.round(beat*ppq));
+      const owner=s.automation.owners.get(ref)||t;
+      const order=E.orderAt(ref?.midiOrder,ref?.beat);
+      put.push({id:'cc:'+k,beat,value:value>>7,owner,order},
+        {id:'cc:'+(k+32),beat,value:value&127,owner,order});
+    }
+    write(s,t,take,put,{paired:true});
+    return true;
   }
   // Use the original note geometry, including the key-up before a pedal
   // tail. Shared channel events move once. Unrelated sounding notes take
@@ -350,7 +419,7 @@ const CurveTools=(()=>{
     s.p.tracks.splice(s.p.tracks.indexOf(t)+1,0,track);
     return track;
   }
-  return {tick,key,lane,limits,round,channelData,initial,at,points,bounds,groups,transform,
+  return {tick,key,lane,limits,round,channelData,pairRamp,noteReturns,initial,at,points,bounds,groups,transform,
     bezierAt,handles,sample,copy,paste,write,follow,spare,separate};
 })();
 if(typeof module!=='undefined')module.exports=CurveTools;

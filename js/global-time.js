@@ -148,10 +148,14 @@ const GlobalTime=(()=>{
         if(e.type==='cc'){
           if(e.number===121){pedal.clear();prior.clear();}
           if(continuous.has(e.number))prior.set(e.number,e);
+          // A subsequent repeat of this MSB may be the only event which
+          // clears a previously transmitted LSB at the deletion boundary.
+          if(E.highByte(e.number-32))prior.delete(e.number-32);
           if([64,66,69].includes(e.number))pedal.set(e.number,e);
         }
       }else if(!insert && e.beat<z){
         if(e.type==='cc' && E.isModeRelease(e.number))continue;
+        if(e.type==='cc' && E.highByte(e.number-32))prior.delete(e.number-32);
         if(e.type==='cc' && e.number===121){joins.clear();prior.clear();}
         else if(e.type!=='program' && (e.type!=='cc'||!important.has(e.number))){
           const k=e.type+':'+(e.number??'');

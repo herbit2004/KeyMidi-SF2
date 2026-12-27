@@ -294,8 +294,37 @@ const Midi2=(()=>{
     if(bank===128&&id%16===9)bank=0;
     return voice(id,12,0,1,(program<<24)|((bank>>>7)<<8)|(bank&127));
   };
+  const parameterByte=e=>e.type==='cc'&&[6,38,96,97,98,99,100,101].includes(e.number)&&!E.nativeStep(e);
+  function needsParameterStream(controls){
+    // Native RPN/NRPN packets are self-contained. Folding one group
+    // discards the address still needed by a later single-byte selection,
+    // Data Entry or increment. Preserve such a channel's parameter stream
+    // as MIDI 1.0 UMP in the clip. Never reinterpret CC96/97 as MIDI 2.0
+    // Relative Registered or Assignable Controllers (M2-104-UM D.3.3).
+    for(let i=0;i<controls.length;i++){
+      const e=controls[i];
+      if(!parameterByte(e))continue;
+      const cc=(d,k)=>controls[i+d]?.beat===e.beat&&controls[i+d].type==='cc'&&controls[i+d].number===k;
+      const k=e.number;
+      if((k!==101&&k!==99)||!cc(1,k-1)||!cc(2,6))return true;
+      if(e.value===127&&controls[i+1].value===127)return true;
+      if(k===101&&!e.value&&controls[i+1].value===7)return true;
+      if(cc(3,38)){
+        const order=d=>E.orderAt(controls[i+d].midiOrder,e.beat);
+        // An attack can fall between the two Data Entry bytes.
+        if(order(3)>order(2)+1)return true;
+        i+=3;
+      }else i+=2;
+      if(cc(1,101)&&controls[i+1].value===127&&cc(2,100)&&controls[i+2].value===127)i+=2;
+    }
+    return false;
+  }
   function channel(id,events,send,warnings){
     const controls=events.slice().sort(E.compare),ch=id%16;
+    const literal=needsParameterStream(controls);
+    if(literal)warnings.add(text(
+      '跨事件选择或增减量依赖原顺序，相关 RPN/NRPN 保留为 MIDI 1.0 UMP。',
+      'RPN/NRPN sequences with dependent selectors or steps stay in MIDI 1.0 UMP order.'));
     for(let i=0;i<controls.length;i++){
       const e=controls[i],{beat,number:k}=e;
       const at=d=>controls[i+d]?.beat===beat?controls[i+d]:null;
@@ -305,6 +334,10 @@ const Midi2=(()=>{
         if(k===0&&cc(1,32)&&at(2)?.type==='program'){
           send(beat,orderFor(at(2).midiOrder,beat,order),voice(id,12,0,1,(at(2).value<<24)|(e.value<<8)|at(1).value));
           i+=2;continue;
+        }
+        if(literal&&parameterByte(e)){
+          send(beat,order,midi1(id,E.bytes(e,ch)));
+          continue;
         }
         if((k===101||k===99)&&cc(1,k-1)&&cc(2,6)){
           const wide=cc(3,38),v=(at(2).value<<7)|(wide?at(3).value:0);
@@ -425,7 +458,7 @@ const Midi2=(()=>{
       const ranges=[],last=new Map(),originals=new Map(),modes=E.modeIndex?.();
       if(modes)for(const e of events)modes.add(id,e);
       for(const c of parameters){
-        const order=orderFor(c.midiOrder,c.beat,-22),words=voice(id,c.status,c.bank,c.index,c.value);
+        const order=orderFor(c.midiOrder,c.beat,-18),words=voice(id,c.status,c.bank,c.index,c.value);
         send(c.beat,order,words);
         if(isRange(c))ranges.push({at:tick(c.beat),order,words});
       }

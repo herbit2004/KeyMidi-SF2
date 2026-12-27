@@ -187,7 +187,7 @@ const MidiRegion=(()=>{
   // Reproduce parameter values, rather than chasing CC6 on its own. RPN and
   // NRPN can share data-entry bytes but have independent selected parameters.
   function chase(events,start,base,carry=[]){
-    const state=E.state(),opaque=new Map(),first=[];
+    const state=E.state(true),opaque=new Map(),unresolved=new Set(),first=[];
     const set=new Set([6,38,96,97,98,99,100,101]);
     let pedal=null,sequence=0;
     for(const e of events){
@@ -196,18 +196,23 @@ const MidiRegion=(()=>{
       if(e.type==='cc'){
         if(k===66&&v>=64&&!(state.cc[66]>=64))pedal=e;
         if(k===121||k===66&&v<64)pedal=null;
-        if([6,38,96,97].includes(k)&&state.selector){
+        if([6,38,96,97].includes(k)&&state.selector&&!E.nativeStep(e)){
           const [hi,lo]=state.selector==='nrpn'?[99,98]:[101,100];
-          const a=state.cc[hi]??127,b=state.cc[lo]??127;
-          if(!(hi===101&&a===0&&b<=2)&&!(a===127&&b===127)){
+          const a=state.cc[hi],b=state.cc[lo];
+          if(a!=null&&b!=null&&!(hi===101&&a===0&&b<=2)&&!(a===127&&b===127)){
             const key=hi+'/'+a+'/'+b;
-            if(!opaque.has(key))opaque.set(key,[[hi,a],[lo,b]]);
-            const data=opaque.get(key);
-            if(k===6||k===38){
-              const last=data.findLastIndex(pair=>pair[0]===k);
-              if(last>=0&&!data.slice(last+1).some(pair=>pair[0]===96||pair[0]===97))data.splice(last,1);
+            if(k===6){
+              // A new absolute value supersedes every previous LSB and
+              // relative edit of this parameter, including a stale orphan.
+              opaque.delete(key);
+              opaque.set(key,[[hi,a],[lo,b],[k,v]]);
+              unresolved.delete(key);
+            }else if(!opaque.has(key))unresolved.add(key);
+            else{
+              const data=opaque.get(key);
+              if(k===38&&data.at(-1)[0]===38)data.pop();
+              data.push([k,v]);
             }
-            data.push([k,v]);
           }
         }
       }
@@ -235,13 +240,7 @@ const MidiRegion=(()=>{
       const k=+number;
       if(value!=null&&k<120&&k!==0&&k!==32&&k!==66&&!set.has(k))cc(k,value);
     }
-    const parameters=E.resumeParameters(state);
-    for(const [k,v] of parameters)cc(k,v);
-    for(const data of opaque.values())for(const [k,v] of data)cc(k,v);
-    if(opaque.size){
-      const [hi,lo]=state.selector==='nrpn'?[99,98]:[101,100];
-      cc(hi,state.cc[hi]??127);cc(lo,state.cc[lo]??127);
-    }
+    for(const [k,v] of E.resumeParameters(state,{packets:opaque.values()}))cc(k,v);
     for(const type of ['bend','pressure']){
       const event=precise({type,value:state[type]});
       if(event.value||event.midi2!=null)send(event);
@@ -264,9 +263,9 @@ const MidiRegion=(()=>{
     // Bank Select after the last Program Change is pending for the next one.
     if(state.cc[0]!=null&&state.cc[0]!==state.bank>>7)cc(0,state.cc[0]);
     if(state.cc[32]!=null&&state.cc[32]!== (state.bank&127))cc(32,state.cc[32]);
-    return {events:first,state,sequence};
+    return {events:first,state,sequence,unresolved:unresolved.size};
   }
-  function sliceChannel(g,targets,start,end,origin,notes,ppq){
+  function sliceChannel(q,g,targets,start,end,origin,notes,ppq){
     const gate=end-start,offset=start-origin,body=[],carry=[],boundary=[];
     const curve=g.curve??=E.lane(g.playback||g.events);
     const endPoint=beat=>beat-origin;
@@ -302,6 +301,13 @@ const MidiRegion=(()=>{
     // No controllers means a static patch. Keep its channel reusable, even
     // in a project with more than 15 tracks sharing the same instrument.
     const prior=need?chase(g.events,start,g.parts[0],carry):{events:[],sequence:0,state:E.state()};
+    if(prior.unresolved){
+      const warning=typeof I18n!=='undefined'&&I18n.lang==='en'?
+        'Some earlier RPN/NRPN steps or low bytes have no known absolute value. Expand the selection to include Data Entry MSB (CC6).':
+        '选区前的部分 RPN/NRPN 增减或低位缺少绝对值，未在起点重发。可从相应的数据高位 CC6 开始选择。';
+      if(!q.regionWarnings)Object.defineProperty(q,'regionWarnings',{value:[]});
+      if(!q.regionWarnings.includes(warning))q.regionWarnings.push(warning);
+    }
     const history=X.parameterHistory(g.parameters,start).map((e,i)=>({...e,beat:0,midiOrder:[0,i+1]}));
     if(history.length){
       for(const e of prior.events)e.midiOrder[1]+=history.length;
@@ -347,7 +353,7 @@ const MidiRegion=(()=>{
       const target=shell(t);target.midiEnd=end-start;target.clips=trimMarks(t.clips,start,end);
       targets.set(t,target);q.tracks.push(target);
     }
-    for(const g of groups(p,requested))sliceChannel(g,targets,start,end,start,chosen,p.midi2?.ppq>32767&&p.ppq===32767?p.midi2.ppq:p.ppq||480);
+    for(const g of groups(p,requested))sliceChannel(q,g,targets,start,end,start,chosen,p.midi2?.ppq>32767&&p.ppq===32767?p.midi2.ppq:p.ppq||480);
     if(!q.tracks.some(has))throw Error('没有可导出的音符或事件');
     return q;
   }
@@ -399,7 +405,7 @@ const MidiRegion=(()=>{
         const span=combined.at(-1);span.end=Math.max(span.end,c.end);
         for(const n of c.notes)span.notes.add(n);
       }
-      for(const u of combined)sliceChannel(g,targets,u.start,u.end,start,u.notes,p.midi2?.ppq>32767&&p.ppq===32767?p.midi2.ppq:p.ppq||480);
+      for(const u of combined)sliceChannel(q,g,targets,u.start,u.end,start,u.notes,p.midi2?.ppq>32767&&p.ppq===32767?p.midi2.ppq:p.ppq||480);
     }
     if(!q.tracks.some(has))throw Error('没有可导出的音符或事件');
     return q;

@@ -26,10 +26,14 @@ class MidiPort {
     if(kind===10)st.poly.add(k);
     else if(kind===13)st.pressure=true;
     else if([1,11,67,74].includes(k))st.cc.add(k);
-    else if(k===101)st.hi=v;
-    else if(k===100)st.lo=v;
-    else if([98,99,121].includes(k))st.hi=st.lo=undefined;
-    else if(st.hi===0&&st.lo===0&&[6,38,96,97].includes(k))st.range=true;
+    else if(k===33||k===43)st.cc.add(k-32);
+    else if(k===101){st.rpn=true;st.hi=v;}
+    else if(k===100){st.rpn=true;st.lo=v;}
+    else if(k===98||k===99)st.rpn=false;
+    else if(k===121)st.hi=st.lo=st.rpn=undefined;
+    else if(st.rpn&&st.hi===0&&st.lo<=2&&[6,38,96,97].includes(k)&&!(k===38&&st.lo===2)){
+      st.tuning=(st.tuning||0)|(1<<st.lo);
+    }
   }
   send(data,time,cleanup=false){
     if(!MidiPort.channelMessage(data)||time!=null&&!Number.isFinite(time))return false;
@@ -68,7 +72,9 @@ class MidiPort {
       this.messages=Midi.messages(tracks,this.assignment,session.p.tracks).flatMap(({t,events})=>{
         const lane=session.automation?.lanes.get(t);
         if(lane)for(const m of events)if(m.note)m.until=lane.soundingEnd(m.note);
-        return session.practice?events.filter(m=>!session.practice.skip(m.note||m.off)):events;
+        // A native MIDI 2.0 CC96/97 has no safe equivalent on a MIDI
+        // 1.0 device. Never turn it into an unintended parameter step.
+        return events.filter(m=>!Project.events.nativeStep(m.event)&&!session.practice?.skip(m.note||m.off));
       });
       this.messages.sort((a,b)=>a.beat-b.beat||a.order-b.order);
     }catch(err){
@@ -109,7 +115,7 @@ class MidiPort {
       for(const [num,val] of Object.entries(st.cc)){
         if(val!=null && ![6,38,66,96,97,98,99,100,101].includes(+num))this.initial.push([176|ch,+num,val]);
       }
-      for(const [num,val] of Project.events.resumeParameters(st))this.initial.push([176|ch,num,val]);
+      for(const [num,val] of Project.events.resumeParameters(st,{absoluteOnly:true}))this.initial.push([176|ch,num,val]);
       this.initial.push(Project.events.bytes({type:'bend',value:st.bend},ch),[208|ch,st.pressure]);
       for(const [note,v] of Object.entries(st.poly))this.initial.push([160|ch,+note,v]);
       // Chase each held key under its attack program. Recreate the
@@ -185,7 +191,13 @@ class MidiPort {
       if(st.pressure)send([208|ch,0]);
       for(const key of st.poly)send([160|ch,key,0]);
       for(const k of st.cc)send([176|ch,k,k===11?127:k===74?64:0]);
-      if(st.range)for(const e of Project.events.rangeEvents(0,2))send([176|ch,e.number,e.value]);
+      if(st.tuning){
+        // Restore only the tuning dimensions this output has actually
+        // touched. Never send a catch-all CC121 or vendor-specific data.
+        const neutral=Project.events.state(true);
+        neutral.absolute.rpn=st.tuning;
+        for(const [k,v] of Project.events.resumeParameters(neutral))send([176|ch,k,v]);
+      }
     }
   }
   stop(){

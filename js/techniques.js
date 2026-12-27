@@ -262,8 +262,12 @@ const Technique=(()=>{
         if(range!==initial.range)for(const e of E.rangeEvents(end,final.range,final))push(e);
         writeBend(end,final.bend);
       }
-      if(cfg?.cc>=0)cc(end,cfg.cc,final.cc[cfg.cc]??({7:127,10:64,11:127,71:64,74:64})[cfg.cc]??0);
-      if(cfg?.mod>=0)cc(end,1,final.cc[1]??0);
+      const restore=k=>{
+        cc(end,k,final.cc[k]??({7:127,10:64,11:127,71:64,74:64})[k]??0);
+        if(E.highByte(k)&&final.cc[k+32]!=null)cc(end,k+32,final.cc[k+32]);
+      };
+      if(cfg?.cc>=0)restore(cfg.cc);
+      if(cfg?.mod>=0&&cfg.cc!==1)restore(1);
       if(patchKey){
         program(end,final.program==null?t.patch:final.bank+':'+final.program);
         // An earlier Bank Select can be waiting for a later Program Change.

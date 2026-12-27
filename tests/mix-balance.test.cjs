@@ -48,14 +48,16 @@ test('Per-track ZIP uses the same scale in every file, including an ordinary par
   assert.deepEqual(raw.map(({project})=>volume(project.tracks[0])),levels(p));
   assert.equal(JSON.stringify(p),before);
 });
-test('All CC7 automation, positive low steps and explicit zero survive without changing bends, CC11, CC39, notes or release velocities',()=>{
+test('CC7 and CC39 scale together, preserving positive low steps, explicit zero, bends, CC11 and velocities',()=>{
   const p=doc(part(0,2,null,{events:[cc(0,72),cc(.5,120),cc(.75,61),cc(1,0),cc(1.25,127)]}),
     part(1,.5,null,{events:[cc(0,1),cc(.1,0),cc(.2,88,11),cc(.3,57,39),{beat:.4,type:'bend',value:-821}]}));
   const data=balanced(p),q=roundTrip(data.project,1);
   close(data.volume.factor,Math.SQRT1_2);
   assert.deepEqual(levels(q),[[72,120,61,0,127],[1,0]]);
   const other=t=>t.events.filter(e=>e.type==='bend'||[11,39].includes(e.number)).map(e=>[e.type,e.beat,e.number,e.value]);
-  assert.deepEqual(other(q.tracks[1]),other(p.tracks[1]));
+  const unchanged=other(p.tracks[1]);
+  unchanged.find(e=>e[2]===39)[3]=29; // 57 × sqrt(0.5) × sqrt(0.5)
+  assert.deepEqual(other(q.tracks[1]),unchanged);
   const lane=P.events.compile(q).lanes.get(q.tracks[0]);
   assert.equal(lane.at(.49).cc[7],72);assert.equal(lane.at(.5).cc[7],120);
 });

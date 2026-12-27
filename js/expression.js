@@ -213,6 +213,7 @@ const MPE=(()=>{
     const recent=new Map(),key=e=>e.type+'/'+(e.number??'');
     for(const e of events){
       if(e.beat>=start)break;
+      if(e.type==='cc'&&E.highByte(e.number))recent.delete('cc/'+(e.number+32));
       if(e.type==='cc'&&e.number===121){
         for(const [id,prior] of recent)if(prior.type!=='cc'||!E.survivesReset(prior.number))recent.delete(id);
       }else if(e.midi2!=null)recent.set(key(e),e);
@@ -384,7 +385,11 @@ const MPE=(()=>{
         bend=0;absolute=cents(n);
         put({type:'noteCents',value:absolute},beat,x.midiOrder);
         put({type:'pressure',value:baseline.pressure},beat,x.midiOrder);
-        for(const number of touched)put({type:'cc',number,value:baseline.cc[number]},beat,x.midiOrder);
+        for(const number of touched){
+          put({type:'cc',number,value:baseline.cc[number]},beat,x.midiOrder);
+          if(E.highByte(number)&&baseline.cc[number+32]!=null)
+            put({type:'cc',number:number+32,value:baseline.cc[number+32]},beat,x.midiOrder);
+        }
         touched.clear();continue;
       }
       if(x.type==='bend' || isPitch(x)){
@@ -437,19 +442,27 @@ const MPE=(()=>{
     for(const [id,tracks] of rows){
       const manager=id&15;
       if(manager!==0&&manager!==15)continue;
-      let hi,lo,armed=false;
+      let hi,lo,armed=false,rpn=false;
+      const shared=new Set();
       for(const e of tracks.flatMap(t=>t.events||[]).sort(E.compare)){
         if(e.type!=='cc')continue;
-        if(e.number===101){hi=e;armed=false;}
-        if(e.number===100){lo=e;armed=false;}
-        if([98,99,121].includes(e.number)){hi=lo=null;armed=false;}
-        if(e.number===6 && hi?.value===0 && lo?.value===6 && e.value<=15){
+        if(e.number===101){hi=e;armed=false;rpn=true;}
+        if(e.number===100){lo=e;armed=false;rpn=true;}
+        if(e.number===121)hi=lo=null;
+        if([98,99,121].includes(e.number)){rpn=false;armed=false;}
+        if(e.number===6 && rpn && hi?.value===0 && lo?.value===6 && e.value<=15){
           if(!zones.has(id))zones.set(id,[]);
           zones.get(id).push({beat:e.beat,manager,count:e.value});
           setup.add(hi);setup.add(lo);setup.add(e);armed=true;
         }
         if(armed && e.number===38)setup.add(e);
+        if(rpn && [6,38,96,97].includes(e.number)&&!setup.has(e)){
+          shared.add(hi);shared.add(lo);
+        }
       }
+      // An address byte reused by a non-setup RPN still belongs to that
+      // message, even if the next zone selection sends just its other byte.
+      for(const e of shared)setup.delete(e);
     }
     if(!zones.size)return 0;
     const members=new Map();
@@ -494,18 +507,23 @@ const MPE=(()=>{
     let restored=0;
     for(const {notes,tracks} of members.values()){
       const events=tracks.flatMap(t=>t.events||[]).sort(E.compare);
+      // A CC11/43 pair must stay a channel pair. Moving its MSB into a
+      // per-note point would clear the LSB again at every note attack.
+      const wideExpression=events.some(e=>e.type==='cc'&&e.number===43);
+      const dimension=e=>memberDimension(e)&&!(wideExpression&&e.type==='cc'&&e.number===11);
       const st=E.state(),dims=[],latest=new Map();
       st.range=48;
       for(const e of events){
         E.apply(st,e);
-        if(memberDimension(e)){
+        if(dimension(e)){
           dims.push({...e,range:st.range});
         }else if(e.type==='cc'&&e.number===121){
           // CC 121 also resets the state later chased into a new member
           // attack. Do not revive a previous bend or pressure after it.
           const reset={beat:e.beat,range:st.range,midiOrder:e.midiOrder};
           dims.push({...reset,type:'bend',value:0},{...reset,type:'pressure',value:0},
-            {...reset,type:'cc',number:74,value:64},{...reset,type:'cc',number:11,value:127});
+            {...reset,type:'cc',number:74,value:64});
+          if(!wideExpression)dims.push({...reset,type:'cc',number:11,value:127});
         }
       }
       let i=0,end=-1;
@@ -535,7 +553,7 @@ const MPE=(()=>{
         n.expression={range,points};
         restored++;
       }
-      for(const t of tracks)t.events=t.events.filter(e=>!memberDimension(e));
+      for(const t of tracks)t.events=t.events.filter(e=>!dimension(e));
     }
     // Drop setup-only rows when there are no remaining manager controls.
     p.tracks=p.tracks.filter(t=>!t.mpe||t.notes.length||t.events?.length);
@@ -573,17 +591,24 @@ const MPE=(()=>{
       if(mode!=='basic' && other)warnings.push(text('仅转换逐音弯音、压力、亮度及表情。','Only per-note pitch, pressure, brightness and expression translate to MPE.'));
       if(mode!=='basic' && tail)warnings.push(text('成员通道的踏板尾音将写入音长。','Member pedal tails are folded into note lengths.'));
       if(p.tracks.some(t=>t.midiGroup))warnings.push(text('多个 UMP 组会重新分配到同一组 16 个通道。','UMP groups remap into one set of 16 channels.'));
+      if(p.tracks.some(t=>t.events?.some(E.nativeStep)))warnings.push(text(
+        'MIDI 2.0 CC96/97 不代表增减量，仅保存在 MIDI 2.0 和工程中。',
+        'MIDI 2.0 CC96/97 are independent controls. They stay in MIDI 2.0 and the project.'));
       if(p.tracks.some(t=>t.umpControls?.some(e=>e.status>3)))warnings.push(text('相对控制器仅保存在 MIDI 2.0 和工程中。','Relative controllers stay in MIDI 2.0 and the project.'));
       if(p.midi2?.extra?.length)warnings.push(text('额外的 UMP 消息仅保存在工程和 MIDI 2.0 文件中。','Extra UMP packets stay in the project and MIDI 2.0 clip.'));
     }
     return {taggedCount,warnings};
   }
-  function parameters(t){
-    const result=[];
+  function parameters(t,shared=t.events||[]){
+    const result=[],st=E.state();
+    let index=0;
     for(const c of t.umpControls||[]){
       if(c.status>3 || c.status===2 && c.bank===0 && c.index===7)continue;
+      // Native registered parameters never change the selector in an
+      // interleaved MIDI 1.0 stream, including a sibling track's selector.
+      while(index<shared.length&&E.compare(shared[index],c)<=0)E.apply(st,shared[index++]);
       const hi=c.status===2?101:99;
-      for(const [number,value] of [[hi,c.bank],[hi-1,c.index],[6,c.value>>>25],[38,c.value>>>18&127],[101,127],[100,127]]){
+      for(const [number,value] of E.scopedParameter(st,hi,c.bank,c.index,c.value>>>25,c.value>>>18&127)){
         result.push({type:'cc',number,value,beat:c.beat,...(c.midiOrder?{midiOrder:c.midiOrder}:{})});
       }
     }
@@ -613,7 +638,7 @@ const MPE=(()=>{
       const events=mpe?seen.has(id)?[]:lanes.get(t).playbackEvents:t.events||[];
       seen.add(id);
       const keep10=t.channel===9&&!t.mpe&&!t.fontId&&(t.midiGroup!=null||t.midiSource!=null);
-      ordinary.push({id,kit:E.kit(t),keep10,t:{...strip,events:events.map(({midi2,...e})=>e).concat(mpe?[]:parameters(t)).sort(E.compare),notes:t.notes.map(withoutPrecision)}});
+      ordinary.push({id,kit:E.kit(t),keep10,t:{...strip,events:events.filter(e=>!E.nativeStep(e)).map(({midi2,...e})=>e).concat(mpe?[]:parameters(t,lanes.get(t).sharedEvents)).sort(E.compare),notes:t.notes.map(withoutPrecision)}});
     }
     const ppq=p.ppq||480;
     const timecode=p.smf?.division&&(typeof module!=='undefined'?require('./smf-extra'):
@@ -700,10 +725,16 @@ const MPE=(()=>{
       const offset=mixTuning?t.detune||0:0;
       const pitch=()=>st.bend/8192*st.range+st.coarse+((st.noteCents||0)+st.fine+offset)/100;
       const bends=[{beat,v:pitch()}];
-      const common=[1,5,7,10,11,65,67,71,72,73,74,91,93];
+      const common=[1,5,7,10,11,33,37,39,42,43,65,67,71,72,73,74,91,93];
       const defaults={7:127,10:64,11:127,71:64,72:64,73:64,74:64};
       const setCC=(k,v,at,order)=>{emit('cc',limit(Math.round(v),0,127),at,k,order);memo.cc.add(k);};
-      for(const k of common)if([11,74].includes(k)||st.cc[k]!=null||memo.cc.has(k))setCC(k,st.cc[k]??defaults[k]??0,beat);
+      for(const k of common){
+        // Reset an inherited fine value by sending its MSB. Emit an LSB
+        // only when present in this voice, preserving ordinary 7-bit gain.
+        const fine=E.highByte(k-32);
+        if([11,74].includes(k)||st.cc[k]!=null||!fine&&memo.cc.has(k)||E.highByte(k)&&st.cc[k+32]!=null)
+          setCC(k,st.cc[k]??defaults[k]??0,beat);
+      }
       emit('pressure',Math.round(st.poly[n.midiNote]??st.pressure));
       const attack=E.orderAt(n.onOrder,beat);
       let anchored=false;

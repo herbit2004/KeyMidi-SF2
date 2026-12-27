@@ -2,6 +2,7 @@
 
 在卷帘上方点「曲线 → 多曲线编辑器」。原来的力度区、单条曲线、事件列表和精确渐变仍可直接使用。录制时请先结束录制。
 
+- 需要精细控制音量、声像或表情时，在「精确渐变」选择 14 位。两条曲线共用一次撤销。参阅[成对 CC 与参数事件](parameter-controls.md)。
 - 初始行包含力度、弯音、表情 CC 11、调制 CC 1 和工程速度。点「曲线」可再选其他 CC、通道触后或指定音高的复音触后，同时最多显示八行。点「对照」可把其他曲线按各自量程叠在当前行上。换音色、Bank、RPN、NRPN 和通道模式消息继续使用原事件列表，避免插值破坏消息组。
 - 空白处拖框，可以跨行。按 Shift 追加或点掉一个点。点行名选中当前可见范围，⌘ / Ctrl A 选中视窗内各行。拖点整体平移，或在底部输入拍位和值。多选可以调整时长、幅度、平滑、简化、反转数值次序和上下翻转。时长以选区起点为轴，幅度以每行所选极值的中点为轴。
 - ⌘ / Ctrl C 复制，点顶部标尺选粘贴位置，⌘ / Ctrl V 粘贴。选区内各行的相对拍距会保留，同一行同一 MIDI tick 的目标值将被替换。Delete 删除控制点，⌘ / Ctrl Z 撤销。速度第 0 拍只能改值。力度附着于起音，时间不随控制点移动，粘贴只改目标 tick 上的已有音符，删除恢复默认力度。
@@ -11,6 +12,8 @@
 - **复音触后**绑定端口、通道和键号。只改时间时遵循「跟随音符」开关。改键、跨通道移轨、剪切粘贴或删除音符时，会同时处理原区间内对应琴键的触后。相同琴键有多个音符在响时，留下的声部保留控制点，改到不同音高的声部各取一份。和通道触后、弯音、踏板分开处理。
 
 ## English
+
+To edit paired controllers, choose **14 bit** in **Set Ramp**. See [Paired CCs and parameters](parameter-controls.md).
 
 Open **Curves → Multi-lane editor** above the roll. Choose up to eight lanes. Compare overlays them on the active lane using each lane’s range. The original single lane and event list stay available, including for ordered bank, RPN, NRPN and program messages.
 

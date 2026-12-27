@@ -62,7 +62,7 @@ test('RPN 0 · 改范围后还原先前的 RPN/NRPN 选择，定位时恢复粗�
   for(const tail of [[],[cc(.5,99,3),cc(.5,98,8)]]){
     const st=E.lane([...base,...tail]).at(1);
     const sequence=E.rangeEvents(1,12.25,st);
-    assert.deepEqual(sequence.map(e=>e.number),[101,100,6,38,...(tail.length?[99,98]:[101,100])]);
+    assert.deepEqual(sequence.map(e=>e.number),[101,100,6,38,101,100,...(tail.length?[99,98]:[])]);
     const changed=E.lane([...base,...tail,...sequence,cc(2,6,107)]).at(1.9);
     assert.equal(changed.range,12.25);assert.equal(changed.coarse,3);assert.equal(changed.fine,st.fine);
     const restored=E.lane(E.resumeParameters(changed).map(([n,v])=>cc(0,n,v))).at(1);

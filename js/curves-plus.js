@@ -408,11 +408,8 @@ const CurvesPlus=(()=>{
         const touched=new Set();
         for(const p of [...take,...put])if(p.id!=='velocity' && p.id!=='tempo')touched.add(p.id);
         put=put.map(p=>inFocus(p)?p:{...p,beat:snap(p.beat,true,p.id)});
-        for(const id of touched){
-          const beat=Math.ceil(note.endTime*s.p.ppq-1e-8)/s.p.ppq;
-          if(rows.get(id)?.some(p=>Math.round(p.beat*s.p.ppq)===Math.round(beat*s.p.ppq)))continue;
-          put.push({id,beat,value:C.at(s,t,id,beat)});
-        }
+        const beat=Math.ceil(note.endTime*s.p.ppq-1e-8)/s.p.ppq;
+        put.push(...C.noteReturns(s,t,touched,beat));
       }
       const refs=C.write(s,t,take,put);
       s.commit();preview=[];draft=null;hover=null;rebuild(refs);

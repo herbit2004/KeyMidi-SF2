@@ -224,7 +224,7 @@ const MidiEvents=(()=>{
   }
   const ccNames={0:'Bank MSB',1:'调制',5:'滑音时间',6:'数据 MSB',7:'音量',10:'声像',11:'表情',32:'Bank LSB',
     38:'数据 LSB',64:'延音',65:'滑音',66:'选择延音',67:'柔音',71:'共振',72:'释放',73:'起音',74:'亮度',
-    91:'混响',93:'合唱',98:'NRPN LSB',99:'NRPN MSB',100:'RPN LSB',101:'RPN MSB',120:'全部静音',121:'复位控制器',122:'本机控制',123:'全部抬键',
+    91:'混响',93:'合唱',96:'数据增一',97:'数据减一',98:'NRPN LSB',99:'NRPN MSB',100:'RPN LSB',101:'RPN MSB',120:'全部静音',121:'复位控制器',122:'本机控制',123:'全部抬键',
     124:'全通道模式关',125:'全通道模式开',126:'单音模式',127:'复音模式'};
   const label=e=>e.type==='cc'?'CC '+e.number+' '+(ccNames[e.number]||''):e.type==='poly'?'复音触后 '+e.number:
     ({bend:'弯音',pressure:'通道触后',program:'音色切换',tempo:'速度',meter:'拍号',velocity:'力度'})[e.type];
@@ -250,36 +250,59 @@ const MidiEvents=(()=>{
     const st={cc:{},poly:{},pressure:0,bend:0,range:2,coarse:0,fine:0,bank:0,program:null};
     // Only an explicit locate needs this history. Keep the ordinary voice,
     // recording and 32-event checkpoint states as light as before.
-    if(chase===true)st.absolute={parts:0,rpn:0,nrpn:new Map()};
+    if(chase===true)st.absolute={rpn:0,nrpn:new Map()};
     return st;
   }
   function remember(st,k,v){
     const log=st.absolute;
-    if(k===121){log.nrpn.clear();log.parts=0;return;}
-    if(k===98||k===99){log.parts|=k===99?2:1;return;}
-    if(k===100||k===101){log.parts=0;return;}
+    if(k===121){log.nrpn.clear();return;}
     if(k!==6 && k!==38 && k!==96 && k!==97)return;
     if(st.selector==='rpn'){
-      // Explicitly returning to neutral tuning is significant when seeking
-      // from a differently tuned passage. Never replay a zone configuration.
+      // A sender can establish a new absolute value even when it is neutral.
+      // No zone configuration or unrelated registered commands on locate.
       const id=st.cc[100];
       if(st.cc[101]===0 && id<=2 && k===6)log.rpn|=1<<id;
       return;
     }
-    if(st.selector!=='nrpn'||log.parts!==3)return;
+    if(st.selector!=='nrpn'||st.cc[99]==null||st.cc[98]==null)return;
     const id=(st.cc[99]<<7)+st.cc[98];
     if(id===16383)return;
-    // Data Entry MSB establishes an absolute value. LSB alone and relative
-    // changes do not. An increment invalidates our last known value and is
-    // never replayed on a seek. A later absolute write may re-establish it.
+    // A vendor's relative step or a lone low byte has no known absolute
+    // value. Only a subsequent Data Entry MSB makes a safe chase possible.
     const old=log.nrpn.get(id);
     log.nrpn.delete(id);
     if(k===6)log.nrpn.set(id,[v]);
     if(k===38 && old)log.nrpn.set(id,[old[0],v]);
   }
+  // A new MSB replaces both halves of a continuous control. Bank Select
+  // addresses a program by two independent bank fields. CC6/38 address the
+  // selected parameter, so also apply the rule to its own stored value.
+  const highByte=k=>k>0&&k<32;
+  function tune(st,k,v){
+    if(st.selector!=='rpn'||st.cc[101]!==0)return;
+    const id=st.cc[100],step=k===96?1:k===97?-1:0;
+    // The increment/decrement data byte is a dummy. Work in integral
+    // parameter units so a long sweep crosses boundaries without drift.
+    if(id===0){
+      const n=Math.round(st.range*100);
+      const cents=step?n+step:k===6?v*100:n-n%100+Math.min(99,v);
+      st.range=Math.max(0,Math.min(12799,cents))/100;
+      st.hasRange=true;
+    }else if(id===1){
+      const n=Math.round(st.fine*8192/100)+8192;
+      const fine=step?n+step:k===6?v<<7:(n&16256)+v;
+      st.fine=(Math.max(0,Math.min(16383,fine))-8192)*100/8192;
+    }else if(id===2 && k!==38){
+      st.coarse=step?Math.max(-64,Math.min(63,st.coarse+step)):v-64;
+    }
+  }
+  // M2-104-UM D.3.3: a native MIDI 2.0 CC96/97 is an independent
+  // controller. It is not the MIDI 1.0 relative Data Entry operation.
+  const nativeStep=e=>e?.type==='cc'&&e.midi2!=null&&(e.number===96||e.number===97);
   function apply(st,e){
     const {type,number:k,value:v}=e;
     if(type==='cc'){
+      if(nativeStep(e)){st.cc[k]=v;return st;}
       if(st.absolute)remember(st,k,v);
       if(k===121){
         const kept={};
@@ -287,54 +310,74 @@ const MidiEvents=(()=>{
         st.cc=kept;st.bend=st.pressure=0;st.poly={};delete st.selector;
         return st;
       }
+      if(highByte(k) && st.cc[k+32]!=null)delete st.cc[k+32];
       st.cc[k]=v;
-      if(k===98||k===99){st.cc[100]=st.cc[101]=127;st.selector='nrpn';}
+      // RPN and NRPN each retain their own MSB/LSB registers. Either
+      // address byte reselects its family, never the other family's data.
+      if(k===98||k===99)st.selector='nrpn';
       if(k===100||k===101)st.selector='rpn';
-      if(st.cc[101]===0 && st.cc[100]===1 && (k===6 || k===38)){
-        const v14=Math.round(st.fine*8192/100+8192);
-        st.fine=((k===6?v*128+(v14&127):(v14&16256)+v)-8192)*100/8192;
-      }
-      if(st.cc[101]===0 && st.cc[100]===2 && k===6)st.coarse=v-64;
-      if(st.cc[101]===0 && st.cc[100]===0){
-        if(k===6||k===38||k===96||k===97)st.hasRange=true;
-        if(k===6)st.range=v+st.range%1;
-        if(k===38)st.range=Math.floor(st.range)+Math.min(99,v)/100;
-        if(k===96||k===97)st.range=Math.max(0,Math.min(127,st.range+(k===96?1:-1)));
-      }
+      if(k===6||k===38||k===96||k===97)tune(st,k,v);
     }else if(type==='poly')st.poly[k]=v;
     else if(type==='program'){
       st.program=v;st.bank=(st.cc[0]||0)*128+(st.cc[32]||0);
     }else st[type]=v;
     return st;
   }
-  // RPN data entry affects the last selected parameter. Restore it after
-  // inserting a pitch sensitivity so later data-only CCs keep their meaning.
-  function selector(st){
-    const [hi,lo]=st.selector==='nrpn'?[99,98]:[101,100];
-    return [[hi,st.cc[hi]??127],[lo,st.cc[lo]??127]];
+  // Restore an inactive address too, since the next selection can be just
+  // one byte. When no address is selected explicitly leave Data Entry null.
+  function restoreSelection(st,rpn,nrpn){
+    const data=[],active=st.selector==='nrpn'?99:101;
+    const address=hi=>[[hi,st.cc[hi]??127],[hi-1,st.cc[hi-1]??127]];
+    const inactive=active===99?101:99,hi=st.cc[inactive],lo=st.cc[inactive-1];
+    const replaced=inactive===101?rpn:nrpn,prior=(hi??127)<<7|(lo??127);
+    // If the inactive address was incomplete, restore the known half too:
+    // a single later CC can be the missing half. Null any overwritten half.
+    if(replaced!==false && prior!==replaced && (prior!==16383||replaced!=null))data.push(...address(inactive));
+    data.push(...address(active));
+    return data;
   }
   const parameter=(id,msb,lsb)=>[[101,0],[100,id],[6,msb],...(lsb==null?[]:[[38,lsb]])];
+  function scopedParameter(st,hi,a,b,msb,lsb){
+    // Only the selected family is overwritten by this temporary operation.
+    const rpn=hi===101?a<<7|b:false;
+    const nrpn=hi===99?a<<7|b:false;
+    return [[hi,a],[hi-1,b],[6,msb],[38,lsb],...restoreSelection(st,rpn,nrpn)];
+  }
   function rangeEvents(beat,value,st=state()){
     const cents=Math.max(0,Math.min(12799,Math.round(value*100)));
-    return [...parameter(0,Math.floor(cents/100),cents%100),...selector(st)]
+    return scopedParameter(st,101,0,0,Math.floor(cents/100),cents%100)
       .map(([number,value])=>({type:'cc',beat,number,value}));
   }
-  function resumeParameters(st){
+  function resumeParameters(st,{absoluteOnly=false,packets}={}){
     const data=[],rpn=st.absolute?.rpn||0;
-    if(st.absolute)for(const [id,[msb,lsb]] of st.absolute.nrpn){
+    let lastRPN,lastNRPN;
+    if(!packets && st.absolute)for(const [id,[msb,lsb]] of st.absolute.nrpn){
       data.push([99,id>>7],[98,id&127],[6,msb]);
       if(lsb!=null)data.push([38,lsb]);
+      lastNRPN=id;
     }
-    if(st.range!==2 || (rpn&1)){
+    if(!absoluteOnly && st.range!==2 || (rpn&1)){
       const amount=Math.round(st.range*100);
       data.push(...parameter(0,Math.floor(amount/100),amount%100));
+      lastRPN=0;
     }
-    if(st.fine || (rpn&2)){
+    if(!absoluteOnly && st.fine || (rpn&2)){
       const amount=Math.round(st.fine*8192/100+8192);
       data.push(...parameter(1,amount>>7,amount&127));
+      lastRPN=1;
     }
-    if(st.coarse || (rpn&4))data.push(...parameter(2,st.coarse+64));
-    if(data.length || st.selector)data.push(...selector(st));
+    if(!absoluteOnly && st.coarse || (rpn&4)){
+      data.push(...parameter(2,st.coarse+64));
+      lastRPN=2;
+    }
+    // A new standalone excerpt can include unknown parameter packets
+    // which have a complete base. Physical seeks must never use this path.
+    if(packets && !absoluteOnly)for(const packet of packets){
+      const [[hi,a],[,b]]=packet;
+      if(hi===101)lastRPN=a<<7|b;else lastNRPN=a<<7|b;
+      for(const pair of packet)data.push(pair);
+    }
+    if(data.length || st.selector)data.push(...restoreSelection(st,lastRPN,lastNRPN));
     return data;
   }
   function clone(st){
@@ -530,7 +573,7 @@ const MidiEvents=(()=>{
       let playback=shared;
       if(allParameters.length){
         const helper=typeof module!=='undefined'?require('./expression'):MPE;
-        playback=shared.concat(helper.parameters({umpControls:allParameters})).sort(compare);
+        playback=shared.concat(helper.parameters({umpControls:allParameters},shared)).sort(compare);
       }
       const curve=lane(playback);
       curve.events=own;curve.parameters=parameters;
@@ -559,6 +602,6 @@ const MidiEvents=(()=>{
     return {lanes,owners,end};
   }
   return {bus,programKey,kit,rhythm,keyedEffects,upper,intervals,compare,orderAt,parseOrder,clock,timingBytes,signatures,signature,keyBytes,keyName,setKey,
-    normalize,isAllNotesOff,isModeRelease,survivesReset,modeIndex,ccNames,label,fromBytes,bytes,state,rangeEvents,resumeParameters,clone,apply,lane,ramp,keyUp,channelKey,compile};
+    normalize,isAllNotesOff,isModeRelease,survivesReset,modeIndex,highByte,nativeStep,scopedParameter,ccNames,label,fromBytes,bytes,state,rangeEvents,resumeParameters,clone,apply,lane,ramp,keyUp,channelKey,compile};
 })();
 if(typeof module!=='undefined')module.exports=MidiEvents;

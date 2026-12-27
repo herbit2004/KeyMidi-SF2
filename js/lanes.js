@@ -243,8 +243,9 @@ const Lanes=(()=>{
     for(let i=a;i<b;i++){
       const e=src[i];
       if(!isTime() && !matches(e)){
-        if(e.type==='cc' && e.number===121 && chosen.type!=='program' &&
-          !(chosen.type==='cc' && E.survivesReset(chosen.number))){
+        if(e.type==='cc' && (e.number===121 && chosen.type!=='program' &&
+          !(chosen.type==='cc' && E.survivesReset(chosen.number)) ||
+          E.highByte(e.number) && chosen.type==='cc' && chosen.number===e.number+32)){
           entries.push({beat:e.beat,value:initial(),reset:true});
         }
         continue;
@@ -406,22 +407,59 @@ const Lanes=(()=>{
     const finish=Math.min(1e7,beat+s.clock.meter(beat).bar);
     const end=chosen.type==='tempo'?start:chosen.type==='bend'?(start?0:8191):
       start===initial()?(start===max?min:max):initial();
+    const k=chosen.number,high=chosen.type==='cc'&&!discrete(chosen)?
+      (E.highByte(k)?k:E.highByte(k-32)?k-32:0):0;
+    const en=I18n.lang==='en',shared=s.current.channel!=null&&!isTime();
+    const pair='CC '+high+' + '+(high+32);
+    const depth=high?'<label>'+(en?'Resolution':'分辨率')+'<select name="depth">'+
+      '<option value="7">'+(en?'7 bit':'7 位')+' · CC '+k+'</option>'+
+      '<option value="14">'+(en?'14 bit':'14 位')+' · '+pair+'</option></select></label>':'';
+    const hint=wide=>(wide?pair+' · 0–16383':('CC '+k+' · 0–127'))+
+      (en?(wide?'. Both lanes are replaced in this range.':'. Replace this lane in the range.')+(shared?' Shared channel.':''):
+        (wide?'。同时替换区间内两条曲线。':'。替换区间内的当前曲线。')+(shared?'同通道音轨共享。':''));
     ask(short(chosen)+'渐变',
       '<div class="curveRange">'+number('from','开始拍',beat)+number('to','结束拍',finish)+
-      number('a','起始值',start,min,max,1)+number('b','结束值',end,min,max,1)+'</div>'+
+      number('a','起始值',start,min,max,1)+number('b','结束值',end,min,max,1)+'</div>'+depth+
       '<label>形状<select name="shape"><option value="linear">直线</option><option value="smooth">平滑 S 形</option>'+
       '<option value="slow">先慢后快</option><option value="fast">先快后慢</option></select></label>'+
-      '<p>'+esc(E.label(chosen))+' · '+min+' 到 '+max+'。从第 0 拍开始计数，替换区间内的同类事件。'+
-      (s.current.channel!=null && !isTime()?'同一通道的音轨共用曲线。':'')+'</p>','应用渐变',data=>{
+      (high?'<p id="rampHint">'+hint(false)+'</p>':
+        '<p>'+esc(E.label(chosen))+' · '+min+' 到 '+max+'。从第 0 拍开始计数，替换区间内的同类事件。'+
+        (shared?'同一通道的音轨共用曲线。':'')+'</p>'),'应用渐变',data=>{
         const first=+data.get('from'),last=+data.get('to');
         if(last<=first)return toast('结束拍要大于开始拍');
-        const d=transition(first,last,+data.get('a'),+data.get('b'),data.get('shape'));
-        apply(d);
+        const a=+data.get('a'),b=+data.get('b'),shape=data.get('shape');
+        if(high&&data.get('depth')==='14'){
+          if(!CurveTools.pairRamp(s,s.current,high,first,last,a,b,shape))return toast('结束拍要大于开始拍');
+          s.commit();
+        }else apply(transition(first,last,a,b,shape));
         if(!s.running){s.seek(first);roll.follow();}
       });
     const fields=$('ask').elements;
     function validate(){
-      fields.to.setCustomValidity(+fields.to.value>+fields.from.value?'':I18n.t('结束拍要大于开始拍'));
+      const scale=fields.depth?.value==='14'?s.p.ppq:0;
+      const tick=f=>scale?Math.round(+f.value*scale):+f.value;
+      fields.to.setCustomValidity(tick(fields.to)>tick(fields.from)?'':scale?
+        (en?'Use at least two MIDI ticks.':'起止位置须落在不同的 MIDI 刻度上。'):I18n.t('结束拍要大于开始拍'));
+    }
+    if(high){
+      const saved={};
+      fields.depth.onchange=()=>{
+        const wide=fields.depth.value==='14';
+        saved[wide?7:14]=[fields.a.value,fields.b.value];
+        if(!saved[14]){
+          const cc=s.automation.lanes.get(s.current).at(+fields.from.value).cc;
+          const pack=(hi,lo)=>hi*128+(lo??(hi===127?127:0));
+          const begin=k===high?pack(+fields.a.value,cc[high+32]):pack(cc[high]??defaults[high]??0,+fields.a.value);
+          const base=pack(defaults[high]??0),target=begin===base?(begin===16383?0:16383):base;
+          saved[14]=[begin,+fields.b.value===end?target:k===high?pack(+fields.b.value):pack(begin>>7,+fields.b.value)];
+        }
+        fields.a.max=fields.b.max=wide?16383:max;
+        [fields.a.value,fields.b.value]=saved[wide?14:7];
+        const note=$('rampHint');
+        note.textContent=hint(wide);
+        Motion.reveal?.(note);
+        validate();
+      };
     }
     fields.from.oninput=fields.to.oninput=validate;validate();
   }
@@ -442,11 +480,11 @@ const Lanes=(()=>{
         const track=last?.beat===beat?owner(last):s.current;
         const at=E.upper(track.events,beat);
         const msgs=E.rangeEvents(beat,value,state);
-        const recent=track.events.slice(Math.max(0,at-6),at);
+        const recent=track.events.slice(Math.max(0,at-msgs.length),at);
         // Reopen and change a range without piling up duplicate RPN groups.
-        const replace=recent.length===6 && recent.every((e,i)=>e.beat===beat && e.type==='cc' &&
+        const replace=recent.length===msgs.length && recent.every((e,i)=>e.beat===beat && e.type==='cc' &&
           e.number===msgs[i].number && (i===2||i===3||e.value===msgs[i].value));
-        if(replace && recent.every((e,i)=>lane.events[index-6+i]===e)){
+        if(replace && recent.every((e,i)=>lane.events[index-msgs.length+i]===e)){
           setControlValue(recent[2],msgs[2].value);
           setControlValue(recent[3],msgs[3].value);
         }else{

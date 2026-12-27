@@ -44,19 +44,33 @@ const SFMod=(()=>{
       default:return 0;
     }
   }
+  // Bank addresses and Data Entry select discrete parameters. For a
+  // continuous CC, use full resolution only while an LSB is present.
+  const paired=(cc,k)=>k>0&&k<32&&k!==6&&cc[k+32]!=null;
+  function ccUnit(cc,k){
+    const high=cc[k]??ccDefaults[k]??0;
+    return paired(cc,k)?(high*128+cc[k+32])/16383:high/127;
+  }
   function source(code,s,key,velocity,raw,link){
     if(!code)return 1;
     const index=code&127,bi=!!(code&512),negative=!!(code&256),type=code>>>10;
     if(type>3)return 0;
     let value,max=127;
-    if(code&128)value=s.cc[index]??ccDefaults[index]??0;
+    if(code&128){
+      value=s.cc[index]??ccDefaults[index]??0;
+      if(paired(s.cc,index)){value=value*128+s.cc[index+32];max=16383;}
+    }
     else switch(index){
       case 2:value=velocity;break;
       case 3:value=key;break;
       case 10:value=s.poly[raw]||0;break;
       case 13:value=s.pressure;break;
       case 14:max=16383;value=s.bend+8192;break;
-      case 16:value=s.range;break;
+      case 16:
+        // Keep the fractional cent field of a 127.xx-semitone RPN 0
+        // in the linear SoundFont pitch-wheel sensitivity operator.
+        if(code===16 && s.range>127)return Math.min(127.99,s.range)/127;
+        value=s.range;break;
       case 127:value=link();break;
       default:return 0;
     }
@@ -105,6 +119,6 @@ const SFMod=(()=>{
     if(adjusted.ls<adjusted.start || adjusted.le>adjusted.end || adjusted.le<=adjusted.ls)adjusted.mode=0;
     return adjusted;
   }
-  return {rules,evaluate,prepare,source,curve,neutral};
+  return {rules,evaluate,prepare,source,ccUnit,curve,neutral};
 })();
 if(typeof module!=='undefined')module.exports=SFMod;

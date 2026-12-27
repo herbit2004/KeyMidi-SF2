@@ -161,7 +161,7 @@ test('Control QA · seek restores absolute NRPN data with the current selector, 
   const p=score(list.map(([k,v],i)=>cc((i+1)/96,k,v)));
   roundTrips(p,q=>{
     const data=parameterBytes(chase(q,.5));
-    assert.deepEqual(data,[[99,3],[98,4],[6,72],[38,29],[101,0],[100,2],[6,65],[101,127],[100,127]]);
+    assert.deepEqual(data,[[99,3],[98,4],[6,72],[38,29],[101,0],[100,2],[6,65],[99,127],[98,127],[101,127],[100,127]]);
     const events=q.tracks.flatMap(t=>t.events).filter(e=>e.beat>0);
     assert.deepEqual(events.map(e=>[e.number,e.value]),list,'SMF preserves the full source including increments');
   });
@@ -317,7 +317,7 @@ test('Control QA · separating a voice carries completed NRPN values without rel
     cc(.5,98,7),cc(.5,6,81),cc(.5,97,0),cc(.75,101,127),cc(.75,100,127)],[n]);
   const s=session(p),t=C.separate(s,n,M,'Isolated');assert.ok(t);
   assert.deepEqual(t.events.filter(e=>e.type==='cc').map(e=>[e.number,e.value]),
-    [[99,4],[98,5],[6,100],[38,24],[101,127],[100,127]]);
+    [[99,4],[98,5],[6,100],[38,24],[99,4],[98,7],[101,127],[100,127]]);
   assert.ok(t.events.every(e=>e.beat===1));
   assert.equal(s.current.events.filter(e=>e.number===97).length,1);
 });

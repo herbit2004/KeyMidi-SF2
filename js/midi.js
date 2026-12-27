@@ -252,6 +252,26 @@ const Midi = (() => {
       warnings.add(en?'UMP packets without a track assignment were omitted.':'已略过无法归属到音轨的 UMP 包。');
     }
   }
+  // Count adjacent MSB+LSB samples just once, at their true combined
+  // level. An ordered attack between them can hear the coarse value too.
+  function ccStream(group,k){
+    const stream=group.flatMap(x=>x.events.filter(e=>e.type==='cc'&&(e.number===k||e.number===k+32)));
+    if(!stream.some(e=>e.number===k+32))return {stream};
+    const paired=new Map();
+    for(const x of group)for(const n of x.notes){
+      if(!n.muted&&n.velocity>0&&Project.events.orderAt(n.onOrder,n.startTime))
+        stream.push({beat:n.startTime,midiOrder:n.onOrder});
+    }
+    stream.sort(Project.events.compare);
+    let previous;
+    for(const e of stream){
+      if(e.number===k+32&&previous?.number===k&&previous.beat===e.beat){
+        paired.set(e,previous);paired.set(previous,e);
+      }
+      previous=e;
+    }
+    return {stream:stream.filter(e=>e.type==='cc'),paired};
+  }
   // Measure the actual projection after slicing, channel-control transfer
   // and visibility filtering. No samples, UMP sources or live tracks change.
   function fader(group,performers,t,level){
@@ -263,9 +283,14 @@ const Midi = (() => {
       if(n.startTime<start)rank=at;else rank=Math.min(rank,at);
       start=n.startTime;
     }
-    for(const x of group)for(const e of x.events){
-      if(e.type!=='cc'||e.number!==7)continue;
-      high=Math.max(high,e.value);
+    const volumeStream=ccStream(group,7);
+    let high14=0,msb=127;
+    for(const e of volumeStream.stream){
+      if(e.number===39)high14=Math.max(high14,msb*128+e.value);
+      else{
+        msb=e.value;
+        if(!volumeStream.paired?.has(e))high=Math.max(high,msb);
+      }
       if(e.beat>first)continue;
       const at=E.orderAt(e.midiOrder,e.beat)||0;
       if(e.beat<first)order=at;else order=Math.min(order,at);
@@ -275,8 +300,45 @@ const Midi = (() => {
     // A later, same-tick change must not erase that attack's default.
     const opening=first>start||first===start&&order>rank;
     const scale=Math.sqrt(level);
-    const peak=performers.length?(opening?127:high)*scale:0;
-    return {group,performers,t,scale,opening,peak};
+    const peak14=performers.length?high14*scale:0;
+    const peak=performers.length?Math.max((opening?127:high)*scale,peak14*127/16383):0;
+    return {group,performers,t,scale,opening,peak,peak14,volumeStream};
+  }
+  // A low-byte-only change may cross a coarse byte boundary after a
+  // fader or pan shift. Reconstruct the input on the shared channel and
+  // emit an extra MSB only where the target coarse byte actually changes.
+  function mixPairs(group,controls,t,scale,factor,warnings,volumeStream){
+    const result=new Map();
+    for(const k of [7,10]){
+      if(!controls.has(k))continue;
+      const {stream,paired}=k===7?volumeStream:ccStream(group,k);
+      if(!paired)continue;
+      const [def,scale7]=controls.get(k);
+      let high=def,out=null;
+      const coarse=value=>Math.min(127,Math.max(0,Math.round(value)));
+      for(const e of stream){
+        if(e.number===k){
+          high=e.value;out=coarse(scale7(high));
+          continue;
+        }
+        const input=high*128+e.value;
+        let value=k===7?input*scale*factor:input+t.pan*(t.pan<0?8192:8191);
+        if(k===7&&factor<1&&input*scale>=.5)value=Math.max(1,value);
+        if(value<-.5||value>=16383.5)warnings.add(typeof I18n!=='undefined'&&I18n.lang==='en'?
+          'Some paired CC values were limited to 0–16383.':'部分成对 CC 数值已限制在 0–16383。');
+        value=Math.min(16383,Math.max(0,Math.round(value)));
+        const {midi2,...base}=e,low={...base,value:value&127};
+        const next=value>>7;
+        const together=paired.get(e);
+        if(together){
+          const {midi2,...msb}=together;
+          result.set(together,[{...msb,value:next}]);
+        }
+        result.set(e,together||out===next?[low]:[{...base,number:k,value:next},low]);
+        out=next;
+      }
+    }
+    return result;
   }
   function prepareExchange(p,{mix=false,audible=false,tuning=true}={}){
     const selected=p.tracks.filter(t=>hasData(t)||t.umpControls?.length);
@@ -322,7 +384,7 @@ const Midi = (() => {
       return Math.max(0,Math.min(127,Math.round(value)));
     };
     const common=new Set();
-    for(const {group,t,performers,scale,opening} of mixers){
+    for(const {group,t,performers,scale,opening,volumeStream} of mixers){
       const controls=new Map();
       // CC7 normally controls squared amplitude. Keep positive values
       // positive when a common reduction would round an audible step to 0.
@@ -339,8 +401,15 @@ const Midi = (() => {
       // instruments into independent channels and exhaust the 15 GM slots.
       if(factor<1&&scale===1&&controls.size===1&&t.channel==null&&!t.events.length&&!t.umpControls?.length)
         common.add(t);
-      for(const x of group)x.events=x.events.map(e=>{
-        if(e.type!=='cc' || !controls.has(e.number))return e;
+      const pairs=mixPairs(group,controls,t,scale,factor,warnings,volumeStream);
+      for(const x of group)x.events=x.events.flatMap(e=>{
+        if(e.type!=='cc')return e;
+        if(pairs.has(e)){
+          const output=pairs.get(e),k=output[0].number;
+          if(!e.beat&&(k!==7||!opening))first.delete(k);
+          return output;
+        }
+        if(!controls.has(e.number))return e;
         if(!e.beat&&(e.number!==7||!opening))first.delete(e.number);
         return {...e,value:bounded(controls.get(e.number)[1](e.value))};
       });
@@ -380,7 +449,7 @@ const Midi = (() => {
     let peak=127;
     const affected=[];
     for(const {mixers} of prepared)for(const row of mixers){
-      if(Math.round(row.peak)<=127)continue;
+      if(Math.round(row.peak)<=127&&Math.round(row.peak14)<=16383)continue;
       peak=Math.max(peak,row.peak);
       for(const t of row.performers)affected.push({t,peak:row.peak});
     }

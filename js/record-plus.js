@@ -36,7 +36,22 @@ const Comping=(()=>{
     }
     function render(parts){
       const comp=bank.validateComp(parts,r,versions.length);
-      const events=[],notes=[],state=midi.state();
+      const events=[],notes=[],state=midi.state(),histories=new Map();
+      // The comp is chronological. Visit each take's parameter history at
+      // most once per render, even when the user alternates many slices.
+      function parameters(idx,start,before){
+        if(!histories.has(idx))histories.set(idx,{i:0,st:midi.state(true)});
+        const h=histories.get(idx);
+        while(h.i<idx.events.length&&idx.events[h.i].beat<start){
+          const e=idx.events[h.i++];
+          if(e.type==='cc')midi.apply(h.st,e);
+        }
+        const reset=(state.range!==before.range?1:0)|(state.fine!==before.fine?2:0)|(state.coarse!==before.coarse?4:0);
+        const absolute={...h.st.absolute,rpn:h.st.absolute.rpn|reset};
+        const data=midi.resumeParameters({...before,absolute});
+        if(!data.length&&state.selector&&!before.selector)data.push([101,127],[100,127]);
+        for(const [number,value] of data)add({type:'cc',number,value,beat:start});
+      }
       function add(e){events.push(e);midi.apply(state,e);}
       // Close outgoing pedals first. This also prevents a damped tail from
       // one take being captured by the incoming pedal at the same instant.
@@ -53,15 +68,18 @@ const Comping=(()=>{
           // an increment/decrement message from outside the chosen region.
           const cc=new Set([...Object.keys(before.cc),...Object.keys(state.cc)].map(Number));
           const defaults={7:100,10:64,11:127};
-          for(const number of cc){
+          for(const n of cc)if(midi.highByte(n-32))cc.add(n-32);
+          for(const number of [...cc].sort((a,b)=>a-b)){
             if(number>=120 || [6,38,96,97,98,99,100,101].includes(number))continue;
             const value=before.cc[number]??defaults[number]??0;
-            if((state.cc[number]??defaults[number]??0)!==value){
+            const reset=midi.highByte(number)&&state.cc[number+32]!=null&&before.cc[number+32]==null;
+            if(reset||(state.cc[number]??defaults[number]??0)!==value){
               const e={type:'cc',number,value,beat:start};
               if(number===66 && value>=64)e.midiOrder=[start,2];
               add(e);
             }
           }
+          parameters(idx,start,before);
           for(const type of ['pressure','bend'])if(state[type]!==before[type])add({beat:start,type,value:before[type]});
           if(state.program!==before.program)add({beat:start,type:'program',value:before.program??+t.patch.split(':')[1]});
         }
