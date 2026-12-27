@@ -14,7 +14,7 @@ window.workflow=async report=>{
   const en=I18n.lang==='en',message=(zh,english)=>en?english:zh;
   const p=Project.create();p.title='CC7';
   p.tracks=[['Keys <A>',1.76,121],['Keys B',1.61,119],['Bass',1.27,107]].map(([name,level,value],i)=>
-    Project.track(i===2?'0:32':'0:0',i,{channel:i,name,level,transpose:i?-1:1,
+    Project.track(i===2?'0:32':'0:0',i,{channel:i,name,level,transpose:i?-1:1,detune:[-2,1,0][i],
       notes:[{startTime:0,endTime:1,midiNote:55+i,velocity:94,release:35}],
       events:[{beat:0,type:'cc',number:7,value}]}));
   loadProject(p);s.loop=false;await frame();
@@ -31,10 +31,12 @@ window.workflow=async report=>{
     const bytes=await(await fetch(url)).arrayBuffer();URL.revokeObjectURL(url);await frame();
     return bytes;
   };
-  function parse(bytes){
+  function parse(bytes,include=true){
     const p=Midi.read(bytes,'test').project;
     return p.tracks.sort((a,b)=>a.channel-b.channel).map(t=>{
       const n=t.notes[0];
+      const st=Project.events.compile(p,false).lanes.get(t).at(0,n.onOrder);
+      ok(Math.abs(st.fine-(include?[-2,1,0][t.channel]:0))<.00611,'Tuning '+st.fine);
       ok(n.velocity===94&&n.release===35&&n.startTime===0&&n.endTime===1,'Note data');
       return [t.events.find(e=>e.type==='cc'&&e.number===7)?.value,n.midiNote];
     });
@@ -52,7 +54,7 @@ window.workflow=async report=>{
     return list;
   }
   function fits(){
-    for(const id of ['smfBody','smfVolume','smfVolumeRows']){
+    for(const id of ['smfBody','smfVolume','smfVolumeRows','smfTuning']){
       const el=$(id);
       ok(el.scrollWidth<=el.clientWidth+1,id+' overflow '+el.scrollWidth+'/'+el.clientWidth);
     }
@@ -63,6 +65,7 @@ window.workflow=async report=>{
     MidiRegions.exportDialog();await frame();
     ok($('smfVolume').hidden,'Raw preview changed');
     choose('smfType',format);choose('smfMix','mix');await frame();
+    ok(!$('smfTuning').hidden&&$('smfTune').checked&&$('smfTuneRange').textContent.startsWith('-2 … +1'),'Fine tuning omitted');
     ok(!$('smfVolume').hidden&&$('smfBalance').checked,'No automatic balance');
     ok($('smfVolumeGain').textContent.includes('−4.07 dB'),'Common gain '+$('smfVolumeGain').textContent);
     $('smfVolumeWhy').click();await frame();
@@ -82,9 +85,12 @@ window.workflow=async report=>{
   }
   MidiRegions.exportDialog();await frame();choose('smfMix','mix');choose('smfScope','current');await frame();
   ok($('smfVolumeRows').children.length===1,'Scope ignored');
-  choose('smfMix','raw');await frame();ok($('smfVolume').hidden,'Mix leaked into original');
-  const raw=parse(await output());
+  $('smfTune').click();await frame();ok(!$('smfTune').checked,'Cannot disable tuning');
+  parse(await output(),false);
+  MidiRegions.exportDialog();await frame();choose('smfScope','current');
+  choose('smfMix','raw');await frame();ok($('smfVolume').hidden&&$('smfTuning').hidden,'Mix leaked into original');
+  const raw=parse(await output(),false);
   ok(JSON.stringify(raw)==='[[121,55]]','Raw mutation '+raw);
   ok(JSON.stringify(s.p)===before,'Raw export changed source');
-  report(message('仅当前轨和原始事件保持不变','Current track and unmodified raw events'));
+  report(message('写入 −2 / +1 音分，可单独取消。仅当前轨和原始事件保持不变。','Tuning −2 / +1 cents and opt-out. Current track and original events verified.'));
 };

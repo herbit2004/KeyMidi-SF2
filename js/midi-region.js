@@ -433,7 +433,7 @@ const MidiRegion=(()=>{
       q.tracks[0].midiEnd=max;
       parts.push(q);sources.push(t);
     }
-    const projected=M.exchangeMany(parts,{mix:options.mix,balance:options.balance});
+    const projected=M.exchangeMany(parts,{mix:options.mix,balance:options.balance,tuning:options.tuning});
     for(const [i,data] of projected.entries()){
       if(data.project.tracks.some(t=>t.events.length||t.notes.some(n=>!n.muted&&n.velocity>0)))out.push({...data,source:sources[i]});
     }

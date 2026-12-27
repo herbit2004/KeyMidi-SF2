@@ -278,7 +278,7 @@ const Midi = (() => {
     const peak=performers.length?(opening?127:high)*scale:0;
     return {group,performers,t,scale,opening,peak};
   }
-  function prepareExchange(p,{mix=false,audible=false}={}){
+  function prepareExchange(p,{mix=false,audible=false,tuning=true}={}){
     const selected=p.tracks.filter(t=>hasData(t)||t.umpControls?.length);
     const buses=Project.folders.mix(p);
     const included=t=>!audible || buses.audible(t);
@@ -314,9 +314,9 @@ const Midi = (() => {
       pressure.mix(group,warnings);
       mixers.push(fader(group,performers,t,buses.level(t)));
     }
-    return {p,mix,audible,tracks,keep,warnings,mixers};
+    return {p,mix,audible,tracks,keep,warnings,mixers,tune:mix&&tuning&&tracks.some(t=>t.detune)};
   }
-  function finishExchange({p,mix,audible,tracks,keep,warnings,mixers},volume){
+  function finishExchange({p,mix,audible,tracks,keep,warnings,mixers,tune},volume){
     const bounded=value=>{
       if(value<-.5 || value>=127.5)warnings.add('部分控制值已限制在 0–127');
       return Math.max(0,Math.min(127,Math.round(value)));
@@ -358,10 +358,11 @@ const Midi = (() => {
     }
     const prepared={...p,tracks};
     if(audible)heardData(p,prepared,keep,warnings);
-    const advanced=mpe.has(prepared)?mpe.render(prepared):null;
+    const advanced=mpe.has(prepared)?mpe.render(prepared,{mixTuning:tune}):null;
     for(const message of advanced?.warnings||[])warnings.add(message);
     let project=advanced?.project||prepared;
     const channels=fileAssign(project.tracks);
+    if(tune)(typeof module!=='undefined'?require('./smf-tuning'):SmfTuning).apply(project.tracks,channels);
     for(const [t,ch] of channels){
       // A MIDI 1.0 projection has already dropped the original UMP groups.
       const kit=Project.events.kit(t,t.patch,!!(advanced&&p.midi2));

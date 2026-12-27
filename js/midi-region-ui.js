@@ -184,6 +184,8 @@ const MidiRegions=(()=>{
       '<div id="smfLayout" hidden>'+label('分轨依据','Track layout','<select id="smfGrouping">'+
         opt('source','源文件轨','Original tracks')+opt('editor','编辑器声部','Editor parts')+'</select>')+'</div>'+
       '<p id="smfHint"></p>'+
+      '<section id="smfTuning" class="smfExtra" hidden><label><input type="checkbox" id="smfTune" checked>'+
+        tr('写入微调','Include fine tuning')+'<span id="smfTuneRange"></span></label></section>'+
       '<section id="smfVolume" class="smfExtra" hidden>'+
         '<label><input type="checkbox" id="smfBalance" checked>'+tr('保留声部平衡','Keep part balance')+
         '<span id="smfVolumeGain" aria-live="polite"></span></label>'+
@@ -282,6 +284,8 @@ const MidiRegions=(()=>{
       $('smfHint').textContent=hint+(type==='zip'?tr('各文件从同一时刻开始。',' Files share the same time origin.'):'');
       status.textContent='';status.classList.remove('risk');table.replaceChildren();
       $('smfSummary').textContent='';save.disabled=true;data=zipParts=null;
+      const tuneBox=$('smfTuning'),tuning=$('smfTune').checked,wasHidden=tuneBox.hidden;
+      tuneBox.hidden=true;
       const hidden=conflictBox.hidden,portsHidden=$('smfPorts').hidden,volumeHidden=volumeBox.hidden;
       conflictBox.hidden=true;$('smfPorts').hidden=true;
       const layout=$('smfLayout');
@@ -306,16 +310,26 @@ const MidiRegions=(()=>{
           const smf={...raw.smf};delete smf.sysex;
           raw={...raw,smf};
         }
+        if(mix){
+          const buses=audible?Project.folders.mix(raw):null;
+          const offsets=raw.tracks.filter(t=>t.detune&&(!buses||buses.audible(t))&&t.notes.some(n=>!n.muted&&n.velocity>0)).map(t=>t.detune);
+          if(offsets.length){
+            const lo=Math.min(...offsets),hi=Math.max(...offsets),show=x=>(x>0?'+':'')+x;
+            $('smfTuneRange').textContent=show(lo)+(lo===hi?'':' … '+show(hi))+tr(' 音分',' cent'+(lo===hi&&Math.abs(lo)===1?'':'s'));
+            tuneBox.hidden=false;
+            if(wasHidden)Motion.reveal?.(tuneBox);
+          }
+        }
         const total=R.duration(raw);
         if(type==='zip'){
-          zipParts=R.exportParts(raw,{mix,audible,balance:balance.checked});
+          zipParts=R.exportParts(raw,{mix,audible,balance:balance.checked,tuning});
           const channels=new Map(),warnings=new Set();
           for(const part of zipParts){
             for(const [t,ch] of part.channels)channels.set(t,ch);
             for(const w of part.warnings)warnings.add(w);
           }
           data={project:raw,channels,warnings:[...warnings],volume:zipParts[0].volume};
-        }else data=Midi.exchange(raw,{mix,audible,balance:balance.checked});
+        }else data=Midi.exchange(raw,{mix,audible,balance:balance.checked,tuning});
         showVolume(data.volume,volumeHidden);
         let unresolved=false;
         if(type==='0'||type==='1'){

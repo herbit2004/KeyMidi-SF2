@@ -76,3 +76,9 @@ Run `python3 -B tools/midi-edit-audit.py /path/to/music` for independent compari
 将多端口工程导出为格式 0 时，只有通道足够且没有鼓组冲突、逐音表情或不可安全重映射的附加消息，才可选择合并并改派空闲通道。重新分配只影响导出的副本。原本就在格式 0 内切换端口的文件，可以按原结构回存。部分应用不识别端口指令，交换前需确认接收端的多端口能力。
 
 SMF type 1 defaults to the original file tracks. Choose editor tracks for separate parts. Shared channel messages at equal ticks may be ordered differently by receivers. Numeric ports and named devices isolate program and controller state. File names never open hardware. Select one source port for a physical output. Where possible a type 0 conversion can reassign spare channels in the exported copy. Keep type 1 if the destination supports multiple ports.
+
+### 曲库与分轨导出
+
+在仓库内运行 `node tools/library-audit.cjs`，或加 `--transpose` 把非鼓轨交替上移或下移一个半音后复查。脚本只在内存中处理当前曲库，每曲输出两行 JSON。对每种 SMF 格式分别读取轨道块、通道、音符、弯音与控制器值、同类事件顺序、速度与拍号。再通过本机回读检查原起落时刻、踏板、程序、实际命中的 TimGM 分区、音量曲线和微调。另核对按轨 ZIP 成员的 MIDI 内容与对应通道。采用 `--limit` 可检查旧的逐轨限幅。用 `--report` 可在发现预期之外的差异时继续输出记录。
+
+该检查专用于现有的独立通道曲库，有显式端口、同通道不同轨、UMP 或逐音表达的外部文件另行测试。分贝数基于推子和采样层起音增益，已扣除有意施加的整体降低量。音分误差是通道粗调、微调及本机偏移的合计差值。两项数值都不能代替换音源后的试听。

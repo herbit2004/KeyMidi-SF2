@@ -594,7 +594,7 @@ const MPE=(()=>{
     const {expression,midi2,...plain}=n;
     return plain;
   };
-  function render(p,{mode='mpe',zone='auto',members=15,force=false}={}){
+  function render(p,{mode='mpe',zone='auto',members=15,force=false,mixTuning=false}={}){
     const report=describe(p,mode),warnings=new Set(report.warnings);
     const {lanes}=E.compile(p,false);
     const voiceKeys=new Set(),records=[],ordinary=[],seen=new Set();
@@ -695,7 +695,10 @@ const MPE=(()=>{
       const st=expr?.initial||E.state();
       const [bank,pg]=t.patch.split(':').map(Number);
       change(st.program==null?bank:st.bank,st.program??pg,beat);
-      const pitch=()=>st.bend/8192*st.range+(st.noteCents||0)/100;
+      // Member channels are reused across instruments. Recompute absolute
+      // pitch for each voice so its tuning never leaks to the next note.
+      const offset=mixTuning?t.detune||0:0;
+      const pitch=()=>st.bend/8192*st.range+st.coarse+((st.noteCents||0)+st.fine+offset)/100;
       const bends=[{beat,v:pitch()}];
       const common=[1,5,7,10,11,65,67,71,72,73,74,91,93];
       const defaults={7:127,10:64,11:127,71:64,72:64,73:64,74:64};

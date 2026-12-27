@@ -25,8 +25,14 @@ function performance(p){
   })).sort();
 }
 function controls(p,mix=false){
+  const extra=[];
+  if(mix)for(const t of p.tracks)if(t.detune){
+    const v=Math.round(8192*(1+t.detune/100));
+    for(const [number,value] of [[101,0],[100,1],[6,v>>7],[38,v&127],[101,127],[100,127]])
+      extra.push([t.channel,0,'cc',number,value].join('/'));
+  }
   return p.tracks.flatMap(t=>t.events.filter(e=>e.beat!==0 || e.type==='cc'&&![0,32].includes(e.number))
-    .map(e=>[t.channel,Math.round(e.beat*p.ppq),e.type,e.number,mix&&e.type==='cc'&&e.number===7?Math.min(127,Math.round(e.value*Math.sqrt(t.level))):e.value].join('/'))).sort();
+    .map(e=>[t.channel,Math.round(e.beat*p.ppq),e.type,e.number,mix&&e.type==='cc'&&e.number===7?Math.min(127,Math.round(e.value*Math.sqrt(t.level))):e.value].join('/'))).concat(extra).sort();
 }
 function validate(piece,{count,stations}){
   const {create:build,entry,at}=piece;
