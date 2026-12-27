@@ -279,16 +279,15 @@ class Session {
     const saved=this.linkExpression && !duration?[...this.selected].map(n=>[n,{...n}]):null;
     for (const n of this.selected){
       if(duration){
-        const held=Project.events.keyUp(n)-n.startTime,q=this.quantize(held,true);
+        const held=Project.events.keyUp(n,this.p)-n.startTime,q=this.quantize(held,true);
         if(q>=this.step && Math.abs(q-held)>1e-9){
-          n.endTime=n.startTime+q;
+          n.endTime=Project.events.shiftBeat(n.startTime,q,this.p);
           delete n.tail;delete n.choke;
         }
       }else{
-        const len=n.endTime-n.startTime;
         const q=this.quantize(n.startTime,true);
         if(Math.abs(q-n.startTime)<=this.step*this.sensitivity/100){
-          n.startTime=q;n.endTime=q+len;
+          Project.events.shiftNote(n,n,q-n.startTime,this.p);
         }
       }
     }
@@ -348,13 +347,13 @@ class Session {
         destinations.set(origin,target);
       }
       const n=this.copyNote(note);
-      n.startTime+=offset;n.endTime+=offset;
+      Project.events.shiftNote(n,note,offset,this.p);
       target.visible=true;
       target.notes.push(n);
       if(points)pressure.push({points,t:target,delta:offset,note:n});
       this.selected.add(n);
     }
-    PressureData.paste(pressure);
+    PressureData.paste(pressure,this.p);
     this.commit();
   }
   toTrack(t){
@@ -382,7 +381,7 @@ class Session {
       pitch=bound(pitch,-n.midiNote,127-n.midiNote);
     }
     const saved=this.linkExpression?[...this.selected].map(n=>[n,{...n}]):null;
-    for(const n of this.selected){n.startTime+=time;n.endTime+=time;n.midiNote+=pitch;}
+    for(const n of this.selected){Project.events.shiftNote(n,n,time,this.p);n.midiNote+=pitch;}
     if(saved)this.followExpression(saved);
     this.commit('nudge');
   }

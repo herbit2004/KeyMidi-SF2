@@ -55,4 +55,20 @@ window.workflow=async report=>{
   await issue('ui.roll');await Motion.settled();
   await issue('editor.new');assert(!s.p.tracks.some(t=>t.notes.length),'blank project');
   report('Clip view selection isolation, new project, no unintended changes');
+  // Physical release is one tick after the cut, directly before pedal down.
+  const track=[0,144,60,95,143,1,128,60,43,0,176,64,127,142,127,176,64,0,0,255,47,0];
+  const smf=Uint8Array.from([77,84,104,100,0,0,0,6,0,0,0,1,7,128,77,84,114,107,0,0,0,track.length,...track]);
+  await importFile(new File([smf],'Precision.mid',{type:'audio/midi'}));
+  await paint();s.selectAll();s.seek(1);await paint();
+  const stamp=s.snapshot().data;
+  await issue('editor.split');await Motion.settled();
+  const check=p=>{
+    const notes=p.tracks.flatMap(t=>t.notes),tail=notes[1];
+    assert(p.ppq===1920&&notes.length===2&&tail.release===43,'1920 PPQ split');
+    assert(notes[0].endTime===1&&tail.startTime===1&&tail.endTime===1921/1920,'Pedal captured previous key');
+  };
+  check(s.p);
+  for(const format of [0,1])check(Midi.read(Midi.write(Midi.exchange(s.p).project,format).buffer,'Reopen').project);
+  s.history();await paint();assert(s.snapshot().data===stamp&&!errors.length,'Undo split or editor error');
+  report('1920 PPQ · cut one tick before physical release · pedal · SMF 0/1 · undo');
 };

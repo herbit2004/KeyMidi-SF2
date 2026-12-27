@@ -795,7 +795,7 @@ const SmfDocument=(()=>{
         if(n.muted||n.velocity<=0)continue;
         const key=bus*128+n.midiNote;
         if(!groups.has(key))groups.set(key,[]);
-        const begin=at(n.startTime),up=E.keyUp(n);
+        const begin=at(n.startTime),up=E.keyUp(n,project);
         const zero=n.zeroTick!=null&&Math.abs(up-n.startTime-n.zeroTick)<1e-8;
         const stop=zero?begin:Math.max(begin+1,at(up));
         groups.get(key).push({n,source,slot,seq:seq++,begin,stop,
@@ -812,7 +812,7 @@ const SmfDocument=(()=>{
       for(const row of notes){
         const boundaries=pedals.get(bus+':'+row.stop);
         if(boundaries){
-          if(!row.off)row.off=boundaries.down.has(E.keyUp(row.n))?Number.MAX_SAFE_INTEGER-1:-1;
+          if(!row.off)row.off=boundaries.down.has(E.keyUp(row.n,project))?Number.MAX_SAFE_INTEGER-1:-1;
           row.side=E.upper(boundaries.edges,row.off,x=>x);
         }
         if(!bySource.has(row.source))bySource.set(row.source,[]);

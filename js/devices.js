@@ -69,7 +69,7 @@ class MidiPort {
         'Choose one source port in MIDI devices.':'请在 MIDI 设备中选择发送端口');
       this.assignment=Midi.assign(all,session.p.tracks);
       for(const [track,ch] of this.assignment)this.routed.set(ch,Project.events.bus(track));
-      this.messages=Midi.messages(tracks,this.assignment,session.p.tracks).flatMap(({t,events})=>{
+      this.messages=Midi.messages(tracks,this.assignment,session.p.tracks,false,session.p).flatMap(({t,events})=>{
         const lane=session.automation?.lanes.get(t);
         if(lane)for(const m of events)if(m.note)m.until=lane.soundingEnd(m.note);
         // A native MIDI 2.0 CC96/97 has no safe equivalent on a MIDI

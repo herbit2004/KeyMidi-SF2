@@ -2,17 +2,23 @@
 
 // Use the original geometry for every drag frame. A note in the middle of
 // a selection can act as the handle without accumulating rounding errors.
-function stretchSelection(saved,reference,left,beat){
+function stretchSelection(saved,reference,left,beat,ppq=480){
   let first=Infinity,last=0,shortest=Infinity;
   for(const [,n] of saved){
     first=Math.min(first,n.startTime);
     last=Math.max(last,n.endTime);
-    shortest=Math.min(shortest,n.endTime-n.startTime);
+    // A long pedal tail can hide a one-tick key. The guard is based on
+    // the actual key length even when the drawing extends to pedal-up.
+    shortest=Math.min(shortest,n.endTime-(n.tail||0)-n.startTime);
   }
   const anchor=left?last:first;
   const edge=left?reference.startTime:reference.endTime;
-  if(anchor===edge || !shortest)return;
-  const ratio=bound((beat-anchor)/(edge-anchor),Math.min(1,(1/480)/shortest),
+  if(anchor===edge || !(shortest>0))return;
+  const ticks=shortest*ppq,nearest=Math.round(ticks);
+  // Avoid perturbing an exact ratio (e.g. 2 ticks to 1) just because a
+  // fractional onset and the note end differ by a few floating-point bits.
+  const size=Math.abs(ticks-nearest)<1e-8?nearest:ticks;
+  const ratio=bound((beat-anchor)/(edge-anchor),size<=1?1:1/size,
     left?last/(last-first):Infinity);
   for(const [n,start] of saved){
     n.startTime=Math.max(0,anchor+(start.startTime-anchor)*ratio);
@@ -922,7 +928,7 @@ class PianoRoll {
     if(d.type==='add' && Math.abs(p.x-a.x)>3) d.n.endTime=Math.max(d.n.startTime+1/64,snap(p.beat));
     if((d.type==='left' || d.type==='right') && d.dragged){
       const left=d.type==='left';
-      stretchSelection(d.saved,d.ref,left,snap((left?d.ref.startTime:d.ref.endTime)+p.beat-a.beat));
+      stretchSelection(d.saved,d.ref,left,snap((left?d.ref.startTime:d.ref.endTime)+p.beat-a.beat),s.p.ppq);
     }
     if(d.type==='move' && d.dragged){
       if(d.copy && !d.cloned){
@@ -941,7 +947,7 @@ class PianoRoll {
         for(const [,v] of d.saved)dp=bound(dp,-v.midiNote,127-v.midiNote);
       }
       for(const [n,v] of d.saved){
-        n.startTime=v.startTime+dt;n.endTime=v.endTime+dt;n.midiNote=v.midiNote+dp;
+        Project.events.shiftNote(n,v,dt,s.p);n.midiNote=v.midiNote+dp;
       }
       if(dp!==(d.dp||0) && !s.running)s.preview(s.current,d.n,.12);
       d.dp=dp;

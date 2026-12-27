@@ -221,8 +221,8 @@ const Clips=(()=>{
             const link=op==='move' && u.mark?.link;
             const events=link?u.events:u.events.concat(lifts.get(u)||[]);
             put(destination,at,u.end+by,u.name,{
-              notes:u.notes.map(n=>links.note(n,by)),
-              events:events.map(e=>links.event(e,by))
+              notes:u.notes.map(n=>links.note(n,by,opt.project||opt)),
+              events:events.map(e=>links.event(e,by,opt.project||opt))
             },link);
           }
         }
@@ -246,10 +246,8 @@ const Clips=(()=>{
       if(d.events.length)events.sort((a,b)=>E.compare(a,b)||Number(isLift(b))-Number(isLift(a)));
       changes.push({t,notes,events,clips,added});
     }
-    for(const {t,notes,events,clips,added} of changes){
-      Object.assign(t,{notes,events,clips});
-      if(!preserve)links.edgeOrder(t,added);
-    }
+    for(const {t,notes,events,clips} of changes)Object.assign(t,{notes,events,clips});
+    if(!preserve)links.placedOrder(changes.map(({t,added})=>[t,added]));
     if(!copied && units.some(u=>u.mark?.link))links.prune(opt.allTracks||targets);
     return result;
   }

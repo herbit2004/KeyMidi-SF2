@@ -546,11 +546,35 @@ const MidiEvents=(()=>{
     }
     return result;
   }
-  function keyUp(n){
+  // An edit can land one floating-point step either side of an exact
+  // PPQ position (e.g. 2/3 + 1 vs 160/96). Canonicalize that result only,
+  // never compare two events approximately. Preserve intentional sub-tick
+  // timing, recorded order and SMPTE. Bound the error to four machine
+  // epsilons at the operand scale, capped at 1e-8 quarter notes.
+  function shiftBeat(source,delta,p){
+    const beat=source+delta;
+    if(!delta||!p?.ppq||p.smf?.division)return beat;
+    const exact=Math.round(beat*p.ppq)/p.ppq;
+    const error=Math.min(1e-8,4*Number.EPSILON*Math.max(1,Math.abs(beat),Math.abs(source)));
+    return Math.abs(beat-exact)<=error?exact:beat;
+  }
+  function shiftNote(n,from,delta,p){
+    const end=shiftBeat(from.endTime,delta,p);
+    // A long shift towards zero can expose subtraction error from a
+    // distant pedal lift. Translate the physical key-up independently.
+    if(from.tail&&p?.ppq&&!p.smf?.division)
+      n.tail=delta?Math.max(0,end-shiftBeat(keyUp(from,p),delta,p)):from.tail;
+    n.startTime=shiftBeat(from.startTime,delta,p);
+    n.endTime=end;
+  }
+  function keyUp(n,p){
     const up=Math.max(n.startTime+1e-9,n.endTime-(n.tail||0));
     // Subtracting a long pedal tail can round an imported key-up to
     // either side of its event. Recover the exact original PPQ boundary.
-    return orderAt(n.offOrder,up) && n.offOrder[0]>n.startTime?n.offOrder[0]:up;
+    if(orderAt(n.offOrder,up) && n.offOrder[0]>n.startTime)return n.offOrder[0];
+    // A newly captured release has no source stamp. Undo only the
+    // subtraction error, including after a JSON round-trip.
+    return n.tail&&p?Math.max(n.startTime+1e-9,shiftBeat(n.endTime,-n.tail,p)):up;
   }
   // Bank Select takes effect at the following Program Change. Use the
   // latched bank, never pending CC0 / CC32 or opaque SysEx packets.
@@ -591,7 +615,7 @@ const MidiEvents=(()=>{
         for(const e of t.umpControls){group.parameters.push(e);owners.set(e,t);end=Math.max(end,e.beat);}
       }
       for(const e of t.events||empty){group.events.push(e);owners.set(e,t);end=Math.max(end,e.beat);}
-      if(update)for(const n of t.notes)end=Math.max(end,keyUp(n));
+      if(update)for(const n of t.notes)end=Math.max(end,keyUp(n,p));
     }
     // A non-zero FF 2F delta can contain the final rests of a loop.
     // An empty document, including a cleared take, has no playable range.
@@ -630,7 +654,7 @@ const MidiEvents=(()=>{
         if(!update)continue;
         for(const n of t.notes){
           if(!curve.pedals && !n.tail)continue;
-          const up=keyUp(n);
+          const up=keyUp(n,p);
           const off=n.choke?n.endTime:curve.extend(n,up,end);
           if(n.expression&&off!==n.endTime){
             const helper=typeof module!=='undefined'?require('./expression'):MPE;
@@ -645,6 +669,6 @@ const MidiEvents=(()=>{
     return {lanes,owners,end};
   }
   return {bus,programKey,kit,rhythm,keyedEffects,upper,through,intervals,compare,orderAt,parseOrder,clock,timingBytes,signatures,signature,keyBytes,keyName,setKey,
-    normalize,isAllNotesOff,isModeRelease,survivesReset,modeIndex,highByte,nativeStep,scopedParameter,ccNames,label,fromBytes,bytes,state,rangeEvents,resumeParameters,clone,apply,lane,ramp,keyUp,channelKey,compile};
+    normalize,isAllNotesOff,isModeRelease,survivesReset,modeIndex,highByte,nativeStep,scopedParameter,ccNames,label,fromBytes,bytes,state,rangeEvents,resumeParameters,clone,apply,lane,ramp,keyUp,shiftBeat,shiftNote,channelKey,compile};
 })();
 if(typeof module!=='undefined')module.exports=MidiEvents;

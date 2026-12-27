@@ -337,7 +337,7 @@ const CurveTools=(()=>{
         const {note,before}=match[0],delta=note.startTime-before.startTime;
         const pitch=e.type==='poly'?note.midiNote-before.midiNote:0;
         if(!delta && !pitch)continue;
-        const beat=clamp(e.beat+delta,0,1e7);
+        const beat=clamp(E.shiftBeat(e.beat,delta,s.p),0,1e7);
         const conflict=match.some(x=>Math.abs(x.note.startTime-x.before.startTime-delta)>1e-8) ||
           !duplicate && overlap.between(e.beat,e.beat).some(n=>same(n) && n.endTime>e.beat) ||
           overlap.between(beat,beat).some(n=>(e.type!=='poly' || n.midiNote===note.midiNote) && n.endTime>beat);

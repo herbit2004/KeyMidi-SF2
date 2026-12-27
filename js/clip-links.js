@@ -20,9 +20,9 @@ const ClipLinks=(()=>{
   const rank=(stamp,beat)=>E.orderAt(stamp,beat)||0;
   // Never clamp a stale old ordinal back onto an unrelated first tick.
   const pointTime=(n,x)=>x.after?n.endTime+x.after:n.startTime+(n.endTime-n.startTime)*x.at;
-  function shift(o,key,beat,delta){
+  function shift(o,key,beat,delta,p){
     const order=rank(o[key],beat);
-    if(order)o[key]=[Math.max(0,Math.min(limit,beat+delta)),order];
+    if(order)o[key]=[Math.max(0,Math.min(limit,E.shiftBeat(beat,delta,p))),order];
     else delete o[key];
   }
   let next=0;
@@ -44,53 +44,83 @@ const ClipLinks=(()=>{
     prune(incoming);
     return renamed;
   }
-  function note(n,delta){
-    const copy={...n,startTime:Math.max(0,n.startTime+delta),endTime:n.endTime+delta};
-    if(n.onOrder)shift(copy,'onOrder',n.startTime,delta);
+  const instant=(n,up)=>n.zeroTick!=null&&Math.abs(up-n.startTime-n.zeroTick)<eps;
+  function note(n,delta,p){
+    const copy={...n};
+    E.shiftNote(copy,n,delta,p);
+    copy.startTime=Math.max(0,copy.startTime);
+    if(n.onOrder)shift(copy,'onOrder',n.startTime,delta,p);
     if(n.offOrder){
-      const up=E.keyUp(n),sameTick=n.zeroTick!=null&&Math.abs(up-n.startTime-n.zeroTick)<eps;
-      shift(copy,'offOrder',sameTick?n.startTime:up,delta);
+      const up=E.keyUp(n,p),sameTick=instant(n,up);
+      shift(copy,'offOrder',sameTick?n.startTime:up,delta,p);
     }
     if(n.midi2)copy.midi2={...n.midi2};
     if(n.stroke)copy.stroke={...n.stroke};
     if(n.expression)copy.expression={...n.expression,points:n.expression.points.map(e=>{
       const point={...e};
-      if(e.midiOrder)shift(point,'midiOrder',pointTime(n,e),delta);
-      if(e.chased!=null)point.chased=Math.max(0,e.chased+delta);
+      if(e.midiOrder)shift(point,'midiOrder',pointTime(n,e),delta,p);
+      if(e.chased!=null)point.chased=Math.max(0,E.shiftBeat(e.chased,delta,p));
       return point;
     })};
     return copy;
   }
-  function event(e,delta){
-    const copy={...e,beat:Math.max(0,e.beat+delta)};
-    if(e.midiOrder)shift(copy,'midiOrder',e.beat,delta);
+  function event(e,delta,p){
+    const copy={...e,beat:Math.max(0,E.shiftBeat(e.beat,delta,p))};
+    if(e.midiOrder)shift(copy,'midiOrder',e.beat,delta,p);
     return copy;
   }
   // An adjacent copy brings its own tick-local ordinals. At a seam the
   // old releases have to finish before a fresh pedal can capture any key.
   // Within each half retain PC, pedal, key and pressure order exactly.
-  function edgeOrder(t,marks,local=false){
-    const edges=new Map(),relative=local?new Map():null;
+  function boundaries(marks){
+    const at=new Map();
     for(const m of marks){
-      edges.set(m.start,[]);
-      edges.set(m.end,[]);
+      at.set(tick(m.start),m.start);
+      at.set(tick(m.end),m.end);
     }
-    if(!edges.size||!local&&!t.events.some(e=>edges.has(e.beat)&&pedal(e)&&!lift(e)))return relative;
-    function add(o,key,b,close,fallback=0){
-      const group=edges.get(b);
-      if(group)group.push({o,key,close,order:rank(o[key],b)||fallback});
+    return at;
+  }
+  function placedOrder(entries){
+    // Pedals can be on a separate MTrk. Collect only the participating
+    // parts and keep ports, groups and auto-assigned tracks independent.
+    const groups=new Map();
+    for(const [t,marks] of entries){
+      const at=boundaries(marks);
+      if(!at.size)continue;
+      const key=E.channelKey(t);
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push([t,at]);
     }
-    for(const e of t.events)add(e,'midiOrder',e.beat,lift(e));
-    for(const n of t.notes){
-      add(n,'onOrder',n.startTime,false,Number.MAX_SAFE_INTEGER);
-      add(n,'offOrder',E.keyUp(n),true,Number.MAX_SAFE_INTEGER-1);
-      for(const x of n.expression?.points||[])if(x.midiOrder){
-        const b=pointTime(n,x);
-        if(rank(x.midiOrder,b))add(x,'midiOrder',b,b!==n.startTime);
+    for(const parts of groups.values())orderEdges(parts,false);
+  }
+  function edgeOrder(t,marks,local=false){
+    return orderEdges([[t,boundaries(marks)]],local);
+  }
+  function orderEdges(parts,local){
+    const edges=new Map(),relative=local?new Map():null;
+    if(!local&&!parts.some(([t,at])=>t.events.some(e=>pedal(e)&&!lift(e)&&at.has(tick(e.beat)))))return;
+    for(const [t,at] of parts){
+      function add(o,key,b,close,fallback=0){
+        const id=tick(b);
+        if(!at.has(id))return;
+        if(!edges.has(id))edges.set(id,{beat:at.get(id),group:[]});
+        edges.get(id).group.push({o,key,close,order:rank(o[key],b)||fallback,b});
+      }
+      for(const e of t.events)add(e,'midiOrder',e.beat,lift(e));
+      for(const n of t.notes){
+        add(n,'onOrder',n.startTime,false,Number.MAX_SAFE_INTEGER);
+        // A simultaneous Note Off belongs to the new key, despite its
+        // visible one-tick duration. Never move it in front of that key.
+        const up=E.keyUp(n),zero=instant(n,up);
+        add(n,'offOrder',zero?n.startTime:up,!zero,Number.MAX_SAFE_INTEGER-(zero?0:1));
+        for(const x of n.expression?.points||[])if(x.midiOrder){
+          const b=pointTime(n,x);
+          if(rank(x.midiOrder,b))add(x,'midiOrder',b,b!==n.startTime);
+        }
       }
     }
     let changed=false;
-    for(const [beat,group] of edges){
+    for(const {beat,group} of edges.values()){
       if(!local){
         let last=-1,first=Infinity,press=false;
         for(const x of group){
@@ -100,22 +130,27 @@ const ClipLinks=(()=>{
             first=Math.min(first,x.order);
           }
         }
-        if(!press||last<first)continue;
+        if(!press||last<0||last<first&&group.every(x=>x.b===beat))continue;
       }
       // A linked sibling may have a different number of releases on
       // its left. Compare only ranks relative to the member's own events.
       group.sort((a,b)=>Number(b.close)-Number(a.close)||a.order-b.order);
       let i=0;
-      for(const {o,key} of group){
+      for(const {o,key,close} of group){
         if(local){
           if(!relative.has(o))relative.set(o,{});
           relative.get(o)[key]=++i;
         }else{
+          // a + (b - a) can miss b by one ULP. Reconcile the actual
+          // boundary as well as its rank for playback and SMF writing.
+          if(key==='midiOrder'&&o.beat!=null)o.beat=beat;
+          else if(key==='onOrder')o.startTime=beat;
+          else if(key==='offOrder'&&close&&!o.tail)o.endTime=beat;
           o[key]=[beat,++i];changed=true;
         }
       }
     }
-    if(changed)t.events.sort(byBeat);
+    if(changed)for(const [t] of parts)t.events.sort(E.compare);
     return relative;
   }
   const ordinal=(o,key,beat,relative)=>relative?.get(o)?.[key]??rank(o[key],beat);
@@ -292,8 +327,8 @@ const ClipLinks=(()=>{
       const mark={start,end,name:u.name,link:ids.get(u)},delta=start-u.start;
       const d=edit(t);
       d.clips.push(mark);d.placed.push(mark);result.push({t,mark});
-      for(const n of u.notes)d.notes.push(note(n,delta));
-      for(const e of u.events)d.events.push(event(e,delta));
+      for(const n of u.notes)d.notes.push(note(n,delta,opt?.project||opt));
+      for(const e of u.events)d.events.push(event(e,delta,opt?.project||opt));
     }
     for(const u of units){
       if(u.mark)u.mark.link=ids.get(u);
@@ -303,8 +338,8 @@ const ClipLinks=(()=>{
       t.clips=t.clips.concat(d.clips).sort(byStart);
       if(d.notes.length)t.notes=t.notes.concat(d.notes);
       if(d.events.length)t.events=t.events.concat(d.events).sort(byBeat);
-      edgeOrder(t,d.placed);
     }
+    placedOrder(Array.from(changes,([t,d])=>[t,d.placed]));
     return result;
   }
   function canMirrorVelocity(a,b){
@@ -336,14 +371,14 @@ const ClipLinks=(()=>{
           const d=edit(target.t);d.changedNotes=true;d.placed.add(target.mark);report.structural=true;
           for(const n of target.notes)d.remove.add(n);
           const keep=reuse(source,target,target.notes,noteData);
-          for(const n of source.notes)d.notes.push(keep(n)||note(n,delta));
+          for(const n of source.notes)d.notes.push(keep(n)||note(n,delta,p));
         }
       }
       if(source.data.events!==target.data.events){
         const d=edit(target.t);d.changedEvents=true;d.placed.add(target.mark);report.structural=true;
         for(const e of target.events)d.remove.add(e);
         const keep=reuse(source,target,target.events,eventData);
-        for(const e of source.events)d.events.push(keep(e)||event(e,delta));
+        for(const e of source.events)d.events.push(keep(e)||event(e,delta,p));
       }
       report.mirrored++;
     }
@@ -388,10 +423,10 @@ const ClipLinks=(()=>{
     for(const [t,d] of edits){
       if(d.changedNotes)t.notes=t.notes.filter(n=>!d.remove.has(n)).concat(d.notes);
       if(d.changedEvents)t.events=t.events.filter(e=>!d.remove.has(e)).concat(d.events).sort(byBeat);
-      edgeOrder(t,d.placed);
     }
+    placedOrder(Array.from(edits,([t,d])=>[t,d.placed]));
     return report;
   }
-  return {valid,plan,create,unlink,prune,isolate,beforeTimeEdit,rekey,sync,note,event,edgeOrder};
+  return {valid,plan,create,unlink,prune,isolate,beforeTimeEdit,rekey,sync,note,event,edgeOrder,placedOrder};
 })();
 if(typeof module!=='undefined')module.exports=ClipLinks;

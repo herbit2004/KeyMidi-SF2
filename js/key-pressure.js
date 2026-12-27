@@ -136,19 +136,24 @@ const KeyPressure=(()=>{
   function moveOrder(n,e,beat){
     if(!n||!E.orderAt(e.midiOrder,e.beat)||beat===e.beat)return;
     if(Math.abs(n.startTime-beat)<1e-8&&E.orderAt(n.onOrder,e.beat))n.onOrder=[n.startTime,n.onOrder[1]];
-    if(Math.abs(E.keyUp(n)-beat)<1e-8&&E.orderAt(n.offOrder,e.beat))n.offOrder=[beat,n.offOrder[1]];
+    // The extra tick used to draw a simultaneous key-up is not part
+    // of the wire event. Re-anchor both ranks when its pressure moves.
+    const up=E.keyUp(n);
+    const release=n.zeroTick!=null&&Math.abs(up-n.startTime-n.zeroTick)<1e-8?n.startTime:up;
+    if(Math.abs(release-beat)<1e-8&&E.orderAt(n.offOrder,e.beat))n.offOrder=[beat,n.offOrder[1]];
   }
-  function paste(packets){
+  function paste(packets,project){
     const seen=new Map(),touched=new Set();
     for(const {t,points,delta,note} of packets){
       const id=E.channelKey(t);
       if(!seen.has(id))seen.set(id,new Set());
       const used=seen.get(id);
       for(const e of points){
-        moveOrder(note,e,e.beat+delta);
+        const beat=E.shiftBeat(e.beat,delta,project);
+        moveOrder(note,e,beat);
         if(used.has(e))continue;
         used.add(e);
-        t.events.push(moved(e,e.number,e.beat+delta));
+        t.events.push(moved(e,e.number,beat));
         touched.add(t);
       }
     }
@@ -188,7 +193,8 @@ const KeyPressure=(()=>{
           // With time linking off, moving time alone leaves the drawn
           // lane untouched. A pitch or channel edit must change address.
           const t=change?.route?change.t:owner;
-          const beat=change?at+(change.n.startTime-row.start):at;
+          const delta=change?change.n.startTime-row.start:0;
+          const beat=E.shiftBeat(at,delta,s.p);
           const number=change?change.n.midiNote:key;
           if(change)moveOrder(change.n,e,beat);
           if(!targets.has(t))targets.set(t,new Map());

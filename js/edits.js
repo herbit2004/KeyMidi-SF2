@@ -3,7 +3,6 @@
 // All bulk edits operate on notes by identity. Leaving a tool or undoing
 // once returns to the state before the entire gesture, across all tracks.
 const Edits = (()=>{
-  const tick=1/480;
   const X=typeof module!=='undefined'?require('./expression'):MPE;
   function replace(target,note){
     for(const key of Object.keys(target))if(!(key in note))delete target[key];
@@ -18,7 +17,7 @@ const Edits = (()=>{
     const copies=new Set();
     for(const n of s.selected){
       const k=X.cloneNote(n);
-      k.startTime+=delta;k.endTime+=delta;
+      Project.events.shiftNote(k,n,delta,s.p);
       s.owners.get(n).notes.push(k);copies.add(k);
     }
     s.selected=copies;
@@ -31,11 +30,16 @@ const Edits = (()=>{
     if(origin)s.followExpression([...s.selected].map((n,i)=>[n,origin[i],s.owners.get(origin[i])]),true);
     s.commit();
   }
+  // Both parts need one project tick of key-down time after the cut.
+  // Allow floating-point residue from subtracting a sustained tail.
+  function canSplit(n,beat,ppq=480){
+    return Math.min(beat-n.startTime,Project.events.keyUp(n)-beat)>=1/ppq-1e-8;
+  }
   function split(s,beat){
     const plans=[];
     try{
       for(const n of s.selected){
-        if(n.startTime+tick>beat || Project.events.keyUp(n)-tick<beat)continue;
+        if(!canSplit(n,beat,s.p.ppq))continue;
         const t=s.owners.get(n);
         plans.push([n,t,...X.splitNote(n,beat,s.automation?.lanes.get(t),s.automation?.end)]);
       }
@@ -96,6 +100,6 @@ const Edits = (()=>{
       n.velocity=bound(Math.round(y1+(y2-y1)*Math.max(0,u)**curve),0,127);
     }
   }
-  return {bounds,clone,duplicate,split,groups,glue,mute,pitches,ramp};
+  return {bounds,clone,duplicate,canSplit,split,groups,glue,mute,pitches,ramp};
 })();
 if(typeof module!=='undefined')module.exports=Edits;

@@ -65,8 +65,8 @@ const EditorCommands=(()=>{
   }
   function canSplit(){
     if(!notes())return false;
-    const b=s.beat,tick=1/480;
-    for(const n of s.selected)if(n.startTime+tick<=b&&b<=Project.events.keyUp(n)-tick)return true;
+    const b=s.beat;
+    for(const n of s.selected)if(Edits.canSplit(n,b,s.p.ppq))return true;
     return false;
   }
   function selectedTake(){

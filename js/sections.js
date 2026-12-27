@@ -24,7 +24,18 @@ const Sections=(()=>{
     if(!Number.isInteger(copies)||copies<1||copies>64||!Number.isFinite(to)||to<0 || to+duration(clip)*copies>1e7)
       throw Error('起拍应为非负数，重复次数应在 1–64 之间');
     const target=list(p,t);
-    const selected=[],changes=[];
+    const windows=Array.from({length:copies},(_,i)=>({
+      start:to+duration(clip)*i,end:to+duration(clip)*(i+1)
+    }));
+    // A section may be merged into existing material. Only repair joins
+    // between these copies and their source, never a bystander's pedal.
+    const seams=[];
+    if(controls&&!move){
+      for(const [i,w] of windows.entries())if(i||Math.abs(w.start-clip.end)<1e-8)
+        seams.push({start:w.start,end:w.start});
+      if(Math.abs(windows.at(-1).end-clip.start)<1e-8)seams.push({start:clip.start,end:clip.start});
+    }
+    const selected=[],changes=[],placed=[];
     let total=0;
     for(const track of tracks(p,t)){
       const notes=track.notes.filter(n=>inside(clip,n.startTime));
@@ -34,16 +45,20 @@ const Sections=(()=>{
       if(total>250000)throw Error('一次处理的事件过多，请分段编排');
       const moved=new Set(move?[...notes,...events]:[]);
       const newNotes=track.notes.filter(n=>!moved.has(n)),newEvents=track.events.filter(e=>!moved.has(e));
-      for(let i=0;i<copies;i++){
-        const d=to-clip.start+duration(clip)*i;
+      const firstNote=newNotes.length,firstEvent=newEvents.length;
+      for(const {start} of windows){
+        const d=start-clip.start;
+        // Move the original tick-local order with the keys and pedals.
         for(const n of notes){
-          const note={...n,startTime:Math.max(0,n.startTime+d),endTime:n.endTime+d};
+          const note=links.note(n,d,p);
           if(note.endTime>1e7)throw Error('片段超出工程时间范围');
           newNotes.push(note);selected.push(note);
         }
-        for(const e of events)newEvents.push({...e,beat:Math.max(0,e.beat+d)});
+        for(const e of events)newEvents.push(links.event(e,d,p));
       }
-      changes.push({track,notes:newNotes,events:newEvents.sort((a,b)=>a.beat-b.beat)});
+      if(seams.length&&(notes.length||events.length))placed.push([{...track,
+        notes:notes.concat(newNotes.slice(firstNote)),events:events.concat(newEvents.slice(firstEvent))},seams]);
+      changes.push({track,notes:newNotes,events:newEvents});
     }
     // This editor merges into existing material. Keep such edits local.
     const affected=tracks(p,t);
@@ -51,13 +66,16 @@ const Sections=(()=>{
     links.isolate(affected,to,to+duration(clip)*copies);
     links.prune(p.tracks);
     // Only mutate after validating every target.
-    for(const {track,notes,events} of changes){track.notes=notes;track.events=events;}
+    if(placed.length)links.placedOrder(placed);
+    for(const {track,notes,events} of changes){
+      track.notes=notes;track.events=events.sort((a,b)=>a.beat-b.beat);
+    }
     if(move){
       clip.end=to+duration(clip);clip.start=to;
       if(!target.includes(clip))target.push(clip);
     }else{
       if(!target.includes(clip))target.push({...clip});
-      for(let i=0;i<copies;i++)target.push({start:to+duration(clip)*i,end:to+duration(clip)*(i+1),name:title(clip.name,i+1)});
+      for(const [i,window] of windows.entries())target.push({...window,name:title(clip.name,i+1)});
     }
     target.sort((a,b)=>a.start-b.start);
     return selected;

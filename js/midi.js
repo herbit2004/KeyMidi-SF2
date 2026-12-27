@@ -102,11 +102,11 @@ const Midi = (() => {
     }
     return events;
   }
-  function messages(tracks,assignments=assign(tracks),source=tracks,file=false){
+  function messages(tracks,assignments=assign(tracks),source=tracks,file=false,project){
     if(ports.multiple(tracks)){
       const byTrack=new Map(),all=ports.group(source);
       for(const [id,rows] of ports.group(tracks))
-        for(const row of messages(rows,assignments,all.get(id)||rows,file))byTrack.set(row.t,row);
+        for(const row of messages(rows,assignments,all.get(id)||rows,file,project))byTrack.set(row.t,row);
       return tracks.map(t=>byTrack.get(t));
     }
     const E=Project.events,opening=new Map(),initialized=new Set();
@@ -154,7 +154,7 @@ const Midi = (() => {
       for(const e of controls.get(t))push(e.beat,rank(e.midiOrder,e.beat,2),E.bytes(e,ch),{event:e});
       for(const n of t.notes){
         if(n.muted || n.velocity<=0)continue;
-        const key=n.midiNote,release=E.keyUp(n);
+        const key=n.midiNote,release=E.keyUp(n,project);
         const same=n.zeroTick!=null&&Math.abs(release-n.startTime-n.zeroTick)<1e-8;
         const up=same?n.startTime:release;
         push(n.startTime,rank(n.onOrder,n.startTime,last),[144|ch,key,Math.max(1,Math.round(n.velocity))],{note:n});
@@ -167,8 +167,8 @@ const Midi = (() => {
   // Rejoin *only* the parts split from one source track by Program Change.
   // Otherwise a sequencer isolating each MTrk can play later passages with
   // its default piano, or strip the shared control events on import.
-  function outputTracks(tracks,format){
-    const rows=messages(tracks,fileAssign(tracks),tracks,true);
+  function outputTracks(tracks,format,project){
+    const rows=messages(tracks,fileAssign(tracks),tracks,true,project);
     if(!format)return rows;
     const joined=new Map(),result=[];
     for(const row of rows){
@@ -528,7 +528,7 @@ const Midi = (() => {
     const tracks=p.tracks.filter(hasData);
     if(!tracks.length && !pattern && !fileEvents(p))throw Error('没有可导出的音符或事件');
     if(format!==0 && format!==1)throw Error('请选择 MIDI 0 或 1');
-    const {division,at}=extra.ticks(p,Project.clock(p)),rows=outputTracks(tracks,format);
+    const {division,at}=extra.ticks(p,Project.clock(p)),rows=outputTracks(tracks,format,p);
     if(format&&!p.midiFile)lyricRows(rows,p);
     if(!format&&ports.multiple(tracks)&&p.midiFile?.format!==0)
       throw Error('多端口工程请保留格式 1，或先合并端口');
