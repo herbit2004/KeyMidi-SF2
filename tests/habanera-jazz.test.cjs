@@ -365,7 +365,16 @@ for(const format of [0,1])test('哈巴涅拉夜场版 · SMF '+format+' 两次�
       assert.deepEqual(u.notes.map(note),t.notes.map(note));
       assert.deepEqual(u.events.slice(0,3).map(e=>[e.type,e.number,e.value]),
         [['cc',0,0],['cc',32,0],['program',undefined,Number(t.patch.split(':')[1])]]);
-      assert.deepEqual(u.events.slice(3),t.events);
+      // File ordinals anchor simultaneous messages on import. Verify both
+      // their physical order and every original controller field.
+      const original=u.events.slice(3);
+      for(let j=0;j<original.length;j++){
+        const now=original[j],prev=original[j-1];
+        if(now.midiOrder)assert.equal(now.midiOrder[0],now.beat);
+        if(prev?.beat===now.beat&&prev?.midiOrder&&now.midiOrder)
+          assert.ok(prev.midiOrder[1]<now.midiOrder[1]);
+      }
+      assert.deepEqual(original.map(({midiOrder,...data})=>data),t.events);
     }
     current=q;
   }

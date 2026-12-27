@@ -480,7 +480,9 @@ const Midi = (() => {
         e.tick=at(e.beat);
         if(e.off&&!e.same)e.tick=Math.max(e.tick,at(e.off.startTime)+1);
       }
-      for(const e of ports.stamp(events.sort((a,b)=>a.tick-b.tick||a.order-b.order),text,rawPorts,!format)){
+      const sorted=events.sort((a,b)=>a.tick-b.tick||a.order-b.order);
+      const list=!format&&!pattern?Doc.mergeNames(sorted,rows,text,false):sorted;
+      for(const e of ports.stamp(list,text,rawPorts,!format)){
         data.push(...vlq(e.tick-last));
         for(const b of e.data)data.push(b);
         last=e.tick;
@@ -570,7 +572,8 @@ const Midi = (() => {
     let end=p.midiEnd||0;
     if(p.midiFile){
       const doc=read(extra.original(p).buffer,'',false,{});
-      const out=Doc.write(doc,{format,division,at,rows,conductor,end,text,vlq,be32,be16,rawPorts});
+      const instruments=!doc.format?Doc.instruments(p.meta,doc.sole):null;
+      const out=Doc.write(doc,{format,division,at,rows,conductor,end,text,vlq,be32,be16,rawPorts,instruments});
       // Preserve a byte-exact pre-existing file even if its author mixed
       // messages on one output during a continued transfer.
       if(!conflict||out.length===doc.bytes.length&&out.every((b,i)=>b===doc.bytes[i]))return out;
@@ -611,7 +614,7 @@ const Midi = (() => {
   function markTies(raw,toBeat){
     // If a key release has no owner, retain the whole same-channel tie,
     // including a re-attack that follows it at the exact same tick.
-    const down=new Uint32Array(16*128),source=new Int32Array(16);
+    const down=new Uint32Array(16*128),source=new Int32Array(16),last=new Uint32Array(8*16*128);
     for(let i=0,j=0;i<raw.length;i=j){
       let on=0,off=0,damper=0,sostenuto=0,marked=0;
       let seen=0,shared=0,controls=0;
@@ -622,6 +625,13 @@ const Midi = (() => {
         seen|=bit;source[ch]=tr;
         if(type>=10)controls|=bit;
         const offset=ch*128;
+        // A repeated voice can be split between two patch rows, or one
+        // occurrence can be deleted. Its ordinal distinguishes surviving
+        // attacks, release velocities and controls at the same address.
+        const family=type===9&&!b?8:type;
+        const slot=((family-8)*16+ch)*128+(family<12?a:0);
+        if(last[slot]===i+1)marked|=bit;
+        last[slot]=i+1;
         if(type===9 && b){on|=bit;down[offset+a]++;}
         else if(type===8 || type===9){
           marked|=on&bit;
@@ -671,7 +681,10 @@ const Midi = (() => {
     i=8+h;
     p.title=title;
     p.tracks=[];p.ppq=tc?480:division;p.meta=[];
-    let bytesSeen=0;
+    // An untitled type 0 file with a single destination can describe
+    // its only part without a channel prefix. Use the original addresses
+    // both on import and when reconciling a later edit with the archive.
+    let bytesSeen=0,sole;
     const raw=[],names=[],labels=[],channelNames=new Map(),ends=[],rests=new Map(),E=Project.events,router=ports.router();
     const tempos=new Map(),meters=new Map();
     // The editor splits channels/programs and omits conductor-only chunks.
@@ -703,6 +716,7 @@ const Midi = (() => {
         if(status===255){
           const type=byte(), len=variable(), next=i+len;
           check(next<=limit);
+          if(type===3&&len)sole=null;
           if(type===9||type===33)port=router.route(type,new Uint8Array(buffer,i,len),port);
           if(type===32&&len&&v.getUint8(i)<16)prefix=v.getUint8(i);
           if(track){
@@ -768,6 +782,11 @@ const Midi = (() => {
         }
         check(status<240);
         running=status;prefix=undefined;
+        if(!fmt&&sole!==null){
+          const addr=port*16+(status&15);
+          if(sole===undefined)sole=addr;
+          else if(sole!==addr)sole=null;
+        }
         const type=status>>4;
         const a=byte(),b=type===12||type===13?0:byte();
         check(a<128 && b<128);
@@ -798,10 +817,22 @@ const Midi = (() => {
     p.tempos=[...tempos.values()];p.meters=[...meters.values()];
     const timing=tc?extra.remap(p,rests,E.clock):null;
     const toBeat=timing?tick=>timing.beat(tick/ppq):tick=>tick/ppq;
-    if(layout)return Object.assign(layout,{toBeat});
+    if(layout)return Object.assign(layout,{toBeat,sole});
     if(!pattern && buffer.byteLength<=extra.maxOriginal)p.midiFile={format:fmt,data:extra.encode(new Uint8Array(buffer))};
     else if(!pattern)warnings.add('原件超过 16 MB，未附加原始文件');
     const nextTick=timing?beat=>timing.beat(timing.seconds(beat)+1/ppq):beat=>beat+1/ppq;
+    if(!fmt)for(const [bus,description] of Doc.instruments(p.meta,sole)){
+      const bytes=description?.data;
+      const key='0/'+bus;
+      if(channelNames.has(key))continue;
+      if(!bytes){
+        channelNames.set(key,{name:''});
+        warnings.add('同一通道有多个乐器名称，已保留全部文字');
+      }else{
+        const {text,...fields}=extra.caption(Uint8Array.from(bytes),64);
+        channelNames.set(key,{name:text,...fields});
+      }
+    }
     const states=new Map(),parts=new Map(),down=new Map(),data=new Map();
     const make=(tr,ch,patch,port)=>{
       const id=tr+'-'+(port*16+ch)+'-'+patch;
@@ -912,9 +943,9 @@ const Midi = (() => {
     mpe.restore(p,warnings);
     return {project:Project.parse(p,title),warnings:[...warnings],source,...(pattern?{patternName:names[0]}:{})};
   }
-  const overlaps=plan=>Doc.overlap(plan.project,plan.channels,extra.ticks(plan.project,Project.clock(plan.project)).at,Project.events);
+  const overlaps=(plan,format=0)=>Doc.overlap(plan.project,plan.channels,extra.ticks(plan.project,Project.clock(plan.project)).at,Project.events,format);
   const isolate=(plan,conflict=overlaps(plan))=>Doc.isolate(plan,conflict,Project.events);
   const selectSequence=(p,index)=>extra.select(p,index,read,Project.parse);
-  return {read,write,exchange,exchangeMany,overlaps,isolate,assign,fileAssign,ports,messages,preset,projectControls,selectSequence,original:extra.original};
+  return {read,write,exchange,exchangeMany,overlaps,isolate,nameConflicts:Doc.nameConflicts,assign,fileAssign,ports,messages,preset,projectControls,selectSequence,original:extra.original};
 })();
 if(typeof module!=='undefined') module.exports=Midi;

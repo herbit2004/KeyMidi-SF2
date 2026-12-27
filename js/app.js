@@ -907,6 +907,8 @@ function download(midi=false,format=1,project=s.p){
   if(s.recording)s.stop(false);
   try{
     if(midi&&format!=='original'&&format!==2&&MPE.has(project))return ExpressionUI.exportFile(project,MPE.describe(project,'mpe').taggedCount?'mpe':'basic',format);
+    if(midi&&format===1&&project===s.p&&Midi.overlaps(Midi.exchange(project),1))
+      return MidiRegions.exportDialog('all',s.current,'1');
     const blob=new Blob([midi?(format==='original'?Midi.original(project):Midi.write(project,format)):projectData()],{type:midi?'audio/midi':'application/json'});
     const a=document.createElement('a');
     a.href=URL.createObjectURL(blob);

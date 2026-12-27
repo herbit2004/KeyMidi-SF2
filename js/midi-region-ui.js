@@ -4,6 +4,7 @@ I18n.add({'合并 MIDI…':'Merge MIDI…','Shift 拖入':'Shift + drop','导出
   '导出选中音符…':'Export selected notes…','导出选中片段…':'Export selected clips…','一次只能合并一个 MIDI 文件':'Merge one MIDI file at a time',
   '小节编号无效':'Invalid measure','合并位置超出范围':'Insertion point out of range','请选择对齐方式':'Choose an alignment mode',
   '请选择含音符或事件的轨道':'Select a track with notes or events','MIDI 原轨编号已用尽':'No source track IDs available',
+  '同一通道有多个乐器名称，已保留全部文字':'Several instrument names share a channel. All text is retained.',
   '工程已变化，请重试':'The project changed. Try again.','请先选择有效的时间范围':'Choose a valid time range',
   '请选择导出范围':'Choose an export range','请先设置循环区间':'Set a loop region first',
   '独立鼓组共用第 10 通道，请单轨或分轨 ZIP 导出':'Independent drum kits need channel 10. Export one track or use a ZIP.',
@@ -161,7 +162,9 @@ const MidiRegions=(()=>{
   function quickMerge(){
     if(s.recording)s.stop(false);
     try{
-      if(SmfPorts.multiple(s.p.tracks)||Midi.overlaps(Midi.exchange(s.p)))return exportDialog('all',s.current,'0');
+      if(SmfPorts.multiple(s.p.tracks))return exportDialog('all',s.current,'0');
+      const plan=Midi.exchange(s.p);
+      if(Midi.overlaps(plan)||Midi.nameConflicts(plan).length)return exportDialog('all',s.current,'0');
     }catch{return exportDialog('all',s.current,'0');}
     download(true,0);
   }
@@ -192,9 +195,10 @@ const MidiRegions=(()=>{
         '<details id="smfVolumeDetails"><summary id="smfVolumeWhy"></summary><div id="smfVolumeRows"></div></details></section>'+
       '<section id="smfPorts" class="smfExtra" hidden aria-live="polite"><span id="smfPortInfo"></span>'+
         '<label id="smfJoinOption"><input type="checkbox" id="smfJoin">'+tr('合并端口并重新分配通道','Merge ports and reassign channels')+'</label></section>'+
-      '<section id="smfConflict" hidden aria-live="polite"><p id="smfWhy"></p><div>'+
+      '<section id="smfConflict" hidden aria-live="polite" aria-labelledby="smfWhy"><p id="smfWhy"></p><div>'+
         '<button type="button" id="smfSeparate">'+tr('保留分轨','Keep type 1')+'</button>'+
-        '<label id="smfIsolateOption"><input type="checkbox" id="smfIsolate">'+tr('分配空闲通道','Use spare channels')+'</label></div></section>'+
+        '<label id="smfIsolateOption"><input type="checkbox" id="smfIsolate" aria-describedby="smfWhy">'+tr('分配空闲通道','Use spare channels')+'</label>'+
+        '<label><input type="checkbox" id="smfPairLoss" aria-describedby="smfWhy"><span id="smfLossText"></span></label></div></section>'+
       '<div class="smfHead"><strong id="smfSummary"></strong>'+label('编号起点','Numbering','<select id="smfBase" aria-label="'+tr('乐器编号起点','Program numbering')+'">'+
         opt('0','0–127','0–127')+opt('1','1–128','1–128')+'</select>')+'</div>'+
       '<div class="smfScroll"><table><thead><tr><th>'+tr('音轨','Track')+'</th><th>'+tr('通道','CH')+'</th>'+
@@ -268,11 +272,16 @@ const MidiRegions=(()=>{
       if(wasHidden)Motion.reveal?.(volumeBox);
     }
     details.ontoggle=()=>{if(details.open)Motion.reveal?.(volumeRows);};
-    const conflictBox=$('smfConflict'),isolate=$('smfIsolate');
+    const conflictBox=$('smfConflict'),isolate=$('smfIsolate'),accept=$('smfPairLoss');
     $('smfSeparate').onclick=()=>{
-      $('smfType').value='1';$('smfType').focus();review();
+      $('smfType').value='1';review();
+      (save.disabled?$('smfType'):save).focus();
     };
-    function review(){
+    function review(choiceMade){
+      // Consent is for this projection only. Never carry a lossy choice
+      // across a new selection, mix, port map, time range or file type.
+      if(choiceMade!==accept)accept.checked=false;
+      if(choiceMade!==isolate)isolate.checked=false;
       const mix=$('smfMix').value==='mix',mode=selector.value,audible=mode==='heard',type=$('smfType').value;
       const chosen=choice.read(),all=type==='2',pick=!all&&mode==='tracks';
       $('smfChoice').hidden=!pick;
@@ -355,27 +364,52 @@ const MidiRegions=(()=>{
             $('smfPortInfo').textContent=info;
             if(portsHidden)Motion.reveal?.($('smfPorts'));
           }
-          const problem=Midi.overlaps(data);
-          if(problem&&(type==='0'||problem.internal)){
-            const {count:n,canIsolate,sourceChannels,routes,internal}=problem;
-            conflictBox.hidden=false;
-            $('smfSeparate').hidden=internal;
-            $('smfIsolateOption').hidden=!canIsolate;
-            const who='CH '+sourceChannels.map(ch=>ch+1).join(', ');
-            if(canIsolate&&isolate.checked){
-              data=Midi.isolate(data,problem);
-              const where=routes.map(r=>(r.from+1)+' → '+(r.to+1)).join(' · ');
-              $('smfWhy').textContent='CH '+where+tr('。同步复制音色和控制器，只影响导出。',' · Program and controls copied for export only.');
-            }else{
-              $('smfWhy').textContent=who+' · '+n+tr(' 个同音重叠，',' overlapping notes. ')+(internal?
-                tr('同轨抬键配对有歧义。请分配独立通道。','Ambiguous releases on one track. Assign separate channels.'):
-                tr('合轨会改变部分音符的时长。','Merging would change some note lengths.'));
-            }
-            if(hidden)Motion.reveal?.(conflictBox);
-          }
           if(parts)$('smfHint').textContent+=tr(' 每个声部单独写轨。同通道同时换音色时，请优先使用源文件轨。',' One track per part. Use original tracks for simultaneous patch changes.');
           if(!parts&&p.midiFile&&mode==='all'&&type===String(p.midiFile.format))
             $('smfHint').textContent+=tr(' 原轨结构和附加信息会一并保留。',' Source track layout and attached metadata retained.');
+        }
+        const jobs=zipParts||[data],issues=[],joined=!unresolved;
+        if(!unresolved)for(const [i,part] of jobs.entries()){
+          const risk=Midi.overlaps(part,type==='0'?0:1);
+          if(risk&&(type==='0'||risk.internal))issues.push({i,risk});
+        }
+        if(issues.length){
+          $('smfLossText').textContent=tr('保留通道，接受配对变化','Keep channels and accept changed releases');
+          const internal=issues.some(x=>x.risk.internal),canIsolate=issues.every(x=>x.risk.canIsolate);
+          const affected=issues.reduce((n,x)=>n+(type==='0'?x.risk.count:x.risk.internalCount),0);
+          const unique=items=>[...new Set(items)].join(' · ');
+          const port=n=>n?(n<256?'P'+(n+1):'D'+(n-255))+' / ':'';
+          conflictBox.hidden=false;
+          $('smfSeparate').hidden=internal;
+          $('smfIsolateOption').hidden=!canIsolate;
+          if(canIsolate&&isolate.checked){
+            for(const {i,risk} of issues)jobs[i]=Midi.isolate(jobs[i],risk);
+            if(zipParts)data.channels=new Map(jobs.flatMap(job=>[...job.channels]));
+            else data=jobs[0];
+            const where=unique(issues.flatMap(x=>x.risk.routes.map(r=>port(r.port)+'CH '+(r.from+1)+' → '+(r.to+1))));
+            $('smfWhy').textContent=where+tr('。同步复制音色和控制器，只影响导出。',' · Program and controls copied for export only.');
+          }else{
+            unresolved=!accept.checked;
+            const who=unique(issues.flatMap(x=>x.risk.addresses.map(a=>port(a.port)+'CH '+(a.ch+1))));
+            const detail=affected+tr(' 个重叠音符的时长、抬键力度或踏板衔接会改变。',' overlapping notes would change duration, release velocity or pedalling.');
+            $('smfWhy').textContent=who+' · '+detail+(!canIsolate&&internal?
+              tr('无法安全改派通道，请另存工程以保留原配对。',' No safe remap. Save a project to preserve these pairings.'):'');
+          }
+          if(hidden)Motion.reveal?.(conflictBox);
+          else Motion.reveal?.($('smfWhy'));
+        }
+        const names=joined&&type==='0'?Midi.nameConflicts(data):[];
+        if(names.length){
+          const why='CH '+names.map(bus=>(bus&15)+1).join(', ')+tr(
+            ' · 多个声部共用通道。合轨保留文字，无法区分各自的轨名。',' · Shared channel. A merge keeps the text but loses separate track labels.');
+          if(issues.length)$('smfWhy').textContent+=' '+why;
+          else{
+            conflictBox.hidden=false;$('smfSeparate').hidden=false;$('smfIsolateOption').hidden=true;
+            $('smfWhy').textContent=why;
+            $('smfLossText').textContent=tr('合并为单轨','Merge into a single track');
+            unresolved=!accept.checked;
+            if(hidden)Motion.reveal?.(conflictBox);
+          }
         }
         const countCH=new Set(data.channels.values()).size;
         const summary=type==='0'?tr('合并为 1 轨','Merged · 1 track'):
@@ -394,7 +428,7 @@ const MidiRegions=(()=>{
     $('smfCancel').onclick=()=>dialog.close();
     form.onchange=e=>{
       if(e.target===$('smfBase')&&data)return render();
-      review();
+      review(e.target);
       if(e.target===selector)Motion.reveal?.(selector.value==='tracks'?$('smfChoice'):selector.value==='time'?$('smfRange'):$('smfParts'));
     };
     $('smfStart').oninput=$('smfEnd').oninput=review;
@@ -416,6 +450,11 @@ const MidiRegions=(()=>{
       }catch(err){error(err);}
     };
     review();
+    if(!conflictBox.hidden){
+      const first=!$('smfSeparate').hidden?$('smfSeparate'):!$('smfIsolateOption').hidden?isolate:accept;
+      first.focus({preventScroll:true});
+      conflictBox.scrollIntoView({block:'nearest'});
+    }
   }
   return {open,mergeDialog,quickMerge,exportDialog,zip};
 })();

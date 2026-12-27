@@ -61,11 +61,17 @@ The default events check requires exact rational positions, message payloads, mu
 
 导出设置沿用原件的 0 或 1 格式，格式 2 可以导出所有独立序列。**导出原始文件** 保留导入时的字节，忽略后续修改。普通导出以当前工程的有效事件为准。在同格式完整导出时，编辑器逐条对照每个原轨，只有事件与结束时间一致才沿用原轨的原始编码。其他轨道会重新写入。按通道、乐器拆开的声部仍在原先的文件轨，旁路、静音音符、音轨和时段选区会影响导出的内容。文件内的 MIDI 通道是 0–15，界面用 1–16。Program 数字可以切换编号起点，不改事件。
 
-同通道同音高的重叠音可能在合并时错配。遇到提醒可保留格式 1，或在可行时选择空闲通道。选择后会复制相关音色切换、弯音与控制器，只改导出结果。接收方的通道定义与音源仍会影响音色。鼓组、逐音表情、跨轨抬键、设备包与通道用尽时，不自动换通道。
+合轨前会分别在每个端口、通道和键号上核对抬键顺序。先按下的长音和后来按下的短音同时占用一个键时，合轨后接收方可能先结束长音。此时可保留格式 1，或选择分配空闲通道。已经合轨的文件重新编辑后，同一轨内也可能出现这种情况，快捷导出和按轨 ZIP 同样会检查。分配只改变导出副本，复制音色、弯音和控制器，避开第 10 通道、鼓组、已占用通道和有明确归属的通道前缀。遇到跨轨抬键、孤立抬键、设备包、逐音表情等不能安全改派的情况，请另存工程。坚持保留原通道时，需要明确接受时长、抬键力度或踏板衔接的变化。切换选择或导出设置后需重新确认。接收设备的配对规则、通道用途和音源仍可能影响听感。
+
+[标准 MIDI 文件规范](https://amei.or.jp/midistandardcommittee/MIDI1.0.pdf#page=142)规定，格式 0 或格式 1 首轨的 FF03 表示序列名。合轨时保留原曲名，用 FF20 指明通道，FF04 记录可对应的声部描述。未改名的旧编码文字沿用原字节。若同一通道对应多个不同名称，会保留文字并提示分轨，无法由单一通道名区分各轨。FF20 会在下一个通道消息或前缀处结束。独立歌词、私有资料和 SysEx 不得借用这个前缀。[FF09 设备名](https://midi.org/smf-device-name-and-program-name-meta-events)用于文件路由，明确合并端口时，轨名不会重新引入已移除的设备。
+
+运行 `python3 -B tools/midi-convert-audit.py /path/to/music` 可独立核对可安全合轨的单端口 SMF 0/1。脚本按原格式回存，再合轨、保存工程、转回分轨并再次合轨。Python 解码器逐项比较标题与通道名称的原始字节、音符配对、起音时的音色和控制状态、抬键时的踏板状态。编辑器另核对名称可唯一对应的有声声部。结果仅显示计数。遇到无法安全分配通道或需要人工选择端口的文件，脚本报告未验证。
 
 普通 MIDI 原件在 16 MiB 以内时随本机工程保存，工程 JSON 和便携包也含原件。不要把包含私有数据的工程交给他人。同步快照会排除原件。原始 SysEx 与未配对抬键不发送到乐器。回放可参考[白名单内的鼓道和主音量声明](midi-file-playback.md)。厂商专用数据可保留，软件不执行私有指令。跨格式、裁剪、写入混音和重新分配通道不保证字节相同。与其他软件交流时请确认对方是否使用相同的音源、鼓组与弯音范围。
 
 Run `python3 -B tools/midi-edit-audit.py /path/to/music` for independent comparison after edits, undo, redo, save and reload. Type 0 may pair overlapping keys differently. The export dialog offers type 1 or, where possible, duplicates shared controls on a spare channel. Original downloads ignore edits. An embedded source up to 16 MiB remains in local project JSON and portable archives and is excluded from sync sessions. Keep private data out of shared projects.
+
+Quick export and per-track ZIP check repeated notes on each port and channel. Choose spare channels, keep the original tracks when possible, or explicitly accept changed releases. A type 0 file carries the sequence title in FF03 and can describe individual channels using FF20 and FF04. If several names share a channel, keep type 1 to distinguish the original tracks. Run `python3 -B tools/midi-convert-audit.py /path/to/music` for an independent, in-memory check of safely convertible single-port files. Only aggregate counts are printed.
 
 ## 多端口与分轨
 

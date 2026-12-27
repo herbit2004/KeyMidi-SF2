@@ -97,7 +97,7 @@ function arrangements(){
   const root=path.join(__dirname,'../songs');
   const jsonFile=file=>JSON.parse(fs.readFileSync(path.join(root,file),'utf8'));
   const {rows}=Songbook.manifest(jsonFile('index.json'));
-  return rows.filter(({id,file})=>file===id+'.json' && fs.existsSync(path.join(__dirname,'../js',id+'.js')))
+  return rows.filter(({file})=>file.endsWith('.json'))
     .map(row=>Songbook.decode(row,jsonFile(row.file)).project);
 }
 function checkAppleScore(p,format,file,read){
@@ -114,6 +114,11 @@ function checkAppleScore(p,format,file,read){
   // Core Audio can move conductor events onto its separate tempo track.
   const names=byKind('M').filter(r=>r.v[0]===3);
   if(format)assert.deepEqual(names.map(r=>Buffer.from(r.v.slice(1)).toString('utf8')),p.tracks.map(t=>t.name),'分轨名称');
+  else{
+    const labels=byKind('M').filter(r=>[32,4].includes(r.v[0]));
+    assert.deepEqual(labels.map(({b,v})=>[b,...v]),p.tracks.flatMap(t=>
+      [[0,32,t.channel],[0,4,...Buffer.from(t.name)]]),'合轨通道前缀和声部名');
+  }
   const trackByChannel=new Map(p.tracks.map((t,i)=>[t.channel,format?names[i].track:0]));
   for(const r of result){
     if(r.kind==='N')assert.equal(r.track,trackByChannel.get(r.v[0]),'音符所在音轨');
@@ -203,7 +208,10 @@ test('Apple AudioToolbox ↔ KeyMidi · 原生写入与已发布的乐队、独�
     for(const f of [0,1]){
       fs.writeFileSync(file,Midi.write(json(p),f));
       const back=read(file);
-      assert.deepEqual(musical(back),musical(apple));
+      const labels=f?[]:['0 M 32 2','0 M 32 9','0 M 4 75 105 116','0 M 4 76 101 97 100'];
+      // Type 0 carries both named parts with channel prefixes and
+      // instrument names instead of two simultaneous sequence titles.
+      assert.deepEqual(musical(back),musical(apple).concat(labels).sort());
       const common=back.filter(r=>r.kind==='C' && r.b===0 && (r.v[0]&15)===2).map(r=>r.v);
       assert.deepEqual(common,apple.filter(r=>r.kind==='C' && r.b===0 && (r.v[0]&15)===2).map(r=>r.v));
       for(const band of bands)await t.test(band.title+' · SMF '+f,()=>checkAppleScore(band,f,file,read));

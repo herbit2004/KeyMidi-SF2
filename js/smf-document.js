@@ -17,17 +17,171 @@ const SmfDocument=(()=>{
     let list=map.get(key);
     if(!list){list=[];list.next=0;map.set(key,list);}
     list.push(item);
+    return list;
   }
   const take=list=>list&&list.next<list.length?list[list.next++]:null;
-  function write(doc,{format,division,at,rows,conductor,end,text,vlq,be32,be16,rawPorts}){
+  // A replacement attack moved onto a deleted key's tick must not
+  // inherit its position before a surviving controller. In a recorded
+  // channel tie either every voice has an order, or none of them do.
+  function consistent(block){
+    const ranks=new Map();
+    for(const e of block){
+      if(e.data[0]>=240)continue;
+      const id=(e.port||0)*16+(e.data[0]&15);
+      const rank=e.order>2&&e.order<=0xffffffff+2?e.order:0;
+      const previous=ranks.get(id);
+      if(previous!=null&&(!!previous!==!!rank||rank<previous))return false;
+      ranks.set(id,rank);
+    }
+    return true;
+  }
+  // FF 03 in a type 0 track is the *sequence* name. A part can instead
+  // be described by an FF 04 associated with its channel using FF 20.
+  // Respect pre-existing descriptions and never infer one from FF 09.
+  function instruments(meta,sole){
+    const named=new Map();
+    let first;
+    for(const e of meta||[])if(e.type===4&&e.data.length){
+      first??=e;
+      if(e.midiPrefix==null)continue;
+      const bus=ports.port(e)*16+e.midiPrefix,prior=named.get(bus);
+      if(!named.has(bus))named.set(bus,e);
+      else if(prior&&!equal(prior.data,e.data))named.set(bus,null);
+    }
+    // In a one-channel file with no FF 03, a leading track-wide FF 04
+    // can name the part independently from a channel's instrument.
+    if(sole!=null&&first&&!first.beat&&first.midiPrefix==null&&
+      (!first.midiPort||first.midiPort===(sole>>4))&&named.get(sole)!==null)
+      named.set(sole,first);
+    return named;
+  }
+  function nameConflicts(plan){
+    if(plan.project.midiFile?.format===0)return [];
+    const names=new Map(),conflicts=new Set();
+    for(const [t,ch] of plan.channels){
+      if(!t.name||!t.notes.some(n=>!n.muted&&n.velocity>0))continue;
+      const bus=ports.port(t)*16+ch;
+      if(names.has(bus)&&names.get(bus)!==t.name)conflicts.add(bus);
+      names.set(bus,t.name);
+    }
+    return [...conflicts];
+  }
+  function mergeNames(list,rows,text,archived){
+    const bySource=new Map(),known=new Map(),labels=[],kept=[],sounding=new Set();
+    const title=archived&&list.find(e=>e.tr===0&&!e.part&&e.prefix==null&&e.data[0]===255&&e.data[1]===3);
+    for(const row of rows){
+      const id=row.t.midiSource,bus=ports.port(row.t)*16+row.ch;
+      // A track may also carry automation for an unrelated channel.
+      // Never assign its part name to that other instrument.
+      if(!row.t.notes.some(n=>!n.muted&&n.velocity>0))continue;
+      if(!bySource.has(id))bySource.set(id,new Map());
+      bySource.get(id).set(bus,row);
+      sounding.add(bus);
+    }
+    for(const row of rows){
+      const id=row.t.midiSource,bus=ports.port(row.t)*16+row.ch;
+      if(sounding.has(bus))continue;
+      if(!bySource.has(id))bySource.set(id,new Map());
+      bySource.get(id).set(bus,row);
+    }
+    for(const e of list)if(e.data[0]===255&&e.data[1]===4&&e.prefix!=null){
+      const bus=(e.port||0)*16+e.prefix;
+      if(!known.has(bus))known.set(bus,[]);
+      known.get(bus).push(e.data);
+    }
+    // With one part and an existing instrument description, keep its
+    // separate original track name as the first track-wide description.
+    // Never manufacture a sequence title or put a new prefix over lyrics.
+    const single=archived&&!title&&bySource.size===1&&bySource.values().next().value.size===1;
+    const initial=single&&list.find(e=>e.data[0]===255&&e.data[1]===4&&e.data.length>3);
+    const header=initial&&list.find(e=>e.data[0]===255&&e.data[1]===3&&e.prefix==null&&
+      !e.tick&&bySource.has(e.tr));
+    const describe=(data,row,tick=0)=>{
+      const port=ports.port(row.t),bus=port*16+row.ch;
+      const existing=known.get(bus);
+      // Type 0 -> 1 creates an editable track header. Do not multiply
+      // matching instrument names on every subsequent format switch.
+      if(existing?.some(d=>equal(data,d)))return;
+      labels.push({tick,data,port,device:row.t.midiDevice,associated:true,...(!existing?{prefix:row.ch}:{})});
+    };
+    for(const row of rows)if(row.t.name&&(!archived||row.t.midiSource==null)){
+      const data=text(3,row.t.name,row.t);data[1]=4;
+      describe(data,row);
+    }
+    for(const e of list){
+      if(!archived||e.data[0]!==255||e.data[1]!==3){kept.push(e);continue;}
+      // Retain an original first-track title. A port merge must not
+      // re-introduce a removed FF 21 or device just to deliver a name.
+      if(e===title){kept.push({...e,port:undefined});continue;}
+      if(title&&e.prefix==null&&equal(title.data,e.data))continue;
+      const data=e.data.slice();data[1]=4;
+      if(e===header){
+        if(initial.tick||!equal(initial.data,data)){
+          // Preserve leading sequence number, copyright and timing data.
+          const first=kept.findIndex(x=>x.data[0]!==255||[4,9,32,33].includes(x.data[1]));
+          kept.splice(first<0?kept.length:first,0,{data,tick:0,associated:true});
+        }
+        continue;
+      }
+      const targets=bySource.get(e.tr);
+      if(!targets?.size){kept.push({...e,data,port:undefined});continue;}
+      if(e.prefix!=null){
+        const row=targets.get((e.port||0)*16+e.prefix)||
+          (targets.size===1?targets.values().next().value:null);
+        kept.push(row?{...e,data,port:ports.port(row.t),device:row.t.midiDevice,prefix:row.ch}:{...e,data});
+      }else for(const row of targets.values())describe(data,row,e.tick);
+    }
+    // Splitting type 0 can put a previously adjacent header *after*
+    // the only opening voice on a different track. A following lyric
+    // must stay unscoped when those tracks are merged a second time.
+    let write=0,route;
+    for(let i=0;i<kept.length;i++){
+      const e=kept[i],d=e.data,next=kept[i+1],after=kept[i+2];
+      // A split can require identical FF 09/21 declarations on both
+      // tracks. Re-merging must not add another copy on every round trip.
+      if(archived&&e.route!=null){
+        const duplicate=route&&route.tick===e.tick&&route.source!==e.source&&
+          route.route===e.route&&equal(route.data,d);
+        route=e;
+        if(duplicate)continue;
+      }else if(route&&e.port!=null&&e.port!==route.route)route=null;
+      if(d[0]===255&&d[1]===32&&d.length===4&&d[2]===1&&d[3]<16&&
+        next?.data[0]===255&&next.data[1]===4&&next.tick===e.tick&&next.prefix===d[3]&&
+        after?.associated&&after.prefix==null){
+        labels.push(next);i++;continue;
+      }
+      kept[write++]=e;
+    }
+    kept.length=write;
+    if(!labels.length)return kept;
+    // Place new prefixes immediately before a cancelling voice or prefix.
+    // Neither a lyric, a private header nor a SysEx can inherit a label.
+    labels.sort((a,b)=>a.tick-b.tick||Number(a.prefix!=null)-Number(b.prefix!=null));
+    const out=[];
+    let next=0;
+    function flush(tick){
+      while(next<labels.length&&labels[next].tick<=tick){
+        const label=labels[next++];
+        label.tick=Math.max(label.tick,out.at(-1)?.tick||0);
+        out.push(label);
+      }
+    }
+    for(const e of kept){
+      if(e.data[0]<240||e.data[0]===255&&e.data[1]===32)flush(e.tick);
+      out.push(e);
+    }
+    flush(Infinity);
+    return out;
+  }
+  function write(doc,{format,division,at,rows,conductor,end,text,vlq,be32,be16,rawPorts,instruments}){
     const same=doc.format===format,split=format&&!doc.format;
     // Archive events are timed with the original tempo map. In particular
     // the same musical beat need not have the same SMPTE frame after edits.
     const tickOf=division===doc.division&&division<32768?tick=>tick:tick=>at(doc.toBeat(tick));
     const decode=(e,limit)=>extra.decodeText(e.payload.subarray(0,65536)).slice(0,limit);
     const previous=(e,limit)=>new TextDecoder().decode(e.payload.subarray(0,4*limit)).slice(0,limit);
-    const channels=new Map(),metadata=new Map(),oversized=new Map();
-    const result=doc.tracks.map(()=>({events:[],end:0}));
+    const channels=new Map(),metadata=new Map(),oversized=new Map(),ties=new Map();
+    const result=doc.tracks.map(()=>({events:[],end:0})),originalBuses=new Set(),added=[];
     // Rows can be visited in first-note order, which need not agree with
     // the order of their names, lyrics or channel prefixes on the wire.
     const metaKey=(type,tick,source,e)=>type+':'+tick+':'+(source??'')+
@@ -40,8 +194,15 @@ const SmfDocument=(()=>{
         const {data:d,tr}=event,tick=tickOf(event.tick);
         event.position=position++;event.outputTick=tick;
         if(d[0]!==255){
-          if(d[0]<240)src.musical=true;
-          enqueue(channels,channelKey(tr,tick,d,event.port),event);
+          if(d[0]<240){
+            src.musical=true;
+            if(!doc.format)originalBuses.add((event.port||0)*16+(d[0]&15));
+          }
+          const group=enqueue(channels,channelKey(tr,tick,d,event.port),event);
+          if(group.length===2){
+            group.orders=new Map();
+            for(const item of group)ties.set(item.tick,new Map());
+          }else if(group.orders&&!ties.has(event.tick))ties.set(event.tick,new Map());
         }else if(d[1]===3)src.names.push(event);
         else if(d[1]>127||event.payload.length>65536&&![6,7,81,88].includes(d[1])){
           // Larger binary packets stay isolated from the editable JSON.
@@ -57,12 +218,33 @@ const SmfDocument=(()=>{
       // than the last performance. A regular delta-zero EOT follows edits.
       if(!src.musical&&src.rest)result[src.source].end=tickOf(src.tick);
     }
+    // An edited group may have fewer messages than its source. The
+    // surviving second key is not the first archived key. Count only
+    // voice/SysEx messages on the same port, exactly as markTies does.
+    if(ties.size){
+      for(const src of doc.tracks)for(const e of src.events){
+        const count=ties.get(e.tick);
+        if(!count||e.data[0]===255)continue;
+        const rank=(count.get(e.port)||0)+1;
+        count.set(e.port,rank);
+        e.wireOrder=rank+2;
+      }
+      for(const group of channels.values())if(group.orders)
+        for(const item of group)group.orders.set(item.wireOrder,item);
+    }
     // A source can name several channels with FF 20 + FF 03. Its last
     // unscoped name is a fallback only, not a rename of all those channels.
     const titleKey=(id,port,ch)=>ch==null?id:id+'/'+(port*16+ch),lastTitle=new Map();
     for(const src of doc.tracks)for(const name of src.names)
       lastTitle.set(titleKey(src.source,name.port,name.prefix),name);
     const owner=new Map(),assigned=new Set(),targets=new Map(),byPrefix=new Map();
+    const instrumentOwners=new Map(),opening=new Map();
+    // A named device at the head of a type 0 file belongs at the head
+    // of each mapped type 1 child, even if its first packet comes later.
+    if(split)for(const e of doc.tracks[0].events){
+      if(e.tick)break;
+      if(e.port&&e.data[0]===255&&(e.data[1]===9||e.data[1]===33))opening.set(e.port,e.data);
+    }
     const append=()=>result.push({events:[],end:0})-1;
     for(const row of rows){
       const {t,midiEnd}=row,id=t.midiSource;
@@ -72,11 +254,19 @@ const SmfDocument=(()=>{
       const named=lastTitle.has(key),slot=named?key:id,primary=!owner.has(slot);
       const addr=ports.port(t)*16+row.ch;
       if(split&&id===0&&!byPrefix.has(addr))byPrefix.set(addr,index);
-      if(original&&primary)owner.set(slot,t);
+      if(!doc.format&&!originalBuses.has(addr)&&!named){
+        // A spare added to an existing type 0 file has no archived
+        // header. Its inherited part name must not replace the title.
+        if(t.name&&!format)added.push(row);
+      }else if(!doc.format&&id===0&&!named&&instruments?.has(addr)){
+        if(instruments.get(addr)&&!instrumentOwners.has(addr))instrumentOwners.set(addr,t);
+      }else if(original&&primary)owner.set(slot,t);
       if(original)assigned.add(id);
       if(!original || (split&&(!named||!primary))){
         if(format&&t.name)result[index].events.push({tick:0,order:-1,position:-1,data:text(3,t.name,t)});
       }
+      const route=ports.port(t);
+      if(opening.has(route))result[index].events.push({tick:0,order:-1,position:-1,route,data:opening.get(route)});
       result[index].end=Math.max(result[index].end,at(midiEnd));
     }
     function routedIndex(port,prefix){
@@ -96,7 +286,7 @@ const SmfDocument=(()=>{
         }else result[dest].events.push(current);
       }
       const fallback=owner.get(id);
-      if(!src.names.length&&fallback?.name&&!split)result[id].events.push({tick:0,order:-1,data:text(3,fallback.name,fallback)});
+      if(!src.names.length&&fallback?.name&&!split)result[id].events.push({tick:0,tr:id,part:true,order:-1,data:text(3,fallback.name,fallback)});
     }
     const defaults=new Map([[81,[255,81,3,7,161,32]],[88,[255,88,4,4,2,24,8]]]);
     function place(e,source,index){
@@ -120,6 +310,14 @@ const SmfDocument=(()=>{
         if(old){
           e.position=old.position;
           if(type===33||type===9)e.route=old.port;
+          if(type===4){
+            const bus=e.prefix==null?doc.sole:(e.port||0)*16+e.prefix;
+            const t=instrumentOwners.get(bus),label=instruments?.get(bus);
+            if(t&&label&&label.midiPrefix===e.prefix&&equal(label.data,old.payload)&&
+               equal(d,old.data)&&!equal(extra.captionBytes(3,t.name,t),old.payload)){
+              e.data=text(3,t.name,t);e.data[1]=4;
+            }
+          }
           index=old.tr;
           // Preserve the source encoding of unchanged text (including
           // non-UTF-8 names) without letting it replace a changed caption.
@@ -139,7 +337,9 @@ const SmfDocument=(()=>{
           }
         }else index=result[source]?source:0;
       }else{
-        const old=take(channels.get(channelKey(source,tick,d,e.port)));
+        const group=channels.get(channelKey(source,tick,d,e.port));
+        const old=group?.orders?group.orders.get(e.order):take(group);
+        if(old&&group.orders)group.orders.delete(e.order);
         if(old){
           e.position=old.position;
           if(release(old.data)&&code(old.data)===d[0]&&d[2]===0)e.data=old.data;
@@ -197,9 +397,11 @@ const SmfDocument=(()=>{
           if(list[next++].position==null)anchored=false;
         if(anchored&&next-first>1){
           const block=list.slice(first,next).sort((a,b)=>a.position-b.position);
-          for(let j=0;j<block.length;j++)list[first+j]=block[j];
+          if(consistent(block))for(let j=0;j<block.length;j++)list[first+j]=block[j];
         }
       }
+      if(!format&&doc.format===1)list=mergeNames(list,rows,text,true);
+      else if(!format&&added.length)list=mergeNames(list,added,text,false);
       list=ports.stamp(list,text,rawPorts,!format&&doc.format===1);
       const stop=Math.max(row.end,list.at(-1)?.tick||0);
       if(src?.terminal&&src.tick===stop&&src.events.length===list.length&&
@@ -229,89 +431,173 @@ const SmfDocument=(()=>{
     for(const bytes of parts){out.set(bytes,pos);pos+=bytes.length;}
     return out;
   }
-  // Type 0 loses MTrk ownership. FIFO at a shared pitch then releases the
-  // wrong attack when a later note ends before the earlier one. Isolate
-  // complete source parts on spare channels, copying their shared controls.
-  // Only offer that choice where a second GM channel is a faithful option.
-  function overlap(project,channels,at,E){
-    if(ports.multiple(project.tracks))return null;
-    const parts=new Map(),groups=new Map(),busy=new Set([9]);
-    let ordinal=0;
+  // A shared key in a flat stream is a FIFO. A type 1 reader can prefer
+  // releases from the attack's source MTrk. Compare the *actual* receivers
+  // of releases, including equal-tick velocity and pedal boundaries.
+  const orderOn=(a,b)=>a.begin-b.begin||a.on-b.on||a.slot-b.slot||a.seq-b.seq;
+  const orderUp=(a,b)=>a.stop-b.stop||a.off-b.off||a.slot-b.slot||a.seq-b.seq;
+  function mismatches(notes,collisions){
+    let reversed=false;
+    for(let i=1;i<notes.length;i++)if(orderUp(notes[i-1],notes[i])>0){reversed=true;break;}
+    if(!reversed)return false;
+    const ends=notes.slice().sort(orderUp);
+    let wrong=false;
+    for(let i=0;i<notes.length;i++){
+      const a=notes[i],b=ends[i];
+      if(a.stop===b.stop&&a.release===b.release&&a.side===b.side)continue;
+      collisions.add(a.n);wrong=true;
+    }
+    return wrong;
+  }
+  // Reuse the same spare for different pitches. Within one pitch choose
+  // the latest compatible FIFO tail, leaving earlier tails available to
+  // shorter notes. A port has at most 15 melodic lanes.
+  function splitKeys(groups,limit){
+    const moved=new Map();
+    let depth=0;
+    for(const notes of groups){
+      const tails=[];
+      for(const note of notes){
+        let lane=-1;
+        for(let k=0;k<tails.length;k++)if(orderUp(tails[k],note)<=0&&(lane<0||orderUp(tails[lane],tails[k])<0))lane=k;
+        if(lane<0)lane=tails.length;
+        if(lane>limit)return null;
+        tails[lane]=note;
+        if(lane>0)moved.set(note.n,lane-1);
+        depth=Math.max(depth,lane);
+      }
+    }
+    return {depth,moved};
+  }
+  function overlap(project,channels,at,E,format=0){
+    const parts=new Map(),groups=new Map(),busy=new Map(),pedals=new Map();
+    const reserve=(port,ch)=>{
+      if(!busy.has(port))busy.set(port,new Set([9]));
+      busy.get(port).add(ch);
+    };
+    for(const a of [project.meta,project.markers])for(const e of a||[])
+      if(e.midiPrefix!=null)reserve(ports.port(e),e.midiPrefix);
+    let ordinal=0,seq=0;
     for(const [t,ch] of channels){
-      const source=t.midiSource??(65535+ordinal++);
-      busy.add(ch);
-      if(!parts.has(ch))parts.set(ch,[]);
-      parts.get(ch).push({t,source});
+      const port=ports.port(t),bus=port*16+ch,source=t.midiSource??(65535+ordinal);
+      const slot=project.midiFile?source:ordinal;
+      ordinal++;
+      reserve(port,ch);
+      if(!parts.has(bus))parts.set(bus,[]);
+      parts.get(bus).push({t,source});
+      for(const e of t.events)if(e.type==='cc'&&(e.number===64||e.number===66||e.number===121)){
+        const key=bus+':'+at(e.beat);
+        if(!pedals.has(key))pedals.set(key,{edges:[],down:new Set()});
+        const lane=pedals.get(key);
+        lane.edges.push(E.orderAt(e.midiOrder,e.beat));
+        if(e.number!==121&&e.value>=64)lane.down.add(e.beat);
+      }
       for(const n of t.notes){
         if(n.muted||n.velocity<=0)continue;
-        const key=ch*128+n.midiNote;
+        const key=bus*128+n.midiNote;
         if(!groups.has(key))groups.set(key,[]);
         const begin=at(n.startTime),up=E.keyUp(n);
         const zero=n.zeroTick!=null&&Math.abs(up-n.startTime-n.zeroTick)<1e-8;
-        groups.get(key).push({n,source,begin,stop:zero?begin:Math.max(begin+1,at(up)),
-          rank:E.orderAt(n.onOrder,n.startTime)||Infinity,release:n.release||0});
+        const stop=zero?begin:Math.max(begin+1,at(up));
+        groups.get(key).push({n,source,slot,seq:seq++,begin,stop,
+          on:E.orderAt(n.onOrder,n.startTime)||Infinity,release:n.release||0,
+          off:E.orderAt(n.offOrder,zero?n.startTime:up)||(zero?Infinity:0)});
       }
     }
-    const collisions=new Set(),owners=new Set();
-    let internal=false;
+    for(const {edges} of pedals.values())edges.sort((a,b)=>a-b);
+    const flat=new Set(),same=new Set(),owners=new Map();
     for(const [key,notes] of groups){
       if(notes.length<2)continue;
-      notes.sort((a,b)=>a.begin-b.begin||a.source-b.source||a.rank-b.rank);
-      const prev=new Map();
-      let max;
-      for(const n of notes){
-        const older=prev.get(n.source);
-        if(older&&older.stop>n.stop)internal=true;
-        if(!older||older.stop<n.stop)prev.set(n.source,n);
-        if(max&&(max.stop>n.stop||max.stop===n.stop&&max.source>n.source&&max.release!==n.release)){
-          collisions.add(max.n);collisions.add(n.n);owners.add(key>>7);
+      const bus=key>>7,bySource=new Map();
+      notes.sort(orderOn);
+      for(const row of notes){
+        const boundaries=pedals.get(bus+':'+row.stop);
+        if(boundaries){
+          if(!row.off)row.off=boundaries.down.has(E.keyUp(row.n))?Number.MAX_SAFE_INTEGER-1:-1;
+          row.side=E.upper(boundaries.edges,row.off,x=>x);
         }
-        if(!max||max.stop<n.stop)max=n;
+        if(!bySource.has(row.source))bySource.set(row.source,[]);
+        bySource.get(row.source).push(row);
       }
+      const merged=!format&&mismatches(notes,flat);
+      let internal=false;
+      for(const list of bySource.values())if(mismatches(list,same))internal=true;
+      if(!merged&&!internal)continue;
+      if(!owners.has(bus))owners.set(bus,{groups:[],internal:false});
+      const owner=owners.get(bus);
+      owner.internal||=internal;
+      owner.groups.push(notes);
     }
-    if(!collisions.size)return null;
-    const sourceChannels=[...owners],spare=Array.from({length:16},(_,i)=>i).filter(i=>!busy.has(i));
-    const count=collisions.size,routes=[];
-    let possible=!internal&&!owners.has(9)&&!project.smf?.sysex?.length&&!project.smf?.orphanOffs?.length&&
-      !project.tracks.some(t=>t.mpe||t.umpControls?.length||t.notes.some(n=>n.offSource!=null))&&
-      !project.meta?.some(e=>e.type===33);
-    for(const ch of owners){
-      const list=parts.get(ch),sources=[...new Set(list.filter(x=>x.t.notes.length).map(x=>x.source))].sort((a,b)=>a-b);
-      for(const id of sources.slice(1)){
+    if(!owners.size)return null;
+    const routes=[],splits=new Map(),sourceChannels=new Set(),addresses=[];
+    let possible=!project.smf?.sysex?.length&&!project.smf?.orphanOffs?.length&&
+      !project.tracks.some(t=>t.mpe||t.umpControls?.length||t.notes.some(n=>n.offSource!=null));
+    for(const [bus,owner] of owners){
+      const ch=bus&15,port=bus>>4,list=parts.get(bus),taken=busy.get(port);
+      sourceChannels.add(ch);addresses.push({port,ch});
+      if(ch===9||list.some(({t})=>E.kit(t))){possible=false;continue;}
+      const spare=Array.from({length:16},(_,i)=>i).filter(i=>!taken.has(i));
+      const sources=[...new Set(list.filter(x=>x.t.notes.some(n=>!n.muted&&n.velocity>0)).map(x=>x.source))].sort((a,b)=>a-b);
+      const route=id=>{
         const to=spare.shift();
-        if(to==null){possible=false;break;}
-        routes.push({id,from:ch,to});
+        taken.add(to);
+        routes.push({id,from:ch,to,port});
+        return to;
+      };
+      if(!owner.internal&&sources.length-1<=spare.length){
+        for(const id of sources.slice(1))route(id);
+      }else{
+        const split=splitKeys(owner.groups,spare.length);
+        if(!split?.depth){possible=false;continue;}
+        const targets=Array.from({length:split.depth},()=>route(null));
+        splits.set(bus,{targets,moved:split.moved});
       }
     }
-    return {count,sourceChannels,internal,canIsolate:!!(possible&&routes.length),routes,parts};
+    return {count:flat.size||same.size,internalCount:same.size,sourceChannels:[...sourceChannels],addresses,
+      internal:!!same.size,canIsolate:!!(possible&&routes.length),routes,parts,splits};
   }
   function isolate(plan,conflict,E){
     if(!conflict?.canIsolate)throw Error('无法隔离重叠音符');
     const updates=new Map(),channels=new Map();
-    for(const ch of conflict.sourceChannels){
-      const list=conflict.parts.get(ch).slice().sort((a,b)=>a.source-b.source);
-      const controls=list.flatMap(({t})=>t.events).sort(E.compare);
-      const remap=new Map(conflict.routes.filter(r=>r.from===ch).map(r=>[r.id,r.to]));
-      const emitted=new Set();
-      for(const {t,source} of list){
-        const id=remap.get(source)??ch;
-        updates.set(t,{...t,channel:id,events:emitted.has(id)?[]:controls.slice()});
-        emitted.add(id);
+    for(const {port,ch} of conflict.addresses){
+      const bus=port*16+ch,list=conflict.parts.get(bus).slice().sort((a,b)=>a.source-b.source);
+      const split=conflict.splits.get(bus);
+      if(split){
+        // Keep each controller in its source, including a controls-only
+        // row. Clone it once per new channel, preserving ties with notes.
+        for(const {t} of list){
+          const slots=[ch,...split.targets],notes=slots.map(()=>[]);
+          for(const n of t.notes)notes[(split.moved.get(n)??-1)+1].push(n);
+          const copies=[];
+          for(const [i,channel] of slots.entries())if(notes[i].length||t.events.length)
+            copies.push({...t,channel,notes:notes[i],events:t.events.slice()});
+          updates.set(t,copies);
+        }
+      }else{
+        const controls=list.flatMap(({t})=>t.events).sort(E.compare);
+        const remap=new Map(conflict.routes.filter(r=>r.from===ch&&r.port===port).map(r=>[r.id,r.to]));
+        const emitted=new Set();
+        for(const {t,source} of list){
+          const id=remap.get(source)??ch;
+          updates.set(t,[{...t,channel:id,events:emitted.has(id)?[]:controls.slice()}]);
+          emitted.add(id);
+        }
       }
     }
-    const tracks=plan.project.tracks.map(t=>{
-      const v=updates.get(t);
-      channels.set(v||t,v?v.channel:plan.channels.get(t));
-      return v||t;
+    const tracks=plan.project.tracks.flatMap(t=>{
+      const copies=updates.get(t);
+      if(!copies){channels.set(t,plan.channels.get(t));return [t];}
+      for(const v of copies)channels.set(v,v.channel);
+      return copies;
     });
     const meta=plan.project.meta?.map(e=>{
       if(e.midiPrefix==null)return e;
-      const route=conflict.routes.find(r=>r.id===(e.source??0)&&r.from===e.midiPrefix);
+      const route=conflict.routes.find(r=>r.id===(e.source??0)&&r.port===ports.port(e)&&r.from===e.midiPrefix);
       if(!route)return e;
       return {...e,midiPrefix:route.to,...(e.type===32?{data:[route.to,...e.data.slice(1)]}:{})};
     });
     return {...plan,project:{...plan.project,tracks,meta},channels};
   }
-  return {write,overlap,isolate};
+  return {write,overlap,isolate,instruments,mergeNames,nameConflicts};
 })();
 if(typeof module!=='undefined')module.exports=SmfDocument;
