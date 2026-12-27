@@ -427,6 +427,7 @@ class Session {
     const device=port>=256?this.p.tracks.find(x=>x.midiPort===port)?.midiDevice:null;
     if(port>=256&&!device)return false;
     if(this.recording || t.channel===next&&!changing || (next!==null && (!Number.isInteger(next)||next<0||next>15)))return false;
+    this.output?.liveControls?.remap(this,t);
     this.controls.delete(t);
     const target=this.channelSibling(t,next,{...t,midiPort:port}),lane=this.automation.lanes.get(t);
     if(t.midiSource!=null && this.transferChannel(t)){
@@ -474,15 +475,25 @@ class Session {
   // with the very same clock reading. Keep their arrival order per route,
   // including the original floating-point position of the physical key-up.
   // A lone event needs no stamp. Each route holds just its latest group.
-  recordEdge(t,beat,pass,entry,field){
+  recordEdge(t,beat,pass,entry,field,zeroOn=false){
     if(!this.recordEdges)return;
-    const key=Project.events.channelKey(t),prev=this.recordEdges.get(key);
-    if(!prev || prev.beat!==beat || prev.pass!==pass){
-      this.recordEdges.set(key,{beat,pass,entry,field,count:1});
-      return;
+    const key=Project.events.channelKey(t);
+    let row=this.recordEdges.get(key);
+    if(!row || row.beat!==beat || row.pass!==pass){
+      row={beat,pass,entry,field,count:1,prefix88:row?.pass===pass&&row?.prefix88};
+      this.recordEdges.set(key,row);
+    }else{
+      if(row.count===1)row.entry[row.field]=[beat,1];
+      entry[field]=[beat,++row.count];
     }
-    if(prev.count===1)prev.entry[prev.field]=[beat,1];
-    entry[field]=[beat,++prev.count];
+    // Track only prefixes actually written to this route in this pass.
+    // A zero-velocity Note On consumes CC88 without using its low byte.
+    if(field==='midiOrder'){
+      if(entry.type==='cc'&&(entry.number===88||entry.number===121))row.prefix88=entry.number===88;
+    }else{
+      if(zeroOn&&row.prefix88)entry.zeroOn=true;
+      row.prefix88=false;
+    }
   }
   writeEvent(t,e,at=this.recordBeat){
     if(!this.recording || this.counting)return;
@@ -609,16 +620,17 @@ class Session {
     return layers.filter(t=>(mix?mix.audible(t):t.visible && !t.mute && t.level>0 && (!solo || t.solo)) &&
       (pitch==null || Project.accepts(t.zone,pitch,velocity)));
   }
-  noteOn(id,pitch,velocity=this.velocity,track){
+  noteOn(id,pitch,velocity=this.velocity,track,edge){
     if(this.live.has(id) || this.layerKeys.has(id))return;
     this.recordTools?.down(id,pitch,velocity);
     const target=this.practice?.input(pitch);
     if(!track && target)track=target;
-    if(track || !this.p.layers)return this.startVoice(id,pitch,velocity,track||this.current);
+    if(track || !this.p.layers)return this.startVoice(id,pitch,velocity,track||this.current,false,edge);
     const voices=[];
+    if(!edge&&this.output?.liveControls)edge={items:[],sent:new Set()};
     for(const t of this.layerTargets(pitch,velocity)){
       const voice=Symbol();
-      this.startVoice(voice,pitch,velocity,t,true);
+      this.startVoice(voice,pitch,velocity,t,true,edge);
       if(this.live.has(voice))voices.push(voice);
     }
     if(voices.length)this.layerKeys.set(id,voices);
@@ -629,7 +641,7 @@ class Session {
     const tech=typeof module!=='undefined'?require('./techniques'):Technique;
     return tech.velocity(this.p,track,velocity,program);
   }
-  startVoice(id,pitch,velocity,track,layered=false){
+  startVoice(id,pitch,velocity,track,layered=false,edge){
     if(pitch<0 || pitch>127 || this.live.has(id))return;
     const state=this.controls.get(track),program=this.resolve(track,state,Project.pitch(track,pitch));
     // Split zones see the incoming velocity. Apply one track-specific response
@@ -649,8 +661,11 @@ class Session {
     const gesture=VoiceKeys.attack(track,state,pitch,velocity,this.live,this.audio.ctx?.currentTime??0);
     if(gesture.source)this.traceVoice?.('off',gesture.source,this.audio.ctx.currentTime);
     const off=gesture.off||this.audio.play(track,pitch,velocity,undefined,undefined,false,regions,gesture.env,program);
-    this.output?.liveOn(id,track,pitch,velocity,this.program(track,state),layered?this.layerTargets():undefined,state);
+    // A local pedal tail may outlive both the key and its next attack.
+    const outputId=this.output?.thru?Symbol():id;
+    this.output?.liveOn(outputId,track,pitch,velocity,this.program(track,state),layered?this.layerTargets():undefined,state,edge);
     const k={track,pitch,soundingPitch:Project.pitch(track,pitch),program,velocity,off,held:false};
+    if(outputId!==id)k.outputId=outputId;
     if(gesture.glide)k.glide=gesture.glide;
     this.live.set(id,k);
     this.traceVoice?.('on',k,this.audio.ctx.currentTime);
@@ -709,11 +724,11 @@ class Session {
     }
     return false;
   }
-  noteOff(id,velocity=0){
+  noteOff(id,velocity=0,edge){
     this.recordTools?.up(id);
     if(this.layerKeys.has(id)){
       const ids=this.layerKeys.get(id);this.layerKeys.delete(id);
-      for(const voice of ids)this.noteOff(voice,velocity);
+      for(const voice of ids)this.noteOff(voice,velocity,edge);
       return;
     }
     const k=this.live.get(id);
@@ -721,17 +736,21 @@ class Session {
     const state=this.controls.get(k.track);
     if(state?.cc[88]!=null)delete state.cc[88];
     this.recordTools?.voice('up',k,velocity);
+    // With pedal thru, the receiver needs the physical release now. The
+    // local sampler and the recorded tail still use the pedal's full span.
+    const held=this.damped(k.track)||k.captured;
+    this.output?.liveControls?.keyUp(k.outputId??id,velocity,edge,held);
     if(k.record){
       this.extendTake(k);
       k.keyUp=Math.max(k.record.startTime+1/480,RecordingData.position(this,this.recordBeat));
-      this.recordEdge(k.track,k.keyUp,k.pass,k.record,'offOrder');
+      this.recordEdge(k.track,k.keyUp,k.pass,k.record,'offOrder',!velocity&&edge?.zeroOn);
       if(velocity)k.record.release=velocity;
     }
-    if(this.damped(k.track)||k.captured){
+    if(held){
       k.held=true;
       this.traceVoice?.('up',k,this.audio.ctx.currentTime);
       // Vacate the physical id for repeated notes while a pedal holds a voice.
-      k.outputId=id;
+      k.outputId??=id;
       this.live.delete(id);
       this.live.set(Symbol(),k);
       this.change('live');
@@ -742,8 +761,10 @@ class Session {
     const all=target?[target]:[...this.layerTargets(),...[...this.live.values()].map(k=>k.track)];
     const tracks=[...new Map(all.map(t=>[Project.events.channelKey(t),t])).values()];
     const held=tracks.map(track=>this.damped(track));
-    if(on){this.pedals.add(id);this.pedalTargets.set(id,t);}
+    if(on){this.pedals.add(id);this.pedalTargets.set(id,this.output?.liveControls?target:t);}
     else{this.pedals.delete(id);this.pedalTargets.delete(id);}
+    this.output?.liveControls?.input(this,tracks.filter(x=>this.damped(x)===on),
+      {type:'cc',number:64,value},id,this.p.layers&&!t);
     tracks.forEach((track,i)=>{
       const now=this.damped(track);
       if(held[i]!==now||t && now===on)this.control(track,{type:'cc',number:64,value:now?Math.max(64,value):Math.min(value,63)});
@@ -766,6 +787,7 @@ class Session {
     for(const t of [...this.sostenuto])if(this.sostenuto.has(t))this.control(t,{type:'cc',number:66,value:0});
     this.layerKeys.clear();
     for(const id of this.live.keys())this.release(id);
+    this.output?.liveControls?.clear();
     this.change('live');
   }
   start(record=false){

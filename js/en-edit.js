@@ -192,6 +192,8 @@ I18n.add({
   '设为相同通道的音轨共用控制消息。第 10 通道通常用于鼓组。':'Tracks on the same channel share control messages. Channel 10 is usually for drums.',
   '输入':'Input','全部输入':'All inputs','接收方式':'Input routing','当前轨':'Current Track','按通道分轨录制':'Record by channel',
   '输出':'Output','仅本机合成':'Local synth only','同时发送实时演奏音符':'Also send live notes',
+  '同时透传演奏控制':'Also send live controls',
+  '弯音、触后、踏板、松键力度及常用控制器。请先选择输出并开启实时音符。':'Pitch bend, pressure, pedals, release velocity and common controls. Choose an output and enable live notes first.',
   '按通道分轨时，录制会自动添加缺少的通道。外部输出会发送音符与控制器，接入设备前请避免 MIDI 回路。':'Recording by channel creates tracks for missing channels. External output sends notes and controller messages. Check for MIDI feedback loops before connecting.',
   '学习目标':'Learn target','取消学习':'Cancel Learn','学习 CC':'Learn CC','转动硬件控制器…':'Move a hardware control…',
   '延迟时间':'Delay','反馈':'Feedback','延迟强度':'Echo mix','混响衰减':'Decay','预延迟':'Pre-delay','混响强度':'Reverb mix','主音量':'Master volume',
