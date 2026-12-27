@@ -21,6 +21,41 @@ const MidiCheck=(()=>{
     if(e.beat<item.beat){item.beat=e.beat;item.t=t;item.event=e;}
     item.count++;item.min=Math.min(item.min,e.value);item.max=Math.max(item.max,e.value);
   }
+  const expression=typeof module!=='undefined'?require('./expression'):MPE;
+  // A stream represents an output route, including all of its source parts.
+  // Constant setup values on two independent channels are not a fade.
+  // Keep a sparse envelope for the inline previews. Dense bursts retain
+  // their extrema and exit value without retaining a second event array.
+  function contour(data,lines,events,e,t){
+    const {type,number,beat}=e;
+    if(type!=='cc'&&type!=='bend'&&type!=='pressure'&&type!=='poly')return;
+    data.controlTotals[type]++;
+    const key=type+(number??''),value=expression.control(e);
+    let line=lines.get(key);
+    if(!line){
+      line={event:e,t,beat,count:1,changes:0,min:e.value,max:e.value,last:value,
+        native:e.midi2!=null,low:value,high:value,first:value,points:null};
+      lines.set(key,line);
+      return;
+    }
+    line.count++;
+    if(e.midi2!=null)line.native=true;
+    if(value===line.last)return;
+    if(!line.changes++){
+      line.change={event:e,t,beat};
+      line.points=[];
+      data.moving++;
+    }
+    line.min=Math.min(line.min,e.value);line.max=Math.max(line.max,e.value);
+    line.low=Math.min(line.low,value);line.high=Math.max(line.high,value);
+    line.last=value;
+    const start=events[0].beat,duration=events.at(-1).beat-start;
+    if(line.changes===1)line.start=duration?Math.round((line.beat-start)*40/duration):20;
+    const x=duration?Math.round((beat-start)*40/duration):20;
+    const p=line.points.at(-1);
+    if(!p || p.x!==x)line.points.push({x,lo:value,hi:value,last:value});
+    else{p.lo=Math.min(p.lo,value);p.hi=Math.max(p.hi,value);p.last=value;}
+  }
   const earlier=(a,b)=>!b||a.beat<b.beat||a.beat===b.beat&&rank[a.kind]<rank[b.kind];
   function create(session){
     const s=session,p=s.p,audio=s.audio,lanes=s.automation.lanes;
@@ -29,6 +64,7 @@ const MidiCheck=(()=>{
       audio.font!==bank||audio.builtin!==stock||audio.banks.size!==bankCount;
     const data={
       source:origin(s),system:s.filePlayback?.report,tracks:[],check:[],channels:new Map(),events:Object.create(null),problems:Object.create(null),
+      curves:[],moving:0,controlTotals:{bend:0,cc:0,pressure:0,poly:0},
       notes:0,active:0,matched:0,parts:0,covered:0,partial:0,controls:0,drums:0,shared:0,changes:0,
       range:{min:128,max:0},tempo:{initial:p.bpm,min:p.bpm,max:p.bpm,count:0},
       meter:{initial:p.beatsPerMeasure+'/'+p.denominator,count:0}
@@ -65,6 +101,7 @@ const MidiCheck=(()=>{
       item.count+=count;
     }
     function* examine(){
+      const fixed=[];
       let bpm=p.bpm,meter=data.meter.initial;
       for(const e of p.tempos){
         const a=data.tempo;
@@ -85,10 +122,11 @@ const MidiCheck=(()=>{
           data.channels.set(key,channel={id:t.channel,count:0,events:Object.create(null),first:t});
           // Use the compiled chronological order, including simultaneous
           // controls carried on a different source track of this channel.
-          const state=Project.events.state();
+          const state=Project.events.state(),lines=new Map();
           let last;
           for(const event of key.events){
             const owner=s.automation.owners.get(event)||t;
+            contour(data,lines,key.events,event,owner);
             record(data.events,event,owner);record(channel.events,event,owner);
             if(event.type==='cc'||event.type==='program')Project.events.apply(state,event);
             if(event.type==='program'){
@@ -102,6 +140,10 @@ const MidiCheck=(()=>{
             }
             yield;
           }
+          for(const line of lines.values()){
+            (line.changes?data.curves:fixed).push(line);
+            yield;
+          }
         }
         if(++channel.count===2)data.shared++;
         if(t.solo&&t.visible)solo=true;
@@ -112,6 +154,7 @@ const MidiCheck=(()=>{
         data.tracks.push(row);data.notes+=t.notes.length;
         yield;
       }
+      for(const line of fixed){data.curves.push(line);yield;}
       for(const r of data.tracks){
         const t=r.t,lane=(s.playbackLanes||lanes).get(t),patches=new Map();
         r.audible=p.folders?.length?s.folderMix.audible(t):!!(t.visible&&!t.mute&&t.level>0&&(!solo||t.solo));

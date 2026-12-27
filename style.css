@@ -3062,7 +3062,22 @@ dialog.compSheet{width:min(735px,96vw);background:#202229}
 #midiReview #miFirst{padding-inline:6px;gap:5px;color:#ffca90;font-size:12px}
 #miFirst svg{width:15px;height:15px}
 #miTabs{padding:4px 12px 7px;gap:3px;border-bottom:1px solid #ffffff0c}
-#miTabs button{color:var(--dim);font-weight:500;font-size:12px}
+#miTabs button{color:var(--dim);font-weight:500;font-size:12px;gap:4px;flex:1;min-width:0}
+#miTabs button span{font-size:11px;opacity:.75;font-variant-numeric:tabular-nums}
+.miCounts{font-size:12px;line-height:1.6;margin:4px 10px 5px;font-variant-numeric:tabular-nums}
+.miCounts small{display:block;color:var(--dim);font-size:11.5px}
+#miRows .miItem>.miPlot{width:76px;height:22px;stroke:var(--part);stroke-width:1.55;
+  stroke-linejoin:round;stroke-linecap:round;fill:none}
+.miItem[data-curve] .miBadge{display:grid;width:86px;max-width:41%;gap:3px;color:#c4c9d8;text-align:right}
+.miItem.miStatic .miBadge,.miItem[data-curve] .miBadge small{color:var(--dim)}
+.miItem[data-curve] .miBadge small{font:11px/1.4 var(--mono);white-space:normal;overflow-wrap:anywhere}
+@media(max-width:470px){
+  #miTabs button span{display:none}
+  #miRows .miItem>.miPlot{width:48px}
+  .miCounts{margin-inline:6px}
+  .miItem[data-curve] .miBadge{width:78px;max-width:35%}
+}
+@media(max-width:360px){#miRows .miItem>.miPlot{width:36px}}
 #miTabs button.on{background:#b4a3ff1c;color:#d1c6ff}
 #miRows{min-height:0;overflow:auto;padding:5px 7px 7px;overscroll-behavior:contain;scrollbar-width:thin;
   scrollbar-color:#ffffff30 transparent;background:#191b20}

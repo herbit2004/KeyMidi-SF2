@@ -56,7 +56,7 @@ window.workflow=async report=>{
   report('5 条 MTrk · 3 个演奏声部 · GM 代奏与缺采样 · 源文件与检查分离 · 双语 · 静音播放回归');
   for(const [w,h] of [[320,680],[390,844],[844,390],[1280,840]]){
     host.style.width=w+'px';host.style.height=h+'px';await paint();
-    for(const id of ['tracks','events','check']){
+    for(const id of ['tracks','events','curves','check']){
       section(id).click();await paint();
       const a=$('midiReview').getBoundingClientRect();
       assert(a.left>=0&&a.right<=innerWidth+1&&a.top>=0&&a.bottom<=innerHeight+1,w+' 窗口越界 '+[a.left,a.top,a.right,a.bottom]);
@@ -79,6 +79,15 @@ window.workflow=async report=>{
   document.querySelector('#miRows [data-event=bend]').click();await paint();
   assert(roll.lane&&Lanes.custom()&&s.current.channel===0&&Math.abs(s.beat-.25)<1e-5,'弯音控制轨定位');
   assert(s.snapshot().data===before&&s.undoList.length===undo,'检查修改了工程或产生撤销记录');
+  await open();section('curves').click();await paint();
+  const changing=$('miRows').querySelector('[data-curve=cc64]');
+  assert(changing.querySelector('.miPlot path')&&!/NaN|Infinity/.test(changing.querySelector('path').getAttribute('d')),'踏板走势错误');
+  assert(document.querySelector('[data-curve=cc7]').classList.contains('miStatic'),'初始音量应标为固定');
+  assert(document.querySelector('.miCounts')?.textContent.includes('CC 6'),'控制器原始消息数');
+  changing.click();await paint();
+  assert(s.current.channel===0&&s.beat===1&&roll.lane&&$('laneName').textContent===I18n.t('延音'),'定位到第一处松踏板');
+  assert(s.snapshot().data===before&&s.undoList.length===undo,'查看曲线误改工程');
+  report('逐通道检查 · 单次初始值、变化曲线和首次变化定位');
   report('320 / 390 / 844 / 1280 · 轨道、事件与提示 · 首个问题与通道控制定位 · 无工程更改');
   const p=Project.create();p.tracks=Array.from({length:31},(_,i)=>Project.track('0:0',i,{name:i===0?'<b>literal</b>':'T'+i}));
   p.tracks[0].notes=Array.from({length:6400},(_,i)=>({startTime:i*.125,endTime:i*.125+.11,midiNote:48+i%8,velocity:75}));
@@ -89,7 +98,9 @@ window.workflow=async report=>{
   await open();assert(!document.querySelector('#miRows b')&&$('miRows').textContent.includes('<b>literal</b>'),'轨名未转义');
   assert(!dialog.open&&$$('#miRows .miItem').length===24,'单页渲染过多行');
   $('miNext').click();assert($$('#miRows .miItem').length===7,'分页');
-  $('miBack').click();$('miRefresh').click();await ready();
+  $('miBack').click();section('curves').click();
+  assert(!$('miRows').querySelector('button')&&$('miRows').textContent.includes('CC 0'),'无控制器的工程应明确显示零');
+  $('miRefresh').click();await ready();
   const active=s.active;
   s.p.tracks[2].name='Edited';s.commit();$('miRows').querySelectorAll('button')[2].click();await paint();
   assert(s.active===active&&$('miResult').hidden&&!$('miNotice').hidden,'过期报告误定位');

@@ -189,3 +189,43 @@ test('GS effect cues follow their actual keys and retain the original kit and co
   bank.index.set('128:56',{key:'128:56'});
   assert.equal(s.resolve(t,null,81),'128:56');
 });
+
+test('Curve report counts messages separately from changes and follows the first edit across shared tracks',()=>{
+  const p=P.create();
+  p.tracks=[
+    P.track('0:0',0,{channel:2,events:[cc(7,66),cc(7,66,1),cc(11,71,2),cc(7,101,4)]}),
+    P.track('0:0',1,{channel:2,events:[cc(7,51,3),{type:'bend',value:0,beat:3}]}),
+    P.track('0:0',2,{channel:2,midiPort:1,events:[cc(7,127,4)]}),
+    P.track('0:0',3,{channel:3,events:[cc(7,95,5),cc(7,95,6)]}),
+    P.track('0:0',4,{channel:2,midiGroup:1,events:[cc(7,1),cc(7,1,8)]})];
+  const d=complete(engine(p));
+  assert.deepEqual(d.controlTotals,{bend:1,pressure:0,poly:0,cc:10});
+  assert.equal(d.curves.length,6);assert.equal(d.moving,1);
+  const c=d.curves[0];
+  assert.deepEqual([c.count,c.changes,c.min,c.max,c.change.beat],[4,2,51,101,3]);
+  assert.equal(c.change.t,p.tracks[1]);assert.equal(c.change.event,p.tracks[1].events[0]);
+  assert.ok(d.curves.slice(1).every(c=>!c.changes&&!c.points));
+});
+test('Curve report separates poly pressure by key and preserves 32-bit differences below one MIDI 1.0 step',()=>{
+  const p=P.create();
+  const poly=(number,value,beat)=>({type:'poly',number,value,beat});
+  p.tracks[0].events=[poly(60,17,0),poly(62,35,1),poly(60,17,2),
+    {type:'pressure',beat:3,value:64,midi2:0x80000001},{type:'pressure',beat:4,value:64,midi2:0x80000002}];
+  const d=complete(engine(p)),c=d.curves[0];
+  assert.equal(d.curves.length,3);assert.equal(d.moving,1);
+  assert.deepEqual([c.min,c.max,c.low,c.high,c.native,c.change.beat],[64,64,2147483649,2147483650,true,4]);
+  assert.deepEqual(d.controlTotals,{bend:0,pressure:2,poly:3,cc:0});
+});
+test('Curve preview stays bounded, retains both same-tick extremes and ignores repeated values',()=>{
+  const p=P.create(),b=(value,beat)=>({type:'bend',beat,value});
+  p.tracks[0].events=[b(0,0),b(-8192,0),b(8191,0),b(0,0),...Array.from({length:9000},(_,i)=>b(i%2,i+1))];
+  const c=complete(engine(p)).curves[0];
+  assert.equal(c.changes,9002);
+  assert.equal(c.points.length,41);
+  assert.deepEqual([c.points[0].lo,c.points[0].hi],[0,0xffffffff]);
+  p.tracks[0].events=p.tracks[0].events.slice(0,4);
+  const same=complete(engine(p)).curves[0];
+  assert.equal(same.start,20);
+  assert.equal(same.points.length,1);
+  assert.equal(same.points[0].last,same.first);
+});

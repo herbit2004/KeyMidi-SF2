@@ -233,23 +233,70 @@ const MidiReview=(()=>{
     b.dataset.event=e.kind;navi(v,b,e);return b;
   }
 
+  function curveRow(v,line){
+    const target=line.change||line,e=target.event,t=target.t;
+    let title=e.type==='cc'?I18n.t(MidiEvents.label(e)):label(e.type);
+    if(e.type==='poly')title+=' '+pitch(e.number);
+    const raw=line.native?range(line.low,line.high)+' · 32 bit':span(line);
+    const prefix=chan(t)+' · ×'+count(line.count)+' · '+displayTrackName(t);
+    const changes=line.changes?count(line.changes)+tr(' 次变化',line.changes===1?' change':' changes'):tr('固定','Fixed');
+    const b=item(title,prefix,changes,t.color);
+    b.dataset.curve=e.type+(e.number??'');
+    const detail=document.createElement('small');
+    detail.textContent=raw;
+    const badge=b.querySelector('.miBadge');
+    badge.append(detail);
+    const messages=count(line.count)+tr(' 条消息',line.count===1?' message':' messages');
+    b.title=[title,chan(t),displayTrackName(t),messages,raw,changes,line.changes?tr('首次变化','First change'):tr('首条消息','First message')].join(' · ');
+    if(line.changes){
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.classList.add('miPlot');svg.setAttribute('aria-hidden','true');
+      svg.setAttribute('viewBox','-1 -1 82 24');
+      const y=value=>Math.round(20-18*(value-line.low)/(line.high-line.low));
+      let path='M'+line.start*2+' '+y(line.first);
+      for(const p of line.points){
+        path+='H'+p.x*2+'V'+y(p.lo);
+        if(p.hi!==p.lo)path+='V'+y(p.hi)+'V'+y(p.last);
+      }
+      const graph=document.createElementNS(svg.namespaceURI,'path');
+      graph.setAttribute('d',path+'H80');
+      svg.append(graph);badge.before(svg);
+    }else b.classList.add('miStatic');
+    navi(v,b,target);
+    return b;
+  }
+  function curveHeader(data){
+    const {cc,bend,pressure,poly}=data.controlTotals;
+    const info=document.createElement('p');
+    info.className='miCounts';
+    info.textContent=[tr('弯音 ','Bend ')+count(bend),'CC '+count(cc),tr('触后 ','Pressure ')+count(pressure+poly)].join(' · ');
+    const sub=document.createElement('small');
+    sub.textContent=!data.curves.length?tr('没有这些消息。力度见音轨，变速见事件。','None found. See Tracks for velocity and Events for tempo.'):
+      !data.moving?tr('每条曲线的值都固定。点击查看首条消息。','All lanes have constant values. Select one to locate its first message.'):
+      count(data.moving)+tr(' 条曲线有变化 · 点击定位首次变化',data.moving===1?' changing lane · Select to find the first change':' changing lanes · Select to find the first change');
+    info.append(sub);
+    info.title=tr('按文件端口、组和通道分别核对相邻消息。图示为各曲线的数值范围与所在通道的事件时间。','Compares consecutive messages per port, group and channel. Each graph spans the lane’s value range and the channel’s event timeline.');
+    return info;
+  }
+
   function paint(v,animate=true){
     const d=v.job.result;
     if(!d||stale(v))return;
     const warnings=notices(d);
-    const rows=v.tab==='tracks'?d.tracks:v.tab==='check'?d.check:v.events;
+    const rows=v.tab==='tracks'?d.tracks:v.tab==='check'?d.check:v.tab==='curves'?d.curves:v.events;
     const size=rows.length+(v.tab==='check'?warnings.length:0);
     const list=$('miRows'),top=v.page*pageSize,limit=Math.min(size,top+pageSize);
     const fragment=document.createDocumentFragment();
+    if(v.tab==='curves')fragment.append(curveHeader(d));
     for(let i=top;i<limit;i++){
       if(i>=rows.length){
         const text=document.createElement('p');text.className='miWarn';
         text.textContent=I18n.t(warnings[i-rows.length]);fragment.append(text);continue;
       }
       const row=rows[i];
-      fragment.append(v.tab==='tracks'?trackRow(v,row):v.tab==='check'?trackRow(v,row.r,row.issue):eventRow(v,row));
+      fragment.append(v.tab==='tracks'?trackRow(v,row):v.tab==='check'?trackRow(v,row.r,row.issue):v.tab==='curves'?curveRow(v,row):eventRow(v,row));
     }
-    if(!size){
+    if(!size&&v.tab!=='curves'){
       const empty=document.createElement('p');
       empty.className='miEmpty';empty.textContent=tr('未发现音色或采样缺口。','No missing presets or samples found.');
       fragment.append(empty);
@@ -257,10 +304,11 @@ const MidiReview=(()=>{
     list.replaceChildren(fragment);list.scrollTop=0;
     if(animate)Motion.reveal?.(list,3);
     const entries={tracks:[tr('音轨','Tracks'),d.tracks.length],check:[tr('需关注','Review'),d.check.length+warnings.length],
-      events:[tr('事件','Events'),v.events.length]};
+      events:[tr('事件','Events'),v.events.length],curves:[tr('曲线','Curves'),d.curves.length]};
     for(const b of $('miTabs').children){
       const [text,n]=entries[b.dataset.tab];
-      b.textContent=text+' '+count(n);active(b,b.dataset.tab===v.tab);
+      const quantity=document.createElement('span');quantity.textContent=' '+count(n);
+      b.replaceChildren(text,quantity);b.setAttribute('aria-label',text+' '+count(n));active(b,b.dataset.tab===v.tab);
     }
     $('miPager').hidden=size<=pageSize;
     $('miPage').textContent=count(size?top+1:0)+'–'+count(limit)+' / '+count(size);
@@ -321,7 +369,7 @@ const MidiReview=(()=>{
       '<div id="miResult" hidden><div class="miTop"><div id="miInfo"></div><div id="miFlow"></div>'+
       '<div id="miOrigin"></div><div id="miScope"></div><div class="miStatus"><output id="miMapping"></output>'+
       '<button id="miFirst"></button></div></div><div id="miTabs" role="group">'+
-      '<button data-tab="tracks"></button><button data-tab="check"></button><button data-tab="events"></button></div>'+
+      '<button data-tab="tracks"></button><button data-tab="check"></button><button data-tab="events"></button><button data-tab="curves"></button></div>'+
       '<div id="miRows"></div><div id="miPager" hidden><button id="miBack">'+icon('right')+'</button>'+
       '<output id="miPage"></output><button id="miNext">'+icon('right')+'</button></div></div>';
     document.body.append(el);
