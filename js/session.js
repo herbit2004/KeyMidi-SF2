@@ -197,6 +197,14 @@ class Session {
     const {midiFile,...score}=this.p;
     return {data:JSON.stringify(score),midiFile,active:this.active,documentRef:this.documentRef};
   }
+  commitKey(t,n,changes){
+    if(!Object.keys(changes).length){this.commit();return true;}
+    // Follow any timing edits before binding controls to their final edges.
+    PressureData.edit(this);
+    const complete=PressureData.setDetails(this.p,t,n,changes);
+    this.commit('',false,'key');
+    return complete;
+  }
   commit(group='',velocityOnly=group==='velocity',source='edit'){
     // Mirror once, before building indexes and the undo snapshot. Live
     // recording is isolated until stop closes every pedal and held key.

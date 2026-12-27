@@ -172,10 +172,10 @@ const KeyPressure=(()=>{
   // Make room only in affected ties. A moved release precedes a restrike,
   // while a copied attack follows the old release. Keep every prefix next
   // to its key, including when a paste lands on occupied sequence numbers.
-  function place(p,items,member=false){
+  function place(p,items,member=false,isolated=false){
     if(!items.length)return;
     const lanes=new Map(),changed=new Set();
-    const bus=t=>t.channel==null?t:E.bus(t);
+    const bus=isolated?E.channelKey:t=>t.channel==null?t:E.bus(t);
     for(const row of items){
       const id=bus(row.t),beat=row.orphan?.beat??(row.off?wireUp(row.n,p):row.n.startTime);
       if(!lanes.has(id))lanes.set(id,new Map());
@@ -209,7 +209,7 @@ const KeyPressure=(()=>{
       for(const n of t.notes){keep(n,'onOrder',n.startTime);keep(n,'offOrder',wireUp(n,p));}
     }
     for(const list of [p.smf?.sysex,p.smf?.orphanOffs])for(const e of list||[]){
-      const tie=lanes.get(E.bus(e))?.get(e.beat);
+      const tie=lanes.get(isolated?E.channelKey(e):E.bus(e))?.get(e.beat);
       tie?.existing.push([e,'order',e.order]);
       if(e.boundaryOrder)tie?.existing.push([e,'boundaryOrder',e.boundaryOrder]);
     }
@@ -250,6 +250,71 @@ const KeyPressure=(()=>{
       if(!member)down();
     }
     for(const t of changed)t.events.sort(E.compare);
+  }
+
+  // Adding a prefix to one key must not make it the first attack of a
+  // chord, or move an existing key-up past a pedal. Give otherwise untied
+  // edges at this instant their current MIDI wire order before inserting.
+  function pinEdge(p,t,n,off,isolated){
+    const at=off?wireUp(n,p):n.startTime;
+    if(E.orderAt(n[off?'offOrder':'onOrder'],at))return;
+    const scope=isolated?E.channelKey:E.bus;
+    const tied=[],rows=t.channel==null?[t]:p.tracks.filter(r=>r.channel!=null&&scope(r)===scope(t));
+    const late=new Set(),last=Number.MAX_SAFE_INTEGER;
+    const add=(x,key,base)=>{
+      const rank=E.orderAt(x[key],at);
+      tied.push({x,key,rank:rank?rank+2:base});
+    };
+    for(const row of rows)for(const e of row.events||[])if(e.beat===at){
+      add(e,'midiOrder',2);
+      if(e.type==='cc'&&(e.number===64||e.number===66)&&e.value>=64)late.add(E.channelKey(row));
+    }
+    for(const row of rows)for(const q of row.notes){
+      if(q.startTime===at)add(q,'onOrder',last);
+      if(wireUp(q,p)===at)add(q,'offOrder',q.startTime===at?last:late.has(E.channelKey(row))?last-1:1);
+    }
+    if(t.channel!=null)for(const list of [p.smf?.sysex,p.smf?.orphanOffs])for(const x of list||[]){
+      if(x.beat!==at||scope(x)!==scope(t))continue;
+      for(const key of ['order','boundaryOrder'])if(x[key])tied.push({x,key,rank:x[key]+2,raw:true});
+    }
+    let cursor=0;
+    for(const {x,key,raw} of tied.sort((a,b)=>a.rank-b.rank))x[key]=raw?++cursor:[at,++cursor];
+  }
+
+  function details(p,t,n,pairs=prefixes(p.tracks,p)){
+    const fields={source:[],attack:[],release:[]},modes=E.modeIndex();
+    for(const [e,target] of pairs||[])if(target.n===n)
+      fields[e.number===84?'source':target.off?'release':'attack'].push({e,owner:target.owner});
+    for(const r of p.tracks)if(E.channelKey(r)===E.channelKey(t))
+      for(const e of r.events||[])modes.add(t,e);
+    return {fields,noOff:modes.covers(t,n,wireUp(n,p))};
+  }
+  // A missing field is untouched. Null explicitly removes all prefixes for
+  // that edge, otherwise the final value wins and earlier events stay put.
+  function setDetails(p,t,n,changes){
+    const {fields,noOff}=details(p,t,n);
+    // A SysEx boundary or an MPE manager can order more than one channel.
+    // In the common case leave every unrelated channel untouched.
+    const isolated=!t.mpe&&!p.smf?.sysex?.length;
+    const items=[];
+    for(const name of ['source','attack','release']){
+      const value=changes[name],off=name==='release',rows=fields[name];
+      if(value===undefined)continue;
+      if(value===null){
+        for(const {e,owner} of rows){
+          const index=owner.events.indexOf(e);
+          if(index>=0)owner.events.splice(index,1);
+        }
+        continue;
+      }
+      if(!Number.isInteger(value)||value<0||value>127||off&&noOff)continue;
+      if(off)delete n.zeroOn;
+      if(rows.length){rows.at(-1).e.value=value;continue;}
+      pinEdge(p,t,n,off,isolated);
+      items.push({t,n,off,anchor:true,e:{type:'cc',number:name==='source'?84:88,value}});
+    }
+    place(p,items,false,isolated);
+    return !noOff||changes.release==null;
   }
 
   // Only lanes with A0 or one-shot packets need a snapshot. Keep object references
@@ -452,6 +517,6 @@ const KeyPressure=(()=>{
     place(s.p,items);
     for(const t of changed)t.events.sort(E.compare);
   }
-  return {mix,capture,collect,paste,edit,moveOrder,prefix,prefixes,place,wireUp};
+  return {mix,capture,collect,paste,edit,moveOrder,prefix,prefixes,place,wireUp,details,setDetails};
 })();
 if(typeof module!=='undefined')module.exports=KeyPressure;

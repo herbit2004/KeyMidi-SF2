@@ -29,12 +29,16 @@ const roundTrips=(p,check)=>{
 // is substituted. A submitted field retains the exact default shown by the UI.
 function controls(s){
   let submit;
-  const fields={span:{},at:{}};
+  const fields={span:{},at:{}}, form={elements:fields,addEventListener(){}};
+  const generic={style:{setProperty(){}},setAttribute(){}};
   const ctx=vm.createContext({s,MidiEvents:E,Project:P,CurveTools:C,bound,
+    KeyPressure:require('../js/key-pressure'),KeyVoice:require('../js/key-voice'),I18n:{lang:'zh'},
+    icon:()=>'',displayTrackName:t=>t.name,
     formatted:n=>Number(n.toFixed(3)).toString(),toast(){},Motion:{lane(){}},esc:String,
-    roll:{hover(){}},$:id=>id==='stage'?{hidden:true}:{elements:fields},
+    roll:{hover(){}},$:id=>id==='stage'?{hidden:true}:id==='ask'?form:generic,
     Arrangement:{visible:()=>false},ask(title,html,ok,fn){
-      const defaults=[...html.matchAll(/<input name="(\w+)"[^>]*\bvalue="([^"]*)"/g)].map(m=>[m[1],+m[2]]);
+      const defaults=[...html.matchAll(/<input name="(\w+)"[^>]*\bvalue="([^"]*)"/g)].map(m=>[m[1],m[2]]);
+      for(const [name,value] of defaults)fields[name]={value,defaultValue:value,validity:{valid:true}};
       submit=fields=>fn(new Map([...defaults,...Object.entries(fields)]));
     }});
   const ui=vm.runInContext(load('lanes')+'\nLanes',ctx);

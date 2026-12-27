@@ -58,6 +58,14 @@ Use **MIDI 2.0 & MPE** under Project or Save to review the selected conversion. 
 - Call `Midi2.read(bytes,title)` and `Midi2.write(project)` for native interchange. `Midi2.prepare(project)` supplies routes and warnings before `Midi2.pack(plan)`. `MPE.render(project,{mode:'mpe',zone:'auto'})` returns an isolated SMF projection plus manager, count and warnings. Other choices are upper/lower zones and basic mode. Pass the projected project into `Midi.write`. Direct `Midi.write` also handles advanced projects. `Midi.exchange` applies mix and scope before projection.
 - Browser regression entry points are `tests/workflow.html?mpePlus` and `?mpePlus&en`. Node coverage runs with `node --test tests/mpe-plus.test.cjs`. Fixtures are short synthetic events, including independently assembled big-endian words. These tests do not exercise physical hardware.
 
+## 编辑一个音符
+
+在卷帘里右键单个音符，选「音符属性」。也可选中它，按 Ctrl / ⌘ K 搜索「音符属性」，或从「事件列表 → 音符」进入。起点从第 0 拍算，时长只计按住琴键的时间。只改力度会保留原来的精确拍位与踏板延长。
+
+展开「滑音与精细力度」可设置这个音的滑入起点（CC84）和按键、抬键的完整 14 位值（CC88）。上方的普通力度会随之更新。滑音时间取当前位置的 CC5，值为 0 时会直接换音。清空一个可编辑的细节字段会移除它对应的控制，其他和弦音仍按原来的方式发音。MIDI 2.0 原生 16 位值在「逐音表情」里编辑。
+
+**Note properties.** Right-click a note, open it in the event list or select it and find **Note properties** with Ctrl / ⌘ K. **Glide and fine velocity** targets this key. CC5 sets the slide time. Clear an editable field to remove its control. Use **Per-note expression** for native 16-bit values.
+
 ## 交换高精度力度
 
 有额外精度的音符导出为 MPE 或普通 MIDI 时，「MIDI 2.0 与 MPE」会显示「保留 14 位按键与松键力度」。只在接收端支持 [CC88](https://midi.org/high-resolution-velocity-prefix) 时开启。听感仍取决于接收音源与力度映射。

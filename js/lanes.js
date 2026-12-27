@@ -534,10 +534,98 @@ const Lanes=(()=>{
     ]);
   }
   const number=(name,label,value,min=0,max=1e7,step='any')=>'<label>'+label+'<input name="'+name+'" type="number" required min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'"></label>';
+  function noteEntry(){
+    const n=s.selected.size===1?s.selected.values().next().value:null;
+    return [I18n.lang==='en'?'Note properties…':'音符属性…',()=>edit('note',n),n?Project.noteName(n.midiNote):'',!n];
+  }
+  // These controls are MIDI 1 events on a channel. Show their effective
+  // value beside the key they address without moving or re-writing them.
+  function noteFields(t,item,e){
+    const tr=(zh,en)=>I18n.lang==='en'?en:zh;
+    const info=item?KeyPressure.details(s.p,t,item,s.pressureState?.pairs||null):{fields:{}};
+    const field=k=>info.fields[k]?.at(-1)?.e.value;
+    const low=(k,high)=>field(k)==null?'':k==='release'&&zero?0:high*128+field(k);
+    const vel=e.velocity??s.velocity,release=e.release??0;
+    const head=tr('滑音与精细力度','Glide and fine velocity');
+    const zero=e.zeroOn&&!release;
+    const native=e.midi2?.velocity!=null||e.midi2?.release!=null;
+    const extra=(key,name,v,max,enabled=true,min=0,placeholder='—')=>
+      '<label><span>'+name+'</span><input name="'+key+'" type="number" min="'+min+'" max="'+max+'" step="1" placeholder="'+placeholder+'" value="'+v+'"'+(enabled?'':' disabled')+'></label>';
+    const body='<div id="keyDetails" translate="no">'+
+      '<div class="kdHeader"><output id="kdPitch"></output><span>'+esc(displayTrackName(t))+'</span>'+
+        number('key',tr('音高','Pitch'),e.midiNote??60,0,127,1)+'</div>'+
+      '<div class="kdPair">'+number('at',tr('起点 · 拍，从 0 开始','Start · beats from 0'),e.startTime??s.beat)+
+      number('len',tr('按键时长 · 拍','Key duration · beats'),item?E.keyUp(item,s.p)-item.startTime:s.step,1e-8)+
+      number('vel',tr('按键力度','Velocity'),vel,0,127,1)+number('release',tr('抬键力度','Release velocity'),release,0,127,1)+'</div>'+
+      '<button type="button" id="kdToggle" aria-controls="kdExtra" aria-expanded="false"><span>'+head+'</span>'+
+      '<span id="kdBadge"></span>'+icon('down')+'</button>'+
+      '<div id="kdExtra" inert aria-hidden="true"><div><div class="kdInner">'+
+        extra('source',tr('滑音起点','Glide from')+' · CC84 <span id="kdFrom" aria-hidden="true"></span>',field('source')??'',127)+
+        extra('attack',tr('按键 · 14 位','Attack · 14-bit')+' · CC88',low('attack',vel),16383,!native,128)+
+        extra('lift',tr('抬键 · 14 位','Release · 14-bit')+' · CC88',low('release',release),16383,!native&&!info.noOff)+
+        '<p id="kdHint"></p></div></div></div></div>';
+    function bind(){
+      const form=$('ask'),f=form.elements;
+      $('keyDetails').style.setProperty('--kd',t.color);
+      const toggle=$('kdToggle'),extra=$('kdExtra');
+      toggle.onclick=()=>{
+        extra.inert=!extra.inert;
+        extra.setAttribute('aria-hidden',String(extra.inert));
+        toggle.setAttribute('aria-expanded',String(!extra.inert));
+      };
+      const refresh=()=>{
+        const name=x=>x.value!==''&&x.validity.valid?Project.noteName(+x.value):'—';
+        $('kdPitch').textContent=name(f.key);
+        $('kdFrom').textContent=f.source.value===''?'':name(f.source);
+        $('kdBadge').textContent=[f.source.value!==''?'CC84':'',f.attack.value!==''||f.lift.value!==''?'CC88':''].filter(Boolean).join(' · ');
+        const own=info.noOff?tr('通道指令已代替松键。','Channel mode releases this key.'):
+          native?tr('16 位力度请在「逐音表情」中编辑。','Edit 16-bit velocity in Per-note expression.'):
+          zero&&f.lift.value===f.lift.defaultValue&&+f.release.value===0?
+            tr('原文件用零力度按键松开。填入新值会改用松键消息。','Zero-velocity Note On. A new value uses Note Off.'):
+            tr('清空可移除对应指令。','Clear a field to remove its control.');
+        const at=+f.at.value,lane=s.playbackLanes.get(t),state=lane?.at(at,e.onOrder);
+        const ms=state&&Math.round(KeyVoice.time(state.cc)*1000);
+        const hint=f.source.value===''||!state?tr('滑音时间由 CC5 控制。','Set glide time with CC5. '):
+          !KeyVoice.melodic(t,state)?tr('鼓组不应用滑音。','Glide is off for drums. '):
+          ms?tr('当前滑音约 '+ms+' ms。','Glide ≈ '+ms+' ms. '):
+          tr('CC5 为 0，直接换音。','CC5 is zero. No slide. ');
+        $('kdHint').textContent=hint+own;
+      };
+      for(const [high,fine] of [[f.vel,f.attack],[f.release,f.lift]]){
+        high.oninput=()=>{
+          if(!fine.disabled&&high.value!==''&&high.validity.valid&&fine.value!=='')
+            fine.value=high===f.vel&&!+high.value?'':+high.value*128+(+fine.value&127);
+          refresh();
+        };
+        fine.oninput=()=>{
+          if(fine.value!==''&&fine.validity.valid)high.value=(+fine.value)>>>7;
+          refresh();
+        };
+      }
+      f.at.oninput=f.source.oninput=f.key.oninput=refresh;
+      form.addEventListener('invalid',event=>{
+        if(extra.contains(event.target)&&extra.inert)toggle.click();
+      },true);
+      refresh();
+    }
+    function changes(data){
+      const result={};
+      for(const [name,k] of [['source','source'],['attack','attack'],['lift','release']]){
+        if(!data.has(name))continue;
+        const raw=data.get(name),v=raw===''?null:+raw&127;
+        if(k==='release'&&zero&&+data.get('release')===0&&raw==='0')continue;
+        if(v!==(field(k)??null)||k==='release'&&zero&&raw!==''&&+raw!==+low(k,release))result[k]=v;
+      }
+      return result;
+    }
+    return {body,bind,changes};
+  }
   function edit(type,item,defaults={},back){
     if(s.recording)return toast('请先结束录制');
     const e=item||defaults;
     const atStart=item===s.p;
+    const track=item?s.owners.get(item):s.current;
+    const key=type==='note'?noteFields(track,item,e):null;
     const title={tempo:'速度变化',meter:'拍号',signature:'调号',note:'音符',marker:'段落标记',poly:'复音触后',cc:'控制器'}[type]||E.label({type});
     let body=atStart?'<p>工程起点</p>':number('at','位置 · 从第 0 拍开始',e.beat??e.startTime??s.beat);
     if(type==='signature'){
@@ -550,19 +638,19 @@ const Lanes=(()=>{
         '<label>拍长<select name="den">'+[1,2,4,8,16,32,64,128].map(x=>'<option value="'+x+'" '+(x===(e.denominator??s.clock.meter(s.beat).denominator)?'selected':'')+'>1/'+x+'</option>').join('')+'</select></label>';
     }else if(type==='tempo')body+=number('bpm','BPM',e.bpm??s.clock.tempo(s.beat).bpm,3.58,6000);
     else if(type==='marker')body+='<label>名称<input name="text" required maxlength="256" value="'+esc(e.text??'')+'"></label>';
-    else if(type==='note')body+=number('key','音高',e.midiNote??60,0,127,1)+number('len','按键时长 · 拍',item?E.keyUp(item)-item.startTime:s.step,1e-8)+number('vel','力度',e.velocity??s.velocity,0,127,1)+number('release','抬键力度',e.release??0,0,127,1);
+    else if(key)body=key.body;
     else{
       const [min,max]=range(type);
       if(type==='cc'||type==='poly')body+=number('number',type==='cc'?'控制器编号':'音高',e.number??(type==='cc'?1:60),0,127,1);
       body+=number('value',type==='program'?'Program · 从 0 开始':'数值',e.value??0,min,max,1);
     }
-    ask(title,body,'应用',data=>{
+    ask(key?(I18n.lang==='en'?'Note properties':'音符属性'):title,body,'应用',data=>{
       const val=k=>+data.get(k),beat=atStart?0:val('at');
       if(type==='note'){
         const n=item||{};
         // A velocity or release edit must not change a recorded choke or
         // substitute the pedal lift for the original key-up time.
-        if(!item || beat!==n.startTime || val('len')!==E.keyUp(n)-n.startTime){
+        if(!item || beat!==n.startTime || val('len')!==E.keyUp(n,s.p)-n.startTime){
           delete n.tail;delete n.choke;
           n.startTime=beat;n.endTime=beat+val('len');
         }
@@ -571,9 +659,15 @@ const Lanes=(()=>{
           if(n.velocity!==val('vel'))delete n.midi2.velocity;
           if((n.release||0)!==val('release'))delete n.midi2.release;
         }
-        Object.assign(n,{midiNote:val('key'),velocity:val('vel'),release:val('release')});
-        if(!item)s.current.notes.push(n);
+        Object.assign(n,{midiNote:val('key'),velocity:val('vel')});
+        if(n.release!=null||val('release'))n.release=val('release');
+        if(n.release)delete n.zeroOn;
+        if(!item)track.notes.push(n);
         s.selected=new Set([n]);
+        if(!s.commitKey(track,n,key.changes(data)))
+          toast(I18n.lang==='en'?'Channel mode releases this key. Release CC88 skipped.':'通道指令已代替松键，未写入抬键 CC88');
+        back?.(true);
+        return;
       }else if(type==='signature'){
         E.setKey(s.p,data.get('key'),beat,item);
       }else if(type==='marker'){
@@ -598,6 +692,7 @@ const Lanes=(()=>{
       s.commit();
       if(back)back(true);
     });
+    key?.bind();
     if(back)$('cancel').onclick=()=>{dialog.close();back(false);};
   }
   function editMeter(b){edit('meter',activeTime('meter',b));}
@@ -654,7 +749,10 @@ const Lanes=(()=>{
       };
       row.querySelector('[data-edit]').onclick=()=>edit(type,item,{},back);
       row.querySelector('[data-delete]').onclick=()=>{
-        if(type==='note')s.current.notes=s.current.notes.filter(n=>n!==item);
+        if(type==='note'){
+          s.pressureState?.removed.add(item);
+          s.current.notes=s.current.notes.filter(n=>n!==item);
+        }
         else if(type==='marker')s.p.markers=s.p.markers.filter(n=>n!==item);
         else if(type==='signature')s.p.meta=s.p.meta.filter(e=>e!==item);
         else remove(item,type);
@@ -662,5 +760,5 @@ const Lanes=(()=>{
       };
     });
   }
-  return {get active(){return chosen;},menu,select,chooseCC,sync,follow,custom,inside,activeTime,ruler,rulerHint,draw,hover,context,begin,move,end,wheel,list,editMeter,edit,bendRange};
+  return {get active(){return chosen;},noteEntry,menu,select,chooseCC,sync,follow,custom,inside,activeTime,ruler,rulerHint,draw,hover,context,begin,move,end,wheel,list,editMeter,edit,bendRange};
 })();

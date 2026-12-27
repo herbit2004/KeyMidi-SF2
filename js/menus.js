@@ -27,7 +27,7 @@ const actionIcons=new Map([
   ['bin','删除|删除所选片段和内容|删除事件|删除音轨'],
   ['loop','开启循环|关闭循环|循环试听|循环选区'],
   ['close','清除区间'],['click','速度、拍号与调号'],
-  ['velocity','设置力度|力度渐变|弯音范围…'],
+  ['velocity','音符属性…|Note properties…|设置力度|力度渐变|弯音范围…'],
   ['list','事件列表|MIDI 事件列表'],['curve','逐音表情…|Per-note expression…|选中音符的通道曲线…|Channel curves for note…|选择曲线|控制曲线|精确渐变…'],
   ['magnet','吸附所选起点|吸附所选时长'],['mixer','量化与摇摆…'],
   ['fit','时间轴缩放|适应工程范围'],['minus','缩小']

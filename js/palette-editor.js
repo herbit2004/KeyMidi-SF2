@@ -152,6 +152,8 @@ const EditorCommands=(()=>{
     }
     if(typeof BarEditor!=='undefined'&&BarEditor.open)
       add('note','bars','插入或删除小节…','Insert or delete bars…','parts','crxj scxj qjxj xjbj','插入小节 插入空小节 删除小节 全局时间 全部音轨 增加小节 移除小节 insert remove delete blank measures bars global time',()=>BarEditor.open(s.beat));
+    if(typeof Lanes!=='undefined'&&Lanes.noteEntry)
+      add('note','note.properties','音符属性…','Note properties…','velocity','yfsx hyd qxld','精准音高 位置 按键 抬键力度 滑音起点 cc84 cc88 portamento source velocity release 14-bit note properties',()=>Lanes.noteEntry()[1](),one);
     if(typeof Lanes!=='undefined'&&Lanes.list)
       add('events','events','MIDI 事件列表','MIDI event list','list','sjlb midisj sjbj','编辑事件 事件表 控制器 节目变化 换音色 复音压力 控制变化 program change controller cc bend rpn nrpn poly aftertouch',()=>Lanes.list());
     if(typeof Lanes!=='undefined'&&Lanes.select){

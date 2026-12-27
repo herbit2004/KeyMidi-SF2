@@ -1,6 +1,8 @@
 'use strict';
 
 I18n.add({
+  "选中一个音符，右键选「音符属性」可以输入精确拍位、音高、时长和力度。展开「滑音与精细力度」，用 CC84 选滑音起点，CC5 决定时间。按键和抬键的 14 位力度会单独写入 CC88。": "Select a note and right-click Note properties to edit its position, pitch, duration and velocity. Under Glide and fine velocity, CC84 sets the starting key and CC5 sets the time. Attack and release can each have a 14-bit velocity with CC88.",
+  "选择 MIDI 输出后，可分别开启实时音符和演奏控制透传。弯音、触后、踏板和常用控制器会送往所选输出。换设备时需重新开启控制透传。": "Choose a MIDI output to enable live notes and, separately, live controls. Pitch bend, pressure, pedals and common controllers go to this output. Changing devices turns live controls off.",
   "按下播放，试听已载入的工程。载入中也能按，音色就绪后开始。再按一次或按停止可取消。": "Press Play to hear the current project. If it is still loading, playback starts when ready. Press Play again or Stop to cancel.",
   "映射一同时按": "In Layout 1, press",
   "试弹 C 大三和弦。按住空格延音，点击「延音」锁定。点「释放」立即停音。": "together for a C major chord. Hold Space to sustain, click Sustain to latch it or Release to stop every note.",
@@ -131,6 +133,7 @@ $('help').onclick=()=>{
     </details>
     <details><summary>独立序列、逐音表情与 MIDI 2.0</summary>
       <p>格式 2 的每条序列有各自的速度、拍号和音符。打开「独立序列」切换，导出全部序列可保留其他段落。SMPTE 时间码文件按绝对时间定位。</p>
+      <p>选中一个音符，右键选「音符属性」可以输入精确拍位、音高、时长和力度。展开「滑音与精细力度」，用 CC84 选滑音起点，CC5 决定时间。按键和抬键的 14 位力度会单独写入 CC88。</p>
       <p>普通 MIDI 1.0 的弯音会影响同通道上的全部持音。要让一个音单独滑动，选择逐音表情，按接收设备能力导出 MPE 或 MIDI 2.0 文件。</p>
     </details>
     <details><summary>离线使用与工程备份</summary>
@@ -163,6 +166,7 @@ $('help').onclick=()=>{
       <p>「曲线」下方可以打开事件列表，查看通道消息、音符、速度、拍号和调号。音符变暗的尾段来自踏板。</p>
       <p>转调时右键 BPM 或拍号，选择「调号」并添加，填入起始拍。和弦助手跟随播放头，修改调性只影响所在段。画笔按落笔处的调性吸附，已有音符保持原音高。</p>
       <p>右键速度或拍号打开列表。可输入精确拍位，点列表左侧定位。速度框修改播放头所在段。使用控制台中的 MIDI 按钮连接设备、按通道分轨、选择输出或学习 CC。默认不向外部设备发送消息。</p>
+      <p>选择 MIDI 输出后，可分别开启实时音符和演奏控制透传。弯音、触后、踏板和常用控制器会送往所选输出。换设备时需重新开启控制透传。</p>
     </details>
     <details><summary>音色、开源组件与许可</summary>
       <p>TimGM6mb.sf2 · © 2004 Tim Brechbill，© 2010 David Bolton · GPL-2.0-only ·
