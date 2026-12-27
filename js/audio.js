@@ -116,7 +116,8 @@ function expressiveVoice(ctx,src,pan,filter,region,getReturn,mod,settings){
   const gain=ctx.createGain(),rate=src.playbackRate.value;
   pan.connect(gain);
   let bankRoom,room,chorus,lastRate=rate;
-  const last=new Map(),bends=[];
+  // Only offline loop-until-release needs the complete pitch history.
+  const last=new Map(),bends=ctx.startRendering && region.mode===3?[]:null;
   function update(state,time=ctx.currentTime,first=false){
     const m=first?values:SFMod.evaluate(base,state,key,velocity,raw);
     const cc=state.cc;
@@ -128,7 +129,7 @@ function expressiveVoice(ctx,src,pan,filter,region,getReturn,mod,settings){
     };
     mod.update(m,time,first);
     const next=tunedRate(rate,m,state);
-    if(first || lastRate!==next)bends.push([time,next]);
+    if(bends && (first || lastRate!==next))bends.push([time,next]);
     lastRate=next;set(src.playbackRate,next);
     set(pan.pan,bound(region.pan+m[17]/500,-1,1));
     set(gain.gain,m[48]>=960?0:10**(-bound(m[48],-120,1440)/200)*(cc[67]>=64?.68:1));
@@ -162,14 +163,15 @@ function expressiveVoice(ctx,src,pan,filter,region,getReturn,mod,settings){
   }
   function position(time){
     let pos=settings.offset||0;
-    for(let i=0;i<bends.length;i++){
+    for(let i=0;i<(bends?.length||0);i++){
       const [from,r]=bends[i];
       if(from>=time)break;
       pos+=(Math.min(time,bends[i+1]?.[0]??time)-from)*r;
     }
     return {pos,rate:lastRate};
   }
-  return {output:gain,update,position};
+  const advance=expression?.timeline?.((state,offset)=>update(state,at+offset));
+  return {output:gain,update,position,advance};
 }
 
 // A compressor can overshoot during its attack. Keep all ordinary samples
@@ -507,6 +509,11 @@ class Sampler {
     if(e.type==='cc' && e.value>0 && (e.number===91||e.number===93))this.enableSend(e.number);
     for(const v of this.voices)if(!v.playback && v.track===track)v.expression?.update?.(state);
   }
+  advanceAutomation(now,horizon){
+    for(const v of this.voices){
+      if(v.expression?.advance && v.off>now)v.expression.advance(now-v.at,Math.min(horizon,v.off)-v.at);
+    }
+  }
   cutTrack(track){
     for(const v of this.voices)if(v.track===track)v.stop(this.ctx.currentTime,true);
   }
@@ -519,7 +526,7 @@ class Sampler {
     osc.start(when);
     osc.stop(when+.05);
     osc.onended=()=>this.voices.delete(voice);
-    const voice={playback:true,stop:()=>osc.stop()};
+    const voice={playback:true,until:when+.05,stop:()=>{osc.stop();this.voices.delete(voice);}};
     this.voices.add(voice);
   }
   // Resolve all layers, including separately panned stereo samples, once per note.
@@ -536,18 +543,15 @@ class Sampler {
     if(!regions.length)return ()=>{};
     const input=this.inputFor(track,playback);
     const groups=new Set(regions.map(r=>r.group).filter(Boolean));
+    const now=c.startRendering?at:c.currentTime;
     for (const v of this.voices){
-      if(c.startRendering && v.until<=at){this.voices.delete(v);continue;}
+      // The audio clock can outpace queued 'ended' callbacks while seeking.
+      if(v.until<=now){this.voices.delete(v);continue;}
       if(v.track===track && groups.has(v.group))v.stop(at,true);
     }
     const layers=[];
     for (const base of regions) {
       if(swirl && base!==swirl)continue;
-      if (this.voices.size>=144) {
-        const oldest=this.voices.values().next().value;
-        oldest.stop(c.startRendering?at:c.currentTime,true);
-        this.voices.delete(oldest);
-      }
       const key=base.fixedKey>=0?base.fixedKey:pitch;
       const vel=base.fixedVel>=0?base.fixedVel:velocity;
       const raw=pitch-(track.transpose||0);
@@ -591,6 +595,17 @@ class Sampler {
       // unbounded automation. A finished one-shot stays silent.
       const offset=elapsed>0?loopOffset(src,elapsed*tunedRate(src.playbackRate.value,values,expression?.initial)):0;
       if(offset>=src.buffer.duration)continue;
+      while(this.voices.size>=144){
+        let victim=this.voices.values().next().value;
+        // In real time prefer release tails, then playback over a held
+        // live key. Keep insertion order within each class and offline.
+        if(!c.startRendering)for(const v of this.voices){
+          if(v.off<=now){victim=v;break;}
+          if(!victim.playback && v.playback)victim=v;
+        }
+        victim.stop(now,true);
+        this.voices.delete(victim);
+      }
       let node=src,filter;
       if (swirl || r.cutoff+values[8]<13500 || r.modCutoff || r.lfoCutoff || values[10] || values[9] || r.resonance || !playback || expression) {
         filter=c.createBiquadFilter();
@@ -628,25 +643,29 @@ class Sampler {
       if(t2>=resume)g.setValueAtTime(peak,t2);
       if(t3>t2 && t3>resume)g.exponentialRampToValueAtTime(peak*sustain,t3);
       src.start(at,offset);
-      const voice={track,playback,group:r.group,expression:controls,until:Infinity};
-      let off=Infinity,timer,releaseSource;
+      const voice={track,playback,group:r.group,expression:controls,at,off:Infinity,until:Infinity};
+      let timer,releaseSource;
       const dispose=()=>{clearTimeout(timer);mod.dispose();this.voices.delete(voice);};
       voice.stop=(time=c.currentTime,cut=false)=>{
-        if (off<=time && !cut) return;
+        if(cut && time<=c.currentTime)this.voices.delete(voice);
+        if(voice.until<=time || (voice.off<=time && !cut))return;
         if(!cut)mod.release(time);
-        off=time;
+        voice.off=Math.min(voice.off,time);
         const tail=cut ? .012 : bound(track.tone?.release?track.tone.release/1000:seconds(r.release),.018,12);
-        if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(time);
+        if(cut && time<=at){
+          // A cancelled lookahead attack has no sounding level to hold.
+          g.cancelScheduledValues(time);g.setValueAtTime(0,time);
+        }else if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(time);
         else {
           const value=time<=at?0:time<resume?level(resume)*(time-at)/fade:level(time);
           g.cancelScheduledValues(time);
           g.linearRampToValueAtTime(value,time);
         }
         g.setTargetAtTime(0,time,tail/8);
-        voice.until=time+tail;
-        hand?.stop(time+tail);
-        if(releaseSource)releaseSource.stop(time+tail);
-        else src.stop(time+tail);
+        voice.until=Math.min(voice.until,time+tail);
+        hand?.stop(voice.until);
+        if(releaseSource)releaseSource.stop(voice.until);
+        else src.stop(voice.until);
         if (r.mode===3) {
           clearTimeout(timer);
           if(c.startRendering && !cut && time>at){

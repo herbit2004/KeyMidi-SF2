@@ -97,10 +97,13 @@ window.workflow=async report=>{
   let url,filename;
   try{
     proto.click=function(){url=this.href;filename=this.download;};
-    $('save').click();[...$('quick').querySelectorAll('button')].find(el=>el.textContent.includes('导出音频')).click();
+    $('save').click();
+    const entry=[...$('quick').querySelectorAll('button')].find(el=>el.textContent.includes(I18n.t('导出音频…')));
+    assert(entry,'Missing audio export menu');entry.click();
     const form=$('bounceForm');
     form.elements.scope.value='range';form.elements.mode.value='stems';form.oninput();
-    assert($('bounceInfo').textContent.includes('2 个 WAV') && $('bounceStart').textContent.includes('ZIP'),'导出界面参数');
+    await Motion.settled();await wait(0);
+    assert($('bounceInfo').textContent.includes(I18n.t('2 个 WAV')) && $('bounceStart').textContent.includes('ZIP'),'导出界面参数 '+$('bounceInfo').textContent);
     form.requestSubmit();
     for(let i=0;i<400 && !url;i++)await wait(20);
     assert(filename==='阳光 _ 导出 · 分轨.zip' && url && !dialog.open,'导出文件名 / 生成 '+$('bounceInfo')?.textContent);

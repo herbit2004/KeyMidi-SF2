@@ -393,7 +393,7 @@ const MidiEvents=(()=>{
       const end=off && off.beat<keyUp(n)?extend(n,off.beat,n.endTime,off.midiOrder):n.endTime;
       return cuts.length?Math.min(end,next(cuts,n)?.beat??Infinity):end;
     }
-    function expression(from,to,seconds,n,reduce=false){
+    function expression(from,to,seconds,n,reduce=false,stream=false){
       const perNote=n?.expression || n?.midi2?.attributeType===3;
       if(!events.length&&!perNote)return;
       if(n && Math.abs(from-n.startTime)<1e-8)from=n.startTime;
@@ -404,12 +404,39 @@ const MidiEvents=(()=>{
         const onset=at(n.startTime,n.onOrder);
         initial.bank=onset.bank;initial.program=onset.program;
       }
+      const origin=seconds(from);
+      const cut=cuts.length?cuts[through(cuts,from,n?.onOrder)]:null;
+      const base=cut?{initial,changes,cut:seconds(cut.beat)-origin}:{initial,changes};
+      // A long channel lane can span thousands of events per held note.
+      // Real-time samplers read only their current window. Offline, MPE,
+      // MIDI output and small envelopes retain the full ordered array.
+      if(stream && !perNote && events[first+64]?.beat<to){
+        base.timeline=update=>{
+          let cursor=first,st=clone(initial);
+          return (now,until)=>{
+            // On a late timer tick recover the last channel snapshot, not
+            // every parameter target whose audio-clock time already passed.
+            if(cursor<events.length && events[cursor].beat<to && seconds(events[cursor].beat)-origin<now){
+              let lo=cursor+1,hi=events.length;
+              while(lo<hi){
+                const mid=(lo+hi)>>>1,e=events[mid];
+                if(e.beat<to && seconds(e.beat)-origin<now)lo=mid+1;else hi=mid;
+              }
+              cursor=lo;st=read(cursor);update(st,now);
+            }
+            while(cursor<events.length && events[cursor].beat<to){
+              const e=events[cursor],offset=seconds(e.beat)-origin;
+              if(offset>until)break;
+              cursor++;apply(st,e);update(st,offset);
+            }
+          };
+        };
+        return base;
+      }
       for(let i=first;i<events.length && events[i].beat<to;i++){
         const e=events[i];
-        changes.push({event:e,offset:seconds(e.beat)-seconds(from)});
+        changes.push({event:e,offset:seconds(e.beat)-origin});
       }
-      const cut=cuts.length?cuts[through(cuts,from,n?.onOrder)]:null;
-      const base=cut?{initial,changes,cut:seconds(cut.beat)-seconds(from)}:{initial,changes};
       if(!perNote)return base;
       const helper=typeof module!=='undefined'?require('./expression'):MPE;
       return helper.local(base,n,from,to,seconds,reduce);

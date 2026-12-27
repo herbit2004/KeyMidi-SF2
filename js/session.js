@@ -760,8 +760,11 @@ class Session {
     const end=Math.min(this.endBeat,lane?.soundingEnd(n)??n.endTime);
     const until=base+this.map.seconds(end);
     if(at>=until-1e-8)return;
-    const from=Math.max(n.startTime,this.beginBeat,this.map.beat(at-base));
-    const expression=lane?.expression(from,end,this.map.seconds,n);
+    // Keep the exact seek beat. Subtracting two absolute times can put a
+    // resumed note just before a controller change at the cursor.
+    const from=Math.max(n.startTime,this.beginBeat,at===this.anchorTime&&Number.isFinite(this.anchorBeat)?this.anchorBeat:this.map.beat(at-base));
+    const stream=!!this.audio.advanceAutomation && !this.audio.ctx.startRendering;
+    const expression=lane?.expression(from,end,this.map.seconds,n,false,stream);
     const program=this.resolve(t,expression?.initial,Project.pitch(t,n.midiNote));
     const font=this.audio.bankFor(program,t),patch=font?.index.get(program);
     if(!patch)return;
@@ -841,6 +844,7 @@ class Session {
       if(!this.cycling || base+this.map.seconds(this.endBeat)>=horizon)break;
       this.resetPass(this.iteration+1,this.beginBeat);
     }
+    this.audio.advanceAutomation?.(now,horizon);
   }
   seek(beat){
     if(this.recording)return;
