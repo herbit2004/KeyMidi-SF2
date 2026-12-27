@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<title>原生 WebRTC 回环检查</title>
+<style>body{font:16px system-ui;background:#101215;color:#eef6ff;max-width:44rem;margin:8vh auto;padding:1rem}
+button{font:inherit;padding:.6rem 1rem}pre{white-space:pre-wrap}</style>
+<h2>原生 WebRTC 回环检查</h2>
+<p>在本页建立两个原生数据通道端点。仅交换测试文本，不加载 KeyMidi 或工程，不请求音视频，不使用外部服务。不显示地址、邀请或应答。检查后立即断开。</p>
+<button>开始回环检查</button><pre></pre>
+<script>
+'use strict';
+// Independent control for tests/workflow.html?syncE2E. No application
+// signalling, storage, iframe, candidate editing or external endpoint.
+const button=document.querySelector('button'),statusNode=document.querySelector('h2'),log=document.querySelector('pre');
+const print=line=>log.textContent+=line+'\n';
+async function describe(pc){
+  await pc.setLocalDescription();
+  if(pc.iceGatheringState!=='complete')await new Promise(resolve=>{
+    pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete')resolve();};
+  });
+  return pc.localDescription;
+}
+async function metrics(pc){
+  let local=0,remote=0,sent=0,answers=0,success=0;
+  for(const item of (await pc.getStats()).values()){
+    if(item.type==='local-candidate')local++;
+    if(item.type==='remote-candidate')remote++;
+    if(item.type!=='candidate-pair')continue;
+    sent+=item.requestsSent||0;answers+=item.responsesReceived||0;
+    if(item.state==='succeeded')success++;
+  }
+  return [pc.iceGatheringState,pc.iceConnectionState,local,remote,sent,answers,success].join(' / ');
+}
+button.onclick=async()=>{
+  button.disabled=true;log.textContent='';statusNode.textContent='检查中';
+  const peers=[];
+  let timeout,sample;
+  try{
+    for(let i=0;i<2;i++)peers.push(new RTCPeerConnection({iceServers:[]}));
+    const [a,b]=peers;
+    const echo=new Promise(resolve=>{
+      b.ondatachannel=({channel})=>channel.onmessage=e=>{if(e.data==='ping')channel.send('pong');};
+      const channel=a.createDataChannel('loopback');
+      channel.onopen=()=>channel.send('ping');
+      channel.onmessage=e=>{if(e.data==='pong')resolve('PASS');};
+    });
+    async function run(){
+      await b.setRemoteDescription(await describe(a));
+      await a.setRemoteDescription(await describe(b));
+      print('已互换邀请与应答');
+      print('候选收集 / ICE / 本地候选 / 对端候选 / 检查 / 应答 / 可达组合');
+      // Some engines discard failed candidate pairs before the deadline.
+      sample=setTimeout(async()=>{
+        try{
+          const rows=await Promise.all(peers.map(metrics));
+          if(button.disabled)print('连接中\n'+rows.join('\n'));
+        }catch{/* The test may have finished and closed a peer. */}
+      },3200);
+      return echo;
+    }
+    const result=await Promise.race([run(),new Promise(resolve=>{timeout=setTimeout(()=>resolve('FAIL'),20000);})]);
+    print('结束时');
+    for(const peer of peers)print(await metrics(peer));
+    statusNode.textContent=result+(result==='PASS'?' · 已收到回信':' · 本地通道未连通');
+  }catch(e){statusNode.textContent='FAIL · '+e.name;}
+  finally{clearTimeout(timeout);clearTimeout(sample);for(const pc of peers)pc.close();button.disabled=false;}
+};
+</script></html>

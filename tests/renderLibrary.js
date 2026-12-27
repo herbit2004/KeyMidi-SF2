@@ -1,6 +1,8 @@
 'use strict';
 
 // Opt in with tests/workflow.html?renderLibrary (or &piece=entry-id).
+// &repeat=entry-id repeats one mix at its normal place in the catalog.
+// With &piece=entry-id&repeat only that project is rendered twice.
 // Render one song at a time, using the real offline mix without normalizing.
 // The test does not write audio, run the transport, or open the speaker output.
 window.addEventListener('load',()=>{
@@ -10,25 +12,26 @@ window.addEventListener('load',()=>{
 window.workflow=async report=>{
   const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
   const assert=(ok,message)=>{if(!ok)throw Error(message);};
-  const piece=new URLSearchParams(parent.location.search).get('piece');
+  const args=new URLSearchParams(parent.location.search);
+  const piece=args.get('piece'),repeat=args.has('repeat')?(args.get('repeat')||piece):null;
   const list=await Songbook.list();
   assert(list.rows.length&&!list.errors.length,'Incomplete catalog');
   const entries=list.rows.filter(row=>!piece||row.id===piece);
-  assert(entries.length,'No matching project');
+  assert(entries.length&&(!repeat||entries.some(row=>row.id===repeat)),'No matching project');
   assert(audio.builtin&&audio.builtin.major===2,'Missing SoundFont');
   const level=x=>20*Math.log10(Math.max(1e-12,x));
   function measure(buffer){
     assert(buffer.numberOfChannels===2,'Expected stereo');
     const L=buffer.getChannelData(0),R=buffer.getChannelData(1);
     const size=Math.round(buffer.sampleRate/5),blocks=[],gaps=[];
-    let sum=0,left=0,right=0,peak=0,clipped=0,last=-1,gap=0;
+    let sum=0,left=0,right=0,peak=0,peakAt=0,clipped=0,last=-1,gap=0;
     for(let i=0;i<L.length;i+=size){
       let a=0,b=0;
       const stop=Math.min(L.length,i+size);
       for(let j=i;j<stop;j++){
         const l=L[j],r=R[j];
         const top=Math.max(Math.abs(l),Math.abs(r));
-        peak=Math.max(peak,top);
+        if(top>peak){peak=top;peakAt=j;}
         if(top>=1)clipped++;
         a+=l*l;b+=r*r;
       }
@@ -46,7 +49,7 @@ window.workflow=async report=>{
     assert(Number.isFinite(sum)&&left>0&&right>0&&blocks.length,'Invalid or silent channel');
     blocks.sort((a,b)=>a-b);
     const quantile=p=>blocks[Math.floor((blocks.length-1)*p)];
-    return {peak:level(peak),rms:level(Math.sqrt(sum/(2*L.length))),spread:quantile(.9)-quantile(.1),
+    return {peak:level(peak),peakAt,rms:level(Math.sqrt(sum/(2*L.length))),spread:quantile(.9)-quantile(.1),
       gaps,gap:gap/buffer.sampleRate,balance:level(Math.sqrt(left/right)),clipped};
   }
   async function render(row){
@@ -64,6 +67,26 @@ window.workflow=async report=>{
     const {buffer,silent}=await Bounce.render(wave,wave.jobs[0],()=>{});
     assert(!silent&&buffer.length===wave.frames&&buffer.sampleRate===wave.rate,'Missing samples or frames');
     const levels=measure(buffer);
+    if(row.id===repeat){
+      // A second render of the same schedule distinguishes unstable playback
+      // from changes to the score or the import path.
+      const again=await Bounce.render(wave,wave.jobs[0],()=>{});
+      const other=measure(again.buffer);
+      let diff=0,max=0,first=-1,at=0;
+      for(let i=0;i<2;i++){
+        const a=buffer.getChannelData(i),b=again.buffer.getChannelData(i);
+        for(let j=0;j<a.length;j++){
+          const d=Math.abs(a[j]-b[j]);
+          if(d>1e-5&&(first<0||first>j))first=j;
+          if(d>max){max=d;at=j;}
+          diff+=d*d;
+        }
+      }
+      report('Repeat '+[levels,other].map(x=>x.peak.toFixed(5)+' dBFS @ '+x.peakAt).join(' / ')+
+        ' · error RMS '+level(Math.sqrt(diff/(2*buffer.length))).toFixed(3)+' dBFS · peak '+
+        level(max).toFixed(3)+' dBFS @ '+at+' · first > −100 dBFS @ '+first);
+      assert(!again.silent&&!other.clipped,'Invalid repeat');
+    }
     // Check interior quiet windows against the score, e.g. fermatas,
     // silent bars or a long decaying piano hold before the next attack.
     for(const [a,b] of levels.gaps)if(b-a>.39){

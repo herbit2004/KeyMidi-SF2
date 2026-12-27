@@ -31,6 +31,11 @@ python3 -B tests/test_midi_audit.py
 - patch_at_attack 核对按下时最近一次程序消息生效的 Bank 和 Program，初始按 0 和 0 计算。单独的 CC0 与 CC32 只用于预选。control_at_attack 核对该时刻已有的连续控制器、弯音、通道压力及对应键的复音压力。pedal_at_release 核对放键时的 CC64 与 CC66。完整控制器事件仍逐条比较。
 - tempo_map、meter_map、key_map 保留真正生效的变化。初始假设每四分音符 500,000 微秒、4/4、C 大调。重复或显式写入的默认事件仍计入原始差异。song_end 取最晚的轨尾，包括静默。PPQ 文件按精确分数拍位核对，SMPTE 文件按精确分数秒核对，29.97 使用 30000/1001。同一比较不混用两种时间基准，格式 2 的独立序列需另行测试。
 - reordered 统计同刻共同事件中顺序发生变化的组数。raw 为原始顺序，all 为归一化的全部事件，channels 为全部通道消息的总顺序，per_channel 和 per_key 分别在每个通道或键上核对，controls 只核对通道内的控制消息。同刻跨轨采用文件轨号顺序。重复的相同事件按出现次序匹配，单纯插入与删除另计。
+- `channel_destinations` 比较指定了非默认端口的完整通道消息，默认端口的消息由通道事件比较覆盖。`per_device` 还检查相同设备、通道、时刻内的次序。即使没有音符也会检查只有控制器的轨道。换轨后控制器和端口声明的数量可能不变，接收控制器的设备却有变化。此时 `channel` 仍可能相同，`performance` 会标记复核。
+- `data_destinations` 核对歌词、私有数据、SysEx 等消息在各自文件轨上实际生效的 FF 09、FF 21 与 FF 20。通道消息只清除所在轨的 FF 20。设备名使用原始字节区分，结果不输出名称和内容。
+- `packet_order` 核对同一时刻、同一端口中 F0 / F7 的内容和次序，以及哪些通道消息排在每个包后面。设备复位在按键之前或之后，会影响实际声音。这项检查只分析文件，不发送设备消息。
+- `sequence_names` 单独核对首轨第一个名称。`part_labels` 核对声部名的时刻、设备、通道、文字原始字节和出现次数。优先采用原有前缀。对缺少前缀的非首轨 FF 03，仅在有声端口和通道唯一时推断归属。控制轨只用唯一的实际接收通道。格式 0 重新分轨时只新增名称会标作 `additional-part-labels`。
+- `part-labels-and-routes-match` 说明合轨前后核对的名称、消息目标和通道事件相符。仍保留 `device-or-routing-data` 提醒，严格的 `performance` 保持待复核。若同时有 `track-identity-lost`，还要处理抬键配对。
 - 未识别的 Meta、歌词、标记、轨名、乐器名和 SysEx 都按原始字节核对。report 不包含歌词、音符、设备数据的具体内容。--details 显示类型数量、首处差异位置与导入导出提示。--json 输出结构化汇总。
 
 ## 退出条件
@@ -41,7 +46,7 @@ python3 -B tests/test_midi_audit.py
 | --- | --- |
 | bytes | 文件全部字节 |
 | tracks | 格式、分辨率、附加块、音轨归属、轨内顺序和逐事件内容 |
-| events | 精确时间、原始事件负载、次数和同刻顺序，允许改变轨道布局 |
+| events | 精确时间、原始事件负载、次数、同刻顺序和实际消息目标，允许改变轨道布局 |
 | channel | 归一化后的通道消息和通道内同刻顺序 |
 | notes | 有效按下、音符配对、按下与释放力度、未结束音 |
 | performance | 音符、时间与节拍、攻击与抬键控制状态，以及需要复查的设备消息、孤立按键、控制变化和重触发顺序 |
@@ -92,6 +97,7 @@ SMF type 1 defaults to the original file tracks. Choose editor tracks for separa
 - 导出的附加文件轨单独保留每对按键和松键。相同通道和端口仍共享乐器、弯音和控制器。鼓组继续使用自己的鼓通道。附轨不重复发送初始化。为保持同刻的先后关系，有时还要把相邻音符移到附轨。
 - 选项只影响当前导出的格式 1 或分轨 ZIP。改变选择范围需重新勾选。文件轨不再逐个对应原轨，重开后可能看到更多声部。外部软件若合并同通道、隔离轨道控制器，或者把事件发送到同一台硬件，结果仍取决于它的处理方式。
 - 跨轨抬键、未配对的松键、管理通道和成员通道关联的 MPE，或无法同时保留的控制次序，可能限制这项处理。导出会提示，避免打乱配对或歌词的通道归属。单轨格式 0 可按前文处理合轨冲突。
+- 验证云端工程库时，用 `python3 -B tools/midi-apple-audit.py --library` 对每首工程直接导出格式 1，再加 `--as-zero` 测试编辑器实际生成的格式 0。两轮都会对原件和指定事件的编辑副本进行原生读取，并独立复查消息顺序、撤销、重做和工程保存重开。内置曲目的 MIDI 留在内存，不会改写曲库。
 - 在已配置 Apple 开发工具的 macOS 上运行 `python3 -B tools/midi-apple-audit.py /path/to/music`，或加 `--as-zero` 模拟单轨输入。脚本用本机 AudioToolbox 读取原件、实际编辑结果和拆轨副本。独立 SMF 读取器再按端口检查时值、起音音色、控制与踏板。只支持 PPQ 时间，输出统计值，音乐不落盘。不能用这个结果代替其他宿主、具体设备或主观听感实测。
 
 **Overlapping notes in other apps.** If a reader assigns the first release to the newest press, select **Save → MIDI Export Settings → Type 1 → Separate overlapping keys**. Additional tracks retain the same channel and port. Do not merge them back if the receiving app depends on track boundaries. Sustain alone does not count as an overlap.

@@ -65,10 +65,13 @@ window.workflow=async report=>{
     wheel(roll.canvas);await wait(100);
     testView('parts');await settle();
     check(roll.parts.on && !back.hidden,'切换分轨丢失手动状态');
+    check(!roll.camera.activity.busy(),'视图菜单松开后仍有交互占用时间轴');
     touch('pointerdown',true);await wait(80);
+    check(roll.camera.activity.busy(),'触控拖动期间应暂停倒计时');
     const held=roll.left;await wait(4610);
     check(roll.left===held && !back.hidden,'按住滚动条时提前归位');
     start=performance.now();touch('pointerup',false);
+    check(!roll.camera.activity.busy(),'触控松开后仍有交互占用时间轴');
     await idle('分轨卷帘 · 触控松开后',()=>roll.left,roll.head,start);
     check(s.snapshot().data===before,'卷帘浏览修改了工程');
 

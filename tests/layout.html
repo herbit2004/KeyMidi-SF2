@@ -7,7 +7,7 @@
 <script>
 const frame=document.getElementById('test'),log=document.getElementById('readout'),buttons=document.getElementById('sizes');
 const params=new URLSearchParams(location.search);
-const edges=[375,379,445,446,540,541,700,701,825,900,901,950,951,1020,1021,1090,1091,1150,1151,1160,1161,1320,1321,1410,1411];
+const edges=[375,379,445,446,540,541,700,701,825,900,901,950,951,1020,1021,1090,1091,1150,1151,1160,1161,1320,1321,1410,1411,1479,1480,1650,1651];
 const docks=[340,372,378,380,410,451,459,470,490,518,519,520,559,600,642,702,735,810,850,851,867,897,920,1000,1099,1100,1169,1207,1232,1249,1250,1257,1297,1301,1478];
 const targets=params.has('docks')?docks.map(w=>[w,700]):params.has('edges')?edges.map(w=>[w,760]):[[320,680],[390,844],[540,860],[768,1024],[844,390],[852,700],[965,710],[1005,800],[1172,730],[1280,720],[1440,900],[1600,960],[1910,1100]];
 function size(w,h){
@@ -55,6 +55,8 @@ function measure(){
     if(canvas.height<68 || selector.scrollWidth>selector.clientWidth+1 || r(buttons[1]).right>canvas.right)issues.push('flow controls');
     return frame.width+'×'+frame.height+' · 卷帘 / 音流 '+Math.round(canvas.width)+'×'+Math.round(canvas.height)+' · '+(issues.join(', ')||'OK');
   }
+  const mode=doc.getElementById('viewMode').dataset.view;
+  if(params.has('parts')&&mode!=='parts'||params.has('clips')&&mode!=='clips')issues.push('incorrect view '+mode);
   const head=r(doc.querySelector('.trackHead')),bank=r(doc.querySelector('#bank')),list=r(doc.querySelector('#tracks'));
   const rail=doc.querySelector('#score>aside:first-child'),box=r(rail);
   const style=frame.contentWindow.getComputedStyle(rail);
@@ -97,24 +99,41 @@ size(1440,900);
 frame.onload=()=>{
   // The instrument list is created on the app's first scheduled paint.
   const deadline=performance.now()+5000;
-  function initial(){
+  async function initial(){
     if(requested)return;
     if(frame.contentDocument.querySelectorAll('#tracks>.track').length!==9 && performance.now()<deadline)requestAnimationFrame(initial);
     else{
       if(params.has('flow'))frame.contentDocument.getElementById('performView').click();
       if(params.has('rack'))frame.contentDocument.getElementById('rack').click();
-      if(params.has('parts'))frame.contentDocument.getElementById('partView').click();
-      if(params.has('clips'))frame.contentDocument.getElementById('clipView').click();
+      if(params.has('parts')||params.has('clips')){
+        const doc=frame.contentDocument,mode=params.has('parts')?'parts':'clips';
+        doc.getElementById('viewMode').click();
+        doc.querySelector('#menu.viewModes [data-view="'+mode+'"]').click();
+      }
       if(params.has('harmony'))frame.contentDocument.getElementById('harmony').click();
       if(params.has('mixer'))frame.contentDocument.getElementById('mix').click();
       if(params.has('bend')){
         frame.contentDocument.getElementById('laneMenu').click();
         frame.contentDocument.querySelector('#menu [aria-label="'+(params.has('en')?'Pitch Bend':'弯音')+'"]').click();
       }
+      const entering=frame.contentDocument.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity);
+      await Promise.allSettled(entering.map(a=>a.finished));
       log.textContent=measure();
     }
   }
   requestAnimationFrame(initial);
 };
-frame.src=(params.has('offline')?'../local/KeyMidi-SF2.html':'../index.html')+'?demo=rhythm&lang='+(params.has('en')?'en':'ch')+(params.has('legacy')?'&theme=light':'');
+// Measure this checkout, not the version pinned by an open editor's
+// service worker. The fixture must never update a listener's recent song,
+// local projects or language preference.
+const root=new URL('../',location.href);
+root.search='?demo=rhythm&lang='+(params.has('en')?'en':'ch')+(params.has('legacy')?'&theme=light':'');
+const isolate='<script>Object.defineProperty(window,"indexedDB",{value:null});'+
+  'Object.defineProperty(window,"localStorage",{configurable:true,value:{getItem:()=>null,setItem:()=>{},removeItem:()=>{}}});<\/script>';
+fetch(params.has('offline')?'../local/KeyMidi-SF2.html':'../index.html',{cache:'no-store'})
+  .then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.text();})
+  .then(html=>{
+    frame.srcdoc=html.replace('<head>','<head><base href="'+root.href+'">'+isolate)
+      .replace(/((?:src="js\/[^"]+|href="style\.css)\?v=[^"]+)"/g,'$1&fixture=layout"');
+  }).catch(e=>log.textContent='载入失败 · '+e.message);
 </script></html>

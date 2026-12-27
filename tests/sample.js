@@ -26,7 +26,11 @@ if(typeof module!=='undefined')module.exports=sampleProject;
 function testView(target,exact=false){
   const id=!exact&&Arrangement.mode()===target?'roll':target;
   const tap=b=>{
-    b.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
+    // Keep the shared timeline activity tracker balanced. A click alone
+    // does not release the pointer held during the menu interaction.
+    const init={bubbles:true,cancelable:true,pointerType:'mouse',pointerId:1,button:0,isPrimary:true};
+    b.dispatchEvent(new PointerEvent('pointerdown',{...init,buttons:1}));
+    b.dispatchEvent(new PointerEvent('pointerup',{...init,buttons:0}));
     b.click();
   };
   tap($('viewMode'));

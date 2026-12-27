@@ -96,9 +96,23 @@ function compareMidi(p,q,kind){
     const patch=instrument(t);
     return sum+Math.max(1,new Set(t.notes.filter(live).map(patch)).size);
   },0),kind+' part count');
-  const notes=(t,patch)=>t.notes.filter(live).map(n=>[
-    n.midiNote,n.velocity,n.release??0,tick(n.startTime),tick(E.keyUp(n)),tick(n.endTime),patch(n)
-  ].join('/'));
+  // The same events can yield different sound if a controller overtakes an
+  // attack on its own tick. Check the state the actual player sees, including
+  // shared program splits. CC0/32 emitted for setup are checked separately.
+  const source=E.compile(p,false).lanes,origin=Project.clock(p),decoded=Project.clock(q);
+  const notes=(t,patch,map)=>t.notes.filter(live).map(n=>{
+    const state=map.get(t).at(n.startTime,n.onOrder);
+    const {0:bankHigh,32:bankLow,...cc}=state.cc;
+    if(map===lanes)for(const b of [n.startTime,E.keyUp(n),n.endTime]){
+      // Tempo is integral microseconds per quarter in SMF, 10 ns in UMP.
+      const tolerance=1e-8+.5*(kind==='UMP'?1e-8:1e-6)*b;
+      near(decoded.seconds(b),origin.seconds(b),tolerance,kind+' timing at '+b);
+    }
+    return [
+      n.midiNote,n.velocity,n.release??0,tick(n.startTime),tick(E.keyUp(n)),tick(n.endTime),patch(n),
+      state.bend,state.range,state.fine,state.coarse,state.pressure,state.poly[n.midiNote]??0,json(cc)
+    ].join('/');
+  });
   const event=e=>[tick(e.beat),e.type,e.number??'',e.value].join('/');
   for(const t of p.tracks){
     const back=target.get(t.channel),label=kind+' · CH '+(t.channel+1);
@@ -110,7 +124,7 @@ function compareMidi(p,q,kind){
       if(kind==='SMF 1')assert.equal(x.name,t.name,label+' name');
       assert.ok(x.notes.every(n=>x.patch===active(n)),label+' wrong instrument at attack');
     }
-    sameRows(notes(t,instrument(t)).sort(),parts.flatMap(x=>notes(x,active)).sort(),label+' notes');
+    sameRows(notes(t,instrument(t),source).sort(),parts.flatMap(x=>notes(x,active,lanes)).sort(),label+' notes');
     // UMP stores RPN as a registered controller. Expand the decoded logical
     // playback stream to compare the exact channel order against the source.
     const events=lanes.get(back).playbackEvents;

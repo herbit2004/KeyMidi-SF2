@@ -1,6 +1,17 @@
 'use strict';
 window.addEventListener('load',()=>{
-  const check=()=>ready?parent.loaded():setTimeout(check,40);
+  const check=()=>{
+    if(!ready)return setTimeout(check,40);
+    // Capture the real startup frame. The operator may start this
+    // workflow after the short notice has already faded out.
+    requestAnimationFrame(()=>{
+      const notice=$('toast');
+      window.startupNotice={at:performance.now(),showing:!notice.hidden&&notice.classList.contains('introNotice'),
+        header:notice.querySelector('span')?.textContent,title:notice.querySelector('strong')?.textContent,
+        help:notice.querySelector('small')?.textContent};
+      parent.loaded();
+    });
+  };
   check();
 });
 window.workflow=async(report,offline)=>{
@@ -23,9 +34,11 @@ window.workflow=async(report,offline)=>{
   await frame();
   assert($('roll').clientWidth>0 && !$('play').disabled && $('title').textContent===displayTitle() && !dialog.open,'首屏未进入编辑器');
   const intro=$('toast');
-  assert(!intro.hidden && intro.classList.contains('introNotice') && intro.textContent.includes(displayTitle()) &&
-    intro.textContent.includes(I18n.t('已随机载入预设工程')) &&
-    intro.textContent.includes(I18n.t('点 ▶ 播放试听　·　点左上角工程名 → 新建工程')),'缺少随机载入提示');
+  const first=window.startupNotice,elapsed=performance.now()-first.at;
+  assert(first.showing && first.title===displayTitle() && first.header===I18n.t('已随机载入预设工程') &&
+    first.help===I18n.t('点 ▶ 播放试听　·　点左上角工程名 → 新建工程'),'缺少随机载入提示 '+JSON.stringify(first));
+  if(elapsed<3900)assert(!intro.hidden && intro.classList.contains('introNotice'),'随机载入提示过早消失');
+  if(elapsed>4900)assert(intro.hidden,'随机载入提示未自动收起');
   $('play').click();await until(()=>s.running && s.beat>0,'启动后可直接播放');
   await until(()=>intro.hidden,'试听后应自动收起提示');
   $('stop').click();await frame();

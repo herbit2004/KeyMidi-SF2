@@ -4,6 +4,7 @@ Uses the installed compiler and frameworks. Only the disposable reader
 executable goes to a temporary directory. Music stays in memory.
 """
 import argparse
+from base64 import b64decode
 from collections import Counter
 import json
 from pathlib import Path
@@ -81,11 +82,41 @@ def compare(reader, data, src):
                 original_controls_match=baseline_cc == controls, split_matches=True)
 
 
+SHELF = r"""
+const fs=require('node:fs'),path=require('node:path'),root=process.argv[1];
+const load=name=>require(path.join(root,"js",name));
+global.Project=load("project");
+const M=global.Midi=load("midi"),S=load("songbook");
+const data=file=>JSON.parse(fs.readFileSync(path.join(root,"songs",file),"utf8"));
+const {rows,errors}=S.manifest(data("index.json"));
+if(errors.length||!rows.length)throw Error("Bad catalog");
+const format=Number(process.argv[2]);
+for(const row of rows){
+  const input=/\.mid(i)?$/i.test(row.file)?
+    Uint8Array.from(fs.readFileSync(path.join(root,"songs",row.file))).buffer:data(row.file);
+  const {project}=S.decode(row,input);
+  const bytes=M.write(project,format);
+  process.stdout.write(row.id+" "+Buffer.from(bytes).toString("base64")+"\n");
+}
+"""
+
+
+def library(as_zero):
+    """Use the editor's type 0 writer directly, not the audit's merger."""
+    data = run(["node", "-e", SHELF, str(ROOT), "0" if as_zero else "1"], b"")
+    for line in data.splitlines():
+        name, encoded = line.split(b" ", 1)
+        yield name.decode(), b64decode(encoded, validate=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("files", type=Path, nargs="+")
+    parser.add_argument("files", type=Path, nargs="*")
+    parser.add_argument("--library", action="store_true", help="Also verify all built-in project exports")
     parser.add_argument("--as-zero", action="store_true")
     args = parser.parse_args()
+    if not args.files and not args.library:
+        parser.error("provide a file, directory or --library")
     if sys.platform != "darwin":
         parser.error("This optional comparison requires macOS and the installed Apple SDK.")
     rows = []
@@ -93,6 +124,13 @@ def main():
         reader = Path(tmp) / "reader"
         subprocess.run(["xcrun", "clang", "-Wall", "-Wextra", "-framework", "AudioToolbox",
                         "-framework", "CoreFoundation", ROOT / "tests/apple-midi.c", "-o", reader], check=True)
+        if args.library:
+            for name, raw in library(args.as_zero):
+                try:
+                    row = edit["check"](raw, ROOT, lambda data, src: compare(reader, data, src))
+                    rows.append(dict(song=name, **row))
+                except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                    rows.append(dict(song=name, error=str(exc)))
         for path in args.files:
             for f in sorted(path.iterdir()) if path.is_dir() else [path]:
                 if not f.is_file() or f.suffix.lower() not in (".mid", ".midi"):

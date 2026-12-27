@@ -159,6 +159,79 @@ class EventAudit(unittest.TestCase):
         self.assertIn("song_end", checks)
         self.assertIn("tempo_map", checks)
 
+    def test_port_assignments_on_tracks_with_no_notes(self):
+        for route in ((0, 255, 33, 1, 2), (0, 255, 9, 4, *b"Test")):
+            for msg in ((24, 176, 11, 22), (24, 224, 0, 65), (24, 192, 3)):
+                # Same raw events, same tick order, different destinations.
+                a = smf(track(route, msg, tail=72), track(tail=96))
+                b = smf(track(route, tail=96), track(msg, tail=72))
+                r = compare(a, b)
+                self.assertTrue(r["equal"]["channel"])
+                self.assertFalse(r["equal"]["performance"])
+                self.assertFalse(r["equal"]["events"])
+                self.assertIn("channel_destinations", r["checks"])
+                self.assertIn("changed-message-destination", r["review"])
+                self.assertNotIn("Test", json.dumps(r))
+
+    def test_channel_prefix_does_not_leak_across_tracks_or_survive_voice(self):
+        prefix = (0, 255, 32, 1, 4)
+        for msg in ((12, 255, 5, 1, 65), (12, 255, 127, 2, 65, 66), (12, 240, 2, 125, 247)):
+            a = smf(track(prefix, msg, tail=84), track(tail=96))
+            b = smf(track(prefix, tail=96), track(msg, tail=84))
+            r = compare(a, b)
+            self.assertIn("data_destinations", r["checks"])
+            self.assertFalse(r["equal"]["performance"])
+            before = smf(track(prefix, PC, msg, tail=84), track(tail=96))
+            after = smf(track(prefix, PC, tail=96), track(msg, tail=84))
+            self.assertTrue(compare(before, after)["equal"]["performance"])
+
+    def test_channel_label_merge_is_explained_but_keeps_strict_prefix_warning(self):
+        title = (0, 255, 3, 2, 66, 66)
+        name = (0, 255, 3, 2, 67, 68)
+        label = (0, 255, 4, 2, 67, 68)
+        src = smf(track(title), track(name, ON, OFF))
+        for target in (0, 1):
+            dst = smf(track(title, (0, 255, 32, 1, target), label, ON, OFF))
+            r = compare(src, dst)
+            self.assertIn("device-or-routing-data", r["review"])
+            self.assertFalse(r["equal"]["performance"])
+            self.assertEqual("part-labels-and-routes-match" in r["review"], target == 0)
+            self.assertEqual("part_labels" in r["checks"], target != 0)
+
+    def test_same_messages_and_tick_order_but_different_order_on_one_device(self):
+        a, b = (0, 176, 7, 32), (0, 176, 7, 99)
+        dev = (0, 255, 33, 1, 1)
+        # Both flattened streams read A B A. Device 2 sees A B vs B A.
+        src = smf(track(dev, a, b), track(a))
+        dst = smf(track(a), track(dev, b, a))
+        result = compare(src, dst)
+        self.assertTrue(result["equal"]["channel"])
+        self.assertNotIn("channel_destinations", result["checks"])
+        self.assertEqual(result["reordered"]["per_device"]["groups"], 1)
+        self.assertFalse(result["equal"]["performance"])
+
+    def test_packet_before_or_after_an_attack_even_when_counts_are_equal(self):
+        packet = (0, 240, 2, 125, 247)
+        src, dst = smf(track(packet, ON, OFF)), smf(track(ON, packet, OFF))
+        r = compare(src, dst)
+        self.assertTrue(r["equal"]["channel"])
+        self.assertIn("packet_order", r["checks"])
+        self.assertFalse(r["equal"]["performance"])
+        other = (0, 255, 33, 1, 1)
+        a = smf(track(other, packet), track(ON, OFF))
+        b = smf(track(ON, OFF), track(other, packet))
+        self.assertNotIn("packet_order", compare(a, b)["checks"])
+
+    def test_names_on_late_and_controls_only_tracks_are_retained(self):
+        name = (0, 255, 3, 1, 65)
+        sec = (48, 255, 3, 1, 66)
+        cc = (0, 178, 10, 64)
+        src = smf(track(), track(name, cc), track(sec))
+        flat = smf(track((0, 255, 32, 1, 2), (0, 255, 4, 1, 65), cc, (48, 255, 4, 1, 66)))
+        r = compare(src, flat)
+        self.assertIn("part-labels-and-routes-match", r["review"])
+        self.assertNotIn("part_labels", r["checks"])
+
     def test_bad_lengths_no_running_status_no_eot_and_invalid_division_fail(self):
         for bad in (b"", smf(track(ON, OFF))[:-1], smf(track((0, 60, 55))),
                     smf(chunk(b"MTrk", b"\x00\x90\x3c\x40")), smf(track(), ppq=0),

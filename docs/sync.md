@@ -70,3 +70,4 @@ Built-in velocity presets and per-track curves are shared. External bank presets
 - `tests/workflow.html?syncPlus` 在两个独立同源编辑器中运行真实 BroadcastChannel。目录接口为内存对象。
 - `tests/workflow.html?syncE2E` 使用两个同源编辑器。先用同一个内存目录验证自动订阅、同时写入、合并、暂停、三步撤销重做与授权撤回，再运行浏览器原生 WebRTC。测试只将目录轮询间隔从 10 秒缩短至 240 毫秒，其余处理与产品相同。保持页面可见，避免后台节流。直连不成功时严格模式报告失败。
 - `?syncE2E&directOnly` 跳过目录测试。`?syncE2E&fallback` 在浏览器拒绝直连且界面提供替代入口时，显式切换到同机合编，重新授权并验证 BroadcastChannel。此时报告会标明 WebRTC 未连通。可附加 `&en` 运行英文界面。诊断只输出状态枚举和计数，不记录地址、邀请、应答或配对码。测试不使用真实用户工程、音频文件、系统目录或剪贴板。
+- 独立对照可打开 [浏览器回环检查](../tests/rtc-loopback.html)。该页不加载编辑器或工程，仅在本页的两个原生端点间交换测试文本。检查进行时和结束时会分别显示计数，部分浏览器会清理已失败的候选组合。回环未连通时，先在同一浏览器用同机合编核对编辑与冲突处理。即使本机回环成功，跨设备也需要另行确认网络连通性。

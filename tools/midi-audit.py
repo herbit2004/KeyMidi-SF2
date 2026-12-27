@@ -346,6 +346,64 @@ class State:
         return self.cache, self.poly.get(key, 0)
 
 
+def routes(events):
+    """Read device and prefix state on each MTrk, including silent control tracks."""
+    ports, prefixes = {}, {}
+    for e in events:
+        if e.code == META+0x21 and e.data:
+            ports[e.track] = e.data[0]
+        elif e.code == META+9 and len(e.data) <= 1024:
+            ports[e.track] = e.data or 0
+        elif e.code == META+0x20 and e.data and e.data[0] < 16:
+            prefixes[e.track] = e.data[0]
+        elif e.code < 240:
+            prefixes.pop(e.track, None)
+        yield e, ports.get(e.track, 0), prefixes.get(e.track)
+
+
+def destinations(smf):
+    """Compare effective routes, not merely the counts of routing commands."""
+    channel, associated, labels, titles = Counter(), Counter(), Counter(), Counter()
+    track_labels, active, used = [], defaultdict(set), defaultdict(set)
+    packet_position, packets = Counter(), Counter()
+    for e, port, prefix in routes(smf.events):
+        # A device reset after the attack is different from the same reset
+        # before it. Track packet order and which side of the packet each
+        # voice message occupied. Ignore unrelated ports and other ticks.
+        if e.code in (240, 247):
+            packets[e.at, port] += 1
+            packet_position[e.canonical+(port, prefix, packets[e.at, port])] += 1
+        elif e.code < 240 and packets[e.at, port]:
+            packet_position[e.canonical+(port, None, packets[e.at, port])] += 1
+        if e.code < 240:
+            # Default-port messages are covered by the channel comparison.
+            if port:
+                channel[e.canonical+(port,)] += 1
+            used[e.track].add((port, e.code & 15))
+            if e.normalized >> 4 == 9:
+                active[e.track].add((port, e.code & 15))
+        elif e.code == META+3:
+            if e.track == 0 and not titles:
+                titles[e.at, port, prefix, e.data] += 1
+            else:
+                track_labels.append((e, port, prefix))
+        elif e.code == META+4:
+            labels[e.at, port, prefix, e.data] += 1
+        elif e.code not in (EOT, META+9, META+0x20, META+0x21) and (port or prefix is not None):
+            associated[e.canonical+(port, prefix)] += 1
+    # Type 0 can carry each part's name in FF04. Only infer a destination
+    # for a part name with one sounding port/channel, or a single route
+    # on a controller-only track. Include late labels and their raw bytes.
+    # A name on track 0 is never implicitly tied to a playing channel.
+    for e, port, prefix in track_labels:
+        channels = active[e.track] or used[e.track]
+        if prefix is None and e.track and len(channels) == 1:
+            port, prefix = next(iter(channels))
+        labels[e.at, port, prefix, e.data] += 1
+    return dict(channel_destinations=channel, data_destinations=associated, part_labels=labels,
+                sequence_names=titles, packet_order=packet_position)
+
+
 def pair_events(events, prefer_track=True):
     """Compare attacks/releases as linked pairs as well as independent messages."""
     values = {k: Counter() for k in (
@@ -353,19 +411,13 @@ def pair_events(events, prefer_track=True):
         "pedal_at_release", "unmatched_off", "unterminated", "zero_length",
     )}
     down = defaultdict(lambda: defaultdict(deque))
-    channels, ports = defaultdict(State), {}
-    for e in events:
-        # Routes are per MTrk. A command on one device cannot lift a key
-        # on the same numbered channel of a different device.
-        if e.code == META+0x21 and len(e.data) == 1:
-            ports[e.track] = e.data[0]
-        if e.code == META+9 and len(e.data) <= 1024:
-            ports[e.track] = e.data or 0
+    channels = defaultdict(State)
+    for e, port, _ in routes(events):
         if e.code >= 240:
             continue
         kind, ch = e.normalized >> 4, e.code & 15
-        if ports.get(e.track):
-            ch = ports[e.track], ch
+        if port:
+            ch = port, ch
         state, keys, coord = channels[ch], down[ch], e.at
         if kind == 9:
             k, velocity = e.data
@@ -420,7 +472,10 @@ class Profile:
         self.orders = {name: defaultdict(list) for name in
                        ("raw", "all", "channels", "per_channel", "per_key", "controls")}
         tracks = defaultdict(set)
-        for e in smf.events:
+        devices = any(e.code in (META+9, META+0x21) for e in smf.events)
+        if devices:
+            self.orders["per_device"] = defaultdict(list)
+        for e, port, _ in routes(smf.events):
             at, code, data = e.canonical
             self.raw[(at, e.code, data)] += 1
             self.events[e.canonical] += 1
@@ -432,11 +487,14 @@ class Profile:
                 tracks[ch].add(e.track)
                 self.orders["channels"][(at,)].append((code, data))
                 self.orders["per_channel"][(at, ch)].append((code, data))
+                if devices:
+                    self.orders["per_device"][(at, ch, port)].append((code, data))
                 if code >> 4 in (8, 9):
                     self.orders["per_key"][(at, ch, data[0])].append((code, data))
                 else:
                     self.orders["controls"][(at, ch)].append((code, data))
         self.checks = pair_events(smf.events)
+        self.checks.update(destinations(smf))
         self.checks["fifo_pairs"] = (pair_events(smf.events, False)["pairs"]
                                      if any(len(t) > 1 for t in tracks.values())
                                      else self.checks["pairs"])
@@ -456,7 +514,8 @@ def assess(a, b, byte_equal=False):
     need(src.unit == dst.unit, "cannot equate PPQ beats to SMPTE seconds directly")
     raw, canonical = by_kind(a.raw, b.raw), by_kind(a.events, b.events)
     checks = {k: change for k in a.checks if (change := delta(a.checks[k], b.checks[k]))}
-    ties = {k: change for k in a.orders if (change := common_order(a.orders[k], b.orders[k]))}
+    ties = {k: change for k in a.orders if k in b.orders
+            and (change := common_order(a.orders[k], b.orders[k]))}
     shape = [k for k in ("fmt", "tracks", "division", "extra") if getattr(src, k) != getattr(dst, k)]
     if src.events != dst.events:
         shape.append("layout-or-events")
@@ -472,8 +531,26 @@ def assess(a, b, byte_equal=False):
     risks = []
     if initial:
         risks.append("added-initial-bank-or-program")
-    if any(k.startswith(("F0.", "F7.", "FF20.", "FF21.", "FF54.", "FF7F.")) for k in canonical):
+    if "channel_destinations" in checks or "data_destinations" in checks:
+        risks.append("changed-message-destination")
+    if "packet_order" in checks:
+        risks.append("system-packet-order-or-data")
+    if "sequence_names" in checks:
+        risks.append("sequence-name")
+    if "part_labels" in checks:
+        if src.fmt == 0 and dst.fmt == 1 and not checks["part_labels"]["missing"]:
+            risks.append("additional-part-labels")
+        else:
+            risks.append("part-labels")
+    if any(k.startswith(("F0.", "F7.", "FF09.", "FF20.", "FF21.", "FF54.", "FF7F.")) for k in canonical):
         risks.append("device-or-routing-data")
+        if src.fmt == 1 and dst.fmt == 0 and "FF20.channel-prefix" in canonical and not (
+                checks.keys() & {"channel_destinations", "data_destinations", "part_labels", "sequence_names", "packet_order"}
+                or canonical.keys() - {"FF20.channel-prefix", "FF03.track-name", "FF04.instrument", "FF2F.end"}
+                or a.channel != b.channel or "per_channel" in ties or "per_device" in ties):
+            risks.append("part-labels-and-routes-match")
+    if "per_device" in ties:
+        risks.append("same-device-order")
     if "per_channel" in ties:
         risks.append("same-channel-order")
     if "controls" in ties:
@@ -498,8 +575,9 @@ def assess(a, b, byte_equal=False):
     music = any(k in checks for k in ("attacks", "pairs", "patch_at_attack", "tempo_map",
                 "meter_map", "control_at_attack", "pedal_at_release", "song_end"))
     performance = music or any(k in risks for k in ("retrigger-order", "control-order",
-                         "changed-channel-controls", "device-or-routing-data", "unpaired-events"))
-    flags = dict(bytes=byte_equal, tracks=not shape, events=not raw and not ties,
+                         "changed-channel-controls", "device-or-routing-data", "changed-message-destination",
+                         "system-packet-order-or-data", "same-device-order", "unpaired-events"))
+    flags = dict(bytes=byte_equal, tracks=not shape, events=not raw and not ties and "changed-message-destination" not in risks,
                  channel=not removed and not added and "per_channel" not in ties,
                  performance=not performance,
                  notes=not any(k in checks for k in ("attacks", "pairs", "unterminated")), report=True)
