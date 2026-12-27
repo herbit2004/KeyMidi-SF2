@@ -964,7 +964,7 @@ function build(){
 const entry={
   id:'don-juan',file:'don-juan.json',title,credit:'理查·施特劳斯 · Op. 20',
   style:'交响诗 · 开场选段',
-  tags:'Don Juan 唐璜 理查 施特劳斯 Richard Strauss 开场 第一主题 1888 1890 管弦乐 古典 浪漫主义 交响诗 小提琴 弦乐 圆号 铜管 长笛 竖琴 钟琴 定音鼓',
+  tags:'Don Juan 唐璜 理查 施特劳斯 Richard Strauss 开场 第一主题 1888 1890 管弦乐 古典 浪漫主义 交响诗 小提琴 弦乐 圆号 铜管 长笛 竖琴 钟琴 定音鼓 小号 长号 单簧管 双簧管 大管 中提琴 低音提琴 三角铁',
   accent:'#f0a875',cue:0,spots:[
     {id:'don-juan-octaves',title:'第一主题 · 小提琴八度',beat:at(9),patch:'0:48',channel:0,lane:'expression'},
     {id:'don-juan-brass',title:'铜管接句',beat:at(17),patch:'0:60',channel:10,lane:'expression'},

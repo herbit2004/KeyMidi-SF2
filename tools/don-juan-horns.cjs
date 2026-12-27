@@ -609,7 +609,7 @@ function build(){
 const entry={
   id:'don-juan-horns',file:'don-juan-horns.json',title,credit:'理查·施特劳斯 · Op. 20',
   style:'交响诗 · 圆号主题',
-  tags:'Don Juan 唐璜 理查 施特劳斯 Richard Strauss 1888 1890 管弦乐 浪漫主义 交响诗 圆号 英雄主题 铜管 震音 双簧管 大管 低音提琴 定音鼓 圆号合奏 horns bassoons oboe',
+  tags:'Don Juan 唐璜 理查 施特劳斯 Richard Strauss 1888 1890 管弦乐 浪漫主义 交响诗 圆号 英雄主题 铜管 震音 双簧管 大管 低音提琴 定音鼓 圆号合奏 horns bassoons oboe 小号 单簧管 长笛 小提琴 中提琴 三角铁',
   accent:'#f6cb65',cue:0,spots:[
     {id:'don-juan-call',title:'四支圆号',beat:at(6,8),patch:'0:60',channel:10,lane:'expression'},
     {id:'don-juan-oboe',title:'双簧管 · Agitato',beat:at(18,12),patch:'0:68',channel:6,lane:'expression'},

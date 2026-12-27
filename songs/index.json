@@ -96,7 +96,7 @@
     "title": "Ain’t Misbehavin’",
     "credit": "Thomas Waller & Harry Brooks · 1929",
     "style": "刷鼓 · 单簧管与次中音",
-    "tags": "Ain't Misbehavin Fats Waller 爵士吉他 尼龙吉他 颤音琴 三角钢琴 原声贝斯 次中音萨克斯 刷鼓",
+    "tags": "Ain't Misbehavin Fats Waller 爵士吉他 尼龙吉他 颤音琴 三角钢琴 原声贝斯 次中音萨克斯 爵士刷鼓",
     "accent": "#e7adcd",
     "cue": 0,
     "spots": [
@@ -115,7 +115,7 @@
     "accent": "#e9b98f",
     "cue": 36,
     "spots": [
-      {"id":"dorma-theme","title":"咏叹主题","beat":36,"patch":"0:24","channel":0,"lane":"bend"},
+      {"id":"dorma-theme","title":"咏叹主题","beat":36,"patch":"0:24","channel":0,"lane":"expression"},
       {"id":"dorma-vibrato","title":"长音揉弦","beat":54,"patch":"0:24","channel":0,"lane":"bend"},
       {"id":"dorma-echo","title":"远处的女声","beat":82,"patch":"0:24","channel":1,"lane":"expression"},
       {"id":"dorma-bass","title":"低音推进","beat":92,"patch":"0:24","channel":2,"lane":"velocity"},
@@ -170,7 +170,7 @@
     "title": "夜雪来信",
     "credit": "J. Pierpont × KeyMidi",
     "style": "雪夜摇摆 · 爵士六重奏",
-    "tags": "Jingle Bells Pierpont Letters in Snow 铃儿响叮当 圣诞 雪橇 爵士 摇摆 即兴 三角钢琴 颤音琴 单簧管 爵士吉他 原声贝斯 刷鼓 Christmas swing jazz sextet",
+    "tags": "Jingle Bells Pierpont Letters in Snow 铃儿响叮当 圣诞 雪橇 爵士 摇摆 即兴 三角钢琴 颤音琴 单簧管 爵士吉他 原声贝斯 爵士刷鼓 Christmas swing jazz sextet",
     "accent": "#f8c879",
     "cue": 16,
     "spots": [
@@ -232,7 +232,7 @@
     "title": "Gaelic Symphony · II. Alla Siciliana",
     "credit": "Amy Beach · Op. 32",
     "style": "盖尔交响曲 · 第二乐章全曲",
-    "tags": "艾米·比奇 艾米·毕奇 盖尔交响曲 e 小调 西西里舞曲 第二乐章 美国 古典 管弦乐 圆号 双簧管 英国管 单簧管 短笛 弦乐 拨弦 12/8 2/4 Amy Beach Symphony in E minor Op. 32 Gaelic Alla Siciliana Allegro vivace classical orchestra horn oboe English horn clarinets pizzicato",
+    "tags": "艾米·比奇 艾米·毕奇 盖尔交响曲 e 小调 西西里舞曲 第二乐章 美国 古典 管弦乐 圆号 双簧管 英国管 单簧管 短笛 弦乐 拨弦 12/8 2/4 Amy Beach Symphony in E minor Op. 32 Gaelic Alla Siciliana Allegro vivace classical orchestra horn oboe English horn clarinets pizzicato 大管 长笛 中提琴 大提琴 低音提琴 定音鼓 三角铁",
     "accent": "#f1b568",
     "cue": 0,
     "spots": [
@@ -254,7 +254,7 @@
     "title": "唐璜 · 开场与第一主题",
     "credit": "理查·施特劳斯 · Op. 20",
     "style": "交响诗 · 开场选段",
-    "tags": "Don Juan 唐璜 理查 施特劳斯 Richard Strauss 开场 第一主题 1888 1890 管弦乐 古典 浪漫主义 交响诗 小提琴 弦乐 圆号 铜管 长笛 竖琴 钟琴 定音鼓",
+    "tags": "Don Juan 唐璜 理查 施特劳斯 Richard Strauss 开场 第一主题 1888 1890 管弦乐 古典 浪漫主义 交响诗 小提琴 弦乐 圆号 铜管 长笛 竖琴 钟琴 定音鼓 小号 长号 单簧管 双簧管 大管 中提琴 低音提琴 三角铁",
     "accent": "#f0a875",
     "cue": 0,
     "spots": [
@@ -271,7 +271,7 @@
     "title": "唐璜 · 圆号主题",
     "credit": "理查·施特劳斯 · Op. 20",
     "style": "交响诗 · 圆号主题",
-    "tags": "Don Juan 唐璜 理查 施特劳斯 Richard Strauss 1888 1890 管弦乐 浪漫主义 交响诗 圆号 英雄主题 铜管 震音 双簧管 大管 低音提琴 定音鼓 圆号合奏 horns bassoons oboe",
+    "tags": "Don Juan 唐璜 理查 施特劳斯 Richard Strauss 1888 1890 管弦乐 浪漫主义 交响诗 圆号 英雄主题 铜管 震音 双簧管 大管 低音提琴 定音鼓 圆号合奏 horns bassoons oboe 小号 单簧管 长笛 小提琴 中提琴 三角铁",
     "accent": "#f6cb65",
     "cue": 0,
     "spots": [
@@ -289,7 +289,7 @@
     "title": "Mahler VIII · I. Veni, creator spiritus",
     "credit": "Gustav Mahler · 1911",
     "style": "第八交响曲 · 创造之神，请降临",
-    "tags": "马勒 千人交响曲 第八交响曲 第一部 降临 赞美诗 双合唱 独唱 管风琴 铜管 交响乐 Symphony No. 8 Symphony of a Thousand Veni creator spiritus Imple superna gratia soloists brass double choir organ orchestra opening",
+    "tags": "马勒 千人交响曲 第八交响曲 第一部 降临 赞美诗 双合唱 独唱 管风琴 铜管 交响乐 Symphony No. 8 Symphony of a Thousand Veni creator spiritus Imple superna gratia soloists brass double choir organ orchestra opening 小号 圆号 单簧管 大管 长笛 定音鼓 小提琴 中提琴 大提琴 低音提琴",
     "accent": "#f3a17c",
     "cue": 0,
     "spots": [
@@ -308,7 +308,7 @@
     "title": "Mahler VIII · II. Chorus mysticus",
     "credit": "Gustav Mahler · 1911",
     "style": "第八交响曲 · 神秘合唱与终曲",
-    "tags": "马勒 千人交响曲 第八交响曲 第二部 终曲 神秘合唱 浮士德 一切无常者 铜管 童声 管风琴 交响乐 Symphony No. 8 Symphony of a Thousand Faust Alles Vergängliche Das Ewig-Weibliche soprano brass choir organ orchestra finale",
+    "tags": "马勒 千人交响曲 第八交响曲 第二部 终曲 神秘合唱 浮士德 一切无常者 铜管 童声 管风琴 交响乐 Symphony No. 8 Symphony of a Thousand Faust Alles Vergängliche Das Ewig-Weibliche soprano brass choir organ orchestra finale 长号 圆号 单簧管 长笛 小提琴 中提琴 大提琴 低音提琴",
     "accent": "#bcabf7",
     "cue": 0,
     "spots": [
@@ -379,7 +379,7 @@
       {"id":"barcarolle-middle","title":"转入 A 大调","beat":228,"patch":"0:0","channel":1,"lane":"velocity"},
       {"id":"barcarolle-sfogato","title":"Dolce sfogato","beat":462,"patch":"0:0","channel":0,"lane":"tempo"},
       {"id":"barcarolle-return","title":"八度再现","beat":498,"patch":"0:0","channel":1,"lane":"velocity"},
-      {"id":"barcarolle-piu","title":"加速与强奏","beat":552,"patch":"0:0","channel":0,"lane":"expression"},
+      {"id":"barcarolle-piu","title":"加速与强奏","beat":552,"patch":"0:0","channel":0,"lane":"tempo"},
       {"id":"barcarolle-cadenza","title":"跨谱表华彩","beat":654,"patch":"0:0","channel":0,"lane":"tempo"},
       {"id":"barcarolle-coda","title":"轻声尾奏","beat":672,"patch":"0:0","channel":0,"lane":"velocity"}
     ]
@@ -390,7 +390,7 @@
     "title": "春之祭 · 引子",
     "credit": "伊戈尔·斯特拉文斯基",
     "style": "芭蕾舞剧 · 第一部",
-    "tags": "春之祭 春天的祭典 大地崇拜 引子 斯特拉文斯基 伊戈尔 Igor Stravinsky Le Sacre du printemps Rite Spring Introduction 1913 1921 ballet Lento bassoon oboe clarinet 大管 巴松 双簧管 英国管 单簧管 复节奏 泛音 变拍子 管弦乐",
+    "tags": "春之祭 春天的祭典 大地崇拜 引子 斯特拉文斯基 伊戈尔 Igor Stravinsky Le Sacre du printemps Rite Spring Introduction 1913 1921 ballet Lento bassoon oboe clarinet 大管 巴松 双簧管 英国管 单簧管 复节奏 泛音 变拍子 管弦乐 弱音小号 圆号 长笛 短笛 大提琴 低音提琴",
     "accent": "#a1a2ec",
     "cue": 0,
     "spots": [
@@ -409,7 +409,7 @@
     "title": "春之祭 · 春之预兆",
     "credit": "伊戈尔·斯特拉文斯基",
     "style": "芭蕾舞剧 · 第一部",
-    "tags": "春之祭 春天的祭典 大地崇拜 春之预兆 少女之舞 斯特拉文斯基 伊戈尔 Igor Stravinsky Le Sacre du printemps Rite Spring Augurs Danses des adolescentes 1913 1921 ballet Tempo giusto 弦乐 重音 圆号 英国管 古钹 花舌 复调性 变拍子 管弦乐",
+    "tags": "春之祭 春天的祭典 大地崇拜 春之预兆 少女之舞 斯特拉文斯基 伊戈尔 Igor Stravinsky Le Sacre du printemps Rite Spring Augurs Danses des adolescentes 1913 1921 ballet Tempo giusto 弦乐 重音 圆号 英国管 古钹 花舌 复调性 变拍子 管弦乐 长号 单簧管 双簧管 小提琴 中提琴 大提琴 低音提琴",
     "accent": "#efc565",
     "cue": 0,
     "spots": [
@@ -461,7 +461,7 @@
       {"id":"the-man-i-love-verse","title":"吉他开口","beat":16,"patch":"0:24","channel":2,"lane":"velocity"},
       {"id":"the-man-i-love-theme","title":"附点后的短起","beat":80.75,"patch":"0:24","channel":2,"lane":"velocity"},
       {"id":"the-man-i-love-replies","title":"四音半音下行","beat":115,"patch":"0:24","channel":2,"lane":"velocity"},
-      {"id":"the-man-i-love-bridge","title":"小调中段","beat":144,"patch":"0:24","channel":2,"lane":"bend"},
+      {"id":"the-man-i-love-bridge","title":"小调中段","beat":144,"patch":"0:24","channel":2,"lane":"velocity"},
       {"id":"the-man-i-love-octaves","title":"高八度内声","beat":176,"patch":"0:4","channel":0,"lane":"pedal"},
       {"id":"the-man-i-love-low","title":"中低弦变奏","beat":208.75,"patch":"0:24","channel":2,"lane":"velocity"},
       {"id":"the-man-i-love-turn","title":"电钢琴三连音","beat":243,"patch":"0:4","channel":0,"lane":"velocity"},
@@ -497,7 +497,7 @@
     "title": "浔阳琵琶 · 春江花月夜",
     "credit": "李芳园编订 · 1895 年谱",
     "style": "丝竹与弦乐 · 古谱新编",
-    "tags": "江山如画 春江花月夜 夕阳箫鼓 浔阳琵琶 潯陽琵琶 李芳园 琵琶 笛 箫 筝 丝竹 民乐 合奏 民族管弦乐 工尺谱 Moonlit River Spring River Flower Moon Night Xiao Dizi Chinese chamber ensemble Xunyang Pipa",
+    "tags": "江山如画 春江花月夜 夕阳箫鼓 浔阳琵琶 潯陽琵琶 李芳园 琵琶 笛 箫 筝 丝竹 民乐 合奏 民族管弦乐 工尺谱 Moonlit River Spring River Flower Moon Night Xiao Dizi Chinese chamber ensemble Xunyang Pipa 竖琴 中提琴 大提琴",
     "accent": "#79c8b8",
     "cue": 0,
     "spots": [

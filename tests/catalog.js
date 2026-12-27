@@ -13,7 +13,7 @@ window.workflow=async(report,offline)=>{
   Object.defineProperty(window,'localStorage',{configurable:true,value:{
     setItem:(key,value)=>storage.set(key,value),getItem:key=>storage.get(key)||null,removeItem:key=>storage.delete(key)
   }});
-  const {rows}=await Songbook.list(),initial=s.documentRef.song;
+  const {rows}=await Songbook.list(),initial=s.documentRef.song,language=I18n.lang;
   assert(rows.length>1 && rows.some(r=>r.id===initial) && !s.undoList.length && !s.running && savedDraft,'随机启动');
   assert(!dialog.open && !$('roll').hidden && !!s.owners.size && s.beat===0 && s.p.title===rows.find(r=>r.id===initial).title,
     '应直接看到随机载入的可编辑工程，不能弹出曲库或跳到试听段落');
@@ -21,16 +21,27 @@ window.workflow=async(report,offline)=>{
   silent.gain.value=0;audio.limiter.disconnect();audio.limiter.connect(silent).connect(ctx.destination);
   await ctx.resume();await frame();
   await frame();
-  assert($('roll').clientWidth>0 && !$('play').disabled && $('title').textContent===s.p.title && !dialog.open,'首屏未进入编辑器');
+  assert($('roll').clientWidth>0 && !$('play').disabled && $('title').textContent===displayTitle() && !dialog.open,'首屏未进入编辑器');
   const intro=$('toast');
-  assert(!intro.hidden && intro.classList.contains('introNotice') && intro.textContent.includes(s.p.title) &&
-    intro.textContent.includes('随机载入预设工程') && intro.textContent.includes('新建工程') && intro.textContent.includes('播放试听'),'缺少随机载入提示');
+  assert(!intro.hidden && intro.classList.contains('introNotice') && intro.textContent.includes(displayTitle()) &&
+    intro.textContent.includes(I18n.t('已随机载入预设工程')) &&
+    intro.textContent.includes(I18n.t('点 ▶ 播放试听　·　点左上角工程名 → 新建工程')),'缺少随机载入提示');
   $('play').click();await until(()=>s.running && s.beat>0,'启动后可直接播放');
   await until(()=>intro.hidden,'试听后应自动收起提示');
   $('stop').click();await frame();
   await Catalog.surprise();await frame();
   assert(s.documentRef.song!==initial && savedDraft,'避开上一首');
-  report('随机启动、首次不自动播放、随机换曲避免连续重复');
+  assert(await Catalog.load(rows[0].id),'随机回退起点');
+  const copy=Songbook.copy,requests=[];
+  try{
+    Songbook.copy=async row=>{
+      requests.push(row.id);
+      if(requests.length===1)throw Error('模拟某一首读取失败');
+      return copy(row);
+    };
+    assert(await Catalog.surprise()&&requests.length===2&&!requests.includes(rows[0].id),'首选失败要继续避开上一首');
+  }finally{Songbook.copy=copy;}
+  report('随机启动、首次不自动播放、随机换曲与读取失败回退均避免连续重复');
   const p=sampleProject();p.title='独立的本地草稿';loadProject(p);
   s.documentRef.work='local-project';storeDraft();await frame();
   const before=getDraft(),snap=s.snapshot().data,undo=s.undoList.length;
@@ -44,6 +55,14 @@ window.workflow=async(report,offline)=>{
   if(!offline){$('reloadSongs').click();await loaded(rows[0].id);}
   const filter=str=>{$('songFilter').value=str;$('songFilter').dispatchEvent(new Event('input'));};
   filter('no song found');await frame();assert($('songDetail').hidden,'空搜索');
+  for(const [query,expected] of [
+    ['鼓刷','james,aint,bells'],['刷鼓','james,aint,bells'],['brushed drums','james,aint,bells'],
+    ['小号 唐璜','don-juan,don-juan-horns'],['harp','don-juan,mahler-finale,xunyang'],
+    ['Frederic Chopin','winter-wind,barcarolle']
+  ]){
+    filter(query);await frame();
+    assert($$('#songList button').map(b=>b.dataset.song).join()===expected,'搜索 '+query);
+  }
   filter('摇摆 Rhythm');await loaded('rhythm');
   assert($$('#songList button').length===1 && $('shuffleSong').disabled,'搜索');
   assert(Math.abs($('songFilter').getBoundingClientRect().top-initialTop)<.5,'筛选时输入框位置改变');
@@ -75,7 +94,7 @@ window.workflow=async(report,offline)=>{
   document.querySelector('[data-song=rhythm]').click();await loaded('rhythm');
   const cue=$('songSpots').querySelector('button'),marker=$('cueMarks').firstElementChild;
   const at=$('songMap').getAttribute('aria-valuenow');
-  assert(cue.querySelector('time').textContent && cue.querySelector('small').textContent.includes('主奏吉他'),'选段应注明开始时间和乐器');
+  assert(cue.querySelector('time').textContent && cue.querySelector('small').textContent.includes(I18n.t('主奏吉他')),'选段应注明开始时间和乐器');
   cue.dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse'}));
   assert(marker.classList.contains('target') && !marker.classList.contains('selected'),'悬停预览线');
   assert($('songMap').getAttribute('aria-valuenow')===at && $('previewSong').getAttribute('aria-pressed')==='false','悬停不应切换位置或发声');
@@ -116,7 +135,7 @@ window.workflow=async(report,offline)=>{
         if(spot.patch)assert(s.current.patch===spot.patch,'段落音色 '+spot.id);
         if(spot.channel!=null)assert(s.current.channel===spot.channel,'段落声部 '+spot.id);
         const labels={velocity:'力度',bend:'弯音',expression:'表情',volume:'音量',tempo:'速度',pedal:'延音',soft:'柔音'};
-        if(spot.lane)assert(roll.lane && $('laneName').textContent===labels[spot.lane],'曲线类型 '+spot.id+' '+$('laneName').textContent);
+        if(spot.lane)assert(roll.lane && $('laneName').textContent===I18n.t(labels[spot.lane]),'曲线类型 '+spot.id+' '+$('laneName').textContent);
       }else{
         s.seek(spot.beat);
         const index=Songbook.spotTrack(s.p,spot);
@@ -167,7 +186,7 @@ window.workflow=async(report,offline)=>{
   await delayed(async()=>{
     press('harmony');press('language');await frame();
   });
-  assert(!!s.documentRef.song && !chordPanel.hidden && I18n.lang==='en' && !s.running,
+  assert(!!s.documentRef.song && !chordPanel.hidden && I18n.lang!==language && !s.running,
     '下载期间打开和弦助手或切换语言造成空白工程');
   press('hideHarmony');press('language');
   await delayed(async()=>{
@@ -183,7 +202,7 @@ window.workflow=async(report,offline)=>{
   assert(roll.parts.on && s.running && s.owners.size && $('project').getAttribute('aria-busy')!=='true','提前播放后未开始');
   press('stop');testView('parts');
   await delayed(async()=>{press('play');press('stop');press('language');await frame();
-    assert($('title').textContent==='Loading project…','未就绪时英文状态错误');
+    assert($('title').textContent===I18n.t('正在载入工程…'),'未就绪时切换语言的状态错误');
   });
   assert(s.owners.size && !s.running,'停止应取消待播放，保留载入');
   press('language');

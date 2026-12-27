@@ -990,7 +990,7 @@ const entry={
   id:'rite-augurs',file:'rite-augurs.json',title:label('春之祭 · 春之预兆','The Rite of Spring · The Augurs of Spring'),
   credit:label('伊戈尔·斯特拉文斯基','Igor Stravinsky'),
   style:label('芭蕾舞剧 · 第一部','Ballet · Part I'),
-  tags:label('春之祭 春天的祭典 大地崇拜 春之预兆 少女之舞 斯特拉文斯基 伊戈尔 Igor Stravinsky Le Sacre du printemps Rite Spring Augurs Danses des adolescentes 1913 1921 ballet Tempo giusto 弦乐 重音 圆号 英国管 古钹 花舌 复调性 变拍子 管弦乐','Igor Stravinsky Le Sacre du printemps Rite of Spring The Augurs of Spring Dances of the Young Girls Danses des adolescentes 1913 1921 ballet Tempo giusto strings accents horns English horn crotales flutter tongue polytonality changing metre orchestra'),
+  tags:label('春之祭 春天的祭典 大地崇拜 春之预兆 少女之舞 斯特拉文斯基 伊戈尔 Igor Stravinsky Le Sacre du printemps Rite Spring Augurs Danses des adolescentes 1913 1921 ballet Tempo giusto 弦乐 重音 圆号 英国管 古钹 花舌 复调性 变拍子 管弦乐 长号 单簧管 双簧管 小提琴 中提琴 大提琴 低音提琴','Igor Stravinsky Le Sacre du printemps Rite of Spring The Augurs of Spring Dances of the Young Girls Danses des adolescentes 1913 1921 ballet Tempo giusto strings accents horns English horn crotales flutter tongue polytonality changing metre orchestra trombone clarinet oboe violin viola cello double bass'),
   accent:'#efc565',cue:0,spots:[
     {id:'augurs-pulse',title:label('错位重音','Displaced accents'),beat:0,patch:'0:48',channel:1,lane:'velocity'},
     {id:'augurs-reed',title:label('英国管与拨弦','English horn & pizzicato'),beat:at(9),patch:'0:69',channel:8,lane:'velocity'},

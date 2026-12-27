@@ -22,7 +22,15 @@ const Catalog=(()=>{
   const sourceTitles=new WeakMap(),labels=new WeakMap();
   const ownsLabel=(kind,name)=>!!labels.get(s.documentRef)?.[kind].has(name);
   const hasOriginalTitle=(name=s.p.title)=>name===s.p.title && sourceTitles.get(s.documentRef)===name;
-  const normalize=value=>value.normalize('NFKC').toLowerCase().replace(/['’]/g,'').replace(/[.·‐‑()-]/g,' ').replace(/\bsaxophone\b/g,'sax').trim();
+  // Ignore Latin accents in search only. Match specific instrument
+  // spellings without treating all drums as brushes or all brass as horns.
+  const normalize=value=>value.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').normalize('NFC').toLowerCase()
+    .replace(/['’]/g,'').replace(/[.·‐‑()-]/g,' ').replace(/\bsaxophones?\b/g,'sax')
+    .replace(/\bvibes\b/g,'vibraphone').replace(/\bbrush(?:es|ed)\b/g,'brush')
+    .replace(/鼓刷/g,'刷鼓').replace(/巴松管?/g,'大管').trim();
+  // Whole words keep “harp” separate from “sharp” and “bass” from “bassoon”.
+  const matches=(text,word)=>word==='harp'?/\bharps?\b/.test(text):
+    word==='bass'?/\bbass(?:es)?\b/.test(text):text.includes(word);
   function searchText(row){
     // Index the manifest only. A new song can be discovered by its tags
     // without downloading the project or translating its stored metadata.
@@ -106,8 +114,12 @@ const Catalog=(()=>{
     const {rows}=await Songbook.list();
     const {row,spot}=Songbook.route(rows,id);
     if(id && !row)throw Error('目录里找不到这首乐曲');
-    const chosen=row||Songbook.random(rows,s.documentRef.song||last());
-    const order=row?[row]:[chosen,...rows.filter(r=>r!==chosen)];
+    const previous=s.documentRef.song||last();
+    const chosen=row||Songbook.random(rows,previous);
+    // A failed first request must not immediately reopen the previous
+    // song. Keep it available when it is the only readable score.
+    const order=row?[row]:[chosen,...rows.filter(r=>r!==chosen&&r.id!==previous),
+      ...rows.filter(r=>r!==chosen&&r.id===previous)];
     for(const candidate of order){
       if(!safe())return;
       try{return [await Songbook.copy(candidate),candidate,spot];}
@@ -393,7 +405,7 @@ const Catalog=(()=>{
     }
     function filter(preferred){
       const query=normalize(search.value).split(/\s+/);
-      shown=entries.filter(row=>query.every(q=>searchIndex.get(row).includes(q)));
+      shown=entries.filter(row=>query.every(q=>matches(searchIndex.get(row),q)));
       list.replaceChildren();
       for(const row of shown){
         const b=document.createElement('button');

@@ -683,7 +683,7 @@ const entry={
   id:'rite-opening',file:'rite-opening.json',title:label('春之祭 · 引子','The Rite of Spring · Introduction'),
   credit:label('伊戈尔·斯特拉文斯基','Igor Stravinsky'),
   style:label('芭蕾舞剧 · 第一部','Ballet · Part I'),
-  tags:label('春之祭 春天的祭典 大地崇拜 引子 斯特拉文斯基 伊戈尔 Igor Stravinsky Le Sacre du printemps Rite Spring Introduction 1913 1921 ballet Lento bassoon oboe clarinet 大管 巴松 双簧管 英国管 单簧管 复节奏 泛音 变拍子 管弦乐','Igor Stravinsky Le Sacre du printemps Rite of Spring Introduction 1913 1921 ballet Lento bassoon oboe clarinet English horn polyrhythm harmonics changing metre orchestra'),
+  tags:label('春之祭 春天的祭典 大地崇拜 引子 斯特拉文斯基 伊戈尔 Igor Stravinsky Le Sacre du printemps Rite Spring Introduction 1913 1921 ballet Lento bassoon oboe clarinet 大管 巴松 双簧管 英国管 单簧管 复节奏 泛音 变拍子 管弦乐 弱音小号 圆号 长笛 短笛 大提琴 低音提琴','Igor Stravinsky Le Sacre du printemps Rite of Spring Introduction 1913 1921 ballet Lento bassoon oboe clarinet English horn polyrhythm harmonics changing metre orchestra muted trumpet French horn flute piccolo cello double bass'),
   accent:'#a1a2ec',cue:0,spots:[
     {id:'rite-solo',title:label('高音大管','Bassoon solo'),beat:0,patch:'0:70',channel:0,lane:'expression'},
     {id:'rite-cor',title:label('英国管','English horn'),beat:at(10),patch:'0:69',channel:3,lane:'expression'},
