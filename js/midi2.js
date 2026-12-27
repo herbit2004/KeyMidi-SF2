@@ -53,6 +53,11 @@ const Midi2=(()=>{
     check(started&&ended&&delta==null,'Missing End of Clip');
     return {ppq,packets,lead,end:tick/ppq};
   }
+  // A MIDI 1 source rank is local to its physical tick. If two SMPTE
+  // ticks collapse on a Clip grid, the earlier tick still comes first.
+  // Ordinary PPQ files and native clips retain their usual tie ordering.
+  const packetOrder=ppq=>(a,b)=>Math.round(a.beat*ppq)-Math.round(b.beat*ppq)||
+    (a.smpteTick||0)-(b.smpteTick||0)||(a.order||0)-(b.order||0);
   function pack({ppq,packets,lead=0,end=0}){
     check(Number.isInteger(ppq)&&ppq>=1&&ppq<=65535,'DCTPQ');
     const out=[0x534d4632,0x434c4950];
@@ -65,7 +70,7 @@ const Midi2=(()=>{
       while(delta>0xfffff){out.push(DCS+0xfffff,0);delta-=0xfffff;}
       out.push(DCS+delta,...words);previous=tick;
     };
-    const compare=(a,b)=>Math.round(a.beat*ppq)-Math.round(b.beat*ppq)||(a.order||0)-(b.order||0);
+    const compare=packetOrder(ppq);
     for(const pkt of packets)if(pkt.header&&pkt.profile)out.push(...pkt.words);
     emit(0,[TPQ+ppq]);
     for(const pkt of packets.filter(x=>x.header&&!x.profile).sort(compare))emit(pkt.beat,pkt.words);
@@ -147,15 +152,22 @@ const Midi2=(()=>{
       }
       return attacks.get(w&0x0f0fff00)>i;
     }
+    // A tempo or meter can fall between two control messages. The
+    // initial declarations still belong to the clip header.
+    function timingOrder(i){
+      const {header,beat,order}=packets[i];
+      return !header&&beat>0&&(packets[i-1]?.beat===beat||packets[i+1]?.beat===beat)?
+        {midiOrder:stamp(beat,order)}:{};
+    }
     for(let i=0;i<packets.length;i++){
       const pkt=packets[i],{beat,words,order,header}=pkt,[w,v]=words,mt=w>>>28;
       if(w===0xd0100000 && v && 6e9/v>=3.58&&6e9/v<=6000){
         const at=header?0:beat;
-        tempos.set(at,{beat:at,bpm:6e9/v});continue;
+        tempos.set(at,{beat:at,bpm:6e9/v,...timingOrder(i)});continue;
       }
       if(w===0xd0100001 && v>>>24 && (v>>>16&255)<=7){
         const at=header?0:beat;
-        meters.set(at,{beat:at,beatsPerMeasure:v>>>24,denominator:2**(v>>>16&255),notated32:v>>>8&255});continue;
+        meters.set(at,{beat:at,beatsPerMeasure:v>>>24,denominator:2**(v>>>16&255),notated32:v>>>8&255,...timingOrder(i)});continue;
       }
       if(header || mt!==4&&mt!==2){spare(pkt);continue;}
       const id=(w>>>24&15)*16+(w>>>16&15),s=w>>>20&15,a=w>>>8&255,b=w&255;
@@ -414,14 +426,18 @@ const Midi2=(()=>{
   // An incoming key-specific packet can be heard by several sounding
   // notes. Only reunite copies of the same anchored source packet. Two
   // equal words at the same tick but with different wire orders both count.
-  function notePackets(id,n,ppq,send,reset,damper,originals,modes,values){
+  function notePackets(id,n,timing,send,reset,damper,originals,modes,values){
+    const {ppq,tick,physical}=timing;
     const attr=n.midi2||{},key=n.midiNote,beat=n.startTime,up=E.keyUp(n);
     const same=n.zeroTick!=null&&Math.abs(up-beat-n.zeroTick)<1e-8;
-    const end=same?beat:Math.max(up,(Math.round(beat*ppq)+1)/ppq);
+    // Preserve an actual SMPTE key-up until the output grid is chosen.
+    // A very short key can land on its attack tick. Keep the ordered pair
+    // there instead of delaying its release past another controller.
+    const end=same?beat:physical?up:Math.max(up,(tick(beat)+1)/ppq);
     // Mirror SMF's unmarked damper/keyup rule. An imported key release
     // with an explicit position always keeps that relative order.
     const on=orderFor(n.onOrder,beat,1e11);
-    const fallback=same?on+1:damper.has(Math.round(end*ppq))?1e11-8:-40;
+    const fallback=same||physical&&tick(beat)===tick(end)?on+1:damper.has(tick(end))?1e11-8:-40;
     const off=orderFor(n.offOrder,end,fallback);
     const points=n.expression?.points||[];
     let first=on;
@@ -429,15 +445,15 @@ const Midi2=(()=>{
     if(reset)send(beat,first-4,voice(id,15,key,3,0));
     for(const x of points){
       const at=X.time(n,x),status=({cc:0,assign:1,bend:6,pressure:10,manage:15})[x.type];
-      const early=Math.round(at*ppq)===Math.round(beat*ppq);
-      const late=Math.round(at*ppq)===Math.round(end*ppq);
+      const early=tick(at)===tick(beat);
+      const late=tick(at)===tick(end);
       const chase=x.at===0&&x.chased!=null;
       const source=chase?0:orderFor(x.midiOrder,at);
       const order=source||(status===15&&!x.at?first-4:chase?first-3:early?on-2:late?off-1:-10);
       const value=X.isPitch(x)?X.absolutePitch(n,x.value,25):x.value;
       const words=voice(id,status,key,status===15?value:x.number||0,status===15?0:value);
       if(source){
-        const tag=source+'/'+Math.round(at*ppq)+'/'+words[0]+'/'+words[1];
+        const tag=source+'/'+tick(at)+'/'+words[0]+'/'+words[1];
         const other=originals.get(tag);
         if(other&&other!==n)continue;
         originals.set(tag,n);
@@ -460,7 +476,7 @@ const Midi2=(()=>{
     const states=new Map(),skip=new Set(),slot=w=>w&0x0f0fff00;
     for(const x of chases)states.set(slot(x.words[0]),new Map());
     const ordered=packets.filter(({words:[w],header})=>!header&&w>>>28===4&&states.has(slot(w))&&
-      [0,1,6,10,15].includes(w>>>20&15)).sort((a,b)=>Math.round(a.beat*ppq)-Math.round(b.beat*ppq)||a.order-b.order);
+      [0,1,6,10,15].includes(w>>>20&15)).sort(packetOrder(ppq));
     for(const x of ordered){
       const [w,v]=x.words,values=states.get(slot(w));
       if((w>>>20&15)===15){if(w&1)values.clear();continue;}
@@ -469,8 +485,47 @@ const Midi2=(()=>{
     }
     return packets.filter(x=>!skip.has(x));
   }
+  // M2-104-UM §7.2.3: a Clip has a single 1..65535 DCTPQ and a
+  // 20-bit delta. SMF timecode has no intrinsic PPQ. Try to represent
+  // the actual output packets (including tempo changes and end rests)
+  // exactly, without touching the project's editable grid.
+  function clipGrid(p,packets,end,{ppq,tick},warnings){
+    // Tolerate only the same tiny beat error as the edit anchors.
+    // It is far below one SMPTE subtick even at 3.58 BPM, 30 x 255.
+    const fits=(b,q)=>Math.abs(b-Math.round(b*q)/q)<1e-8;
+    let span=0,original=true,step=1;
+    function include(beat){
+      span=Math.max(span,beat);
+      if(original&&!fits(beat,ppq))original=false;
+      if(!step||fits(beat,step))return;
+      // Find a common denominator. Each successful search at least
+      // doubles the previous step, so the total search is bounded.
+      let next=step*2;
+      while(next<=65535&&!fits(beat,next))next+=step;
+      step=next<=65535?next:0;
+    }
+    include(end);
+    for(const m of packets)if(!m.header)include(m.beat);
+    if(original)return ppq;
+    // Every additional 0xfffff ticks in a gap costs one 8-byte NOP.
+    // Bound all such padding on an enlarged grid to 8 KiB, even for
+    // a sparse concert-length or very long silent clip.
+    const limit=p.midi2?ppq:Math.max(ppq,Math.min(65535,Math.floor(1024*0xfffff/Math.max(1,span))));
+    const exact=step&&step*Math.ceil(ppq/step);
+    if(exact&&exact<=limit&&fits(end,exact)&&packets.every(m=>m.header||fits(m.beat,exact)))return exact;
+    // A multiple retains every manually edited point on the old grid.
+    const target=Math.floor(limit/ppq)*ppq;
+    for(const m of packets)if(!m.header)m.smpteTick=tick(m.beat);
+    warnings.add(text('SMPTE 时间已按 '+target+' PPQ 取整。合到同一刻的消息仍按原顺序写入。',
+      'SMPTE times are rounded to '+target+' PPQ. Messages sharing a tick keep their source order.'));
+    return target;
+  }
   function prepare(p){
-    const ppq=p.midi2?.ppq>32767&&p.ppq===32767?p.midi2.ppq:p.ppq||480;
+    const base=p.midi2?.ppq>32767&&p.ppq===32767?p.midi2.ppq:p.ppq||480;
+    const physical=!!(p.smf?.division&0x8000);
+    const tick=physical?(typeof module!=='undefined'?require('./smf-extra'):SmfExtra).ticks(p,E.clock(p)).at:
+      beat=>Math.round(beat*base);
+    const timing={ppq:base,tick,physical};
     const packets=[],warnings=new Set(X.describe(p,'clip').warnings);
     const chases=new Set();
     const send=(beat,order,words,header=false,chase=false)=>{
@@ -482,8 +537,8 @@ const Midi2=(()=>{
       send(0,-90,tempo(p.bpm),head);
       send(0,-89,meter(p),head);
     }
-    for(const x of p.tempos||[])send(x.beat,-90,tempo(x.bpm));
-    for(const x of p.meters||[])send(x.beat,-89,meter(x));
+    for(const x of p.tempos||[])send(x.beat,orderFor(x.midiOrder,x.beat,-90),tempo(x.bpm));
+    for(const x of p.meters||[])send(x.beat,orderFor(x.midiOrder,x.beat,-89),meter(x));
     for(const pkt of p.midi2?.extra||[])packets.push({...pkt,order:pkt.order*10});
     const fine=velocities(p,warnings);
     const tracks=p.tracks.filter(t=>t.notes.some(n=>!n.muted&&n.velocity>0)||t.events?.length||t.umpControls?.length);
@@ -511,7 +566,6 @@ const Midi2=(()=>{
       const parameters=master.concat(list).flatMap(t=>t.umpControls||[]).sort(E.compare);
       const notes=list.flatMap(t=>t.notes).filter(n=>!n.muted&&n.velocity>0).sort((a,b)=>a.startTime-b.startTime||
         orderFor(a.onOrder,a.startTime,1e11)-orderFor(b.onOrder,b.startTime,1e11));
-      const tick=beat=>Math.round(beat*ppq);
       const damper=new Set(events.filter(e=>e.type==='cc'&&(e.number===64||e.number===66)&&e.value>=64).map(e=>tick(e.beat)));
       check(new Set(list.map(t=>t.patch)).size===1||events.some(e=>e.type==='program'),text(
         '同一组同一通道的音色冲突，请修改通道。','Conflicting patches. Change group or channel.'));
@@ -562,9 +616,10 @@ const Midi2=(()=>{
           }
           occupied=Math.max(occupied,n.endTime);living=next;
         }
-        notePackets(id,n,ppq,send,reset,damper,originals,modes,fine?.notes.get(n));
+        notePackets(id,n,timing,send,reset,damper,originals,modes,fine?.notes.get(n));
       }
     }
+    const ppq=physical?clipGrid(p,packets,end,timing,warnings):base;
     return {ppq,packets:resolveChases(packets,chases,ppq),end,lead:p.midi2?.lead||0,warnings:[...warnings],routes:routing,...(fine?.converted?{converted88:true}:{})};
   }
   function write(p){return pack(prepare(p));}

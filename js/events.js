@@ -161,14 +161,15 @@ const MidiEvents=(()=>{
     if(initial){
       const retain=(entry,field)=>entry[field]!=null||entry[field+'At']!=null?
         (typeof module!=='undefined'?require('./smf-extra'):SmfExtra).retained(entry,field):{};
+      const timingOrder=e=>e.midiOrder==null?{}:{midiOrder:parseOrder(e.midiOrder,number)};
       const unique=entries=>[...new Map(entries.filter(e=>e.beat>0).map(e=>[e.beat,e])).values()];
       return {
         ...meterOptions(obj,number),...retain(obj,'midiMeterTail'),...retain(obj,'midiTempoTail'),
         ppq:number(obj.ppq??480,1,32767,'PPQ',true),
-        tempos:unique(list(obj.tempos,e=>({bpm:number(e.bpm,3.58,6000,'变速'),...retain(e,'midiTempoTail')}))),
+        tempos:unique(list(obj.tempos,e=>({bpm:number(e.bpm,3.58,6000,'变速'),...timingOrder(e),...retain(e,'midiTempoTail')}))),
         meters:unique(list(obj.meters,e=>{
           if(![1,2,4,8,16,32,64,128].includes(e.denominator))throw Error('变拍分母错误');
-          return {beatsPerMeasure:number(e.beatsPerMeasure,1,255,'变拍',true),denominator:e.denominator,...meterOptions(e,number),...retain(e,'midiMeterTail')};
+          return {beatsPerMeasure:number(e.beatsPerMeasure,1,255,'变拍',true),denominator:e.denominator,...meterOptions(e,number),...timingOrder(e),...retain(e,'midiMeterTail')};
         })),
         markers:list(obj.markers,e=>({text:String(e.text??'').slice(0,256),type:e.type===7?7:6,
           ...(e.midiPrefix!=null?(typeof module!=='undefined'?require('./smf-ports'):SmfPorts).association(e,number):{}),

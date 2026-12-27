@@ -69,5 +69,25 @@ window.workflow=async report=>{
   const isolated=Midi.read(await save(),'Spare').project;
   ok([...KeyPressure.prefixes(isolated.tracks,isolated)].filter(([e])=>e.number===88).length===4,'Duplicated CC88 on a spare channel');
   ok(s.snapshot().data===before&&!s.output,'Project or MIDI port changed');
+  // The second CC7 is one physical subframe later. Check both the grid
+  // advertised in the UI and the state after saving the actual Blob.
+  for(const slow of [false,true]){
+    const chunk=data=>[77,84,114,107,0,0,0,data.length+4,...data,0,255,47,0];
+    const source=Uint8Array.of(77,84,104,100,0,0,0,6,0,1,0,2,...(slow?[226,255]:[231,80]),
+      ...chunk([...(slow?[0,255,81,3,244,36,0]:[]),0,176,7,100]),
+      ...chunk([0,176,39,117,1,176,7,20,99,144,60,96,100,128,60,0]));
+    const p=Midi.read(source.buffer,'Subframes').project;
+    ExpressionUI.exportFile(p,'clip');await draw();
+    const text=$('xpWarnings').textContent;
+    ok(slow?text.includes('SMPTE')&&text.includes(en?'rounded':'取整'):!text.includes('SMPTE'),'Clock precision warning');
+    ok(slow||$('xpSummary').textContent.includes('1000 PPQ'),'Wrong clip grid');
+    await layout();
+    const raw=await save(),q=Midi2.read(raw,'Timing').project;
+    const t=q.tracks.find(t=>t.notes.length),n=t.notes[0];
+    const {cc}=Project.events.compile(q,false).lanes.get(t).at(n.startTime,n.onOrder);
+    ok(cc[7]===20&&cc[39]==null,'Receiver got the previous volume');
+    ok(p.ppq===480&&Midi.write(p,1).join()===source.join(),'Source grid or file changed');
+  }
+  report('SMF timecode → Clip · exact and rounded · CC7 / CC39 · source unchanged');
   report(en?'Conflicts, ordinary velocities and spare-channel isolation':'冲突保护、普通力度及空闲通道分配');
 };

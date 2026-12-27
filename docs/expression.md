@@ -76,6 +76,14 @@ Use **MIDI 2.0 & MPE** under Project or Save to review the selected conversion. 
 
 **High-resolution velocities.** For a compatible receiver, enable **Keep 14-bit attack and release velocities** when converting fine velocities to SMF or MPE. CC88 carries the low seven bits. Conversion back to a MIDI 2.0 clip folds matched prefixes into the velocity word. Keep the project or the original MIDI 2.0 clip for all 16 bits and note attributes.
 
+## 从视频时间码导出 MIDI 2.0 Clip
+
+采用 SMPTE 的文件按帧和子帧计时。Clip 要用每四分音符的刻数（PPQ）。导出预览会显示最终 PPQ。能用工程原网格准确表示的，沿用该网格。否则会根据音符、控制、变速和末尾休止的实际位置选择更细的网格。转换不会改工程的编辑网格。
+
+例如每秒 25 帧、每帧 80 格，在 120 BPM 下相邻两格相距半毫秒。相隔一格的两条音量消息，用 1,000 PPQ 即可分别表示。若无法在合法的精度和填充量内逐条表示，预检提示取整，重合的消息仍按原时刻先后写出。保存原工程或原文件才能继续使用原来的帧率。
+
+**SMPTE to Clip.** Export chooses a grid for the actual events and trailing rest. When it needs to round, the preview shows the destination PPQ. Events that fall on the same tick keep their source order. The original timecode and editing grid stay in the project.
+
 ## 标准依据
 
 - MIDI Association 发布的 [MPE M1-100-UM](https://midi.org/mpe-midi-polyphonic-expression) 定义分区及成员表达。
