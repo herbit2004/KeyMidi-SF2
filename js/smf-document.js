@@ -177,16 +177,71 @@ const SmfDocument=(()=>{
     flush(Infinity);
     return out;
   }
+  // A single attack can force every preceding command into its MTrk.
+  // If this would strand a prefix on an adjacent controls-only track,
+  // try ordering the complete chunks instead. No note changes owner.
+  function orderParts(rows,items,block,time,tick,doc,events){
+    const first=items[0].index,last=items.at(-1).index;
+    if(doc&&(doc.format!==1||!first||last>=doc.tracks.length))return;
+    const onset=block.findIndex(x=>!x.control);
+    if(onset<=0||block[onset-1].e.order>=block[onset].e.order||
+      block.slice(onset).some(x=>!x.e.note||x.index!==first))return;
+    // All slots in this consecutive run must already own a command
+    // on the same port, channel and tick. Keep the musical part intact.
+    const slots=new Set(block.slice(0,onset).map(x=>x.index));
+    if(slots.size!==last-first+1)return;
+    const members=new Set(items.map(x=>x.e)),other=new Map();
+    for(let i=first+1;i<=last;i++)if(rows[i].events.some(e=>e.data[0]<240&&!members.has(e)))return;
+    // Require one closed set of channel owners. Cross-MTrk releases,
+    // mode releases and unpaired keys keep their existing source slots.
+    for(const list of events.values())for(const {index,e,control} of list){
+      if(index<first||index>last)return;
+      const note=e.note||e.off;
+      if(!control&&(!note||note.offSource!=null||note.offMode!=null))return;
+    }
+    let threatened=false;
+    for(let i=first;i<=last;i++){
+      if(doc&&i>first&&doc.tracks[i-1].end!==doc.tracks[i].begin)return;
+      let prefix=false,independent=false;
+      for(const e of rows[i].events){
+        if(members.has(e))continue;
+        const d=e.data,at=tick(e);
+        if(d[0]===255){
+          // Title, port and prefix descriptions stay with their source.
+          if(e.prefix!=null||d[1]===32)prefix||=at<=time;
+          if([3,4,9,32,33].includes(d[1]))continue;
+          if(![1,5,127].includes(d[1]))return;
+          if(e.prefix==null&&at>time)independent=true;
+        }else if(d[0]<240){
+          if(i!==first||e.off?.offSource!=null)return;
+        }else{
+          if(e.transfer)return;
+          if(e.prefix==null&&at>time)independent=true;
+        }
+        // A packet, release or private record with another cross-track
+        // dependency makes the source order significant. Leave it alone.
+        if(at===time||other.has(at)&&other.get(at)!==i)return;
+        other.set(at,i);
+      }
+      if(i!==first&&prefix&&independent)threatened=true;
+    }
+    if(!threatened)return;
+    const part=rows[first];
+    for(let i=first;i<last;i++)rows[i]=rows[i+1];
+    rows[last]=part;
+    return last-first+1;
+  }
   // SMF 1 has no inter-track ordinal. A splice can put a later PC from
   // MTrk 1 after an earlier PC from MTrk 2 at one tick. Keep the source
   // chunks and their metadata, moving only conflicting channel messages.
-  function weave(rows,at){
+  function weave(rows,at,doc,allowReorder=true){
     if(rows.length<2)return;
-    const owner=new Map(),shared=new Map(),packets=new Map();
+    const owner=new Map(),shared=new Map(),packets=new Map(),prefixRows=new Set();
     const port=(e,row)=>e.port??row.t?.midiPort??0;
     const bus=(e,row)=>port(e,row)*16+(e.data[0]&15);
     const tick=e=>e.tick??(e.off&&!e.same?Math.max(at(e.beat),at(e.off.startTime)+1):at(e.beat));
     for(const [index,row] of rows.entries())for(const e of row.events){
+      if(e.prefix!=null||e.data[0]===255&&e.data[1]===32)prefixRows.add(index);
       if(e.data[0]===255)continue;
       if(e.data[0]>=240){
         enqueue(packets,port(e,row)+'/'+tick(e),{e,index,packet:true});
@@ -283,6 +338,21 @@ const SmfDocument=(()=>{
         if(!arrange(block,0)&&!arrange(block,1)){
           slots(block);
           if(!arrange(block,2))problem(items[0].e);
+        }
+        if(allowReorder&&block.some(x=>x.control&&x.target!==x.index&&prefixRows.has(x.index))){
+          const tracksReordered=orderParts(rows,items,block,time,tick,doc,events);
+          if(tracksReordered){
+            // Recompute the physical slots once, before moving any events.
+            const info=weave(rows,at,doc,false);
+            const en=typeof I18n!=='undefined'&&I18n.lang==='en';
+            const message=(en?
+              'To keep channel prefixes and event order, format 1 changes the order of '+tracksReordered+' complete tracks. ':
+              '为保留通道前缀和同刻顺序，格式 1 将调整 '+tracksReordered+' 条完整轨道的先后。')+
+              (info?.message??(en?'The project is unchanged.':'工程保持原样。'));
+            const channels=info?.channels||[],firstBeat=Math.min(items[0].e.beat,info?.firstBeat??Infinity);
+            if(!channels.some(x=>x.port*16+x.channel===key))channels.push({port:key>>4,channel:key&15});
+            return {count:0,controls:0,attacks:0,releases:0,emptied:0,...info,channels,firstBeat,tracksReordered,message};
+          }
         }
         for(const {e,index,target} of block){
           if(e.off)orderedEdges.add(e);
@@ -557,7 +627,7 @@ const SmfDocument=(()=>{
     }
     queue.sort((a,b)=>a.e.beat-b.e.beat||a.e.order-b.e.order);
     for(const {e,index,source} of queue)place(e,source,index);
-    const notice=format&&weave(result,at);
+    const notice=format&&weave(result,at,doc);
 
     const tail=at(end);
     if(tail){

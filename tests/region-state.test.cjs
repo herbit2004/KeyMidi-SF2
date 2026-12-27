@@ -349,3 +349,59 @@ test('Format 0 and client projects with an ordinary CC11 lane produce no relocat
   }
   assert.deepEqual(calls,[]);
 });
+
+function prefixSplice({crossed=false,sharedPacket=false}={}){
+  const tracks=[[],[[492,176,6,12],[768,144,60,79],[936,128,60,44]],
+    [[408,176,0,1],[432,192,7]],[[468,176,100,0],[486,176,101,0]]];
+  tracks[crossed?3:2].push([420,176,32,2]);
+  for(let i=1;i<4;i++){
+    const t=tracks[i];
+    t.unshift([0,255,3,1,64+i],[0,255,32,1,3+i],[0,255,4,1,69+i]);
+    t.push([860+i*4,255,5,1,79+i],[sharedPacket?884:861+i*4,240,3,125,89+i,247]);
+    t.sort((a,b)=>a[0]-b[0]);
+  }
+  return removeBar(read(smf(tracks,{ppq:96,format:1})));
+}
+
+test('An isolated splice can reorder complete tracks while retaining performer, lyrics, prefix and key owners',()=>{
+  for(const crossed of [false,true]){
+    const q=prefixSplice({crossed}),saved=JSON.stringify(q);
+    for(const proj of [q,{...q,midiFile:undefined}]){
+      const notices=[],bytes=M.write(proj,1,{onOrderNotice:v=>notices.push(v)});
+      const z=read(bytes.buffer),events=scan(bytes);
+      assert.deepEqual(z.tracks.map(t=>t.name),['B','C','A']);
+      assert.deepEqual(events.filter(e=>e.status===144||e.status===128).map(e=>[e.track,e.tick,e.data[1]]),
+        [[3,384,79],[3,552,44]]);
+      const {n,t,st}=voices(z)[0];
+      assert.deepEqual([t.name,n.release,st.bank,st.program,st.range],['A',44,130,7,12]);
+      assert.equal(n.offSource,undefined);
+      for(const [index,track] of z.tracks.entries()){
+        const letter=track.name.charCodeAt(0),meta=z.meta.filter(e=>e.source===index+1);
+        const label=meta.find(e=>e.type===4),word=meta.find(e=>e.type===5);
+        assert.deepEqual([label.midiPrefix,label.data[0],word.midiPrefix,word.data[0]],[letter-61,letter+5,undefined,letter+15]);
+        const packet=events.find(e=>e.track===index+1&&e.status===240);
+        assert.deepEqual(packet.data,[125,letter+25,247]);
+      }
+      assert.equal(notices.length,1);
+      const info=notices[0];
+      assert.deepEqual([info.tracksReordered,info.firstBeat,info.attacks,info.releases,info.emptied],[3,4,0,0,0]);
+      assert.equal(info.count,crossed?2:0);assert.equal(info.count,info.controls);
+      assert.deepEqual(info.channels,[{port:0,channel:0}]);
+      assert.match(info.message,/3 条完整轨道/);
+    }
+    assert.equal(JSON.stringify(q),saved);
+  }
+});
+
+test('Reordering is unsafe when the adjacent tracks also exchange simultaneous SysEx or a cross-track release',()=>{
+  for(const sharedPacket of [false,true]){
+    const q=prefixSplice({sharedPacket});
+    if(!sharedPacket)voices(q)[0].n.offSource=2;
+    for(const proj of [q,{...q,midiFile:undefined}]){
+      const notices=[],saved=JSON.stringify(proj);
+      assert.throws(()=>M.write(proj,1,{onOrderNotice:x=>notices.push(x)}),/独立文字或 SysEx/);
+      assert.deepEqual(notices,[]);
+      assert.equal(JSON.stringify(proj),saved);
+    }
+  }
+});
