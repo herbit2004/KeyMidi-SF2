@@ -23,9 +23,9 @@ window.workflow=async report=>{
   // Use native Web Audio rendering for both sides. A deterministic clock
   // drives the real Session scheduler through successive 110 ms windows.
   // No microphone, hardware MIDI or real-time capture is involved.
-  async function compare(label,p,expected){
+  async function compare(label,p,expected,tail=.2){
     const original=new Session(audio,()=>{},e=>{throw Error(e);},p);
-    const plan=Bounce.plan(original,{fx:false,normalize:false,rate:44100,tail:.2});
+    const plan=Bounce.plan(original,{fx:false,normalize:false,rate:44100,tail});
     const {buffer:ref,silent}=await Bounce.render(plan,plan.jobs[0],()=>{});
     const native=new OfflineAudioContext(2,plan.frames,plan.rate);
     let time=0;
@@ -57,6 +57,50 @@ window.workflow=async report=>{
     }
     assert(peak>1e-4&&err<1e-5,label+' PCM '+peak+' / '+err);
     report(label+' · '+out.length+' frames · '+expected+' layers · peak '+peak.toFixed(4)+' · Δ '+err.toExponential(2));
+    return ref;
+  }
+  // The release envelope is still audible after key-up. A late pan message
+  // must move its energy across the stereo field, including after a pedal.
+  const balance=(pcm,from,to)=>{
+    const rms=[0,1].map(i=>{
+      const data=pcm.getChannelData(i),a=Math.round(from*pcm.sampleRate),b=Math.round(to*pcm.sampleRate);
+      assert(data.length>=b,'Short release fixture');
+      let energy=0;
+      for(let j=a;j<b;j++)energy+=data[j]*data[j];
+      return Math.sqrt(energy/(b-a));
+    });
+    assert(Math.max(...rms)>1e-6,'Inaudible release fixture');
+    return 20*Math.log10((rms[1]+1e-9)/(rms[0]+1e-9));
+  };
+  {
+    const p=Project.create();p.bpm=120;
+    const t=p.tracks[0];t.patch='0:102';t.notes=[note(60,0,.2)];
+    t.events=[cc(0,10,104),cc(0,64,127),cc(.4,64,0),cc(.65,10,24),cc(.8,11,105),bend(.95,-1024),cc(1.6,11,100)];
+    const pcm=await compare('Pedal up · CC10 / CC11 / pitch',p,2);
+    const before=balance(pcm,.22,.31),after=balance(pcm,.36,.44);
+    report('R/L before pan '+before.toFixed(2)+' → '+after.toFixed(2)+' dB');
+    assert(before>4&&after<-4,'No stereo movement after pedal release');
+  }
+  if(new URLSearchParams(parent.location.search).has('tailSample')){
+    // Optional local CC0 sample, served only by the audit preview. Take
+    // one voice directly from the imported file and isolate its CC10.
+    const file=await fetch('/audit/Korp-Ambiguity.mid');
+    assert(file.ok,'Missing CC0 release sample');
+    const p=Midi.read(await file.arrayBuffer()).project,clock=Project.clock(p);
+    const t=p.tracks.find(t=>t.channel===3&&t.notes.length);
+    const n=t.notes.find(n=>Math.abs(clock.seconds(n.endTime)-48.425943)<.00001);
+    assert(n&&t.patch==='0:102','CC0 release sample no longer matches');
+    const end=n.endTime-n.startTime;
+    p.tracks=[t];p.tempos=[];p.markers=[];p.lyrics=[];
+    t.events=t.events.filter(e=>e.beat<n.startTime+2)
+      .map(e=>({...e,beat:Math.max(0,e.beat-n.startTime)}));
+    t.notes=[{...n,startTime:0,endTime:end}];
+    const moving=await compare('Ambiguity · CH 4 · 48.43 s',p,2,.8);
+    t.events=t.events.filter(e=>e.type!=='cc'||e.number!==10||e.beat<end-1e-8);
+    const frozen=await compare('A/B · freeze CC10 at release',p,2,.8);
+    const a=balance(frozen,.53,.56),b=balance(moving,.53,.56);
+    report('R/L at 48.87 s · frozen '+a.toFixed(2)+' → moving '+b.toFixed(2)+' dB');
+    assert(a>6&&Math.abs(b)<1.5,'Unexpected stereo field after CC10');
   }
   for(const fmt of [0,1]){
     const bytes=Midi.write(make(),fmt),p=Midi.read(bytes.buffer).project;

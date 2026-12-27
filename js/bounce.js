@@ -107,6 +107,7 @@ const Bounce=(()=>{
     for(const {rows} of jobs)rows.sort((a,b)=>a.n.startTime-b.n.startTime);
     const name=fileName(title,stems);
     return {clock,keyParts,voiceExpression:session.voiceExpression,crop,frames,start,end,rate,bits,mono,normalize,fx,jobs,missing,offset,name,
+      releaseExpression:session.releaseExpression,releaseLimit:scope==='all'?Infinity:end,
       ...layout(jobs,frames,wavSize,stems),
       folders:p.folders?.map(g=>({...g}))||[],tracks,
       output,mode,seconds:output/rate,title,session,automation:session.automation,playbackLanes:session.playbackLanes,
@@ -136,6 +137,7 @@ const Bounce=(()=>{
         const release=Math.min(p.end,part?.last?.end??lane?.soundingEnd(n)??n.endTime),len=seconds(release)-p.offset-at;
         if(len<=0)continue;
         const expr=p.voiceExpression(lane,n,part,n.startTime,release,seconds);
+        p.releaseExpression?.(expr,t,n,lane,n.startTime,release,seconds,p.releaseLimit);
         const program=p.session.resolve(t,expr?.initial,Project.pitch(t,n.midiNote));
         const file=engine.bankFor(program,t),preset=file?.index.get(program);
         const matches=preset && file.match(preset,Project.pitch(t,n.midiNote),n.velocity);

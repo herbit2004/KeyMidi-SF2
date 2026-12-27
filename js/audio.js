@@ -46,7 +46,7 @@ function modulation(ctx,src,filter,region,key,at,canTremolo=false,elapsed=0,link
       if(!item){
         const scale=ctx.createGain();scale.gain.value=0;
         osc.connect(scale).connect(param);
-        item={p:scale.gain};depths.set(target,item);
+        item={p:scale.gain,scale};depths.set(target,item);
       }
       if(item.value===depth)return;
       item.value=depth;
@@ -60,6 +60,10 @@ function modulation(ctx,src,filter,region,key,at,canTremolo=false,elapsed=0,link
   }
   return {
     tremolo,update,
+    retarget(next) {
+      src=next;
+      for(const id of [5,6])depths.get(id)?.scale.connect(src.detune);
+    },
     release(time) {
       for(const release of envelopes)release(time);
     },
@@ -161,11 +165,11 @@ function expressiveVoice(ctx,src,pan,filter,region,getReturn,mod,settings){
     pan.connect(level);level.connect(gain);
     master=expression.master(level.gain,at);
   }else pan.connect(gain);
-  let bankRoom,room,chorus,lastRate=rate;
+  let bankRoom,room,chorus,lastRate=rate,continuation=1;
   // Only offline loop-until-release needs the complete pitch history.
   const last=new Map(),bends=ctx.startRendering && region.mode===3?[]:null;
-  function update(state,time=ctx.currentTime,first=false){
-    const m=first?values:SFMod.evaluate(base,state,key,velocity,raw);
+  function update(state,time=ctx.currentTime,first=false,shared){
+    const m=first?values:shared||SFMod.evaluate(base,state,key,velocity,raw);
     const cc=state.cc;
     const set=(param,val)=>{
       if(!param||last.get(param)===val)return;
@@ -177,7 +181,7 @@ function expressiveVoice(ctx,src,pan,filter,region,getReturn,mod,settings){
     mod.update(m,time,first,pitch);
     const next=tunedRate(rate,pitch,state);
     if(bends && (first || lastRate!==next))bends.push([time,next]);
-    lastRate=next;set(src.playbackRate,next);
+    lastRate=next;set(src.playbackRate,next*continuation);
     set(pan.pan,bound(region.pan+m[17]/500,-1,1));
     set(gain.gain,m[48]>=960?0:10**(-bound(m[48],-120,1440)/200)*(cc[67]>=64?.68:1));
     if(filter){
@@ -185,7 +189,7 @@ function expressiveVoice(ctx,src,pan,filter,region,getReturn,mod,settings){
       set(filter.frequency,bound(8.176*2**(cents/1200),22,ctx.sampleRate*.48));
       set(filter.Q,bound(((region.resonance+m[9])/10-3)+((cc[71]??64)-64)/5,-3,20));
     }
-    if(!wet)return;
+    if(!wet)return m;
     // Preset ambience follows the room knob, including notes already held.
     // Additional CC91 and mixer sends have their own level before the same IR.
     const send=(node,amount,dest)=>{
@@ -200,6 +204,7 @@ function expressiveVoice(ctx,src,pan,filter,region,getReturn,mod,settings){
     bankRoom=send(bankRoom,region.room+Math.min(m[16],0),'bank');
     room=send(room,m[16],91);
     chorus=send(chorus,region.chorus+m[15],93);
+    return m;
   }
   update(expression?.initial||SFMod.neutral,at,true);
   if(expression?.changes.length){
@@ -220,7 +225,53 @@ function expressiveVoice(ctx,src,pan,filter,region,getReturn,mod,settings){
   }
   const controls=expression?.timeline?.((state,offset)=>update(state,at+offset));
   const advance=master&&controls?(now,until)=>{controls(now,until);master(now,until);}:master||controls;
-  return {output:gain,update,position,advance};
+  function retarget(next){
+    // Offline mode 3 continues on a new, non-looping source after key-up.
+    continuation=next.playbackRate.value/lastRate;
+    src=next;last.set(src.playbackRate,src.playbackRate.value);mod.retarget(next);
+  }
+  return {output:gain,update,position,advance,retarget};
+}
+
+// A stacked key often has several regions using the very same operators.
+// Only the modulator output can be shared. Each region still has its own
+// generators, pan, rate, envelope, filter and effect sends. Linked modulator
+// graphs are distinct unless the bank supplied the same operator object.
+function equalReleaseRules(a,b){
+  if(!a||a.length!==b.length)return false;
+  return b.every((m,i)=>{
+    const n=a[i];
+    return m===n || (!m.inputs&&!n.inputs&&m.src===n.src&&m.dest===n.dest&&
+      m.value===n.value&&m.aux===n.aux&&m.shape===n.shape);
+  });
+}
+
+// A single lane scan feeds all active layers of one released key. Static
+// defaults have no response to bank/selector, pedal or unrelated CC writes.
+// Custom modulators can name arbitrary controller sources, so retain those.
+const releaseCC=new Set([1,6,7,10,11,33,38,39,42,43,67,71,74,91,93,96,97,121]);
+function followRelease(sampler,track,program,font,layers,start,plan){
+  let end=start;
+  for(const v of layers)if(v.releaseEnd>end)end=v.releaseEnd;
+  if(end<=start)return;
+  const advance=plan.follow(end-start,(state,offset,event)=>{
+    const time=start+offset,custom=event?.type==='cc'&&!releaseCC.has(event.number);
+    let rules,values;
+    for(const v of layers){
+      if(!(v.releaseEnd>time+1e-9)||custom&&!v.customCC)continue;
+      const same=rules&&rules===v.releaseRules;
+      values=v.expression.update(state,time,false,same?values:null);
+      rules=v.releaseRules;
+    }
+  });
+  if(!advance)return;
+  const ctx=sampler.ctx,route=Project.events.channelKey(track),binding=track.fontId,device=track.midiDevice;
+  function run(now,until){
+    if(ctx===sampler.ctx && device===track.midiDevice && route===Project.events.channelKey(track) && binding===track.fontId &&
+      sampler.bankFor(program,track)===font && advance(now-start,until-start))return;
+    for(const v of layers)if(v.follow===run)delete v.follow;
+  }
+  for(const v of layers)if(v.releaseEnd>start)v.follow=run;
 }
 
 // A compressor can overshoot during its attack. Keep all ordinary samples
@@ -576,9 +627,13 @@ class Sampler {
     for(const v of this.voices)if(!v.playback && v.track===track)v.expression?.update?.(state);
   }
   advanceAutomation(now,horizon){
+    let tails;
     for(const v of this.voices){
       if(v.expression?.advance && v.off>now)v.expression.advance(now-v.at,Math.min(horizon,v.off)-v.at);
+      if(v.follow&&v.off<=horizon&&v.releaseEnd>now)(tails??=new Set()).add(v.follow);
     }
+    // All layers finish their held events before the shared cursor advances.
+    if(tails)for(const run of tails)run(now,horizon);
   }
   cutTrack(track){
     for(const v of this.voices)if(v.track===track)v.stop(this.ctx.currentTime,true);
@@ -759,7 +814,7 @@ class Sampler {
       src.start(at,offset);
       const voice={track,playback,preset,channel,group:r.group,expression:controls,at,off:Infinity,until:Infinity};
       let timer,releaseSource,exit,releaseLevel,choke=Infinity;
-      const dispose=()=>{clearTimeout(timer);pitchControl?.stop();mod.dispose();this.voices.delete(voice);};
+      const dispose=()=>{clearTimeout(timer);pitchControl?.stop();mod.dispose();if(voice.follow)voice.releaseEnd=0;this.voices.delete(voice);};
       if(!playback && duration==null){
         let previous=slide;
         voice.move=(time,keyDistance,duration)=>{
@@ -776,7 +831,7 @@ class Sampler {
       voice.stop=(time=c.currentTime,cut=false)=>{
         if(cut && time<=c.currentTime)this.voices.delete(voice);
         if(voice.until<=time || (voice.off<=time && !cut) || time>=choke)return;
-        if(cut)choke=time;
+        if(cut){choke=time;if(voice.releaseEnd)voice.releaseEnd=Math.min(voice.releaseEnd,time);}
         else mod.release(time);
         voice.off=Math.min(voice.off,time);
         const tail=cut ? .012 : bound(track.tone?.release?track.tone.release/1000:seconds(r.release),.018,12);
@@ -836,7 +891,31 @@ class Sampler {
       }
       const hit=nextHits?.get(r.group);
       if(hit!=null && hit<voice.until)voice.stop(hit,true);
+      if(playback && expression?.release && Number.isFinite(duration)){
+        const plan=expression.release,start=at+duration;
+        const custom=base.imod?.some(m=>m.value)||base.pmod?.some(m=>m.value)||
+          linked?.base.imod?.some(m=>m.value)||linked?.base.pmod?.some(m=>m.value);
+        let end=Math.min(voice.until,choke,at+(expression.cut??Infinity));
+        // A one-shot can run out of data long before its nominal envelope
+        // (e.g. short drum hits with multi-second release generators).
+        // Use the buffer limit only for an unmodulated, constant pitch.
+        if(r.mode!==1 && plan.fixedRate && !custom && !linked && !expression.slides &&
+          !r.modPitch && !r.lfoPitch && !r.vibPitch && !values[5] && !values[6]){
+          const rate=tunedRate(src.playbackRate.value,values,expression.initial);
+          const pos=r.mode===3?loopOffset(src,offset+duration*rate):offset+duration*rate;
+          end=Math.min(end,start+(src.buffer.duration-pos)/rate);
+        }
+        if(end>start+plan.first+1e-9){
+          voice.releaseEnd=end;voice.customCC=custom;
+          if(regions.length>1 && !linked && !(base.fixedKey>=0) && !(base.fixedVel>=0)){
+            const prev=layers.at(-2)?.releaseRules,rules=SFMod.rules(base);
+            voice.releaseRules=equalReleaseRules(prev,rules)?prev:rules;
+          }
+          if(releaseSource)controls.retarget(releaseSource);
+        }
+      }
     }
+    if(expression?.release)followRelease(this,track,program,font,layers,at+duration,expression.release);
     if(layers.length)this.onSound?.();
     const release=()=>layers.forEach(v=>v.stop());
     if(!playback && duration==null)release.move=(key,duration)=>{

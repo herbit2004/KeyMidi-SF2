@@ -844,6 +844,16 @@ class Session {
     this.nextClick=this.map.clickAt(beat);
     this.output?.seek(beat,this.endBeat);
   }
+  // Only the local sampler owns natural release tails. MIDI output, note
+  // lengths, seek carries and member-channel reuse retain their old limits.
+  releaseExpression(env,t,n,lane,from,end,seconds,limit,stream=false){
+    if(!env)return;
+    if(lane?.releaseLimit)limit=Math.min(limit,lane.releaseLimit(n));
+    if(Number.isFinite(limit)&&env.cut!=null&&env.cut>=seconds(limit)-seconds(from)-1e-8)delete env.cut;
+    if(!lane?.release||end>=limit||n.expression||n.midi2||t.mpe)return;
+    const release=lane.release(end,limit,seconds,stream,n.midiNote);
+    if(release)env.release=release;
+  }
   trigger(n,t,base,now,resume=false){
     if(n.velocity<=0 || n.muted || this.practice?.skip(n))return;
     const at=Math.max(now,this.anchorTime,base+this.map.seconds(Math.max(this.beginBeat,n.startTime)));
@@ -867,6 +877,7 @@ class Session {
     }
     const lane=this.playbackLanes.get(t);
     const expression=this.voiceExpression(lane,n,first,from,audioEnd,this.map.seconds,stream);
+    this.releaseExpression(expression,t,n,lane,from,audioEnd,this.map.seconds,this.endBeat,stream);
     const program=this.resolve(t,expression?.initial,Project.pitch(t,n.midiNote));
     const font=this.audio.bankFor(program,t),patch=font?.index.get(program);
     if(!patch)return;

@@ -403,10 +403,16 @@ const MidiEvents=(()=>{
     // Sparse checkpoints avoid replaying an entire song when seeking or
     // creating a voice, without storing 128 controller values per event.
     const snapshots=[],steps=[[],[]],cuts=[],releases=[],st=state();
+    let lastControl=-Infinity,pitchMotion=false;
     for(let i=0;i<events.length;i++){
       const e=events[i];
       if(i%32===0)snapshots.push(clone(st));
       apply(st,e);
+      if(e.type!=='program')lastControl=e.beat;
+      // Merely configuring bend sensitivity (or resetting the wheel)
+      // does not invalidate the natural end of a fixed-rate one-shot.
+      if(!pitchMotion&&(st.bend||st.coarse||st.fine||st.pressure||st.cc[1]||st.cc[33]||
+        e.type==='poly'&&e.value||st.zoneCents))pitchMotion=true;
       if(e.type!=='cc')continue;
       if(e.number===120)cuts.push(e);
       if(isAllNotesOff(e.number))releases.push(e);
@@ -526,7 +532,57 @@ const MidiEvents=(()=>{
       const helper=typeof module!=='undefined'?require('./expression'):MPE;
       return helper.local(base,n,from,to,seconds,reduce,newer);
     }
-    return {events,at,extend,expression,soundingEnd,newer,pedals:steps.some(x=>x.length)};
+    // One cursor per released key, shared by its actual SF2 layers. The
+    // boundaries here are half open: the held portion owns events before
+    // key/pedal-up and the release owns the rest up to the transport edge.
+    function release(from,limit,seconds,stream,key){
+      if(from>=limit||from>lastControl)return;
+      let a=0,b=events.length;
+      while(a<b){
+        const i=(a+b)>>>1;
+        if(events[i].beat<from)a=i+1;else b=i;
+      }
+      if(!(events[a]?.beat<limit))return;
+      const origin=seconds(from),offset=i=>events[i]?.beat<limit?seconds(events[i].beat)-origin:Infinity;
+      const first=offset(a);
+      function follow(duration,update){
+        // A late timer can wake up in the next lap or after a device
+        // reset. Never chase an old control at a time outside this pass.
+        if(Number.isFinite(limit))duration=Math.min(duration,seconds(limit)-origin);
+        if(first>=duration)return;
+        let cursor=a,next=first,st;
+        function advance(now,until){
+          if(now>=duration-1e-9)return false;
+          // After a suspended timer chase once from a sparse checkpoint.
+          if(next<now){
+            let lo=cursor+1,hi=events.length;
+            while(lo<hi){
+              const mid=(lo+hi)>>>1;
+              if(offset(mid)<now)lo=mid+1;else hi=mid;
+            }
+            cursor=lo;next=offset(cursor);
+            st=read(cursor);update(st,now);
+          }
+          while(next<duration && next<=until){
+            const event=events[cursor++],k=event.number;
+            // An identical MSB may still discard an LSB. Always apply
+            // parameter/data operations and resets in their exact order.
+            const repeat=st&&event.type==='cc'&&k<96&&k!==6&&k!==38&&st.cc[k]===event.value&&
+              (!highByte(k)||st.cc[k+32]==null);
+            if(!st)st=read(cursor);else apply(st,event);
+            // New programs select later attacks. Other keys' polyphonic
+            // pressure cannot affect this one.
+            if(!repeat&&event.type!=='program'&&(event.type!=='poly'||event.number===key))update(st,next,event);
+            next=offset(cursor);
+          }
+          return next<duration;
+        }
+        if(stream)return advance;
+        advance(0,duration);
+      }
+      return {first,follow,fixedRate:!pitchMotion};
+    }
+    return {events,at,extend,expression,release,soundingEnd,newer,pedals:steps.some(x=>x.length)};
   }
   // The plotted ramp and the saved MIDI messages have the same samples.
   function ramp(beat,end,a,b,shape='linear',ppq=0){

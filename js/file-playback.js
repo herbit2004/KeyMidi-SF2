@@ -189,12 +189,19 @@ const FilePlayback=(()=>{
       }
     }
     report.rows.sort(compare);
-    if(report.local)for(const t of p.tracks){
+    for(const t of p.tracks){
       if(!eligible(t))continue;
-      const data=ports.get(t.midiPort||0);
-      if(!data?.volumes.length&&!data?.roles.has(t.channel))continue;
-      const curve=monitor(t,original.get(t),data);
+      const data=ports.get(t.midiPort||0),roles=data?.roles.get(t.channel);
+      const local=data?.volumes.length||roles;
+      if(!local&&!data?.clears.length)continue;
+      const curve=local?monitor(t,original.get(t),data):{...original.get(t)};
+      // A receiver reset or change of part assignment starts another
+      // routing context. Its controls cannot be chased into the old tail.
+      if(data.clears.length||roles)curve.releaseLimit=n=>Math.min(
+        data.clears[through(data.clears,n.startTime,n.onOrder)]?.beat??Infinity,
+        roles?.[through(roles,n.startTime,n.onOrder)]?.beat??Infinity);
       lanes.set(t,curve);
+      if(!local)continue;
       let first;
       for(const n of t.notes)if(!n.muted&&n.velocity>0&&(!first||n.startTime<first.startTime))first=n;
       const value=curve.at(first?.startTime??0,first?.onOrder).fileVoice;
