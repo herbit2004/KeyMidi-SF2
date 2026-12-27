@@ -1398,7 +1398,17 @@ dialog.library{width:min(692px,96vw);background:#202127}
 #bounceForm>.row{gap:18px;flex-wrap:wrap;margin:16px 0 12px}
 #bounceForm>.row label{font-size:12px;gap:4px;margin:0}
 #bounceForm input[type=checkbox]{width:16px;height:16px;accent-color:#baaaff}
-#bounceHint{font:12px/1.6 system-ui;color:#bdbfc9}
+#bounceHint,#bounceMethod{font:12px/1.55 system-ui;color:#bdbfc9;margin:6px 0}
+#bounceMethod{color:var(--ink)}
+#bounceRetry{display:inline-flex;align-items:center;min-height:32px;color:var(--cyan);font-size:12px;text-underline-offset:3px}
+#bounceRetry:focus-visible{outline:2px solid var(--cyan);outline-offset:2px;border-radius:3px}
+#bounceForm .buttons{margin-top:12px}
+@media(max-width:440px),(max-height:730px){
+  #bounceForm>label{margin:7px 0;font-size:12px}
+  #bounceForm>label>:is(input,select){padding-inline:5px;font-size:12px}
+  #bounceForm>.row{gap:6px 14px;margin:10px 0}
+  #bounceForm .buttons button{padding-inline:10px;font-size:12px}
+}
 #bounceInfo{display:block;font:12px/1.6 var(--mono);color:#99e5d3;overflow-wrap:anywhere}
 #bounceInfo.warn{color:#ffa3a0}
 #bounceProgress{width:100%;height:7px;accent-color:#99e5d3}

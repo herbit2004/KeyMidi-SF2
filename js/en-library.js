@@ -935,6 +935,31 @@ const GM_NAMES = {
     '主音量为零。': 'Master volume is zero.',
     '取消导出': 'Cancel export',
     '已取消导出': 'Export canceled',
+    '单轨渲染预计超过 512 MiB，请缩短范围或降低采样率': 'Rendering one track needs over 512 MiB. Shorten the range or lower the sample rate.',
+    '单包过大，请缩短范围或降低采样率': 'One part is too large. Shorten the range or lower the sample rate.',
+    '整个 ZIP 超过 4 GiB，请分包下载': 'The full archive exceeds the 4 GiB ZIP limit. Download separate parts.',
+    '请另存到文件，或缩短范围后下载': 'Use Save As or select a shorter range to download.',
+    '当前浏览器内存预算不足，请缩短范围或降低采样率': 'This browser needs a shorter range or lower sample rate to download.',
+    '请选择有效的分包': 'Select a valid part.',
+    '当前环境不能直接写入 ZIP，请改用浏览器下载': 'Direct ZIP saving is unavailable here. Use a browser download.',
+    '音频长度与预估不符': 'The encoded audio length does not match the planned duration.',
+    '请分包下载': 'Download separate parts.',
+    '正在完成保存': 'Finishing save',
+    '已保存': 'Saved',
+    '保存方式': 'Save method',
+    '浏览器下载': 'Browser download',
+    '选择保存位置': 'Choose location',
+    '分包下载': 'Separate downloads',
+    '分包': 'Part',
+    '另存 ZIP…': 'Save ZIP as…',
+    '另存 WAV…': 'Save WAV as…',
+    '下载分包': 'Download part',
+    '直接写入所选文件，完成后保存。': 'Writes directly to your chosen file and saves it when complete.',
+    '每包可独立解压。请逐包下载，勾号表示已生成。': 'Download one ZIP at a time. Each opens separately. A check marks each ZIP created.',
+    '所有分包已生成': 'All parts generated',
+    '无法写入。请重新选择有写入权限的位置。': 'Cannot write here. Choose another location with write access.',
+    '存储空间不足，请清理空间或选择其他位置。': 'Insufficient space. Free up storage or choose another location.',
+    '写入失败，请重新选择位置或改用下载。': 'Could not save. Choose another location or use a browser download.',
 
     // Standard MIDI Files.
     'MIDI 事件间隔超出范围': 'MIDI event delta time out of range',
@@ -1132,6 +1157,12 @@ const GM_NAMES = {
     [/^已生成 (.+\.(?:zip|wav)) · ([\d.]+ [KM]iB)(?: · (\d+) 个音符未匹配采样)?$/, (_, filename, size, skipped) =>
       'Exported ' + filename + ' · ' + size + (skipped ? ' · ' + I18n.en(skipped + ' 个音符未匹配采样') : '')],
     [/^已生成 (.+\.(?:zip|wav))$/, 'Exported $1'],
+    [/^已保存 (.+) · ([\d.]+ [KM]iB)(?: · (\d+) 个音符未匹配采样)?$/, (_, name, size, skipped) =>
+      'Saved ' + name + ' · ' + size + (skipped ? ' · ' + I18n.en(skipped + ' 个音符未匹配采样') : '')],
+    [/^再次保存第 (\d+) 包$/, 'Save part $1 again'],
+    [/^已生成 (\d+) \/ (\d+) 包(?: · (\d+) 个音符未匹配采样)?$/, (_, n, total, skipped) =>
+      n + ' / ' + total + ' parts generated' + (skipped ? ' · ' + I18n.en(skipped + ' 个音符未匹配采样') : '')],
+    [/^所有分包已生成 · (\d+) 个音符未匹配采样$/, (_, n) => 'All parts generated · ' + I18n.en(n + ' 个音符未匹配采样')],
     [/^(\d+) 个音符未匹配采样$/, (_, n) => n + (n === '1' ? ' note had no matching sample' : ' notes had no matching samples')],
 
     // Scope selectors and split clips only match names from the built-in catalog.
